@@ -22,6 +22,7 @@ const rawEnvSchema = z.object({
   ADMIN_USERNAME: z.string().trim().min(1).default('admin'),
   ADMIN_PASSWORD: z.string().optional(),
   ADMIN_SESSION_SECRET: z.string().optional(),
+  DATABASE_PATH: z.string().trim().min(1).default('./data/xigames.sqlite'),
   AI_BASE_URL: z.string().trim().default('https://api.deepseek.com/v1'),
   AI_API_KEY: z.string().trim().default(''),
   AI_MODEL: z.string().trim().default('deepseek-chat')
@@ -36,6 +37,7 @@ export interface ServerEnv {
   adminPassword: string;
   adminPasswordIsDefaultDev: boolean;
   adminSessionSecret: string;
+  databasePath: string;
   aiBaseUrl: string;
   aiApiKey: string;
   aiModel: string;
@@ -81,6 +83,7 @@ export function loadServerEnv(overrides: Record<string, string | undefined> = {}
     adminPassword,
     adminPasswordIsDefaultDev,
     adminSessionSecret,
+    databasePath: parsed.DATABASE_PATH,
     aiBaseUrl: parsed.AI_BASE_URL,
     aiApiKey: parsed.AI_API_KEY,
     aiModel: parsed.AI_MODEL

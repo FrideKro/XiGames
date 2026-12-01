@@ -13,45 +13,113 @@ export type UndercoverConfig = z.infer<typeof undercoverConfigSchema>;
 
 export type UndercoverRole = 'civilian' | 'undercover' | 'blank';
 
-export interface UndercoverServerState {
-  stage: 'preview-dealt' | 'preview-revealed';
-  category: string;
+export type UndercoverStage =
+  | 'speaking'
+  | 'voting'
+  | 'vote-result'
+  | 'blank-guess'
+  | 'finished';
+
+export type UndercoverWinner =
+  | 'civilian'
+  | 'undercover'
+  | 'blank'
+  | 'undercover_and_blank';
+
+export type UndercoverWordOrigin = 'ai' | 'builtin' | 'ai-fallback';
+
+export interface UndercoverInitSeed {
   civilianWord: string;
   undercoverWord: string;
+  category: string;
+  wordOrigin: UndercoverWordOrigin;
+}
+
+export interface UndercoverRoundRecord {
+  round: number;
+  isPk: boolean;
+  votes: Record<string, string>;
+  tallies: Record<string, number>;
+  eliminatedPlayerId: string | null;
+  eliminatedRole: UndercoverRole | null;
+  tiedPlayerIds: string[];
+  blankGuess?: {
+    playerId: string;
+    guess: string;
+    correct: boolean;
+  };
+}
+
+export interface UndercoverServerState {
+  stage: UndercoverStage;
+  round: number;
+  category: string;
+  wordOrigin: UndercoverWordOrigin;
+  civilianWord: string;
+  undercoverWord: string;
+  allowBlankGuess: boolean;
+  initialPlayerCount: number;
+  rolesByPlayer: Record<string, { role: UndercoverRole; word: string | null }>;
+  alivePlayerIds: string[];
+  eliminatedPlayerIds: string[];
   speakerOrder: string[];
   currentSpeakerIndex: number;
-  rolesByPlayer: Record<
-    string,
-    {
-      role: UndercoverRole;
-      word: string | null;
-    }
-  >;
+  pkCandidates: string[] | null;
+  currentVotes: Record<string, string>;
+  pendingBlankPlayerId: string | null;
+  lastRoundResult: UndercoverRoundRecord | null;
+  history: UndercoverRoundRecord[];
+  winner: UndercoverWinner | null;
+  winReason: string | null;
   startedAt: number;
 }
 
 export interface UndercoverClientState {
   kind: 'undercover';
-  stage: 'preview-dealt' | 'preview-revealed';
+  stage: UndercoverStage;
+  round: number;
   category: string;
+  wordOrigin: UndercoverWordOrigin;
+  allowBlankGuess: boolean;
   myWord: string | null;
-  myRoleLabel?: string;
+  isSelfAlive: boolean;
+  isSelfBlankGuessing: boolean;
+  alivePlayerIds: string[];
+  eliminatedPlayerIds: string[];
+  eliminatedRoles: Record<string, UndercoverRole>;
   speakerOrder: string[];
   currentSpeakerId: string | null;
-  revealedRoles?: Record<string, { role: UndercoverRole; word: string | null }>;
-  note: string;
+  pkCandidates: string[] | null;
+  votedPlayerIds: string[];
+  myVoteTargetId: string | null;
+  pendingBlankPlayerId: string | null;
+  lastRoundResult: UndercoverRoundRecord | null;
+  history: UndercoverRoundRecord[];
+  revealedSummary?: {
+    civilianWord: string;
+    undercoverWord: string;
+    rolesByPlayer: Record<string, { role: UndercoverRole; word: string | null }>;
+    winner: UndercoverWinner;
+    winReason: string;
+  };
 }
 
 export type UndercoverAction =
   | { type: 'next-speaker'; payload?: unknown }
-  | { type: 'toggle-reveal'; payload?: unknown };
+  | { type: 'start-voting'; payload?: unknown }
+  | { type: 'submit-vote'; payload?: { targetPlayerId?: unknown } }
+  | { type: 'finalize-voting'; payload?: unknown }
+  | { type: 'start-pk-voting'; payload?: unknown }
+  | { type: 'next-round'; payload?: unknown }
+  | { type: 'submit-blank-guess'; payload?: { guess?: unknown } }
+  | { type: 'skip-blank-guess'; payload?: unknown };
 
-const PREVIEW_WORD_PAIRS = [
-  { category: '日常饮品', civilianWord: '珍珠奶茶', undercoverWord: '芝士奶盖' },
-  { category: '经典美食', civilianWord: '火锅', undercoverWord: '麻辣烫' },
-  { category: '休闲娱乐', civilianWord: '狼人杀', undercoverWord: '剧本杀' },
-  { category: '生活物品', civilianWord: '蓝牙耳机', undercoverWord: '头戴耳机' }
-] as const;
+const FALLBACK_WORD_PAIRS: UndercoverInitSeed[] = [
+  { category: '休闲饮品', civilianWord: '珍珠奶茶', undercoverWord: '芝士奶盖', wordOrigin: 'builtin' },
+  { category: '日常美食', civilianWord: '火锅', undercoverWord: '麻辣烫', wordOrigin: 'builtin' },
+  { category: '娱乐影音', civilianWord: '狼人杀', undercoverWord: '剧本杀', wordOrigin: 'builtin' },
+  { category: '生活日常', civilianWord: '蓝牙耳机', undercoverWord: '头戴耳机', wordOrigin: 'builtin' }
+];
 
 function shuffle<T>(items: T[]): T[] {
   const arr = [...items];
@@ -64,16 +132,229 @@ function shuffle<T>(items: T[]): T[] {
   return arr;
 }
 
+function parseSeed(seed: unknown): UndercoverInitSeed | null {
+  if (!seed || typeof seed !== 'object') return null;
+  const s = seed as Partial<UndercoverInitSeed>;
+  if (
+    typeof s.civilianWord === 'string' &&
+    s.civilianWord.trim() &&
+    typeof s.undercoverWord === 'string' &&
+    s.undercoverWord.trim() &&
+    typeof s.category === 'string'
+  ) {
+    return {
+      civilianWord: s.civilianWord.trim(),
+      undercoverWord: s.undercoverWord.trim(),
+      category: s.category.trim() || '聚会精选',
+      wordOrigin:
+        s.wordOrigin === 'ai' || s.wordOrigin === 'ai-fallback' || s.wordOrigin === 'builtin'
+          ? s.wordOrigin
+          : 'builtin'
+    };
+  }
+  return null;
+}
+
+function evaluateWinner(
+  state: UndercoverServerState
+): { winner: UndercoverWinner; winReason: string } | null {
+  let civilianCount = 0;
+  let undercoverCount = 0;
+  let blankCount = 0;
+
+  for (const pid of state.alivePlayerIds) {
+    const role = state.rolesByPlayer[pid]?.role;
+    if (role === 'civilian') civilianCount += 1;
+    else if (role === 'undercover') undercoverCount += 1;
+    else if (role === 'blank') blankCount += 1;
+  }
+
+  const evilCount = undercoverCount + blankCount;
+  if (evilCount === 0) {
+    return {
+      winner: 'civilian',
+      winReason: '所有卧底与白板已全部出局，平民阵营获胜！'
+    };
+  }
+
+  const survivalThreshold = state.initialPlayerCount >= 6 ? 3 : 2;
+  if (state.alivePlayerIds.length <= survivalThreshold || evilCount >= civilianCount) {
+    const winner: UndercoverWinner =
+      undercoverCount > 0 && blankCount > 0
+        ? 'undercover_and_blank'
+        : undercoverCount > 0
+          ? 'undercover'
+          : 'blank';
+
+    const label =
+      winner === 'undercover_and_blank'
+        ? '卧底与白板'
+        : winner === 'undercover'
+          ? '卧底'
+          : '白板';
+
+    return {
+      winner,
+      winReason: `场上仅剩 ${state.alivePlayerIds.length} 人且潜伏者成功存活，${label}阵营获胜！`
+    };
+  }
+
+  return null;
+}
+
+function resolveVotingRound(state: UndercoverServerState): {
+  nextState: UndercoverServerState;
+  ended: boolean;
+  toast: { level: 'info' | 'warn' | 'error' | 'success'; message: string };
+} {
+  const isPk = Boolean(state.pkCandidates && state.pkCandidates.length >= 2);
+  const candidatePool = isPk ? state.pkCandidates! : state.alivePlayerIds;
+
+  const tallies: Record<string, number> = {};
+  for (const cid of candidatePool) {
+    tallies[cid] = 0;
+  }
+
+  for (const [voterId, targetId] of Object.entries(state.currentVotes)) {
+    if (!state.alivePlayerIds.includes(voterId)) continue;
+    if (!candidatePool.includes(targetId) || targetId === voterId) continue;
+    tallies[targetId] = (tallies[targetId] ?? 0) + 1;
+  }
+
+  let maxVotes = 0;
+  for (const count of Object.values(tallies)) {
+    if (count > maxVotes) maxVotes = count;
+  }
+
+  const tiedIds =
+    maxVotes > 0
+      ? Object.entries(tallies)
+          .filter(([, count]) => count === maxVotes)
+          .map(([id]) => id)
+      : [];
+
+  if (tiedIds.length !== 1) {
+    const record: UndercoverRoundRecord = {
+      round: state.round,
+      isPk,
+      votes: { ...state.currentVotes },
+      tallies,
+      eliminatedPlayerId: null,
+      eliminatedRole: null,
+      tiedPlayerIds: tiedIds
+    };
+
+    if (!isPk && tiedIds.length >= 2) {
+      return {
+        nextState: {
+          ...state,
+          stage: 'vote-result',
+          pkCandidates: tiedIds,
+          currentVotes: {},
+          lastRoundResult: record,
+          history: [...state.history, record]
+        },
+        ended: false,
+        toast: {
+          level: 'warn',
+          message: `第 ${state.round} 轮出现 ${tiedIds.length} 人平票，请房主开启平票 PK 投票`
+        }
+      };
+    }
+
+    return {
+      nextState: {
+        ...state,
+        stage: 'vote-result',
+        pkCandidates: null,
+        currentVotes: {},
+        lastRoundResult: record,
+        history: [...state.history, record]
+      },
+      ended: false,
+      toast: {
+        level: 'info',
+        message: '本轮无人出局，可进入下一轮发言'
+      }
+    };
+  }
+
+  const eliminatedId = tiedIds[0]!;
+  const eliminatedRole = state.rolesByPlayer[eliminatedId]?.role ?? 'civilian';
+  const nextAlive = state.alivePlayerIds.filter((id) => id !== eliminatedId);
+  const nextEliminated = [...state.eliminatedPlayerIds, eliminatedId];
+
+  const record: UndercoverRoundRecord = {
+    round: state.round,
+    isPk,
+    votes: { ...state.currentVotes },
+    tallies,
+    eliminatedPlayerId: eliminatedId,
+    eliminatedRole,
+    tiedPlayerIds: []
+  };
+
+  let nextState: UndercoverServerState = {
+    ...state,
+    alivePlayerIds: nextAlive,
+    eliminatedPlayerIds: nextEliminated,
+    pkCandidates: null,
+    currentVotes: {},
+    lastRoundResult: record,
+    history: [...state.history, record]
+  };
+
+  if (eliminatedRole === 'blank' && state.allowBlankGuess) {
+    nextState = {
+      ...nextState,
+      stage: 'blank-guess',
+      pendingBlankPlayerId: eliminatedId
+    };
+    return {
+      nextState,
+      ended: false,
+      toast: {
+        level: 'warn',
+        message: '白板被投出！触发白板猜平民词翻盘机会'
+      }
+    };
+  }
+
+  const outcome = evaluateWinner(nextState);
+  if (outcome) {
+    nextState = {
+      ...nextState,
+      stage: 'finished',
+      winner: outcome.winner,
+      winReason: outcome.winReason
+    };
+    return {
+      nextState,
+      ended: true,
+      toast: { level: 'success', message: outcome.winReason }
+    };
+  }
+
+  return {
+    nextState: {
+      ...nextState,
+      stage: 'vote-result'
+    },
+    ended: false,
+    toast: { level: 'info', message: '投票已结算，可进入下一轮发言' }
+  };
+}
+
 export const undercoverMeta: GameMeta = {
   id: 'undercover',
   name: '谁是卧底',
-  tagline: '词卡防窥 · AI 主题发词 · 经典轮流发言投票',
+  tagline: 'AI 主题出词 · 防窥词卡 · 轮流发言与平票 PK',
   description:
-    '平民拿到相同词语，卧底拿到相似词，白板无词全靠现场编。阶段 1 已实现服务端视角隔离发词与长按防窥演示，阶段 2 接入完整 AI 词库与投票出局。',
+    '平民拿到相同词语，卧底拿到相似词，白板无词全靠现场编。支持 AI 实时出词与本地词库兜底、长按防窥、同步投票、平票 PK 与白板猜词翻盘。',
   minPlayers: 3,
   maxPlayers: 12,
   estimatedMinutes: '10-15 分钟',
-  tags: ['4-6人极佳', 'AI发词', '防偷看'],
+  tags: ['4-6人极佳', 'AI发词', '防偷看', '已完整上线'],
   aiPowered: true,
   status: 'ready'
 };
@@ -108,8 +389,8 @@ export const undercoverConfigFields: GameConfigField[] = [
   },
   {
     key: 'theme',
-    label: 'AI 出词主题',
-    description: '例如：日常美食、二次元、互联网黑话、校园生活',
+    label: 'AI / 词库主题',
+    description: '例如：日常美食、休闲饮品、生活日常、职场校园、二次元动漫',
     type: 'text',
     placeholder: '日常美食',
     maxLength: 30
@@ -117,7 +398,7 @@ export const undercoverConfigFields: GameConfigField[] = [
   {
     key: 'allowBlankGuess',
     label: '允许白板猜词翻盘',
-    description: '白板出局前若猜中平民词可直接逆转获胜',
+    description: '白板出局时若猜中平民词可直接逆转获胜',
     type: 'boolean'
   }
 ];
@@ -133,96 +414,362 @@ export const undercoverModule: GameModule<
   defaultConfig: undercoverConfigSchema.parse({}),
   configFields: undercoverConfigFields,
 
-  createInitialState({ players, config, now }) {
-    const pair =
-      PREVIEW_WORD_PAIRS[Math.floor(Math.random() * PREVIEW_WORD_PAIRS.length)] ??
-      PREVIEW_WORD_PAIRS[0];
+  createInitialState({ players, config, now, seed }) {
+    const chosenSeed =
+      parseSeed(seed) ??
+      FALLBACK_WORD_PAIRS[Math.floor(Math.random() * FALLBACK_WORD_PAIRS.length)] ??
+      FALLBACK_WORD_PAIRS[0]!;
+
     const shuffledIds = shuffle(players.map((p) => p.id));
 
-    // 确保至少保留 1 名平民
-    const maxSpecial = Math.max(0, shuffledIds.length - 1);
-    const undercoverNum = Math.min(config.undercoverCount, Math.max(1, maxSpecial));
+    const minCivilians = players.length >= 3 ? 2 : 1;
+    const maxSpecial = Math.max(1, shuffledIds.length - minCivilians);
+    const undercoverNum = Math.min(config.undercoverCount, maxSpecial);
     const blankNum = Math.min(config.blankCount, Math.max(0, maxSpecial - undercoverNum));
 
     const rolesByPlayer: UndercoverServerState['rolesByPlayer'] = {};
     shuffledIds.forEach((playerId, idx) => {
       if (idx < undercoverNum) {
-        rolesByPlayer[playerId] = { role: 'undercover', word: pair.undercoverWord };
+        rolesByPlayer[playerId] = { role: 'undercover', word: chosenSeed.undercoverWord };
       } else if (idx < undercoverNum + blankNum) {
         rolesByPlayer[playerId] = { role: 'blank', word: null };
       } else {
-        rolesByPlayer[playerId] = { role: 'civilian', word: pair.civilianWord };
+        rolesByPlayer[playerId] = { role: 'civilian', word: chosenSeed.civilianWord };
       }
     });
 
+    const alivePlayerIds = players.map((p) => p.id);
+
     return {
-      stage: 'preview-dealt',
-      category: config.theme.trim() ? `${pair.category}（主题：${config.theme.trim()}）` : pair.category,
-      civilianWord: pair.civilianWord,
-      undercoverWord: pair.undercoverWord,
-      speakerOrder: shuffle(players.map((p) => p.id)),
-      currentSpeakerIndex: 0,
+      stage: 'speaking',
+      round: 1,
+      category: chosenSeed.category,
+      wordOrigin: chosenSeed.wordOrigin,
+      civilianWord: chosenSeed.civilianWord,
+      undercoverWord: chosenSeed.undercoverWord,
+      allowBlankGuess: config.allowBlankGuess,
+      initialPlayerCount: players.length,
       rolesByPlayer,
+      alivePlayerIds,
+      eliminatedPlayerIds: [],
+      speakerOrder: shuffle(alivePlayerIds),
+      currentSpeakerIndex: 0,
+      pkCandidates: null,
+      currentVotes: {},
+      pendingBlankPlayerId: null,
+      lastRoundResult: null,
+      history: [],
+      winner: null,
+      winReason: null,
       startedAt: now
     };
   },
 
   reduce(state, action, context) {
-    if (action.type === 'next-speaker') {
-      if (!context.isAdmin) {
-        return {
-          state,
-          toast: { level: 'warn', message: '仅房主可切换下一位发言人' }
-        };
-      }
-      const nextIndex =
-        state.speakerOrder.length > 0
-          ? (state.currentSpeakerIndex + 1) % state.speakerOrder.length
-          : 0;
-      return {
-        state: {
-          ...state,
-          currentSpeakerIndex: nextIndex
-        }
-      };
+    if (state.stage === 'finished') {
+      return { state };
     }
 
-    if (action.type === 'toggle-reveal') {
-      if (!context.isAdmin) {
+    switch (action.type) {
+      case 'next-speaker': {
+        if (!context.isAdmin) {
+          return { state, toast: { level: 'warn', message: '仅房主可切换发言人' } };
+        }
+        if (state.stage !== 'speaking') {
+          return { state };
+        }
+        const nextIndex =
+          state.speakerOrder.length > 0
+            ? (state.currentSpeakerIndex + 1) % state.speakerOrder.length
+            : 0;
         return {
-          state,
-          toast: { level: 'warn', message: '仅房主可公开演示底牌' }
+          state: { ...state, currentSpeakerIndex: nextIndex }
         };
       }
-      return {
-        state: {
-          ...state,
-          stage: state.stage === 'preview-dealt' ? 'preview-revealed' : 'preview-dealt'
-        }
-      };
-    }
 
-    return { state };
+      case 'start-voting': {
+        if (!context.isAdmin) {
+          return { state, toast: { level: 'warn', message: '仅房主可发起投票' } };
+        }
+        if (state.stage !== 'speaking') {
+          return { state };
+        }
+        return {
+          state: {
+            ...state,
+            stage: 'voting',
+            pkCandidates: null,
+            currentVotes: {}
+          },
+          toast: { level: 'info', message: `第 ${state.round} 轮投票开始，请大家在手机上指认` }
+        };
+      }
+
+      case 'submit-vote': {
+        if (state.stage !== 'voting') {
+          return { state, toast: { level: 'warn', message: '当前不在投票阶段' } };
+        }
+        if (!state.alivePlayerIds.includes(context.playerId)) {
+          return { state, toast: { level: 'warn', message: '你已出局，无法参与投票' } };
+        }
+        const targetId =
+          action.payload && typeof action.payload === 'object'
+            ? String((action.payload as { targetPlayerId?: unknown }).targetPlayerId ?? '')
+            : '';
+
+        if (!state.alivePlayerIds.includes(targetId)) {
+          return { state, toast: { level: 'warn', message: '目标玩家不存在或已出局' } };
+        }
+        if (targetId === context.playerId) {
+          return { state, toast: { level: 'warn', message: '不能投票给自己' } };
+        }
+        if (state.pkCandidates && !state.pkCandidates.includes(targetId)) {
+          return { state, toast: { level: 'warn', message: 'PK 轮只能投给平票候选人' } };
+        }
+
+        const nextVotes = {
+          ...state.currentVotes,
+          [context.playerId]: targetId
+        };
+
+        const updatedState: UndercoverServerState = {
+          ...state,
+          currentVotes: nextVotes
+        };
+
+        const eligibleVoters = state.alivePlayerIds.filter((voterId) => {
+          const pool = state.pkCandidates ?? state.alivePlayerIds;
+          return pool.some((cid) => cid !== voterId);
+        });
+
+        const allVoted = eligibleVoters.every((vid) => Boolean(nextVotes[vid]));
+        if (allVoted) {
+          const resolved = resolveVotingRound(updatedState);
+          return {
+            state: resolved.nextState,
+            ended: resolved.ended,
+            toast: resolved.toast
+          };
+        }
+
+        return { state: updatedState };
+      }
+
+      case 'finalize-voting': {
+        if (!context.isAdmin) {
+          return { state, toast: { level: 'warn', message: '仅房主可提前结算投票' } };
+        }
+        if (state.stage !== 'voting') {
+          return { state };
+        }
+        const resolved = resolveVotingRound(state);
+        return {
+          state: resolved.nextState,
+          ended: resolved.ended,
+          toast: resolved.toast
+        };
+      }
+
+      case 'start-pk-voting': {
+        if (!context.isAdmin) {
+          return { state, toast: { level: 'warn', message: '仅房主可开启 PK 投票' } };
+        }
+        if (state.stage !== 'vote-result' || !state.pkCandidates || state.pkCandidates.length < 2) {
+          return { state };
+        }
+        return {
+          state: {
+            ...state,
+            stage: 'voting',
+            currentVotes: {}
+          },
+          toast: { level: 'warn', message: '平票 PK 投票开始！请从平票玩家中选出一人' }
+        };
+      }
+
+      case 'next-round': {
+        if (!context.isAdmin) {
+          return { state, toast: { level: 'warn', message: '仅房主可进入下一轮' } };
+        }
+        if (state.stage !== 'vote-result' || (state.pkCandidates && state.pkCandidates.length >= 2)) {
+          return { state };
+        }
+        const nextRound = state.round + 1;
+        return {
+          state: {
+            ...state,
+            stage: 'speaking',
+            round: nextRound,
+            speakerOrder: shuffle(state.alivePlayerIds),
+            currentSpeakerIndex: 0,
+            pkCandidates: null,
+            currentVotes: {}
+          },
+          toast: { level: 'info', message: `进入第 ${nextRound} 轮发言` }
+        };
+      }
+
+      case 'submit-blank-guess': {
+        if (state.stage !== 'blank-guess' || !state.pendingBlankPlayerId) {
+          return { state };
+        }
+        if (context.playerId !== state.pendingBlankPlayerId) {
+          return { state, toast: { level: 'warn', message: '仅当前出局的白板可提交猜词' } };
+        }
+        const guess =
+          action.payload && typeof action.payload === 'object'
+            ? String((action.payload as { guess?: unknown }).guess ?? '').trim()
+            : '';
+
+        if (!guess) {
+          return { state, toast: { level: 'warn', message: '请输入你猜测的平民词' } };
+        }
+
+        const correct = guess.toLowerCase() === state.civilianWord.trim().toLowerCase();
+        const updatedHistory = [...state.history];
+        const lastIdx = updatedHistory.length - 1;
+        const guessInfo = {
+          playerId: state.pendingBlankPlayerId,
+          guess,
+          correct
+        };
+        if (lastIdx >= 0 && updatedHistory[lastIdx]) {
+          updatedHistory[lastIdx] = {
+            ...updatedHistory[lastIdx]!,
+            blankGuess: guessInfo
+          };
+        }
+        const updatedLast =
+          state.lastRoundResult ? { ...state.lastRoundResult, blankGuess: guessInfo } : null;
+
+        if (correct) {
+          return {
+            state: {
+              ...state,
+              stage: 'finished',
+              pendingBlankPlayerId: null,
+              lastRoundResult: updatedLast,
+              history: updatedHistory,
+              winner: 'blank',
+              winReason: `白板猜中了平民词「${state.civilianWord}」，成功逆转翻盘！`
+            },
+            ended: true,
+            toast: {
+              level: 'success',
+              message: `白板猜中「${state.civilianWord}」，逆转获胜！`
+            }
+          };
+        }
+
+        let nextState: UndercoverServerState = {
+          ...state,
+          pendingBlankPlayerId: null,
+          lastRoundResult: updatedLast,
+          history: updatedHistory
+        };
+
+        const outcome = evaluateWinner(nextState);
+        if (outcome) {
+          nextState = {
+            ...nextState,
+            stage: 'finished',
+            winner: outcome.winner,
+            winReason: outcome.winReason
+          };
+          return {
+            state: nextState,
+            ended: true,
+            toast: { level: 'success', message: outcome.winReason }
+          };
+        }
+
+        return {
+          state: {
+            ...nextState,
+            stage: 'vote-result'
+          },
+          toast: { level: 'info', message: `白板猜「${guess}」未命中，游戏继续！` }
+        };
+      }
+
+      case 'skip-blank-guess': {
+        if (!context.isAdmin || state.stage !== 'blank-guess') {
+          return { state };
+        }
+        let nextState: UndercoverServerState = {
+          ...state,
+          pendingBlankPlayerId: null
+        };
+        const outcome = evaluateWinner(nextState);
+        if (outcome) {
+          nextState = {
+            ...nextState,
+            stage: 'finished',
+            winner: outcome.winner,
+            winReason: outcome.winReason
+          };
+          return {
+            state: nextState,
+            ended: true,
+            toast: { level: 'success', message: outcome.winReason }
+          };
+        }
+        return {
+          state: {
+            ...nextState,
+            stage: 'vote-result'
+          },
+          toast: { level: 'info', message: '已跳过白板猜词，可进入下一轮' }
+        };
+      }
+
+      default:
+        return { state };
+    }
   },
 
   projectState(state, playerId) {
     const mine = state.rolesByPlayer[playerId];
-    const isRevealed = state.stage === 'preview-revealed';
+    const eliminatedRoles: Record<string, UndercoverRole> = {};
+    for (const eid of state.eliminatedPlayerIds) {
+      const role = state.rolesByPlayer[eid]?.role;
+      if (role) {
+        eliminatedRoles[eid] = role;
+      }
+    }
 
     const clientState: UndercoverClientState = {
       kind: 'undercover',
       stage: state.stage,
+      round: state.round,
       category: state.category,
+      wordOrigin: state.wordOrigin,
+      allowBlankGuess: state.allowBlankGuess,
       myWord: mine ? mine.word : null,
+      isSelfAlive: state.alivePlayerIds.includes(playerId),
+      isSelfBlankGuessing:
+        state.stage === 'blank-guess' && state.pendingBlankPlayerId === playerId,
+      alivePlayerIds: state.alivePlayerIds,
+      eliminatedPlayerIds: state.eliminatedPlayerIds,
+      eliminatedRoles,
       speakerOrder: state.speakerOrder,
       currentSpeakerId: state.speakerOrder[state.currentSpeakerIndex] ?? null,
-      note: '阶段 1 发牌与视角隔离演示中；完整 AI 出词与投票结算将于阶段 2 接入。'
+      pkCandidates: state.pkCandidates,
+      votedPlayerIds: Object.keys(state.currentVotes),
+      myVoteTargetId: state.currentVotes[playerId] ?? null,
+      pendingBlankPlayerId: state.pendingBlankPlayerId,
+      lastRoundResult: state.lastRoundResult,
+      history: state.history
     };
 
-    if (isRevealed && mine) {
-      clientState.myRoleLabel =
-        mine.role === 'undercover' ? '卧底' : mine.role === 'blank' ? '白板' : '平民';
-      clientState.revealedRoles = state.rolesByPlayer;
+    if (state.stage === 'finished' && state.winner && state.winReason) {
+      clientState.revealedSummary = {
+        civilianWord: state.civilianWord,
+        undercoverWord: state.undercoverWord,
+        rolesByPlayer: state.rolesByPlayer,
+        winner: state.winner,
+        winReason: state.winReason
+      };
     }
 
     return clientState;

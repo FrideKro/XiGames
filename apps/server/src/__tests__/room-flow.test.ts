@@ -46,7 +46,9 @@ describe('XiGames 房间安全底座与端到端流程', () => {
         PORT: '0',
         ADMIN_USERNAME: 'admin',
         ADMIN_PASSWORD: 'secret-party-password',
-        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars'
+        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
       }
     });
     await app.start();
@@ -170,7 +172,7 @@ describe('XiGames 房间安全底座与端到端流程', () => {
       assert.equal(aliceRejoin.ok, true);
       assert.equal(aliceRejoin.data.playerId, aliceJoin.data.playerId);
 
-      // 4. 谁是卧底开局，校验视角隔离（各人只看到自己的词，且没有 revealedRoles）
+      // 4. 谁是卧底开局，校验视角隔离（各人只看到自己的词，且没有 revealedSummary）
       let latestAdminSnap: RoomPublicSnapshot | null = null;
       let latestAliceSnap: RoomPublicSnapshot | null = null;
       let latestBobSnap: RoomPublicSnapshot | null = null;
@@ -197,8 +199,9 @@ describe('XiGames 房间安全底座与端到端流程', () => {
 
       assert.equal(sAdmin.phase, 'playing');
       assert.equal(sAdmin.gameState?.kind, 'undercover');
-      assert.equal(sAlice.gameState?.revealedRoles, undefined);
-      assert.equal(sBob.gameState?.revealedRoles, undefined);
+      assert.equal(sAdmin.gameState?.stage, 'speaking');
+      assert.equal(sAlice.gameState?.revealedSummary, undefined);
+      assert.equal(sBob.gameState?.revealedSummary, undefined);
       assert.ok(sAdmin.gameState?.myWord);
       assert.ok(sAlice.gameState?.myWord);
       assert.ok(sBob.gameState?.myWord);

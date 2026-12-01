@@ -11,6 +11,7 @@ import {
   type RoomPublicSnapshot
 } from '@xigames/shared';
 import { getGameModule, isValidGameId } from '@xigames/games';
+import { makePairKey } from '../db/wordPairRepo.js';
 import {
   generateInviteCode,
   generatePlayerId,
@@ -33,6 +34,8 @@ export interface RoomRecord {
   gameConfig: Record<string, unknown>;
   players: PlayerRecord[];
   gameState: unknown;
+  usedWordPairKeys: Set<string>;
+  usedWordTerms: string[];
   createdAt: number;
   updatedAt: number;
 }
@@ -134,6 +137,8 @@ export class RoomManager {
       gameConfig: parsedConfig.data as Record<string, unknown>,
       players: [],
       gameState: null,
+      usedWordPairKeys: new Set<string>(),
+      usedWordTerms: [],
       createdAt: now,
       updatedAt: now
     };
@@ -501,7 +506,7 @@ export class RoomManager {
     };
   }
 
-  startGame(socketId: string): RoomActionOutcome {
+  validateAdminCanStart(socketId: string): { ok: true; room: RoomRecord } | RoomOperationError {
     const ctx = this.requireAdmin(socketId);
     if ('ok' in ctx) return ctx;
 
@@ -521,26 +526,57 @@ export class RoomManager {
         code: 'TOO_MANY_PLAYERS'
       };
     }
+    return { ok: true, room: ctx.room };
+  }
 
+  private launchGame(
+    room: RoomRecord,
+    seed?: unknown,
+    toastMessage?: string
+  ): RoomActionOutcome {
+    const mod = getGameModule(room.gameId);
     const now = Date.now();
-    ctx.room.gameState = mod.createInitialState({
-      players: activePlayers.map((p) => ({
+
+    if (seed && typeof seed === 'object') {
+      const s = seed as { civilianWord?: unknown; undercoverWord?: unknown };
+      if (typeof s.civilianWord === 'string' && typeof s.undercoverWord === 'string') {
+        room.usedWordPairKeys.add(makePairKey(s.civilianWord, s.undercoverWord));
+        room.usedWordTerms = [...room.usedWordTerms, s.civilianWord, s.undercoverWord].slice(-40);
+      }
+    }
+
+    room.gameState = mod.createInitialState({
+      players: room.players.map((p) => ({
         id: p.id,
         name: p.name,
         avatar: p.avatar,
         isAdmin: p.isAdmin
       })),
-      config: ctx.room.gameConfig,
-      now
+      config: room.gameConfig,
+      now,
+      seed
     });
-    ctx.room.phase = 'playing';
-    ctx.room.updatedAt = now;
+    room.phase = 'playing';
+    room.updatedAt = now;
 
     return {
       ok: true,
-      room: ctx.room,
-      toast: { level: 'success', message: `《${mod.meta.name}》已开始！` }
+      room,
+      toast: { level: 'success', message: toastMessage ?? `《${mod.meta.name}》已开始！` }
     };
+  }
+
+  startGame(socketId: string, seed?: unknown): RoomActionOutcome {
+    const check = this.validateAdminCanStart(socketId);
+    if (!check.ok) return check;
+    return this.launchGame(check.room, seed);
+  }
+
+  restartGame(socketId: string, seed?: unknown): RoomActionOutcome {
+    const check = this.validateAdminCanStart(socketId);
+    if (!check.ok) return check;
+    const mod = getGameModule(check.room.gameId);
+    return this.launchGame(check.room, seed, `《${mod.meta.name}》新一局已开始！`);
   }
 
   returnToLobby(socketId: string): RoomActionOutcome {

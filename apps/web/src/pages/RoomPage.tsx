@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   Crown,
-  Eye,
   Lock,
   Play,
   QrCode,
@@ -34,8 +33,8 @@ import {
 } from '../lib/storage';
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { QrInviteModal } from '../components/QrInviteModal';
-import { SecretCard } from '../components/SecretCard';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { UndercoverView } from '../games/UndercoverView';
 
 export function RoomPage() {
   const { roomId = '' } = useParams();
@@ -467,19 +466,16 @@ export function RoomPage() {
       ) : (
         <section className="space-y-4">
           {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'undercover' && (
-            <UndercoverPreviewView
+            <UndercoverView
               state={snapshot.gameState as UndercoverClientState}
               players={snapshot.players}
+              selfPlayerId={snapshot.selfPlayerId}
               isAdmin={isAdmin}
-              onNextSpeaker={() =>
-                void runSocketCommand((s, ack) =>
-                  s.emit('game:action', { type: 'next-speaker' }, ack)
-                )
+              onAction={(type, payload) =>
+                void runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
               }
-              onToggleReveal={() =>
-                void runSocketCommand((s, ack) =>
-                  s.emit('game:action', { type: 'toggle-reveal' }, ack)
-                )
+              onRestart={() =>
+                void runSocketCommand((s, ack) => s.emit('room:restart', ack))
               }
             />
           )}
@@ -501,7 +497,7 @@ export function RoomPage() {
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                <span>结束演练并返回大厅</span>
+                <span>返回房间大厅</span>
               </button>
               <button
                 type="button"
@@ -587,95 +583,6 @@ export function RoomPage() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function UndercoverPreviewView({
-  state,
-  players,
-  isAdmin,
-  onNextSpeaker,
-  onToggleReveal
-}: {
-  state: UndercoverClientState;
-  players: RoomPublicSnapshot['players'];
-  isAdmin: boolean;
-  onNextSpeaker: () => void;
-  onToggleReveal: () => void;
-}) {
-  const speaker = players.find((p) => p.id === state.currentSpeakerId);
-
-  return (
-    <div className="space-y-4">
-      <div className="cyber-card rounded-2xl px-4 py-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-        <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-          分类：{state.category}
-        </div>
-        <div className="mt-1">{state.note}</div>
-      </div>
-
-      <SecretCard title="你的机密词卡" secretText={state.myWord} />
-
-      <div className="cyber-card rounded-2xl p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              当前发言席
-            </div>
-            <div className="mt-0.5 text-base font-bold">
-              {speaker ? `${speaker.avatar} ${speaker.name}` : '待指定'}
-            </div>
-          </div>
-          {isAdmin && (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={onNextSpeaker}
-                className="rounded-xl px-3 py-2 text-xs font-semibold"
-                style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
-              >
-                下一位发言
-              </button>
-              <button
-                type="button"
-                onClick={onToggleReveal}
-                className="inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-medium"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-              >
-                <Eye className="h-3.5 w-3.5" />
-                <span>{state.stage === 'preview-revealed' ? '收起底牌' : '演示亮牌'}</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {state.revealedRoles && (
-          <div className="mt-3 grid grid-cols-2 gap-2 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
-            {players.map((p) => {
-              const info = state.revealedRoles?.[p.id];
-              return (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between rounded-xl px-2.5 py-1.5 text-xs"
-                  style={{ background: 'var(--bg-elevated)' }}
-                >
-                  <span>
-                    {p.avatar} {p.name}
-                  </span>
-                  <span className="font-semibold" style={{ color: 'var(--accent-gold)' }}>
-                    {info?.role === 'undercover'
-                      ? `卧底(${info.word})`
-                      : info?.role === 'blank'
-                        ? '白板'
-                        : `平民(${info?.word ?? ''})`}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
     </div>
   );
 }

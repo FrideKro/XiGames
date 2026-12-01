@@ -18,6 +18,20 @@ export interface AdminMeResponse {
   defaultUsernameHint: string;
 }
 
+export interface AdminStatsResponse {
+  ok: true;
+  ai: {
+    configured: boolean;
+    model: string;
+    baseUrl: string;
+  };
+  wordPairs: {
+    total: number;
+    builtinCount: number;
+    aiCount: number;
+  };
+}
+
 export interface CreateRoomResponse {
   ok: true;
   room: {
@@ -64,6 +78,9 @@ export const api = {
   },
   listAdminRooms(): Promise<{ ok: true; rooms: AdminRoomSummary[] }> {
     return requestJson('/api/admin/rooms');
+  },
+  getAdminStats(): Promise<AdminStatsResponse> {
+    return requestJson('/api/admin/stats');
   },
   createRoom(payload: {
     title?: string;

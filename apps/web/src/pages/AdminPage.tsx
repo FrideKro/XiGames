@@ -12,7 +12,7 @@ import {
   Users
 } from 'lucide-react';
 import type { AdminRoomSummary, GameId } from '@xigames/shared';
-import { api, type GameCatalogItem } from '../lib/api';
+import { api, type AdminStatsResponse, type GameCatalogItem } from '../lib/api';
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 
@@ -36,11 +36,17 @@ export function AdminPage() {
   const [createError, setCreateError] = useState('');
 
   const [rooms, setRooms] = useState<AdminRoomSummary[]>([]);
+  const [stats, setStats] = useState<AdminStatsResponse | null>(null);
 
   const loadDashboardData = useCallback(async () => {
-    const [gamesRes, roomsRes] = await Promise.all([api.getGames(), api.listAdminRooms()]);
+    const [gamesRes, roomsRes, statsRes] = await Promise.all([
+      api.getGames(),
+      api.listAdminRooms(),
+      api.getAdminStats()
+    ]);
     setGames(gamesRes.games);
     setRooms(roomsRes.rooms);
+    setStats(statsRes);
     const first = gamesRes.games.find((g) => g.meta.id === selectedGameId) ?? gamesRes.games[0];
     if (first) {
       setSelectedGameId(first.meta.id);
@@ -241,6 +247,27 @@ export function AdminPage() {
         </div>
       ) : (
         <div className="space-y-6">
+          {stats && (
+            <section className="cyber-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs">
+              <div className="flex items-center gap-2">
+                <Sparkles
+                  className="h-4 w-4"
+                  style={{ color: stats.ai.configured ? 'var(--accent-gold)' : 'var(--text-muted)' }}
+                />
+                <span>
+                  AI 服务：
+                  <strong className="ml-1">
+                    {stats.ai.configured ? `已连接 (${stats.ai.model})` : '未配置 Key（自动使用内置词库）'}
+                  </strong>
+                </span>
+              </div>
+              <div style={{ color: 'var(--text-muted)' }}>
+                卧底词库：<strong style={{ color: 'var(--text-primary)' }}>{stats.wordPairs.total}</strong> 组
+                （内置 {stats.wordPairs.builtinCount} / AI 沉淀 {stats.wordPairs.aiCount}）
+              </div>
+            </section>
+          )}
+
           <section className="cyber-card-glow rounded-3xl p-5">
             <div className="mb-4 flex items-center justify-between">
               <div>

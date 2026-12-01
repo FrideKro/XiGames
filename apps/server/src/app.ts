@@ -12,9 +12,13 @@ import type {
   GameId,
   ServerToClientEvents
 } from '@xigames/shared';
-import { GAME_REGISTRY, getGameWithSchema, isValidGameId } from '@xigames/games';
+import { GAME_REGISTRY, getGameWithSchema, isValidGameId, type UndercoverConfig } from '@xigames/games';
+import { AiService } from './ai/aiService.js';
 import { ADMIN_COOKIE_NAME, AdminAuthService } from './auth/adminAuth.js';
 import { loadServerEnv, type ServerEnv } from './config/env.js';
+import { AppDatabase } from './db/database.js';
+import { seedUndercoverWords } from './db/seedUndercoverWords.js';
+import { WordPairRepo } from './db/wordPairRepo.js';
 import { RoomManager, type RoomRecord } from './rooms/RoomManager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -36,6 +40,8 @@ export interface AppInstance {
   fastify: FastifyInstance;
   io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
   roomManager: RoomManager;
+  wordPairRepo: WordPairRepo;
+  aiService: AiService;
   port: number;
   baseUrl: string;
   start: () => Promise<void>;
@@ -45,10 +51,21 @@ export interface AppInstance {
 export async function createApp(options?: {
   envOverrides?: Record<string, string | undefined>;
   logger?: boolean;
+  aiFetcher?: typeof fetch;
+  aiTimeoutMs?: number;
 }): Promise<AppInstance> {
   const env = loadServerEnv(options?.envOverrides);
+  const database = new AppDatabase(env.databasePath);
+  seedUndercoverWords(database);
+  const wordPairRepo = new WordPairRepo(database);
+  const aiService = new AiService(env, wordPairRepo, {
+    fetcher: options?.aiFetcher,
+    timeoutMs: options?.aiTimeoutMs
+  });
+
   const auth = new AdminAuthService(env);
   const roomManager = new RoomManager();
+  const launchingRooms = new Set<string>();
 
   const fastify = Fastify({
     logger: options?.logger ?? false,
@@ -165,6 +182,18 @@ export async function createApp(options?: {
     return {
       ok: true,
       rooms: roomManager.listAdminRooms()
+    };
+  });
+
+  fastify.get('/api/admin/stats', async (req, reply) => {
+    const verified = auth.verifyRequest(req);
+    if (!verified.valid) {
+      return reply.code(401).send({ ok: false, error: '未登录管理员账号' });
+    }
+    return {
+      ok: true,
+      ai: aiService.getStatus(),
+      wordPairs: wordPairRepo.getStats()
     };
   });
 
@@ -340,15 +369,59 @@ export async function createApp(options?: {
       broadcastToast(res.room, res.toast);
     });
 
-    socket.on('room:start', (ack) => {
-      const res = roomManager.startGame(socket.id);
-      if (!res.ok) {
-        ack?.({ ok: false, error: res.error, code: res.code });
+    async function handleLaunchGame(
+      socketId: string,
+      isRestart: boolean,
+      ack?: (res: { ok: true; data: void } | { ok: false; error: string; code?: string }) => void
+    ) {
+      const check = roomManager.validateAdminCanStart(socketId);
+      if (!check.ok) {
+        ack?.({ ok: false, error: check.error, code: check.code });
         return;
       }
-      ack?.({ ok: true, data: undefined });
-      broadcastRoomSnapshots(res.room);
-      broadcastToast(res.room, res.toast);
+
+      const roomId = check.room.roomId;
+      if (launchingRooms.has(roomId)) {
+        ack?.({ ok: false, error: '正在发牌出词中，请勿重复点击', code: 'LAUNCH_IN_PROGRESS' });
+        return;
+      }
+
+      launchingRooms.add(roomId);
+      try {
+        let seed: unknown;
+        if (check.room.gameId === 'undercover') {
+          const cfg = check.room.gameConfig as Partial<UndercoverConfig>;
+          seed = await aiService.resolveUndercoverWordPair({
+            roomId,
+            wordSource: cfg.wordSource === 'builtin' ? 'builtin' : 'ai',
+            theme: typeof cfg.theme === 'string' ? cfg.theme : '',
+            excludeWords: check.room.usedWordTerms,
+            excludeKeys: check.room.usedWordPairKeys
+          });
+        }
+
+        const res = isRestart
+          ? roomManager.restartGame(socketId, seed)
+          : roomManager.startGame(socketId, seed);
+
+        if (!res.ok) {
+          ack?.({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        ack?.({ ok: true, data: undefined });
+        broadcastRoomSnapshots(res.room);
+        broadcastToast(res.room, res.toast);
+      } finally {
+        launchingRooms.delete(roomId);
+      }
+    }
+
+    socket.on('room:start', (ack) => {
+      void handleLaunchGame(socket.id, false, ack);
+    });
+
+    socket.on('room:restart', (ack) => {
+      void handleLaunchGame(socket.id, true, ack);
     });
 
     socket.on('room:return-lobby', (ack) => {
@@ -408,6 +481,8 @@ export async function createApp(options?: {
     fastify,
     io,
     roomManager,
+    wordPairRepo,
+    aiService,
     get port() {
       return actualPort;
     },
@@ -427,6 +502,7 @@ export async function createApp(options?: {
       roomManager.dispose();
       await io.close();
       await fastify.close();
+      database.close();
     }
   };
 }

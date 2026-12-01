@@ -55,6 +55,9 @@ export interface ClientToServerEvents {
   'room:start': (
     ack: (res: AckResult) => void
   ) => void;
+  'room:restart': (
+    ack: (res: AckResult) => void
+  ) => void;
   'room:return-lobby': (
     ack: (res: AckResult) => void
   ) => void;

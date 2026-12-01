@@ -89,6 +89,7 @@ export interface GameModule<
     players: GamePlayerSeed[];
     config: TConfig;
     now: number;
+    seed?: unknown;
   }) => TState;
   reduce: (
     state: TState,
