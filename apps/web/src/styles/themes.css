@@ -1,0 +1,44 @@
+/* 语义化主题变量：通过 document.documentElement[data-theme] 动态切换 */
+
+:root,
+[data-theme='cyber-board'] {
+  color-scheme: dark;
+  --bg-canvas: #090d16;
+  --bg-surface: rgba(17, 24, 39, 0.86);
+  --bg-elevated: rgba(24, 34, 54, 0.94);
+  --bg-input: rgba(11, 16, 28, 0.9);
+  --border-subtle: rgba(148, 163, 184, 0.18);
+  --border-glow: rgba(34, 211, 238, 0.45);
+  --text-primary: #f1f5f9;
+  --text-muted: #94a3b8;
+  --text-inverse: #06101a;
+  --accent-primary: #22d3ee;
+  --accent-secondary: #f43f5e;
+  --accent-gold: #fbbf24;
+  --accent-success: #34d399;
+  --accent-danger: #fb7185;
+  --grid-color: rgba(34, 211, 238, 0.06);
+  --glow-shadow: 0 0 28px -8px rgba(34, 211, 238, 0.35);
+  --card-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.72);
+}
+
+[data-theme='warm-tabletop'] {
+  color-scheme: light;
+  --bg-canvas: #f5efe6;
+  --bg-surface: rgba(255, 252, 246, 0.94);
+  --bg-elevated: #ffffff;
+  --bg-input: #f8f3eb;
+  --border-subtle: rgba(120, 82, 48, 0.18);
+  --border-glow: rgba(180, 83, 9, 0.42);
+  --text-primary: #2b1e16;
+  --text-muted: #786050;
+  --text-inverse: #fffaf5;
+  --accent-primary: #c2410c;
+  --accent-secondary: #0f766e;
+  --accent-gold: #b45309;
+  --accent-success: #15803d;
+  --accent-danger: #be123c;
+  --grid-color: rgba(120, 82, 48, 0.055);
+  --glow-shadow: 0 12px 28px -12px rgba(194, 65, 12, 0.28);
+  --card-shadow: 0 14px 32px -16px rgba(66, 40, 20, 0.22);
+}

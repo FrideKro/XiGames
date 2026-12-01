@@ -1,0 +1,16 @@
+{
+  "name": "xigames",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.22.0"
+  },
+  "packageManager": "pnpm@12.6.0",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @xigames/server --filter @xigames/web dev",
+    "build": "pnpm --filter @xigames/shared build && pnpm --filter @xigames/games build && pnpm --filter @xigames/server build && pnpm --filter @xigames/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @xigames/server test"
+  }
+}

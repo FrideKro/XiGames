@@ -1,0 +1,75 @@
+import type { GameId } from './game-types.js';
+import type { RoomPublicSnapshot } from './room-types.js';
+
+export type AckResult<T = void> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; code?: string };
+
+export interface JoinRoomPayload {
+  inviteCode?: string;
+  roomId?: string;
+  name?: string;
+  avatar?: string;
+  reconnectToken?: string;
+}
+
+export interface JoinRoomSuccess {
+  roomId: string;
+  playerId: string;
+  reconnectToken: string;
+  snapshot: RoomPublicSnapshot;
+}
+
+export interface ClientToServerEvents {
+  'room:join': (
+    payload: JoinRoomPayload,
+    ack: (res: AckResult<JoinRoomSuccess>) => void
+  ) => void;
+  'room:update-profile': (
+    payload: { name: string; avatar: string },
+    ack: (res: AckResult) => void
+  ) => void;
+  'room:toggle-ready': (
+    payload: { ready: boolean },
+    ack: (res: AckResult) => void
+  ) => void;
+  'room:update-config': (
+    payload: { config: Record<string, unknown> },
+    ack: (res: AckResult) => void
+  ) => void;
+  'room:switch-game': (
+    payload: { gameId: GameId; config?: Record<string, unknown> },
+    ack: (res: AckResult) => void
+  ) => void;
+  'room:toggle-lock': (
+    payload: { locked: boolean },
+    ack: (res: AckResult) => void
+  ) => void;
+  'room:reset-invite': (
+    ack: (res: AckResult<{ inviteCode: string }>) => void
+  ) => void;
+  'room:kick': (
+    payload: { targetPlayerId: string },
+    ack: (res: AckResult) => void
+  ) => void;
+  'room:start': (
+    ack: (res: AckResult) => void
+  ) => void;
+  'room:return-lobby': (
+    ack: (res: AckResult) => void
+  ) => void;
+  'game:action': (
+    payload: { type: string; payload?: unknown },
+    ack: (res: AckResult) => void
+  ) => void;
+}
+
+export interface ServerToClientEvents {
+  'room:snapshot': (snapshot: RoomPublicSnapshot) => void;
+  'room:kicked': (payload: { reason: string }) => void;
+  'room:closed': (payload: { reason: string }) => void;
+  'room:toast': (payload: {
+    level: 'info' | 'warn' | 'error' | 'success';
+    message: string;
+  }) => void;
+}

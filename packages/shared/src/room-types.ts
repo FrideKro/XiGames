@@ -1,0 +1,107 @@
+import type { GameId } from './game-types.js';
+
+export type RoomPhase = 'lobby' | 'playing' | 'ended';
+
+export interface PlayerPublic {
+  id: string;
+  name: string;
+  avatar: string;
+  isAdmin: boolean;
+  ready: boolean;
+  online: boolean;
+  joinedAt: number;
+}
+
+export interface RoomPublicSnapshot<TClientGameState = unknown> {
+  roomId: string;
+  title: string;
+  phase: RoomPhase;
+  locked: boolean;
+  gameId: GameId;
+  gameConfig: Record<string, unknown>;
+  players: PlayerPublic[];
+  selfPlayerId: string;
+  isSelfAdmin: boolean;
+  inviteCode?: string;
+  gameState: TClientGameState | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface InviteCheckResponse {
+  valid: boolean;
+  reason?: string;
+  roomId?: string;
+  roomTitle?: string;
+  gameId?: GameId;
+  gameName?: string;
+  playerCount?: number;
+  maxPlayers?: number;
+  locked?: boolean;
+}
+
+export interface AdminRoomSummary {
+  roomId: string;
+  title: string;
+  gameId: GameId;
+  gameName: string;
+  phase: RoomPhase;
+  locked: boolean;
+  inviteCode: string;
+  playerCount: number;
+  onlineCount: number;
+  maxPlayers: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export const AVATAR_PRESETS = [
+  '🦊',
+  '🐱',
+  '🐼',
+  '🦉',
+  '🐺',
+  '🐸',
+  '🦄',
+  '🐙',
+  '👾',
+  '🤖',
+  '🕵️',
+  '🎭'
+] as const;
+
+const NICKNAME_ADJECTIVES = [
+  '霓虹',
+  '赛博',
+  '潜行',
+  '机智',
+  '迷雾',
+  '夜行',
+  '量子',
+  '幽灵',
+  '星际',
+  '摸鱼'
+] as const;
+
+const NICKNAME_NOUNS = [
+  '侦探',
+  '猫头鹰',
+  '卧底',
+  '狐狸',
+  '领航员',
+  '玩家',
+  '卡牌师',
+  '黑客',
+  '赌徒',
+  '路人'
+] as const;
+
+export function generateRandomNickname(): string {
+  const adj = NICKNAME_ADJECTIVES[Math.floor(Math.random() * NICKNAME_ADJECTIVES.length)] ?? '霓虹';
+  const noun = NICKNAME_NOUNS[Math.floor(Math.random() * NICKNAME_NOUNS.length)] ?? '玩家';
+  return `${adj}${noun}`;
+}
+
+export function pickRandomAvatar(): string {
+  return AVATAR_PRESETS[Math.floor(Math.random() * AVATAR_PRESETS.length)] ?? '🦊';
+}
