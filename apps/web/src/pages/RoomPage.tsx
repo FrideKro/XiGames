@@ -34,6 +34,8 @@ import {
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { QrInviteModal } from '../components/QrInviteModal';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { BluffView } from '../games/BluffView';
+import { TurtleSoupView, type ActiveStreamState } from '../games/TurtleSoupView';
 import { UndercoverView } from '../games/UndercoverView';
 
 export function RoomPage() {
@@ -55,6 +57,7 @@ export function RoomPage() {
   const [qrOpen, setQrOpen] = useState(showQrInitial);
   const [switchModalOpen, setSwitchModalOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
+  const [streamState, setStreamState] = useState<ActiveStreamState | null>(null);
 
   const showToast = useCallback((level: string, message: string) => {
     setToast({ level, message });
@@ -121,6 +124,19 @@ export function RoomPage() {
       setSnapshot(next);
     });
 
+    socket.on('game:stream', (payload) => {
+      if (payload.status === 'done') {
+        setStreamState(null);
+      } else {
+        setStreamState({
+          streamId: payload.streamId,
+          label: payload.label,
+          text: payload.text,
+          status: payload.status
+        });
+      }
+    });
+
     socket.on('room:toast', (msg) => {
       showToast(msg.level, msg.message);
     });
@@ -155,13 +171,15 @@ export function RoomPage() {
 
   const runSocketCommand = async <T = void>(
     fn: (s: TypedSocket, ack: (res: { ok: true; data: T } | { ok: false; error: string }) => void) => void
-  ) => {
+  ): Promise<boolean> => {
     const s = socketRef.current;
-    if (!s) return;
+    if (!s) return false;
     try {
       await emitAck<T>((ack) => fn(s, ack));
+      return true;
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : '操作失败');
+      return false;
     }
   };
 
@@ -481,11 +499,32 @@ export function RoomPage() {
           )}
 
           {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'turtle-soup' && (
-            <TurtleSoupPreviewView state={snapshot.gameState as TurtleSoupClientState} />
+            <TurtleSoupView
+              state={snapshot.gameState as TurtleSoupClientState}
+              players={snapshot.players}
+              isAdmin={isAdmin}
+              streamState={streamState}
+              onAction={(type, payload) =>
+                runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+              }
+              onRestart={() =>
+                void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+              }
+            />
           )}
 
           {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'bluff' && (
-            <BluffPreviewView state={snapshot.gameState as BluffClientState} />
+            <BluffView
+              state={snapshot.gameState as BluffClientState}
+              players={snapshot.players}
+              isAdmin={isAdmin}
+              onAction={(type, payload) =>
+                runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+              }
+              onRestart={() =>
+                void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+              }
+            />
           )}
 
           {isAdmin && (
@@ -583,57 +622,6 @@ export function RoomPage() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function TurtleSoupPreviewView({ state }: { state: TurtleSoupClientState }) {
-  return (
-    <div className="cyber-card-glow rounded-3xl p-5 space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-base font-extrabold">{state.title}</h3>
-        <span className="rounded-full border px-2.5 py-0.5 text-xs" style={{ borderColor: 'var(--border-glow)', color: 'var(--accent-primary)' }}>
-          剩余提示：{state.remainingHints}
-        </span>
-      </div>
-      <p className="rounded-2xl border p-4 text-sm leading-relaxed" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}>
-        {state.surface}
-      </p>
-      <div className="space-y-2">
-        {state.sampleLog.map((item, idx) => (
-          <div key={idx} className="rounded-xl border p-3 text-xs" style={{ borderColor: 'var(--border-subtle)' }}>
-            <div className="font-semibold">问：{item.question}</div>
-            <div className="mt-1" style={{ color: 'var(--accent-primary)' }}>
-              AI 裁判：{item.verdict}
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-        {state.note}
-      </div>
-    </div>
-  );
-}
-
-function BluffPreviewView({ state }: { state: BluffClientState }) {
-  return (
-    <div className="cyber-card-glow rounded-3xl p-5 space-y-4">
-      <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
-        <span>
-          第 {state.currentRound} / {state.totalRounds} 轮
-        </span>
-        <span>编造限时 {state.writeSeconds}s</span>
-      </div>
-      <div>
-        <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--accent-gold)' }}>
-          {state.promptTitle}
-        </div>
-        <h3 className="mt-1 text-lg font-extrabold">{state.promptQuestion}</h3>
-      </div>
-      <div className="rounded-2xl border border-dashed p-4 text-xs" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
-        {state.note}
-      </div>
     </div>
   );
 }

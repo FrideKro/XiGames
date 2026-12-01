@@ -1,14 +1,53 @@
 import { z } from 'zod';
 import type { ServerEnv } from '../config/env.js';
+import type { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
+import type { BluffQuestionCategory } from '../db/seedBluffQuestions.js';
+import type { SoupGenre } from '../db/seedTurtleSoups.js';
+import type { TurtleSoupRepo } from '../db/turtleSoupRepo.js';
 import { makePairKey, type WordPairRepo } from '../db/wordPairRepo.js';
 
-export type WordOrigin = 'ai' | 'builtin' | 'ai-fallback';
+export type ContentOrigin = 'ai' | 'builtin' | 'ai-fallback';
 
 export interface ResolvedUndercoverWords {
   civilianWord: string;
   undercoverWord: string;
   category: string;
-  wordOrigin: WordOrigin;
+  wordOrigin: ContentOrigin;
+}
+
+export interface ResolvedTurtleSoup {
+  title: string;
+  surface: string;
+  truth: string;
+  keyClues: string[];
+  genre: SoupGenre;
+  origin: ContentOrigin;
+}
+
+export type SoupVerdict = 'yes' | 'no' | 'irrelevant' | 'partial';
+
+export interface JudgeSoupResult {
+  verdict: SoupVerdict;
+  reply: string;
+  matchedClue?: string;
+  usedAi: boolean;
+}
+
+export interface EvaluateSoupGuessResult {
+  solved: boolean;
+  score: number;
+  feedback: string;
+  usedAi: boolean;
+}
+
+export interface ResolvedBluffQuestions {
+  questions: Array<{
+    promptTitle: string;
+    question: string;
+    realAnswer: string;
+    questionType: BluffQuestionCategory;
+  }>;
+  origin: ContentOrigin;
 }
 
 const aiWordPairSchema = z.object({
@@ -17,10 +56,35 @@ const aiWordPairSchema = z.object({
   category: z.string().trim().min(1).max(20)
 });
 
-const RATE_WINDOW_MS = 60_000;
-const MAX_CALLS_PER_ROOM_WINDOW = 6;
+const aiTurtleSoupSchema = z.object({
+  title: z.string().trim().min(2).max(24),
+  surface: z.string().trim().min(12).max(260),
+  truth: z.string().trim().min(12).max(400),
+  keyClues: z.array(z.string().trim().min(2).max(80)).min(2).max(5)
+});
 
-function extractJsonObject(rawText: string): unknown {
+const aiSoupGuessSchema = z.object({
+  solved: z.boolean(),
+  score: z.number().min(0).max(100),
+  feedback: z.string().trim().min(2).max(160)
+});
+
+const aiBluffQuestionSchema = z.object({
+  promptTitle: z.string().trim().min(2).max(20),
+  question: z.string().trim().min(6).max(120),
+  realAnswer: z.string().trim().min(4).max(60),
+  questionType: z.enum(['rare-word', 'trivia']).default('trivia')
+});
+
+const aiBluffListSchema = z.object({
+  questions: z.array(aiBluffQuestionSchema).min(1).max(10)
+});
+
+const RATE_WINDOW_MS = 60_000;
+const MAX_GENERATION_PER_WINDOW = 6;
+const MAX_JUDGE_PER_WINDOW = 30;
+
+function extractJsonValue(rawText: string): unknown {
   const trimmed = rawText.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
   const candidate = fenced ? fenced[1]!.trim() : trimmed;
@@ -37,22 +101,123 @@ function extractJsonObject(rawText: string): unknown {
   }
 }
 
+function normalizeVerdict(raw: string): SoupVerdict {
+  const v = raw.trim().toLowerCase();
+  if (v === 'yes' || v.includes('是') && !v.includes('不是') && !v.includes('部分')) return 'yes';
+  if (v === 'partial' || v.includes('部分') || v.includes('接近')) return 'partial';
+  if (v === 'irrelevant' || v.includes('无关')) return 'irrelevant';
+  if (v === 'no' || v.includes('否') || v.includes('不是')) return 'no';
+  return 'irrelevant';
+}
+
+function parseJudgeOutput(
+  rawText: string,
+  knownClues: string[]
+): { verdict: SoupVerdict; reply: string; matchedClue?: string } {
+  const trimmed = rawText.trim();
+
+  // 兼容 JSON 格式回包
+  if (trimmed.startsWith('{') || trimmed.includes('```json')) {
+    try {
+      const obj = extractJsonValue(trimmed) as {
+        verdict?: unknown;
+        reply?: unknown;
+        matchedClue?: unknown;
+      };
+      const verdict = normalizeVerdict(String(obj.verdict ?? 'irrelevant'));
+      const reply = String(obj.reply ?? '').trim() || '请换个方向继续提问。';
+      const clueRaw = typeof obj.matchedClue === 'string' ? obj.matchedClue.trim() : '';
+      return {
+        verdict,
+        reply: reply.slice(0, 80),
+        ...(clueRaw && clueRaw.toUpperCase() !== 'NONE' ? { matchedClue: clueRaw } : {})
+      };
+    } catch {
+      // fall through to line parser
+    }
+  }
+
+  let verdictRaw = '';
+  let clueRaw = '';
+  let replyRaw = '';
+
+  const lines = trimmed.split(/\r?\n/);
+  for (const line of lines) {
+    const upper = line.trim();
+    if (/^VERDICT\s*[:：]/i.test(upper)) {
+      verdictRaw = upper.replace(/^VERDICT\s*[:：]/i, '').trim();
+    } else if (/^CLUE\s*[:：]/i.test(upper)) {
+      clueRaw = upper.replace(/^CLUE\s*[:：]/i, '').trim();
+    } else if (/^REPLY\s*[:：]/i.test(upper)) {
+      replyRaw = upper.replace(/^REPLY\s*[:：]/i, '').trim();
+    } else if (replyRaw) {
+      replyRaw = `${replyRaw} ${upper}`.trim();
+    }
+  }
+
+  const verdict = normalizeVerdict(verdictRaw || trimmed);
+  const reply = (replyRaw || trimmed.replace(/VERDICT.*|CLUE.*/gi, '').trim() || '继续推理！').slice(
+    0,
+    80
+  );
+
+  let matchedClue: string | undefined;
+  if (clueRaw && clueRaw.toUpperCase() !== 'NONE' && clueRaw !== '无') {
+    matchedClue =
+      knownClues.find((c) => c.includes(clueRaw) || clueRaw.includes(c)) ?? clueRaw;
+  }
+
+  return {
+    verdict,
+    reply,
+    ...(matchedClue ? { matchedClue } : {})
+  };
+}
+
+function extractBigrams(text: string): Set<string> {
+  const clean = text.replace(/[\s，。？！、：“”"'（）()《》【】\[\],.!?:;]/g, '').toLowerCase();
+  const grams = new Set<string>();
+  for (let i = 0; i < clean.length - 1; i += 1) {
+    grams.add(clean.slice(i, i + 2));
+  }
+  return grams;
+}
+
+function localKeywordOverlap(query: string, target: string): number {
+  const qGrams = extractBigrams(query);
+  const tGrams = extractBigrams(target);
+  if (qGrams.size === 0 || tGrams.size === 0) return 0;
+  let hits = 0;
+  for (const g of qGrams) {
+    if (tGrams.has(g)) hits += 1;
+  }
+  return hits;
+}
+
 export class AiService {
   private readonly env: ServerEnv;
-  private readonly repo: WordPairRepo;
+  private readonly wordPairs: WordPairRepo;
+  private readonly turtleSoups: TurtleSoupRepo;
+  private readonly bluffQuestions: BluffQuestionRepo;
   private readonly fetcher: typeof fetch;
   private readonly timeoutMs: number;
-  private readonly roomRateMap = new Map<string, number[]>();
+  private readonly rateBuckets = new Map<string, number[]>();
 
   constructor(
     env: ServerEnv,
-    repo: WordPairRepo,
+    repos: {
+      wordPairs: WordPairRepo;
+      turtleSoups: TurtleSoupRepo;
+      bluffQuestions: BluffQuestionRepo;
+    },
     options?: { fetcher?: typeof fetch; timeoutMs?: number }
   ) {
     this.env = env;
-    this.repo = repo;
+    this.wordPairs = repos.wordPairs;
+    this.turtleSoups = repos.turtleSoups;
+    this.bluffQuestions = repos.bluffQuestions;
     this.fetcher = options?.fetcher ?? fetch;
-    this.timeoutMs = options?.timeoutMs ?? 8000;
+    this.timeoutMs = options?.timeoutMs ?? 10_000;
   }
 
   getStatus(): { configured: boolean; model: string; baseUrl: string } {
@@ -63,116 +228,25 @@ export class AiService {
     };
   }
 
-  private consumeRoomQuota(roomId: string, now = Date.now()): boolean {
-    const timestamps = this.roomRateMap.get(roomId) ?? [];
+  private consumeQuota(bucketKey: string, maxPerWindow: number, now = Date.now()): boolean {
+    const timestamps = this.rateBuckets.get(bucketKey) ?? [];
     const recent = timestamps.filter((ts) => now - ts < RATE_WINDOW_MS);
-    if (recent.length >= MAX_CALLS_PER_ROOM_WINDOW) {
-      this.roomRateMap.set(roomId, recent);
+    if (recent.length >= maxPerWindow) {
+      this.rateBuckets.set(bucketKey, recent);
       return false;
     }
     recent.push(now);
-    this.roomRateMap.set(roomId, recent);
+    this.rateBuckets.set(bucketKey, recent);
     return true;
   }
 
-  private pickFromRepo(params: {
-    theme: string;
-    excludeKeys: Set<string>;
-    origin: WordOrigin;
-  }): ResolvedUndercoverWords {
-    const picked = this.repo.pickWordPair({
-      theme: params.theme,
-      excludeKeys: params.excludeKeys
-    });
-    if (picked) {
-      return {
-        civilianWord: picked.civilianWord,
-        undercoverWord: picked.undercoverWord,
-        category: picked.category,
-        wordOrigin: params.origin
-      };
-    }
-
-    return {
-      civilianWord: '珍珠奶茶',
-      undercoverWord: '芝士奶盖',
-      category: '日常饮品',
-      wordOrigin: params.origin
-    };
-  }
-
-  async resolveUndercoverWordPair(params: {
-    roomId: string;
-    wordSource: 'ai' | 'builtin';
-    theme: string;
-    excludeWords: string[];
-    excludeKeys: Set<string>;
-  }): Promise<ResolvedUndercoverWords> {
-    const { roomId, wordSource, theme, excludeWords, excludeKeys } = params;
-
-    if (wordSource !== 'ai' || !this.env.aiApiKey.trim()) {
-      return this.pickFromRepo({ theme, excludeKeys, origin: 'builtin' });
-    }
-
-    if (!this.consumeRoomQuota(roomId)) {
-      return this.pickFromRepo({ theme, excludeKeys, origin: 'ai-fallback' });
-    }
-
-    try {
-      const generated = await this.requestUndercoverFromAi({
-        theme,
-        excludeWords,
-        excludeKeys
-      });
-
-      this.repo.saveAiWordPair({
-        civilianWord: generated.civilianWord,
-        undercoverWord: generated.undercoverWord,
-        category: generated.category,
-        theme
-      });
-
-      return {
-        ...generated,
-        wordOrigin: 'ai'
-      };
-    } catch (err) {
-      console.warn(
-        '[XiGames AI] 卧底出词失败，已降级至本地精选词库:',
-        err instanceof Error ? err.message : String(err)
-      );
-      return this.pickFromRepo({ theme, excludeKeys, origin: 'ai-fallback' });
-    }
-  }
-
-  private async requestUndercoverFromAi(params: {
-    theme: string;
-    excludeWords: string[];
-    excludeKeys: Set<string>;
-  }): Promise<{ civilianWord: string; undercoverWord: string; category: string }> {
+  private async requestChatCompletion(params: {
+    messages: Array<{ role: 'system' | 'user'; content: string }>;
+    temperature?: number;
+    maxTokens?: number;
+  }): Promise<string> {
     const baseUrl = this.env.aiBaseUrl.replace(/\/+$/, '');
-    const endpoint = `${baseUrl}/chat/completions`;
-    const themeLabel = params.theme.trim() || '日常聚会热门';
-    const recentExclude = params.excludeWords.slice(-20).join('、');
-
-    const systemPrompt = [
-      '你是中文聚会游戏《谁是卧底》的出题官。',
-      '请生成一组非常适合 4-6 人线下聚会描述博弈的近似词对。',
-      '要求：',
-      '1. 两个词必须属于同一大类、日常常见且容易混淆，但存在可以含蓄描述的差异。',
-      '2. 每个词长度控制在 2 到 10 个汉字或常见英文单词内，禁止两个词完全相同或互相包含。',
-      '3. 严格仅输出一行合法 JSON，不要输出任何解释或额外文本，格式为：',
-      '{"civilianWord":"平民词","undercoverWord":"卧底词","category":"所属分类"}'
-    ].join('\n');
-
-    const userPrompt = [
-      `出题主题偏好：${themeLabel}`,
-      recentExclude ? `本房间已用过以下词语，请务必避开：${recentExclude}` : ''
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    const response = await this.fetcher(endpoint, {
+    const response = await this.fetcher(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -180,12 +254,9 @@ export class AiService {
       },
       body: JSON.stringify({
         model: this.env.aiModel,
-        temperature: 0.9,
-        max_tokens: 180,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt }
-        ]
+        temperature: params.temperature ?? 0.85,
+        max_tokens: params.maxTokens ?? 400,
+        messages: params.messages
       }),
       signal: AbortSignal.timeout(this.timeoutMs)
     });
@@ -201,23 +272,616 @@ export class AiService {
     if (!content) {
       throw new Error('AI 响应内容为空');
     }
+    return content;
+  }
 
-    const rawJson = extractJsonObject(content);
-    const parsed = aiWordPairSchema.parse(rawJson);
+  private async requestStreamingChatCompletion(
+    params: {
+      messages: Array<{ role: 'system' | 'user'; content: string }>;
+      temperature?: number;
+      maxTokens?: number;
+    },
+    onFullContentProgress?: (fullContentSoFar: string) => void
+  ): Promise<string> {
+    const baseUrl = this.env.aiBaseUrl.replace(/\/+$/, '');
+    const response = await this.fetcher(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${this.env.aiApiKey}`
+      },
+      body: JSON.stringify({
+        model: this.env.aiModel,
+        stream: true,
+        temperature: params.temperature ?? 0.3,
+        max_tokens: params.maxTokens ?? 180,
+        messages: params.messages
+      }),
+      signal: AbortSignal.timeout(this.timeoutMs)
+    });
 
-    const w1 = parsed.civilianWord;
-    const w2 = parsed.undercoverWord;
-    if (w1.toLowerCase() === w2.toLowerCase() || w1.includes(w2) || w2.includes(w1)) {
-      throw new Error('AI 返回词对过于重合');
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
     }
-    if (params.excludeKeys.has(makePairKey(w1, w2))) {
-      throw new Error('AI 返回词对与本房间历史重复');
+
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!contentType.includes('text/event-stream') || !response.body) {
+      const body = (await response.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const content = body.choices?.[0]?.message?.content ?? '';
+      if (!content) throw new Error('AI 响应内容为空');
+      onFullContentProgress?.(content);
+      return content;
     }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let fullText = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+
+        try {
+          const parsed = JSON.parse(payload) as {
+            choices?: Array<{
+              delta?: { content?: string };
+              message?: { content?: string };
+            }>;
+          };
+          const piece =
+            parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content ?? '';
+          if (piece) {
+            fullText += piece;
+            onFullContentProgress?.(fullText);
+          }
+        } catch {
+          // ignore malformed SSE chunk
+        }
+      }
+    }
+
+    if (!fullText.trim()) {
+      throw new Error('AI 流式响应为空');
+    }
+    return fullText;
+  }
+
+  // -------------------- 1. 谁是卧底 --------------------
+
+  async resolveUndercoverWordPair(params: {
+    roomId: string;
+    wordSource: 'ai' | 'builtin';
+    theme: string;
+    excludeWords: string[];
+    excludeKeys: Set<string>;
+  }): Promise<ResolvedUndercoverWords> {
+    const { roomId, wordSource, theme, excludeWords, excludeKeys } = params;
+
+    if (wordSource !== 'ai' || !this.env.aiApiKey.trim()) {
+      return this.pickUndercoverFromRepo(theme, excludeKeys, 'builtin');
+    }
+
+    if (!this.consumeQuota(`gen:${roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return this.pickUndercoverFromRepo(theme, excludeKeys, 'ai-fallback');
+    }
+
+    try {
+      const themeLabel = theme.trim() || '日常聚会热门';
+      const recentExclude = excludeWords.slice(-20).join('、');
+
+      const content = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: 180,
+        messages: [
+          {
+            role: 'system',
+            content: [
+              '你是中文聚会游戏《谁是卧底》的出题官。',
+              '请生成一组非常适合 4-6 人线下聚会描述博弈的近似词对。',
+              '要求：',
+              '1. 两个词必须属于同一大类、日常常见且容易混淆，但存在可以含蓄描述的差异。',
+              '2. 每个词长度控制在 2 到 10 个汉字或常见英文单词内，禁止两个词完全相同或互相包含。',
+              '3. 严格仅输出一行合法 JSON，格式：{"civilianWord":"平民词","undercoverWord":"卧底词","category":"所属分类"}'
+            ].join('\n')
+          },
+          {
+            role: 'user',
+            content: [
+              `出题主题偏好：${themeLabel}`,
+              recentExclude ? `本房间已用过以下词语，请务必避开：${recentExclude}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = aiWordPairSchema.parse(extractJsonValue(content));
+      const w1 = parsed.civilianWord;
+      const w2 = parsed.undercoverWord;
+      if (w1.toLowerCase() === w2.toLowerCase() || w1.includes(w2) || w2.includes(w1)) {
+        throw new Error('AI 返回词对过于重合');
+      }
+      if (excludeKeys.has(makePairKey(w1, w2))) {
+        throw new Error('AI 返回词对与本房间历史重复');
+      }
+
+      this.wordPairs.saveAiWordPair({
+        civilianWord: w1,
+        undercoverWord: w2,
+        category: parsed.category,
+        theme
+      });
+
+      return {
+        civilianWord: w1,
+        undercoverWord: w2,
+        category: parsed.category,
+        wordOrigin: 'ai'
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 卧底出词失败，已降级至本地精选词库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return this.pickUndercoverFromRepo(theme, excludeKeys, 'ai-fallback');
+    }
+  }
+
+  private pickUndercoverFromRepo(
+    theme: string,
+    excludeKeys: Set<string>,
+    wordOrigin: ContentOrigin
+  ): ResolvedUndercoverWords {
+    const picked = this.wordPairs.pickWordPair({ theme, excludeKeys });
+    if (picked) {
+      return {
+        civilianWord: picked.civilianWord,
+        undercoverWord: picked.undercoverWord,
+        category: picked.category,
+        wordOrigin
+      };
+    }
+    return {
+      civilianWord: '珍珠奶茶',
+      undercoverWord: '芝士奶盖',
+      category: '日常饮品',
+      wordOrigin
+    };
+  }
+
+  // -------------------- 2. AI 海龟汤 --------------------
+
+  async resolveTurtleSoup(params: {
+    roomId: string;
+    source: 'ai' | 'builtin';
+    genre: SoupGenre;
+    excludeTitles: Set<string>;
+  }): Promise<ResolvedTurtleSoup> {
+    const { roomId, source, genre, excludeTitles } = params;
+
+    if (source !== 'ai' || !this.env.aiApiKey.trim()) {
+      return this.pickSoupFromRepo(genre, excludeTitles, 'builtin');
+    }
+
+    if (!this.consumeQuota(`gen:${roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return this.pickSoupFromRepo(genre, excludeTitles, 'ai-fallback');
+    }
+
+    const genreLabels: Record<SoupGenre, string> = {
+      classic: '本格推理（严密逻辑反转）',
+      urban: '都市日常（生活细节暗藏真相）',
+      thriller: '微恐脑洞（毛骨悚然但科学合理）',
+      comedy: '搞笑反转（意外沙雕结局）'
+    };
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: 650,
+        messages: [
+          {
+            role: 'system',
+            content: [
+              '你是中文情境猜谜游戏《海龟汤》的出题官。',
+              '请创作一道逻辑严密、适合朋友聚会用“是/否/无关”逐步推理出的原创海龟汤。',
+              '严格输出合法 JSON：',
+              '{"title":"汤名","surface":"40-150字悬念汤面","truth":"60-220字完整逻辑自洽汤底","keyClues":["关键线索1","关键线索2","关键线索3"]}'
+            ].join('\n')
+          },
+          {
+            role: 'user',
+            content: [
+              `请创作题材为【${genreLabels[genre]}】的海龟汤。`,
+              excludeTitles.size > 0
+                ? `请避开以下已用汤名或高度雷同的经典故事：${[...excludeTitles].slice(-12).join('、')}`
+                : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = aiTurtleSoupSchema.parse(extractJsonValue(content));
+      if (excludeTitles.has(parsed.title)) {
+        throw new Error('AI 生成汤名重复');
+      }
+
+      this.turtleSoups.saveAiSoup({
+        title: parsed.title,
+        surface: parsed.surface,
+        truth: parsed.truth,
+        keyClues: parsed.keyClues,
+        genre
+      });
+
+      return {
+        title: parsed.title,
+        surface: parsed.surface,
+        truth: parsed.truth,
+        keyClues: parsed.keyClues,
+        genre,
+        origin: 'ai'
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 海龟汤出题失败，已降级本地精选汤库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return this.pickSoupFromRepo(genre, excludeTitles, 'ai-fallback');
+    }
+  }
+
+  private pickSoupFromRepo(
+    genre: SoupGenre,
+    excludeTitles: Set<string>,
+    origin: ContentOrigin
+  ): ResolvedTurtleSoup {
+    const picked = this.turtleSoups.pickSoup({ genre, excludeTitles });
+    if (picked) {
+      return {
+        title: picked.title,
+        surface: picked.surface,
+        truth: picked.truth,
+        keyClues: picked.keyClues,
+        genre: picked.genre,
+        origin
+      };
+    }
+    return {
+      title: '半夜停在 7 楼的电梯',
+      surface:
+        '凌晨两点，加班回家的程序员独自走进电梯按了 12 楼。电梯在 7 楼停下开门，他看了一眼门外立刻疯狂按关门键。第二天这栋楼发生了命案。',
+      truth:
+        '门外是一名男子正搬运一具假装醉酒的尸体准备进电梯，程序员发现女子双脚悬空且地上有拖拽血迹，紧急关门躲过灭口。',
+      keyClues: ['门外不止一个人', '其中一人已经死亡', '程序员看出了尸体异常特征'],
+      genre,
+      origin
+    };
+  }
+
+  async judgeTurtleSoupQuestion(params: {
+    roomId: string;
+    title: string;
+    surface: string;
+    truth: string;
+    keyClues: string[];
+    qaHistory: Array<{ question: string; verdict: SoupVerdict; reply: string }>;
+    question: string;
+    onDelta?: (replySoFar: string) => void;
+  }): Promise<JudgeSoupResult> {
+    const { roomId, title, surface, truth, keyClues, qaHistory, question, onDelta } = params;
+
+    if (
+      this.env.aiApiKey.trim() &&
+      this.consumeQuota(`judge:${roomId}`, MAX_JUDGE_PER_WINDOW)
+    ) {
+      try {
+        const recentQa = qaHistory
+          .slice(-8)
+          .map((q) => `问：${q.question} -> [${q.verdict}] ${q.reply}`)
+          .join('\n');
+
+        const fullText = await this.requestStreamingChatCompletion(
+          {
+            temperature: 0.2,
+            maxTokens: 160,
+            messages: [
+              {
+                role: 'system',
+                content: [
+                  '你是《海龟汤》游戏的严格裁判。你掌握完整汤底和关键线索，只能根据汤底回答玩家的是非问句。',
+                  '绝对不能剧透未问出的汤底细节！',
+                  '必须严格按以下 3 行格式输出：',
+                  'VERDICT: yes 或 no 或 irrelevant 或 partial',
+                  'CLUE: 若该问题直接命中了以下关键线索之一，输出该线索原文；否则输出 NONE',
+                  'REPLY: 不超过 30 字的简短补充，不泄露未问出的真相'
+                ].join('\n')
+              },
+              {
+                role: 'user',
+                content: [
+                  `汤名：${title}`,
+                  `汤面：${surface}`,
+                  `汤底（保密）：${truth}`,
+                  `关键线索列表：\n${keyClues.map((c, i) => `${i + 1}. ${c}`).join('\n')}`,
+                  recentQa ? `近期问答：\n${recentQa}` : '',
+                  `玩家当前提问：${question}`
+                ]
+                  .filter(Boolean)
+                  .join('\n\n')
+              }
+            ]
+          },
+          (fullContentSoFar) => {
+            const match = fullContentSoFar.match(/REPLY\s*[:：]\s*([\s\S]*)$/i);
+            if (match && match[1]) {
+              onDelta?.(match[1].trim());
+            }
+          }
+        );
+
+        const parsed = parseJudgeOutput(fullText, keyClues);
+        onDelta?.(parsed.reply);
+        return {
+          ...parsed,
+          usedAi: true
+        };
+      } catch (err) {
+        console.warn(
+          '[XiGames AI] 海龟汤裁判失败，使用本地关键词兜底判定:',
+          err instanceof Error ? err.message : String(err)
+        );
+      }
+    }
+
+    // 本地关键词兜底裁判
+    let bestClue: string | undefined;
+    let bestClueScore = 0;
+    for (const clue of keyClues) {
+      const score = localKeywordOverlap(question, clue);
+      if (score > bestClueScore) {
+        bestClueScore = score;
+        bestClue = clue;
+      }
+    }
+    const truthOverlap = localKeywordOverlap(question, truth);
+
+    let verdict: SoupVerdict = 'no';
+    let reply = '本地裁判：方向不太对，可以换个角度提问。';
+    let matchedClue: string | undefined;
+
+    if (bestClueScore >= 2 || truthOverlap >= 3) {
+      verdict = 'yes';
+      reply = '本地裁判：是的！你触及到了非常关键的真相方向。';
+      matchedClue = bestClue;
+    } else if (bestClueScore === 1 || truthOverlap >= 1) {
+      verdict = 'partial';
+      reply = '本地裁判：有一点关系，建议继续沿着这个线索追问细节。';
+    } else if (/天气|颜色|几岁|名字|星期几/.test(question)) {
+      verdict = 'irrelevant';
+      reply = '本地裁判：这与核心案情/真相无关。';
+    }
+
+    onDelta?.(reply);
+    return {
+      verdict,
+      reply,
+      ...(matchedClue ? { matchedClue } : {}),
+      usedAi: false
+    };
+  }
+
+  async evaluateTurtleSoupGuess(params: {
+    roomId: string;
+    surface: string;
+    truth: string;
+    keyClues: string[];
+    guess: string;
+  }): Promise<EvaluateSoupGuessResult> {
+    const { roomId, surface, truth, keyClues, guess } = params;
+
+    if (
+      this.env.aiApiKey.trim() &&
+      this.consumeQuota(`judge:${roomId}`, MAX_JUDGE_PER_WINDOW)
+    ) {
+      try {
+        const content = await this.requestChatCompletion({
+          temperature: 0.2,
+          maxTokens: 200,
+          messages: [
+            {
+              role: 'system',
+              content: [
+                '你是《海龟汤》终局裁判，请比对玩家的还原推理与真实汤底。',
+                '只要玩家命中核心因果与关键反转，即便细节表述不完全一致也应判通关（solved: true, score >= 75）。',
+                '严格输出合法 JSON：{"solved":true或false,"score":0到100整数,"feedback":"不超过60字的点评，未通过时不要直接剧透汤底"}'
+              ].join('\n')
+            },
+            {
+              role: 'user',
+              content: `汤面：${surface}\n真实汤底：${truth}\n关键线索：${keyClues.join('；')}\n玩家推理：${guess}`
+            }
+          ]
+        });
+
+        const parsed = aiSoupGuessSchema.parse(extractJsonValue(content));
+        return {
+          solved: parsed.solved || parsed.score >= 75,
+          score: Math.round(parsed.score),
+          feedback: parsed.feedback,
+          usedAi: true
+        };
+      } catch (err) {
+        console.warn(
+          '[XiGames AI] 海龟汤汤底评估失败，使用本地匹配评估:',
+          err instanceof Error ? err.message : String(err)
+        );
+      }
+    }
+
+    // 本地关键词重合评估兜底
+    const clueHits = keyClues.filter((clue) => localKeywordOverlap(guess, clue) >= 1).length;
+    const truthHits = localKeywordOverlap(guess, truth);
+    const clueRatio = keyClues.length > 0 ? clueHits / keyClues.length : 0;
+    const score = Math.min(100, Math.round(clueRatio * 65 + Math.min(truthHits, 5) * 7));
+    const solved = score >= 55 || clueRatio >= 0.5;
 
     return {
-      civilianWord: w1,
-      undercoverWord: w2,
-      category: parsed.category
+      solved,
+      score,
+      feedback: solved
+        ? '核心因果已命中！成功还原了这碗海龟汤的真相。'
+        : `目前匹配度约 ${score}%，还缺少关键反转细节，请继续提问或补全推理。`,
+      usedAi: false
     };
+  }
+
+  // -------------------- 3. 瞎掰王 --------------------
+
+  async resolveBluffQuestions(params: {
+    roomId: string;
+    count: number;
+    questionType: 'mixed' | 'rare-word' | 'trivia';
+    excludeQuestions: Set<string>;
+  }): Promise<ResolvedBluffQuestions> {
+    const { roomId, count, questionType, excludeQuestions } = params;
+
+    if (!this.env.aiApiKey.trim()) {
+      const picked = this.bluffQuestions.pickQuestions({
+        count,
+        questionType,
+        excludeQuestions
+      });
+      return {
+        questions: picked.map((q) => ({
+          promptTitle: q.promptTitle,
+          question: q.question,
+          realAnswer: q.realAnswer,
+          questionType: q.questionType
+        })),
+        origin: 'builtin'
+      };
+    }
+
+    if (!this.consumeQuota(`gen:${roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      const picked = this.bluffQuestions.pickQuestions({
+        count,
+        questionType,
+        excludeQuestions
+      });
+      return {
+        questions: picked.map((q) => ({
+          promptTitle: q.promptTitle,
+          question: q.question,
+          realAnswer: q.realAnswer,
+          questionType: q.questionType
+        })),
+        origin: 'ai-fallback'
+      };
+    }
+
+    const typeInstruction =
+      questionType === 'rare-word'
+        ? '全部为冷门汉字/生僻古汉语词义猜想'
+        : questionType === 'trivia'
+          ? '全部为真实存在但非常反常识的冷知识问答'
+          : '混合冷门生僻词释义和离谱冷知识问答';
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: 900,
+        messages: [
+          {
+            role: 'system',
+            content: [
+              '你是聚会游戏《瞎掰王》的出题官。',
+              '请生成让普通人第一眼不知道答案、极适合大家胡编乱造混水摸鱼的冷门真题。',
+              '真实答案必须客观真实且精简自然（10-28字，口吻像普通人写的解释，不要太像百科词条）。',
+              '严格输出合法 JSON：',
+              '{"questions":[{"promptTitle":"生僻古词释义或离谱冷知识","question":"题干","realAnswer":"精简真实答案","questionType":"rare-word或trivia"}]}'
+            ].join('\n')
+          },
+          {
+            role: 'user',
+            content: [
+              `请生成 ${count} 道题目，题型要求：${typeInstruction}。`,
+              excludeQuestions.size > 0
+                ? `避开以下已出过的题目：${[...excludeQuestions].slice(-10).join(' | ')}`
+                : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = aiBluffListSchema.parse(extractJsonValue(content));
+      const collected: ResolvedBluffQuestions['questions'] = [];
+      const seen = new Set(excludeQuestions);
+
+      for (const item of parsed.questions) {
+        if (collected.length >= count) break;
+        if (seen.has(item.question)) continue;
+        seen.add(item.question);
+        this.bluffQuestions.saveAiQuestion(item);
+        collected.push(item);
+      }
+
+      if (collected.length < count) {
+        const supplement = this.bluffQuestions.pickQuestions({
+          count: count - collected.length,
+          questionType,
+          excludeQuestions: seen
+        });
+        for (const q of supplement) {
+          collected.push({
+            promptTitle: q.promptTitle,
+            question: q.question,
+            realAnswer: q.realAnswer,
+            questionType: q.questionType
+          });
+        }
+      }
+
+      return {
+        questions: collected,
+        origin: 'ai'
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 瞎掰王出题失败，已降级本地精选冷门题库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      const picked = this.bluffQuestions.pickQuestions({
+        count,
+        questionType,
+        excludeQuestions
+      });
+      return {
+        questions: picked.map((q) => ({
+          promptTitle: q.promptTitle,
+          question: q.question,
+          realAnswer: q.realAnswer,
+          questionType: q.questionType
+        })),
+        origin: 'ai-fallback'
+      };
+    }
   }
 }

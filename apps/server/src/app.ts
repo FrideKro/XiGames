@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,12 +13,24 @@ import type {
   GameId,
   ServerToClientEvents
 } from '@xigames/shared';
-import { GAME_REGISTRY, getGameWithSchema, isValidGameId, type UndercoverConfig } from '@xigames/games';
+import {
+  GAME_REGISTRY,
+  getGameWithSchema,
+  isValidGameId,
+  type BluffConfig,
+  type TurtleSoupConfig,
+  type TurtleSoupServerState,
+  type UndercoverConfig
+} from '@xigames/games';
 import { AiService } from './ai/aiService.js';
 import { ADMIN_COOKIE_NAME, AdminAuthService } from './auth/adminAuth.js';
 import { loadServerEnv, type ServerEnv } from './config/env.js';
+import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { AppDatabase } from './db/database.js';
+import { seedBluffQuestions } from './db/seedBluffQuestions.js';
+import { seedTurtleSoups } from './db/seedTurtleSoups.js';
 import { seedUndercoverWords } from './db/seedUndercoverWords.js';
+import { TurtleSoupRepo } from './db/turtleSoupRepo.js';
 import { WordPairRepo } from './db/wordPairRepo.js';
 import { RoomManager, type RoomRecord } from './rooms/RoomManager.js';
 
@@ -41,6 +54,8 @@ export interface AppInstance {
   io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
   roomManager: RoomManager;
   wordPairRepo: WordPairRepo;
+  turtleSoupRepo: TurtleSoupRepo;
+  bluffQuestionRepo: BluffQuestionRepo;
   aiService: AiService;
   port: number;
   baseUrl: string;
@@ -57,15 +72,28 @@ export async function createApp(options?: {
   const env = loadServerEnv(options?.envOverrides);
   const database = new AppDatabase(env.databasePath);
   seedUndercoverWords(database);
+  seedTurtleSoups(database);
+  seedBluffQuestions(database);
   const wordPairRepo = new WordPairRepo(database);
-  const aiService = new AiService(env, wordPairRepo, {
-    fetcher: options?.aiFetcher,
-    timeoutMs: options?.aiTimeoutMs
-  });
+  const turtleSoupRepo = new TurtleSoupRepo(database);
+  const bluffQuestionRepo = new BluffQuestionRepo(database);
+  const aiService = new AiService(
+    env,
+    {
+      wordPairs: wordPairRepo,
+      turtleSoups: turtleSoupRepo,
+      bluffQuestions: bluffQuestionRepo
+    },
+    {
+      fetcher: options?.aiFetcher,
+      timeoutMs: options?.aiTimeoutMs
+    }
+  );
 
   const auth = new AdminAuthService(env);
   const roomManager = new RoomManager();
   const launchingRooms = new Set<string>();
+  const aiBusyRooms = new Set<string>();
 
   const fastify = Fastify({
     logger: options?.logger ?? false,
@@ -193,7 +221,9 @@ export async function createApp(options?: {
     return {
       ok: true,
       ai: aiService.getStatus(),
-      wordPairs: wordPairRepo.getStats()
+      wordPairs: wordPairRepo.getStats(),
+      turtleSoups: turtleSoupRepo.getStats(),
+      bluffQuestions: bluffQuestionRepo.getStats()
     };
   });
 
@@ -398,6 +428,29 @@ export async function createApp(options?: {
             excludeWords: check.room.usedWordTerms,
             excludeKeys: check.room.usedWordPairKeys
           });
+        } else if (check.room.gameId === 'turtle-soup') {
+          const cfg = check.room.gameConfig as Partial<TurtleSoupConfig>;
+          seed = await aiService.resolveTurtleSoup({
+            roomId,
+            source: cfg.source === 'builtin' ? 'builtin' : 'ai',
+            genre:
+              cfg.genre === 'urban' || cfg.genre === 'thriller' || cfg.genre === 'comedy'
+                ? cfg.genre
+                : 'classic',
+            excludeTitles: check.room.usedTurtleSoupTitles
+          });
+        } else if (check.room.gameId === 'bluff') {
+          const cfg = check.room.gameConfig as Partial<BluffConfig>;
+          const rounds = typeof cfg.rounds === 'number' ? cfg.rounds : 3;
+          seed = await aiService.resolveBluffQuestions({
+            roomId,
+            count: rounds,
+            questionType:
+              cfg.questionType === 'rare-word' || cfg.questionType === 'trivia'
+                ? cfg.questionType
+                : 'mixed',
+            excludeQuestions: check.room.usedBluffQuestions
+          });
         }
 
         const res = isRestart
@@ -435,9 +488,170 @@ export async function createApp(options?: {
       broadcastToast(res.room, res.toast);
     });
 
+    async function handleTurtleSoupAsyncAction(
+      socketId: string,
+      actionType: 'ask-question' | 'submit-guess',
+      payload: unknown,
+      ack?: (res: { ok: true; data: void } | { ok: false; error: string; code?: string }) => void
+    ) {
+      const ctx = roomManager.getGameActionContext(socketId);
+      if (!ctx.ok) {
+        ack?.({ ok: false, error: ctx.error, code: ctx.code });
+        return;
+      }
+
+      const { room, player } = ctx;
+      const soupState = room.gameState as TurtleSoupServerState;
+      if (soupState.stage !== 'investigating') {
+        ack?.({ ok: false, error: '当前海龟汤已揭晓，无法继续提问', code: 'GAME_ENDED' });
+        return;
+      }
+
+      if (aiBusyRooms.has(room.roomId)) {
+        ack?.({ ok: false, error: 'AI 裁判正在判定上一条，请稍候', code: 'AI_BUSY' });
+        return;
+      }
+
+      if (actionType === 'ask-question') {
+        const question =
+          payload && typeof payload === 'object'
+            ? String((payload as { question?: unknown }).question ?? '').trim()
+            : '';
+        if (!question) {
+          ack?.({ ok: false, error: '请输入要向 AI 裁判提问的问题', code: 'EMPTY_QUESTION' });
+          return;
+        }
+        const clippedQuestion = question.slice(0, 120);
+
+        aiBusyRooms.add(room.roomId);
+        const streamId = randomUUID();
+        const label = `${player.name}：${clippedQuestion}`;
+        io.to(room.roomId).emit('game:stream', {
+          streamId,
+          gameId: 'turtle-soup',
+          status: 'start',
+          label,
+          text: ''
+        });
+
+        try {
+          const judged = await aiService.judgeTurtleSoupQuestion({
+            roomId: room.roomId,
+            title: soupState.title,
+            surface: soupState.surface,
+            truth: soupState.truth,
+            keyClues: soupState.keyClues,
+            qaHistory: soupState.qaLog.map((q) => ({
+              question: q.question,
+              verdict: q.verdict,
+              reply: q.reply
+            })),
+            question: clippedQuestion,
+            onDelta: (replySoFar) => {
+              io.to(room.roomId).emit('game:stream', {
+                streamId,
+                gameId: 'turtle-soup',
+                status: 'delta',
+                label,
+                text: replySoFar
+              });
+            }
+          });
+
+          io.to(room.roomId).emit('game:stream', {
+            streamId,
+            gameId: 'turtle-soup',
+            status: 'done',
+            label,
+            text: judged.reply
+          });
+
+          const applied = roomManager.applyInternalGameAction(room.roomId, player.id, {
+            type: 'record-qa',
+            payload: {
+              id: streamId,
+              playerId: player.id,
+              question: clippedQuestion,
+              verdict: judged.verdict,
+              reply: judged.reply,
+              ...(judged.matchedClue ? { matchedClue: judged.matchedClue } : {}),
+              usedAi: judged.usedAi,
+              createdAt: Date.now()
+            }
+          });
+
+          if (!applied.ok) {
+            ack?.({ ok: false, error: applied.error, code: applied.code });
+            return;
+          }
+          ack?.({ ok: true, data: undefined });
+          broadcastRoomSnapshots(applied.room);
+        } finally {
+          aiBusyRooms.delete(room.roomId);
+        }
+        return;
+      }
+
+      // submit-guess
+      const guess =
+        payload && typeof payload === 'object'
+          ? String((payload as { guess?: unknown }).guess ?? '').trim()
+          : '';
+      if (!guess) {
+        ack?.({ ok: false, error: '请输入你的汤底推理', code: 'EMPTY_GUESS' });
+        return;
+      }
+      const clippedGuess = guess.slice(0, 300);
+
+      aiBusyRooms.add(room.roomId);
+      try {
+        const evalRes = await aiService.evaluateTurtleSoupGuess({
+          roomId: room.roomId,
+          surface: soupState.surface,
+          truth: soupState.truth,
+          keyClues: soupState.keyClues,
+          guess: clippedGuess
+        });
+
+        const applied = roomManager.applyInternalGameAction(room.roomId, player.id, {
+          type: 'record-guess',
+          payload: {
+            id: randomUUID(),
+            playerId: player.id,
+            guess: clippedGuess,
+            solved: evalRes.solved,
+            score: evalRes.score,
+            feedback: evalRes.feedback,
+            usedAi: evalRes.usedAi,
+            createdAt: Date.now()
+          }
+        });
+
+        if (!applied.ok) {
+          ack?.({ ok: false, error: applied.error, code: applied.code });
+          return;
+        }
+        ack?.({ ok: true, data: undefined });
+        broadcastRoomSnapshots(applied.room);
+        broadcastToast(applied.room, applied.toast);
+      } finally {
+        aiBusyRooms.delete(room.roomId);
+      }
+    }
+
     socket.on('game:action', (payload, ack) => {
+      const actionType = String(payload?.type ?? '');
+      const ctxCheck = roomManager.getSocketBinding(socket.id);
+      if (
+        ctxCheck?.room.gameId === 'turtle-soup' &&
+        (actionType === 'ask-question' || actionType === 'submit-guess')
+      ) {
+        void handleTurtleSoupAsyncAction(socket.id, actionType, payload?.payload, ack);
+        return;
+      }
+
       const res = roomManager.handleGameAction(socket.id, {
-        type: String(payload?.type ?? ''),
+        type: actionType,
         payload: payload?.payload
       });
       if (!res.ok) {
@@ -482,6 +696,8 @@ export async function createApp(options?: {
     io,
     roomManager,
     wordPairRepo,
+    turtleSoupRepo,
+    bluffQuestionRepo,
     aiService,
     get port() {
       return actualPort;

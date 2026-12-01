@@ -33,6 +33,31 @@ export class AppDatabase {
         UNIQUE(civilian_word, undercover_word)
       );
       CREATE INDEX IF NOT EXISTS idx_word_pairs_theme ON word_pairs(theme);
+
+      CREATE TABLE IF NOT EXISTS turtle_soups (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL UNIQUE,
+        surface TEXT NOT NULL,
+        truth TEXT NOT NULL,
+        key_clues_json TEXT NOT NULL,
+        genre TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'builtin',
+        used_count INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_turtle_soups_genre ON turtle_soups(genre);
+
+      CREATE TABLE IF NOT EXISTS bluff_questions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        prompt_title TEXT NOT NULL,
+        question TEXT NOT NULL UNIQUE,
+        real_answer TEXT NOT NULL,
+        question_type TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'builtin',
+        used_count INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_bluff_questions_type ON bluff_questions(question_type);
     `);
   }
 

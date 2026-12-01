@@ -36,6 +36,8 @@ export interface RoomRecord {
   gameState: unknown;
   usedWordPairKeys: Set<string>;
   usedWordTerms: string[];
+  usedTurtleSoupTitles: Set<string>;
+  usedBluffQuestions: Set<string>;
   createdAt: number;
   updatedAt: number;
 }
@@ -139,6 +141,8 @@ export class RoomManager {
       gameState: null,
       usedWordPairKeys: new Set<string>(),
       usedWordTerms: [],
+      usedTurtleSoupTitles: new Set<string>(),
+      usedBluffQuestions: new Set<string>(),
       createdAt: now,
       updatedAt: now
     };
@@ -538,10 +542,26 @@ export class RoomManager {
     const now = Date.now();
 
     if (seed && typeof seed === 'object') {
-      const s = seed as { civilianWord?: unknown; undercoverWord?: unknown };
-      if (typeof s.civilianWord === 'string' && typeof s.undercoverWord === 'string') {
-        room.usedWordPairKeys.add(makePairKey(s.civilianWord, s.undercoverWord));
-        room.usedWordTerms = [...room.usedWordTerms, s.civilianWord, s.undercoverWord].slice(-40);
+      if (room.gameId === 'undercover') {
+        const s = seed as { civilianWord?: unknown; undercoverWord?: unknown };
+        if (typeof s.civilianWord === 'string' && typeof s.undercoverWord === 'string') {
+          room.usedWordPairKeys.add(makePairKey(s.civilianWord, s.undercoverWord));
+          room.usedWordTerms = [...room.usedWordTerms, s.civilianWord, s.undercoverWord].slice(-40);
+        }
+      } else if (room.gameId === 'turtle-soup') {
+        const s = seed as { title?: unknown };
+        if (typeof s.title === 'string' && s.title.trim()) {
+          room.usedTurtleSoupTitles.add(s.title.trim());
+        }
+      } else if (room.gameId === 'bluff') {
+        const s = seed as { questions?: Array<{ question?: unknown }> };
+        if (Array.isArray(s.questions)) {
+          for (const q of s.questions) {
+            if (typeof q?.question === 'string' && q.question.trim()) {
+              room.usedBluffQuestions.add(q.question.trim());
+            }
+          }
+        }
       }
     }
 
@@ -594,6 +614,56 @@ export class RoomManager {
       ok: true,
       room: ctx.room,
       toast: { level: 'info', message: '已返回房间大厅' }
+    };
+  }
+
+  getGameActionContext(
+    socketId: string
+  ): { ok: true; room: RoomRecord; player: PlayerRecord } | RoomOperationError {
+    const ctx = this.getSocketBinding(socketId);
+    if (!ctx) {
+      return { ok: false, error: '未加入任何房间', code: 'NOT_IN_ROOM' };
+    }
+    if (ctx.room.phase !== 'playing' || !ctx.room.gameState) {
+      return { ok: false, error: '当前不在对局中', code: 'NOT_PLAYING' };
+    }
+    return { ok: true, room: ctx.room, player: ctx.player };
+  }
+
+  applyInternalGameAction(
+    roomId: string,
+    playerId: string,
+    action: { type: string; payload?: unknown }
+  ): RoomActionOutcome {
+    const room = this.rooms.get(roomId);
+    if (!room || room.phase !== 'playing' || !room.gameState) {
+      return { ok: false, error: '对局已结束或房间不存在', code: 'NOT_PLAYING' };
+    }
+    const actor = room.players.find((p) => p.id === playerId);
+    const mod = getGameModule(room.gameId);
+    const now = Date.now();
+    const res = mod.reduce(room.gameState, action, {
+      playerId,
+      isAdmin: Boolean(actor?.isAdmin),
+      players: room.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        avatar: p.avatar,
+        isAdmin: p.isAdmin
+      })),
+      now
+    });
+
+    room.gameState = res.state;
+    if (res.ended) {
+      room.phase = 'ended';
+    }
+    room.updatedAt = now;
+
+    return {
+      ok: true,
+      room,
+      toast: res.toast
     };
   }
 

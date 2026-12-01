@@ -75,4 +75,11 @@ export interface ServerToClientEvents {
     level: 'info' | 'warn' | 'error' | 'success';
     message: string;
   }) => void;
+  'game:stream': (payload: {
+    streamId: string;
+    gameId: GameId;
+    status: 'start' | 'delta' | 'done';
+    label?: string;
+    text: string;
+  }) => void;
 }

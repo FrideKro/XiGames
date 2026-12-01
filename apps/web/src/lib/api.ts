@@ -30,6 +30,16 @@ export interface AdminStatsResponse {
     builtinCount: number;
     aiCount: number;
   };
+  turtleSoups: {
+    total: number;
+    builtinCount: number;
+    aiCount: number;
+  };
+  bluffQuestions: {
+    total: number;
+    builtinCount: number;
+    aiCount: number;
+  };
 }
 
 export interface CreateRoomResponse {

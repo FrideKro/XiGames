@@ -8,40 +8,144 @@ export const turtleSoupConfigSchema = z.object({
 });
 
 export type TurtleSoupConfig = z.infer<typeof turtleSoupConfigSchema>;
+export type TurtleSoupGenre = TurtleSoupConfig['genre'];
+export type TurtleSoupVerdict = 'yes' | 'no' | 'irrelevant' | 'partial';
+export type TurtleSoupOrigin = 'ai' | 'builtin' | 'ai-fallback';
+export type TurtleSoupStage = 'investigating' | 'solved' | 'revealed';
 
-export interface TurtleSoupServerState {
+export interface TurtleSoupInitSeed {
   title: string;
   surface: string;
-  genre: TurtleSoupConfig['genre'];
+  truth: string;
+  keyClues: string[];
+  genre: TurtleSoupGenre;
+  origin: TurtleSoupOrigin;
+}
+
+export interface TurtleSoupQaItem {
+  id: string;
+  playerId: string;
+  question: string;
+  verdict: TurtleSoupVerdict;
+  reply: string;
+  matchedClue?: string;
+  usedAi: boolean;
+  createdAt: number;
+}
+
+export interface TurtleSoupGuessItem {
+  id: string;
+  playerId: string;
+  guess: string;
+  solved: boolean;
+  score: number;
+  feedback: string;
+  usedAi: boolean;
+  createdAt: number;
+}
+
+export interface TurtleSoupServerState {
+  stage: TurtleSoupStage;
+  title: string;
+  surface: string;
+  truth: string;
+  keyClues: string[];
+  genre: TurtleSoupGenre;
+  origin: TurtleSoupOrigin;
   remainingHints: number;
-  secretTruth: string;
-  sampleLog: Array<{ question: string; verdict: string }>;
+  confirmedClues: string[];
+  revealedHints: string[];
+  qaLog: TurtleSoupQaItem[];
+  guessLog: TurtleSoupGuessItem[];
+  solvedByPlayerId: string | null;
+  startedAt: number;
 }
 
 export interface TurtleSoupClientState {
   kind: 'turtle-soup';
+  stage: TurtleSoupStage;
   title: string;
   surface: string;
-  genre: TurtleSoupConfig['genre'];
+  genre: TurtleSoupGenre;
+  origin: TurtleSoupOrigin;
   remainingHints: number;
-  sampleLog: Array<{ question: string; verdict: string }>;
-  note: string;
+  confirmedClues: string[];
+  revealedHints: string[];
+  qaLog: TurtleSoupQaItem[];
+  guessLog: TurtleSoupGuessItem[];
+  solvedByPlayerId: string | null;
+  revealedTruth?: {
+    truth: string;
+    keyClues: string[];
+  };
 }
 
-export type TurtleSoupAction = { type: 'noop'; payload?: unknown };
+export type TurtleSoupAction =
+  | { type: 'record-qa'; payload: TurtleSoupQaItem }
+  | { type: 'record-guess'; payload: TurtleSoupGuessItem }
+  | { type: 'use-hint'; payload?: unknown }
+  | { type: 'reveal-truth'; payload?: unknown };
+
+const FALLBACK_SOUP: TurtleSoupInitSeed = {
+  title: '半夜停在 7 楼的电梯',
+  surface:
+    '凌晨两点，加班回家的程序员独自走进空无一人的电梯，按了 12 楼。电梯却在 7 楼停下并打开了门，他看了一眼门外，立刻疯狂按关门键。第二天新闻报道这栋楼昨夜发生了命案。',
+  truth:
+    '7 楼电梯口站着一名男子正扶着一名“醉酒”女子准备进电梯，程序员发现女子双脚悬空且地上有拖拽血迹，其实是一具尸体，男子看到目击者后正准备灭口。',
+  keyClues: [
+    '门外有不止一个人，表面像在搀扶醉酒者',
+    '其中一人已经死亡，正在被凶手搬运',
+    '程序员看出了尸体异常特征，关门逃过一劫'
+  ],
+  genre: 'urban',
+  origin: 'builtin'
+};
+
+function parseSeed(seed: unknown, fallbackGenre: TurtleSoupGenre): TurtleSoupInitSeed {
+  if (!seed || typeof seed !== 'object') {
+    return { ...FALLBACK_SOUP, genre: fallbackGenre };
+  }
+  const s = seed as Partial<TurtleSoupInitSeed>;
+  if (
+    typeof s.title === 'string' &&
+    s.title.trim() &&
+    typeof s.surface === 'string' &&
+    s.surface.trim() &&
+    typeof s.truth === 'string' &&
+    s.truth.trim()
+  ) {
+    return {
+      title: s.title.trim(),
+      surface: s.surface.trim(),
+      truth: s.truth.trim(),
+      keyClues: Array.isArray(s.keyClues)
+        ? s.keyClues.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+        : [],
+      genre:
+        s.genre === 'urban' || s.genre === 'thriller' || s.genre === 'comedy'
+          ? s.genre
+          : 'classic',
+      origin:
+        s.origin === 'ai' || s.origin === 'ai-fallback' || s.origin === 'builtin'
+          ? s.origin
+          : 'builtin'
+    };
+  }
+  return { ...FALLBACK_SOUP, genre: fallbackGenre };
+}
 
 export const turtleSoupMeta: GameMeta = {
   id: 'turtle-soup',
   name: 'AI 海龟汤',
   tagline: '全员都是玩家 · AI 裁判流式回复是/否/无关',
   description:
-    '无需牺牲一位朋友当主持人！AI 持有完整汤底，实时判定玩家提问并自动提炼关键线索板（阶段 3 接入流式 AI 裁判）。',
+    '无需牺牲朋友当主持人！全员一起看汤面自由提问，AI 裁判实时流式判定“是/否/无关/部分正确”并自动归档关键线索，支持猜汤底自动评分通关。',
   minPlayers: 1,
   maxPlayers: 10,
   estimatedMinutes: '10-20 分钟',
-  tags: ['AI裁判', '合作推理', '流式回复'],
+  tags: ['AI裁判', '合作推理', '流式回复', '已完整上线'],
   aiPowered: true,
-  status: 'preview'
+  status: 'ready'
 };
 
 export const turtleSoupConfigFields: GameConfigField[] = [
@@ -68,7 +172,7 @@ export const turtleSoupConfigFields: GameConfigField[] = [
   {
     key: 'maxHints',
     label: 'AI 提示次数上限',
-    description: '卡壳时房主可消耗提示次数获取线索',
+    description: '卡壳时房主可消耗提示次数解锁一条关键线索',
     type: 'number',
     min: 0,
     max: 5,
@@ -87,33 +191,154 @@ export const turtleSoupModule: GameModule<
   defaultConfig: turtleSoupConfigSchema.parse({}),
   configFields: turtleSoupConfigFields,
 
-  createInitialState({ config }) {
+  createInitialState({ config, now, seed }) {
+    const soup = parseSeed(seed, config.genre);
     return {
-      title: '半夜的电梯停在了 7 楼',
-      surface:
-        '凌晨两点，加班回家的程序员独自走进空无一人的电梯，按了 12 楼。电梯却在 7 楼停下并打开了门，他看了一眼门外，立刻疯狂按关门键。第二天新闻报道这栋楼昨夜发生了命案。',
-      genre: config.genre,
+      stage: 'investigating',
+      title: soup.title,
+      surface: soup.surface,
+      truth: soup.truth,
+      keyClues: soup.keyClues,
+      genre: soup.genre,
+      origin: soup.origin,
       remainingHints: config.maxHints,
-      secretTruth: '阶段 3 接入完整汤底与 AI 裁判判定引擎',
-      sampleLog: [
-        { question: '门外有人正在作案吗？', verdict: '否（阶段 3 将由 AI 裁判实时判定）' }
-      ]
+      confirmedClues: [],
+      revealedHints: [],
+      qaLog: [],
+      guessLog: [],
+      solvedByPlayerId: null,
+      startedAt: now
     };
   },
 
-  reduce(state) {
-    return { state };
+  reduce(state, action, context) {
+    if (state.stage !== 'investigating') {
+      return { state };
+    }
+
+    switch (action.type) {
+      case 'record-qa': {
+        const item = action.payload;
+        if (!item || typeof item.question !== 'string') {
+          return { state };
+        }
+        const nextClues =
+          item.matchedClue && !state.confirmedClues.includes(item.matchedClue)
+            ? [...state.confirmedClues, item.matchedClue]
+            : state.confirmedClues;
+
+        return {
+          state: {
+            ...state,
+            confirmedClues: nextClues,
+            qaLog: [...state.qaLog, item]
+          }
+        };
+      }
+
+      case 'record-guess': {
+        const item = action.payload;
+        if (!item || typeof item.guess !== 'string') {
+          return { state };
+        }
+        const nextGuesses = [...state.guessLog, item];
+        if (item.solved) {
+          return {
+            state: {
+              ...state,
+              stage: 'solved',
+              guessLog: nextGuesses,
+              solvedByPlayerId: item.playerId
+            },
+            ended: true,
+            toast: {
+              level: 'success',
+              message: '恭喜猜中核心真相，成功还原这碗海龟汤！'
+            }
+          };
+        }
+
+        return {
+          state: {
+            ...state,
+            guessLog: nextGuesses
+          },
+          toast: {
+            level: 'info',
+            message: `推理匹配度 ${item.score}%，还差一点关键细节！`
+          }
+        };
+      }
+
+      case 'use-hint': {
+        if (!context.isAdmin) {
+          return { state, toast: { level: 'warn', message: '仅房主可消耗提示次数' } };
+        }
+        if (state.remainingHints <= 0) {
+          return { state, toast: { level: 'warn', message: '本局提示次数已用完' } };
+        }
+        const nextHint =
+          state.keyClues.find(
+            (c) => !state.revealedHints.includes(c) && !state.confirmedClues.includes(c)
+          ) ?? state.keyClues.find((c) => !state.revealedHints.includes(c));
+
+        if (!nextHint) {
+          return { state, toast: { level: 'info', message: '所有关键线索都已公开，可直接尝试还原汤底！' } };
+        }
+
+        return {
+          state: {
+            ...state,
+            remainingHints: state.remainingHints - 1,
+            revealedHints: [...state.revealedHints, nextHint]
+          },
+          toast: { level: 'info', message: '已释放一条关键提示线索' }
+        };
+      }
+
+      case 'reveal-truth': {
+        if (!context.isAdmin) {
+          return { state, toast: { level: 'warn', message: '仅房主可直接揭晓汤底' } };
+        }
+        return {
+          state: {
+            ...state,
+            stage: 'revealed'
+          },
+          ended: true,
+          toast: { level: 'info', message: '房主已揭晓完整汤底' }
+        };
+      }
+
+      default:
+        return { state };
+    }
   },
 
   projectState(state) {
-    return {
+    const isEnded = state.stage === 'solved' || state.stage === 'revealed';
+    const clientState: TurtleSoupClientState = {
       kind: 'turtle-soup',
+      stage: state.stage,
       title: state.title,
       surface: state.surface,
       genre: state.genre,
+      origin: state.origin,
       remainingHints: state.remainingHints,
-      sampleLog: state.sampleLog,
-      note: '阶段 1 底座预览态：已验证房内无缝切游戏与配置透传，流式 AI 裁判将于阶段 3 上线。'
+      confirmedClues: state.confirmedClues,
+      revealedHints: state.revealedHints,
+      qaLog: state.qaLog,
+      guessLog: state.guessLog,
+      solvedByPlayerId: state.solvedByPlayerId
     };
+
+    if (isEnded) {
+      clientState.revealedTruth = {
+        truth: state.truth,
+        keyClues: state.keyClues
+      };
+    }
+
+    return clientState;
   }
 };

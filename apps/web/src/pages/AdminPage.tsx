@@ -262,8 +262,9 @@ export function AdminPage() {
                 </span>
               </div>
               <div style={{ color: 'var(--text-muted)' }}>
-                卧底词库：<strong style={{ color: 'var(--text-primary)' }}>{stats.wordPairs.total}</strong> 组
-                （内置 {stats.wordPairs.builtinCount} / AI 沉淀 {stats.wordPairs.aiCount}）
+                题库沉淀：卧底 <strong style={{ color: 'var(--text-primary)' }}>{stats.wordPairs.total}</strong> · 海龟汤{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>{stats.turtleSoups.total}</strong> · 瞎掰王{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>{stats.bluffQuestions.total}</strong>
               </div>
             </section>
           )}
