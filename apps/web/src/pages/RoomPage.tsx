@@ -153,7 +153,23 @@ export function RoomPage() {
 
     socket.connect();
 
+    const handleWakeReconnect = () => {
+      if (document.visibilityState === 'visible' && !socket.connected) {
+        socket.connect();
+      }
+    };
+    const handleOnline = () => {
+      if (!socket.connected) {
+        socket.connect();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleWakeReconnect);
+    window.addEventListener('online', handleOnline);
+
     return () => {
+      document.removeEventListener('visibilitychange', handleWakeReconnect);
+      window.removeEventListener('online', handleOnline);
       socket.disconnect();
       socketRef.current = null;
     };

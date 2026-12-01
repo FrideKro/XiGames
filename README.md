@@ -8,20 +8,21 @@
 - **断线无感重连**：玩家无需注册，自动保留原座位，即使在锁房状态下刷新或切后台也能恢复身份。
 - **房内无缝换游戏**：原班人马一局结束后直接切换游戏，无需重新扫码加房。
 - **赛博桌游风 + 可换肤**：默认深空赛博桌游暗黑主题（含长按防窥词卡），预留主题 Token 支持多皮肤切换。
-- **插件化游戏底座**：首批集成《谁是卧底》《AI 海龟汤》《瞎掰王》（阶段 1 提供安全底座与演练视图，阶段 2-3 接入完整 AI 裁判与对局逻辑）。
+- **插件化游戏底座**：首批已完整上线 **《谁是卧底》**、**《AI 海龟汤》** 与 **《瞎掰王》**，支持 AI 实时出题/流式裁判与本地 SQLite 精选词库兜底。
 
 ## 环境要求
 
 - Node.js `>= 24.22.0`（项目 `.node-version` 指定 `24.22.2`）
 - pnpm `12.x`
+- 生产容器化部署可选 Docker + Docker Compose
 
-## 快速开始
+## 快速开始（本地开发）
 
 ```bash
 # 1. 安装依赖
 pnpm install
 
-# 2. 配置环境变量（按需修改 ADMIN_PASSWORD 等）
+# 2. 配置环境变量（按需修改 ADMIN_PASSWORD 与 AI_API_KEY）
 cp .env.example .env
 
 # 3. 启动本地开发（后端 :3000 + 前端 Vite :5173）
@@ -30,15 +31,26 @@ pnpm dev
 
 访问 `http://localhost:5173/admin` 使用 `ADMIN_USERNAME`（默认 `admin`）与 `ADMIN_PASSWORD`（开发环境未设置 `.env` 时默认为 `admin123`）登录并创建房间。
 
+## 生产部署（Docker）
+
+```bash
+cp .env.example .env   # 务必设置强口令 ADMIN_PASSWORD 与 ADMIN_SESSION_SECRET
+mkdir -p data
+docker compose up -d --build
+```
+
+完整反代（Nginx / Caddy HTTPS + WebSocket）配置与自检步骤见 [生产部署指南](./docs/deployment.md)。
+
 ## 常用命令
 
 ```bash
 pnpm typecheck   # 全仓库类型检查
 pnpm build       # 按依赖顺序构建所有子包与前后端产物
-pnpm test        # 运行服务端端到端集成测试
+pnpm test        # 运行服务端全套端到端集成测试
 ```
 
 ## 文档
 
 - [系统架构设计](./docs/architecture.md)
+- [生产部署指南](./docs/deployment.md)
 - [后续聚会游戏规划清单](./docs/game-backlog.md)

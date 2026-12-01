@@ -1,0 +1,17 @@
+{
+  "name": "XiGames · 聚会桌游盒子",
+  "short_name": "XiGames",
+  "description": "面向 4-6 人线下聚会场景的扫码即玩 Web 游戏盒子",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
