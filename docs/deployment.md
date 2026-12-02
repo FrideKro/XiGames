@@ -1,6 +1,6 @@
 # XiGames 生产部署指南
 
-XiGames 生产环境采用 **单容器 + 宿主机反向代理（HTTPS）** 架构：Fastify 统一托管前端静态产物、REST API、Socket.IO 实时通信与本地 SQLite 题库。
+XiGames 生产环境采用 **单容器 + 宿主机反向代理（HTTPS）** 架构：Fastify 统一托管前端静态产物、REST API、Socket.IO 实时通信与本地 SQLite 题库
 
 ---
 
@@ -26,7 +26,7 @@ cp .env.example .env
 | `AI_API_KEY` | `sk-xxxx` | 服务端统一 AI Key（留空则自动全部走本地精选词库/题库） |
 | `AI_MODEL` | `deepseek-chat` | 使用的模型名称 |
 
-宿主机默认仅映射 `127.0.0.1:3000`（可在 `.env` 中通过 `PORT` 调整宿主机监听端口）。
+宿主机默认仅映射 `127.0.0.1:3000`（可在 `.env` 中通过 `PORT` 调整宿主机监听端口）
 
 ---
 
@@ -39,7 +39,7 @@ mkdir -p data
 docker compose up -d --build
 ```
 
-默认仅监听 `127.0.0.1:3000`（推荐由宿主机 Nginx / Caddy 终结 HTTPS 后转发）。
+默认仅监听 `127.0.0.1:3000`（推荐由宿主机 Nginx / Caddy 终结 HTTPS 后转发）
 
 ### 查看日志与健康状态
 
@@ -66,7 +66,7 @@ docker compose stop xigames && cp ./data/xigames.sqlite ./data/xigames.sqlite.ba
 
 ## 3. 反向代理配置（必须开启 HTTPS 与 WebSocket）
 
-> 微信内置浏览器、一键复制链接、PWA 添加到主屏幕均强依赖 **HTTPS**。
+> 微信内置浏览器、一键复制链接、PWA 添加到主屏幕均强依赖 **HTTPS**
 
 ### 方案 A：Nginx 配置模板
 
@@ -124,9 +124,9 @@ games.example.com {
 
 ## 4. 上线前自检清单
 
-1. 访问 `https://你的域名/` 确认页面显示欢迎引导（不暴露任何房间列表）。
-2. 访问 `https://你的域名/admin` 使用 `.env` 中的 `ADMIN_USERNAME` 与 `ADMIN_PASSWORD` 登录，确认顶部状态栏显示「AI 服务」状态与「题库沉淀」计数。
+1. 访问 `https://你的域名/` 确认页面显示欢迎引导（不暴露任何房间列表）
+2. 访问 `https://你的域名/admin` 使用 `.env` 中的 `ADMIN_USERNAME` 与 `ADMIN_PASSWORD` 登录，确认顶部状态栏显示「AI 服务」状态与「题库沉淀」计数
 3. 创建一个《谁是卧底》房间，使用手机微信扫二维码进房：
-   - 测试长按词卡防窥；
-   - 切出微信聊天 10 秒后切回页面，确认自动重连且原座位保留；
-   - 在邀请弹窗中开启「人齐锁房」，确认新手机扫码被拒绝而原手机刷新仍可重连。
+   - 测试长按词卡防窥
+   - 切出微信聊天 10 秒后切回页面，确认自动重连且原座位保留
+   - 在邀请弹窗中开启「人齐锁房」，确认新手机扫码被拒绝而原手机刷新仍可重连

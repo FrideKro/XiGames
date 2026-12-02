@@ -6,13 +6,27 @@ interface DynamicConfigFormProps {
   value: Record<string, unknown>;
   onChange: (next: Record<string, unknown>) => void;
   disabled?: boolean;
+  twoColumnAt?: 'none' | 'fold' | 'lg';
 }
+
+const GRID_CLASS_MAP: Record<NonNullable<DynamicConfigFormProps['twoColumnAt']>, string> = {
+  none: 'grid grid-cols-1 gap-3',
+  fold: 'grid grid-cols-1 gap-3 fold:grid-cols-2',
+  lg: 'grid grid-cols-1 gap-3 lg:grid-cols-2'
+};
+
+const TEXT_SPAN_CLASS_MAP: Record<NonNullable<DynamicConfigFormProps['twoColumnAt']>, string> = {
+  none: '',
+  fold: 'fold:col-span-2',
+  lg: 'lg:col-span-2'
+};
 
 export function DynamicConfigForm({
   fields,
   value,
   onChange,
-  disabled = false
+  disabled = false,
+  twoColumnAt = 'none'
 }: DynamicConfigFormProps) {
   const updateKey = (key: string, nextVal: unknown) => {
     onChange({
@@ -22,7 +36,7 @@ export function DynamicConfigForm({
   };
 
   return (
-    <div className="space-y-3.5">
+    <div className={GRID_CLASS_MAP[twoColumnAt]}>
       {fields.map((field) => {
         const raw = value[field.key];
 
@@ -48,7 +62,7 @@ export function DynamicConfigForm({
                   type="button"
                   disabled={disabled || num <= field.min}
                   onClick={() => updateKey(field.key, Math.max(field.min, num - step))}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border disabled:opacity-40"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border disabled:opacity-40"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-input)' }}
                 >
                   <Minus className="h-3.5 w-3.5" />
@@ -58,7 +72,7 @@ export function DynamicConfigForm({
                   type="button"
                   disabled={disabled || num >= field.max}
                   onClick={() => updateKey(field.key, Math.min(field.max, num + step))}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border disabled:opacity-40"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border disabled:opacity-40"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-input)' }}
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -76,7 +90,7 @@ export function DynamicConfigForm({
               className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
-              <div>
+              <div className="min-w-0">
                 <div className="text-sm font-medium">{field.label}</div>
                 {field.description && (
                   <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -89,7 +103,7 @@ export function DynamicConfigForm({
                 disabled={disabled}
                 checked={checked}
                 onChange={(e) => updateKey(field.key, e.target.checked)}
-                className="h-4 w-4 accent-cyan-400"
+                className="h-5 w-5 shrink-0 accent-cyan-400"
               />
             </label>
           );
@@ -124,7 +138,7 @@ export function DynamicConfigForm({
         return (
           <div
             key={field.key}
-            className="rounded-xl border px-3.5 py-2.5"
+            className={`rounded-xl border px-3.5 py-2.5 ${TEXT_SPAN_CLASS_MAP[twoColumnAt]}`.trim()}
             style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
           >
             <div className="mb-1 text-sm font-medium">{field.label}</div>

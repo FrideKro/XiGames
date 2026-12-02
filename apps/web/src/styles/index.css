@@ -1,10 +1,20 @@
 @import "tailwindcss";
 @import "./themes.css";
 
+@theme {
+  --breakpoint-xs: 24rem;
+  --breakpoint-fold: 42rem;
+}
+
+@custom-variant short-landscape (@media (max-height: 520px) and (orientation: landscape));
+
 @layer base {
   html,
   body {
     min-height: 100%;
+    overflow-x: clip;
+    text-size-adjust: 100%;
+    -webkit-text-size-adjust: 100%;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family:
@@ -45,4 +55,53 @@
   outline: none;
   border-color: var(--accent-primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary) 22%, transparent);
+}
+
+@media (max-width: 639px) {
+  .cyber-input {
+    font-size: 16px;
+  }
+}
+
+.safe-x {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+@media (min-width: 24rem) {
+  .safe-x {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+}
+
+@media (min-width: 42rem) {
+  .safe-x {
+    padding-left: max(1.5rem, env(safe-area-inset-left));
+    padding-right: max(1.5rem, env(safe-area-inset-right));
+  }
+}
+
+@media (min-width: 64rem) {
+  .safe-x {
+    padding-left: max(2rem, env(safe-area-inset-left));
+    padding-right: max(2rem, env(safe-area-inset-right));
+  }
+}
+
+.safe-pt {
+  padding-top: max(1rem, env(safe-area-inset-top));
+}
+
+.safe-pb {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+
+.safe-pb-lg {
+  padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+}
+
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-subtle) transparent;
 }

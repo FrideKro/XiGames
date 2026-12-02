@@ -139,7 +139,7 @@ export const turtleSoupMeta: GameMeta = {
   name: 'AI 海龟汤',
   tagline: '全员都是玩家 · AI 裁判流式回复是/否/无关',
   description:
-    '无需牺牲朋友当主持人！全员一起看汤面自由提问，AI 裁判实时流式判定“是/否/无关/部分正确”并自动归档关键线索，支持猜汤底自动评分通关。',
+    '无需牺牲朋友当主持人！全员一起看汤面自由提问，AI 裁判实时流式判定“是/否/无关/部分正确”并自动归档关键线索，支持猜汤底自动评分通关',
   minPlayers: 1,
   maxPlayers: 10,
   estimatedMinutes: '10-20 分钟',

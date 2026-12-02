@@ -25,7 +25,7 @@ export function SecretCard({
       onPointerLeave={() => setPeeking(false)}
       onPointerCancel={() => setPeeking(false)}
       onContextMenu={(e) => e.preventDefault()}
-      className="cyber-card-glow relative select-none overflow-hidden rounded-2xl p-6 text-center transition touch-none cursor-pointer"
+      className="cyber-card-glow relative select-none overflow-hidden rounded-2xl p-4 xs:p-5 sm:p-6 text-center transition touch-none cursor-pointer"
       style={{
         borderColor: peeking ? 'var(--accent-primary)' : 'var(--border-glow)'
       }}
@@ -35,12 +35,12 @@ export function SecretCard({
         <span>{title}</span>
       </div>
 
-      <div className="my-5 flex min-h-20 items-center justify-center">
+      <div className="my-3.5 sm:my-5 flex min-h-16 sm:min-h-20 items-center justify-center">
         {peeking ? (
           <motion.div
             initial={{ scale: 0.94, opacity: 0.4 }}
             animate={{ scale: 1, opacity: 1 }}
-            className="text-3xl font-extrabold tracking-wide"
+            className="px-2 text-2xl xs:text-3xl font-extrabold tracking-wide break-words"
             style={{
               color: secretText ? 'var(--accent-gold)' : 'var(--accent-secondary)'
             }}
@@ -50,7 +50,7 @@ export function SecretCard({
         ) : (
           <div className="flex flex-col items-center gap-2" style={{ color: 'var(--text-muted)' }}>
             <div
-              className="rounded-xl border border-dashed px-6 py-3 text-sm font-medium tracking-wider"
+              className="rounded-xl border border-dashed px-4 xs:px-6 py-3 text-xs xs:text-sm font-medium tracking-wider"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
               [ 机密内容已隐藏 · 长按查看 ]

@@ -100,7 +100,7 @@ export function BluffView({
 
       {/* 阶段 1：匿名编造阶段 */}
       {state.stage === 'writing' && (
-        <div className="cyber-card-glow rounded-3xl p-5 space-y-4">
+        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
           <div>
             <div className="mb-1 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
               看题编造一个最像真的解释
@@ -116,7 +116,7 @@ export function BluffView({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="编一个专业、一本正经的解释来骗别人投票（最多 80 字）..."
-              className="cyber-input w-full rounded-2xl p-3.5 text-sm"
+              className="cyber-input min-h-24 fold:min-h-28 w-full resize-y rounded-2xl p-3.5 text-sm"
             />
 
             <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -154,10 +154,10 @@ export function BluffView({
 
       {/* 阶段 2：真假混合投票 */}
       {state.stage === 'voting' && (
-        <div className="cyber-card-glow rounded-3xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
+        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <Vote className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+              <Vote className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
               <span className="text-sm font-bold">选出你认为是「真实答案」的选项</span>
             </div>
             <span className="font-mono text-xs font-bold" style={{ color: 'var(--accent-gold)' }}>
@@ -169,7 +169,7 @@ export function BluffView({
             题目：{state.promptQuestion}
           </div>
 
-          <div className="space-y-2.5">
+          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
             {state.votingOptions.map((opt, idx) => {
               const isPicked = state.myVoteOptionId === opt.optionId;
               return (
@@ -226,7 +226,7 @@ export function BluffView({
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="cyber-card-glow rounded-3xl p-5 space-y-4"
+          className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4"
         >
           <BluffRoundCard summary={state.lastRoundSummary} playerMap={playerMap} />
 
@@ -234,7 +234,7 @@ export function BluffView({
             <div className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
               当前实时积分榜（选真答案 +2，骗到一人 +1）
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 gap-2">
               {players
                 .slice()
                 .sort((a, b) => (state.scores[b.id] ?? 0) - (state.scores[a.id] ?? 0))
@@ -286,7 +286,7 @@ export function BluffView({
         <motion.div
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="cyber-card-glow rounded-3xl p-5 space-y-4"
+          className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 space-y-4"
         >
           <div className="text-center">
             <Trophy className="mx-auto mb-2 h-10 w-10" style={{ color: 'var(--accent-gold)' }} />
@@ -294,8 +294,8 @@ export function BluffView({
               瞎掰王 · 终局战报
             </div>
             {state.bestBlufferIds && state.bestBlufferIds.length > 0 && (
-              <div className="mt-1 inline-flex items-center gap-1 text-sm font-extrabold" style={{ color: 'var(--accent-gold)' }}>
-                <Sparkles className="h-4 w-4" />
+              <div className="mt-1 inline-flex flex-wrap items-center justify-center gap-1 text-sm font-extrabold" style={{ color: 'var(--accent-gold)' }}>
+                <Sparkles className="h-4 w-4 shrink-0" />
                 <span>
                   最佳忽悠王：
                   {state.bestBlufferIds
@@ -313,23 +313,23 @@ export function BluffView({
               return (
                 <div
                   key={item.playerId}
-                  className="flex items-center justify-between rounded-2xl border px-3.5 py-2.5 text-sm"
+                  className="flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-sm"
                   style={{
                     borderColor: idx === 0 ? 'var(--accent-gold)' : 'var(--border-subtle)',
                     background: 'var(--bg-elevated)'
                   }}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-5 font-mono text-xs font-bold" style={{ color: 'var(--accent-gold)' }}>
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="w-5 shrink-0 font-mono text-xs font-bold" style={{ color: 'var(--accent-gold)' }}>
                       #{idx + 1}
                     </span>
-                    <span>
+                    <span className="truncate">
                       {p?.avatar} {p?.name}
                     </span>
-                    {idx === 0 && <Crown className="h-4 w-4" style={{ color: 'var(--accent-gold)' }} />}
+                    {idx === 0 && <Crown className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-gold)' }} />}
                     {isBestBluffer && (
                       <span
-                        className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                        className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
                         style={{
                           background: 'color-mix(in srgb, var(--accent-secondary) 18%, transparent)',
                           color: 'var(--accent-secondary)'
@@ -339,7 +339,7 @@ export function BluffView({
                       </span>
                     )}
                   </div>
-                  <span className="font-mono font-extrabold" style={{ color: 'var(--accent-primary)' }}>
+                  <span className="shrink-0 font-mono font-extrabold" style={{ color: 'var(--accent-primary)' }}>
                     {item.score} 分
                   </span>
                 </div>
@@ -412,7 +412,7 @@ function BluffRoundCard({
         </div>
       </div>
 
-      <div className="space-y-2">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
         {summary.options.map((opt) => (
           <div
             key={opt.optionId}

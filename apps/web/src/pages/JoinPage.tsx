@@ -61,21 +61,21 @@ export function JoinPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 py-6">
-      <header className="mb-6 flex items-center justify-between">
+    <div className="mx-auto flex min-h-dvh w-full max-w-md fold:max-w-2xl lg:max-w-3xl flex-col safe-x safe-pt safe-pb">
+      <header className="mb-4 sm:mb-6 flex items-center justify-between gap-2">
         <Link to="/" className="text-sm font-bold tracking-wide">
           XiGames
         </Link>
         <ThemeSwitcher />
       </header>
 
-      <main className="my-auto">
+      <main className="my-auto py-2">
         {checking ? (
-          <div className="cyber-card rounded-3xl p-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+          <div className="cyber-card mx-auto w-full max-w-md rounded-3xl p-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
             正在校验聚会邀请链接...
           </div>
         ) : error || !inviteInfo?.valid ? (
-          <div className="cyber-card rounded-3xl p-6 text-center">
+          <div className="cyber-card mx-auto w-full max-w-md rounded-3xl p-6 text-center">
             <ShieldAlert className="mx-auto mb-3 h-10 w-10" style={{ color: 'var(--accent-danger)' }} />
             <h1 className="mb-2 text-lg font-bold">无法加入房间</h1>
             <p className="mb-5 text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -90,96 +90,119 @@ export function JoinPage() {
             </Link>
           </div>
         ) : inviteInfo.locked ? (
-          <div className="cyber-card rounded-3xl p-6 text-center">
+          <div className="cyber-card mx-auto w-full max-w-md rounded-3xl p-6 text-center">
             <Lock className="mx-auto mb-3 h-10 w-10" style={{ color: 'var(--accent-gold)' }} />
             <h1 className="mb-2 text-lg font-bold">{inviteInfo.roomTitle}</h1>
             <p className="mb-3 text-sm" style={{ color: 'var(--text-muted)' }}>
-              房主已锁定该房间，暂不允许新玩家进入。
+              房主已锁定该房间，暂不允许新玩家进入
             </p>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              如果你之前已经在房间内但误清了浏览器缓存，请联系房主暂时解锁。
+              如果你之前已经在房间内但误清了浏览器缓存，请联系房主暂时解锁
             </p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="cyber-card-glow rounded-3xl p-6">
-            <div className="mb-4">
-              <div className="mb-1 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
-                受邀加入聚会房间
-              </div>
-              <h1 className="text-xl font-extrabold">{inviteInfo.roomTitle}</h1>
-              <div className="mt-1.5 flex items-center gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-                <span>当前游戏：《{inviteInfo.gameName}》</span>
-                <span className="inline-flex items-center gap-1">
-                  <Users className="h-3.5 w-3.5" />
-                  {inviteInfo.playerCount}/{inviteInfo.maxPlayers}
-                </span>
-              </div>
-            </div>
+          <form onSubmit={handleSubmit} className="cyber-card-glow rounded-3xl p-5 xs:p-6 fold:p-7">
+            <div className="grid grid-cols-1 gap-5 fold:grid-cols-[minmax(200px,0.82fr)_minmax(0,1.18fr)] fold:items-start fold:gap-7">
+              <div className="space-y-4">
+                <div>
+                  <div className="mb-1 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
+                    受邀加入聚会房间
+                  </div>
+                  <h1 className="text-xl fold:text-2xl font-extrabold break-words">{inviteInfo.roomTitle}</h1>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <span>当前游戏：《{inviteInfo.gameName}》</span>
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="h-3.5 w-3.5" />
+                      {inviteInfo.playerCount}/{inviteInfo.maxPlayers}
+                    </span>
+                  </div>
+                </div>
 
-            <div className="mb-4">
-              <div className="mb-2 text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                选择你的头像
-              </div>
-              <div className="grid grid-cols-6 gap-2">
-                {AVATAR_PRESETS.map((item) => {
-                  const selected = avatar === item;
-                  return (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => setAvatar(item)}
-                      className="flex h-11 items-center justify-center rounded-xl border text-xl transition"
-                      style={{
-                        borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                        background: selected
-                          ? 'color-mix(in srgb, var(--accent-primary) 15%, var(--bg-elevated))'
-                          : 'var(--bg-elevated)'
-                      }}
-                    >
-                      {item}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="mb-5">
-              <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                聚会昵称
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  required
-                  maxLength={16}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="cyber-input flex-1 rounded-xl px-3.5 py-2.5 text-sm"
-                  placeholder="输入大家认识你的名字"
-                />
-                <button
-                  type="button"
-                  onClick={() => setName(generateRandomNickname())}
-                  title="随机昵称"
-                  className="rounded-xl border px-3"
+                <div
+                  className="hidden fold:flex flex-col items-center justify-center rounded-2xl border p-5 text-center"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
-                  <Dices className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+                  <div
+                    className="mb-2 flex h-16 w-16 items-center justify-center rounded-2xl border text-4xl"
+                    style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-input)' }}
+                  >
+                    {avatar}
+                  </div>
+                  <div className="max-w-full truncate text-sm font-bold">{name.trim() || '聚会玩家'}</div>
+                  <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    准备以该形象入座
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-4">
+                  <div className="mb-2 text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                    选择你的头像
+                  </div>
+                  <div className="grid grid-cols-4 xs:grid-cols-6 gap-2">
+                    {AVATAR_PRESETS.map((item) => {
+                      const selected = avatar === item;
+                      return (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => setAvatar(item)}
+                          className="flex h-11 sm:h-12 items-center justify-center rounded-xl border text-xl transition"
+                          style={{
+                            borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                            background: selected
+                              ? 'color-mix(in srgb, var(--accent-primary) 15%, var(--bg-elevated))'
+                              : 'var(--bg-elevated)'
+                          }}
+                        >
+                          {item}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="mb-5">
+                  <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                    聚会昵称
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      required
+                      maxLength={16}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="cyber-input min-w-0 flex-1 rounded-xl px-3.5 py-2.5 text-sm"
+                      placeholder="输入大家认识你的名字"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setName(generateRandomNickname())}
+                      title="随机昵称"
+                      aria-label="随机生成昵称"
+                      className="flex min-w-11 shrink-0 items-center justify-center rounded-xl border px-3"
+                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                    >
+                      <Dices className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold transition active:scale-98"
+                  style={{
+                    background: 'var(--accent-primary)',
+                    color: 'var(--text-inverse)'
+                  }}
+                >
+                  <span>进入房间</span>
+                  <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
             </div>
-
-            <button
-              type="submit"
-              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold transition active:scale-98"
-              style={{
-                background: 'var(--accent-primary)',
-                color: 'var(--text-inverse)'
-              }}
-            >
-              <span>进入房间</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
           </form>
         )}
       </main>

@@ -102,35 +102,36 @@ export function UndercoverView({
         </div>
       </div>
 
-      {/* 存活状态与防窥词卡（非结束态始终可查看） */}
+      {/* 非结束态：桌面/大平板下防窥词卡与当前阶段操作并排 */}
       {state.stage !== 'finished' && (
-        <>
-          {!state.isSelfAlive && (
-            <div
-              className="flex items-center justify-between rounded-2xl border px-4 py-2.5 text-xs"
-              style={{
-                borderColor: 'var(--accent-danger)',
-                background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)',
-                color: 'var(--accent-danger)'
-              }}
-            >
-              <span className="inline-flex items-center gap-1.5 font-semibold">
-                <Skull className="h-4 w-4" />
-                你已被投出局（请保持沉默观战，不要剧透底牌）
-              </span>
-            </div>
-          )}
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(260px,0.85fr)_minmax(0,1.35fr)] xl:items-start">
+          <div className="space-y-3">
+            {!state.isSelfAlive && (
+              <div
+                className="flex items-center justify-between rounded-2xl border px-4 py-2.5 text-xs"
+                style={{
+                  borderColor: 'var(--accent-danger)',
+                  background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)',
+                  color: 'var(--accent-danger)'
+                }}
+              >
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <Skull className="h-4 w-4 shrink-0" />
+                  你已被投出局（请保持沉默观战，不要剧透底牌）
+                </span>
+              </div>
+            )}
 
-          <SecretCard
-            title={state.isSelfAlive ? '你的机密词卡' : '你的底牌词（已出局）'}
-            secretText={state.myWord}
-          />
-        </>
-      )}
+            <SecretCard
+              title={state.isSelfAlive ? '你的机密词卡' : '你的底牌词（已出局）'}
+              secretText={state.myWord}
+            />
+          </div>
 
+          <div className="min-w-0 space-y-4">
       {/* 阶段 1：轮流发言 */}
       {state.stage === 'speaking' && (
-        <div className="cyber-card-glow rounded-3xl p-5 space-y-4">
+        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Mic className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
@@ -180,7 +181,7 @@ export function UndercoverView({
           </div>
 
           {isAdmin ? (
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className="grid grid-cols-1 xs:grid-cols-2 gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => onAction('next-speaker')}
@@ -209,7 +210,7 @@ export function UndercoverView({
 
       {/* 阶段 2：同步投票 / PK 投票 */}
       {state.stage === 'voting' && (
-        <div className="cyber-card-glow rounded-3xl p-5 space-y-4">
+        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               {isPkRound ? (
@@ -226,7 +227,7 @@ export function UndercoverView({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <div className="grid grid-cols-2 xs:grid-cols-3 lg:grid-cols-4 gap-2.5">
             {candidatePool.map((cid) => {
               const candidate = playerMap.get(cid);
               const isSelf = cid === selfPlayerId;
@@ -283,7 +284,7 @@ export function UndercoverView({
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="cyber-card-glow rounded-3xl p-5 space-y-4"
+          className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4"
         >
           <RoundSummaryBlock result={state.lastRoundResult} playerMap={playerMap} />
 
@@ -319,7 +320,7 @@ export function UndercoverView({
 
       {/* 阶段 4：白板猜词翻盘 */}
       {state.stage === 'blank-guess' && (
-        <div className="cyber-card-glow rounded-3xl p-5 space-y-4">
+        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
           <div className="text-center">
             <div className="text-xs font-bold uppercase tracking-widest" style={{ color: 'var(--accent-gold)' }}>
               白板绝地翻盘机会
@@ -372,13 +373,16 @@ export function UndercoverView({
           )}
         </div>
       )}
+          </div>
+        </div>
+      )}
 
       {/* 阶段 5：游戏结束与复盘 */}
       {state.stage === 'finished' && state.revealedSummary && (
         <motion.div
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="cyber-card-glow rounded-3xl p-5 space-y-4"
+          className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 space-y-4"
         >
           <div className="text-center">
             <Award className="mx-auto mb-2 h-10 w-10" style={{ color: 'var(--accent-gold)' }} />
@@ -388,7 +392,7 @@ export function UndercoverView({
             <h2 className="mt-1 text-xl font-extrabold">{state.revealedSummary.winReason}</h2>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 xs:grid-cols-2 gap-3">
             <div
               className="rounded-2xl border p-3.5 text-center"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
@@ -417,7 +421,7 @@ export function UndercoverView({
             <div className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
               全员身份揭晓
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 gap-2">
               {players.map((p) => {
                 const info = state.revealedSummary?.rolesByPlayer[p.id];
                 const role = info?.role ?? 'civilian';
@@ -509,7 +513,7 @@ function RoundSummaryBlock({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
         <span className={compact ? 'text-xs font-bold' : 'text-sm font-bold'}>
           第 {result.round} 轮{result.isPk ? ' · PK 投票' : ''}结果
         </span>

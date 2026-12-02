@@ -85,9 +85,10 @@ export function TurtleSoupView({
   };
 
   return (
-    <div className="space-y-4">
-      {/* 汤面主卡 */}
-      <div className="cyber-card-glow rounded-3xl p-5 space-y-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)] lg:items-start">
+      <div className="space-y-4 lg:sticky lg:top-4">
+        {/* 汤面主卡 */}
+        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span
@@ -231,21 +232,24 @@ export function TurtleSoupView({
         </motion.div>
       )}
 
-      {/* 问答记录与实时流式输出 */}
-      <div className="cyber-card rounded-3xl p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            <MessageSquare className="h-3.5 w-3.5" />
-            <span>推理问答记录 ({state.qaLog.length})</span>
-          </div>
-        </div>
+      </div>
 
-        {state.qaLog.length === 0 && !streamState ? (
-          <div className="rounded-2xl border border-dashed py-6 text-center text-xs" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
-            还没有人提问，在下方输入只能回答「是/否/无关」的问题开始推理吧！
+      <div className="space-y-4">
+        {/* 问答记录与实时流式输出 */}
+        <div className="cyber-card rounded-3xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              <MessageSquare className="h-3.5 w-3.5" />
+              <span>推理问答记录 ({state.qaLog.length})</span>
+            </div>
           </div>
-        ) : (
-          <div className="max-h-80 space-y-2.5 overflow-y-auto pr-1">
+
+          {state.qaLog.length === 0 && !streamState ? (
+            <div className="rounded-2xl border border-dashed py-6 text-center text-xs" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
+              还没有人提问，在下方输入只能回答「是/否/无关」的问题开始推理吧！
+            </div>
+          ) : (
+            <div className="max-h-[42dvh] fold:max-h-[48dvh] lg:max-h-[56dvh] space-y-2.5 overflow-y-auto pr-1 thin-scrollbar">
             {state.qaLog.map((item) => {
               const asker = playerMap.get(item.playerId);
               const badge = verdictBadge(item.verdict);
@@ -365,12 +369,12 @@ export function TurtleSoupView({
                   ? '输入只能用是/否/无关回答的问题...'
                   : '用几句话完整描述事件前因后果...'
               }
-              className="cyber-input flex-1 rounded-xl px-3.5 py-2.5 text-sm"
+              className="cyber-input min-w-0 flex-1 rounded-xl px-3.5 py-2.5 text-sm"
             />
             <button
               type="submit"
               disabled={submitting || !inputText.trim()}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 xs:px-4 py-2.5 text-xs font-bold disabled:opacity-50"
               style={{
                 background: tab === 'ask' ? 'var(--accent-primary)' : 'var(--accent-gold)',
                 color: '#090d16'
@@ -382,6 +386,7 @@ export function TurtleSoupView({
           </div>
         </form>
       )}
+      </div>
     </div>
   );
 }
