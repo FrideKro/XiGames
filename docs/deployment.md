@@ -16,15 +16,17 @@ cp .env.example .env
 
 | 变量名 | 示例值 | 说明 |
 | :--- | :--- | :--- |
-| `NODE_ENV` | `production` | 生产环境固定为 `production` |
-| `PUBLIC_ORIGIN` | `https://games.example.com` | **建议填写**，用于准确生成邀请短链与二维码 |
+| `NODE_ENV` | `production` | 生产环境固定为 `production`（Docker Compose 已内置） |
+| `PUBLIC_ORIGIN` | `https://games.example.com` | **建议填写**，用于准确生成邀请短链与二维码；以 `https://` 开头时自动为管理员 Cookie 开启 `Secure` |
 | `ADMIN_USERNAME` | `admin` | 管理员账号，默认 `admin` |
 | `ADMIN_PASSWORD` | `StrongPass!2026` | **生产环境必填**，未设置将拒绝启动 |
-| `ADMIN_SESSION_SECRET` | 32 位以上随机字符串 | 用于签名管理员 Cookie（可用 `openssl rand -hex 32` 生成） |
-| `DATABASE_PATH` | `/app/data/xigames.sqlite` | SQLite 持久化路径（Docker Compose 已自动配置） |
+| `ADMIN_SESSION_SECRET` | 32 位以上随机字符串 | 长度 ≥ 16（推荐 `openssl rand -hex 32`）；未设置或不足 16 位时每次重启将随机生成，导致已登录 Cookie 失效 |
+| `DATABASE_PATH` | `/app/data/xigames.sqlite` | SQLite 持久化路径（Docker Compose 已内置 `/app/data/xigames.sqlite`） |
 | `AI_BASE_URL` | `https://api.deepseek.com/v1` | OpenAI 兼容接口地址 |
 | `AI_API_KEY` | `sk-xxxx` | 服务端统一 AI Key（留空则自动全部走本地精选词库/题库） |
 | `AI_MODEL` | `deepseek-chat` | 使用的模型名称 |
+
+宿主机默认仅映射 `127.0.0.1:3000`（可在 `.env` 中通过 `PORT` 调整宿主机监听端口）。
 
 ---
 
@@ -53,8 +55,11 @@ curl -fsS http://127.0.0.1:3000/api/health
 # 拉取新代码后重新构建重启（./data 题库数据卷会保留）
 git pull && docker compose up -d --build
 
-# 备份 SQLite（使用 sqlite3 在线安全备份或停服复制）
-cp ./data/xigames.sqlite ./data/xigames.sqlite.bak.$(date +%F)
+# 在线安全备份（SQLite WAL 模式下推荐，避免直接复制遗漏 -wal/-shm）
+sqlite3 ./data/xigames.sqlite ".backup './data/xigames.sqlite.bak.$(date +%F)'"
+
+# 或停服后冷备份
+docker compose stop xigames && cp ./data/xigames.sqlite ./data/xigames.sqlite.bak.$(date +%F) && docker compose start xigames
 ```
 
 ---
@@ -73,7 +78,8 @@ server {
 }
 
 server {
-    listen 443 ssl http2;
+    listen 443 ssl;
+    http2 on;
     server_name games.example.com;
 
     ssl_certificate     /etc/letsencrypt/live/games.example.com/fullchain.pem;
@@ -119,8 +125,8 @@ games.example.com {
 ## 4. 上线前自检清单
 
 1. 访问 `https://你的域名/` 确认页面显示欢迎引导（不暴露任何房间列表）。
-2. 访问 `https://你的域名/admin` 使用 `.env` 中的 `ADMIN_USERNAME` 与 `ADMIN_PASSWORD` 登录，确认顶部统计栏显示内置题库数与 AI 状态。
+2. 访问 `https://你的域名/admin` 使用 `.env` 中的 `ADMIN_USERNAME` 与 `ADMIN_PASSWORD` 登录，确认顶部状态栏显示「AI 服务」状态与「题库沉淀」计数。
 3. 创建一个《谁是卧底》房间，使用手机微信扫二维码进房：
    - 测试长按词卡防窥；
    - 切出微信聊天 10 秒后切回页面，确认自动重连且原座位保留；
-   - 开启「人齐锁房」，确认新手机扫码被拒绝而原手机刷新仍可重连。
+   - 在邀请弹窗中开启「人齐锁房」，确认新手机扫码被拒绝而原手机刷新仍可重连。

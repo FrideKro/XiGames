@@ -309,7 +309,7 @@ export function AdminPage() {
                         </div>
                         <div className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
                           {item.meta.minPlayers}-{item.meta.maxPlayers} 人 ·{' '}
-                          {item.meta.status === 'ready' ? '可发词演练' : '阶段1预览'}
+                          {item.meta.status === 'ready' ? item.meta.estimatedMinutes : '预览中'}
                         </div>
                       </button>
                     );

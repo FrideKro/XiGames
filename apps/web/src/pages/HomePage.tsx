@@ -1,6 +1,6 @@
-import { Link } from 'react-router';
 import { QrCode, ShieldCheck, Sparkles, Terminal } from 'lucide-react';
 import { motion } from 'motion/react';
+import { Link } from 'react-router';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 
 export function HomePage() {
@@ -42,7 +42,7 @@ export function HomePage() {
             }}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            <span>4-6 人线下聚会专用 · 免安装即开即玩</span>
+            <span>多人线下聚会专用 · 免安装即开即玩</span>
           </div>
 
           <h1 className="mb-3 text-2xl font-extrabold leading-tight tracking-tight">

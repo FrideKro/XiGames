@@ -1,5 +1,5 @@
-import { z } from 'zod';
 import type { GameConfigField, GameMeta, GameModule } from '@xigames/shared';
+import { z } from 'zod';
 
 export const undercoverConfigSchema = z.object({
   undercoverCount: z.number().int().min(1).max(3).default(1),
@@ -350,11 +350,11 @@ export const undercoverMeta: GameMeta = {
   name: '谁是卧底',
   tagline: 'AI 主题出词 · 防窥词卡 · 轮流发言与平票 PK',
   description:
-    '平民拿到相同词语，卧底拿到相似词，白板无词全靠现场编。支持 AI 实时出词与本地词库兜底、长按防窥、同步投票、平票 PK 与白板猜词翻盘。',
+    '平民拿到相同词语，卧底拿到相似词，白板无词全靠现场编。支持 AI 实时出词与本地词库兜底、长按防窥、同步投票、平票 PK 与白板猜词翻盘',
   minPlayers: 3,
   maxPlayers: 12,
   estimatedMinutes: '10-15 分钟',
-  tags: ['4-6人极佳', 'AI发词', '防偷看', '已完整上线'],
+  tags: ['推理博弈', 'AI发词', '防偷看'],
   aiPowered: true,
   status: 'ready'
 };

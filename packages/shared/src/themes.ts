@@ -20,7 +20,7 @@ export const THEME_LIST: ThemeMeta[] = [
     id: 'warm-tabletop',
     name: '暖木桌游',
     description: '温暖胡桃木与羊皮纸质感，经典聚会桌面氛围',
-    badge: '预留皮肤'
+    badge: '浅色'
   }
 ];
 

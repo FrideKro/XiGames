@@ -277,7 +277,7 @@ export const bluffMeta: GameMeta = {
   minPlayers: 3,
   maxPlayers: 10,
   estimatedMinutes: '10-15 分钟',
-  tags: ['爆笑破冰', '匿名创作', '计分排行', '已完整上线'],
+  tags: ['爆笑破冰', '匿名创作', '计分排行'],
   aiPowered: true,
   status: 'ready'
 };

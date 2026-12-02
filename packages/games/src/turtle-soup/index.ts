@@ -143,7 +143,7 @@ export const turtleSoupMeta: GameMeta = {
   minPlayers: 1,
   maxPlayers: 10,
   estimatedMinutes: '10-20 分钟',
-  tags: ['AI裁判', '合作推理', '流式回复', '已完整上线'],
+  tags: ['AI裁判', '合作推理', '流式回复'],
   aiPowered: true,
   status: 'ready'
 };
