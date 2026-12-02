@@ -1,6 +1,12 @@
 import type { ZodType, ZodTypeDef } from 'zod';
 
-export type GameId = 'undercover' | 'turtle-soup' | 'bluff';
+export type GameId =
+  | 'undercover'
+  | 'turtle-soup'
+  | 'bluff'
+  | 'number-bomb'
+  | 'truth-or-dare'
+  | 'party-toolbox';
 
 export interface GameConfigOption {
   label: string;

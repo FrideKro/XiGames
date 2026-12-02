@@ -18,6 +18,8 @@ import {
   getGameWithSchema,
   isValidGameId,
   type BluffConfig,
+  type TruthOrDareChoice,
+  type TruthOrDareServerState,
   type TurtleSoupConfig,
   type TurtleSoupServerState,
   type UndercoverConfig
@@ -28,8 +30,10 @@ import { loadServerEnv, type ServerEnv } from './config/env.js';
 import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { AppDatabase } from './db/database.js';
 import { seedBluffQuestions } from './db/seedBluffQuestions.js';
+import { seedTruthOrDarePrompts } from './db/seedTruthOrDare.js';
 import { seedTurtleSoups } from './db/seedTurtleSoups.js';
 import { seedUndercoverWords } from './db/seedUndercoverWords.js';
+import { TruthOrDareRepo } from './db/truthOrDareRepo.js';
 import { TurtleSoupRepo } from './db/turtleSoupRepo.js';
 import { WordPairRepo } from './db/wordPairRepo.js';
 import { RoomManager, type RoomRecord } from './rooms/RoomManager.js';
@@ -56,6 +60,7 @@ export interface AppInstance {
   wordPairRepo: WordPairRepo;
   turtleSoupRepo: TurtleSoupRepo;
   bluffQuestionRepo: BluffQuestionRepo;
+  truthOrDareRepo: TruthOrDareRepo;
   aiService: AiService;
   port: number;
   baseUrl: string;
@@ -74,15 +79,18 @@ export async function createApp(options?: {
   seedUndercoverWords(database);
   seedTurtleSoups(database);
   seedBluffQuestions(database);
+  seedTruthOrDarePrompts(database);
   const wordPairRepo = new WordPairRepo(database);
   const turtleSoupRepo = new TurtleSoupRepo(database);
   const bluffQuestionRepo = new BluffQuestionRepo(database);
+  const truthOrDareRepo = new TruthOrDareRepo(database);
   const aiService = new AiService(
     env,
     {
       wordPairs: wordPairRepo,
       turtleSoups: turtleSoupRepo,
-      bluffQuestions: bluffQuestionRepo
+      bluffQuestions: bluffQuestionRepo,
+      truthOrDarePrompts: truthOrDareRepo
     },
     {
       fetcher: options?.aiFetcher,
@@ -222,7 +230,8 @@ export async function createApp(options?: {
       ai: aiService.getStatus(),
       wordPairs: wordPairRepo.getStats(),
       turtleSoups: turtleSoupRepo.getStats(),
-      bluffQuestions: bluffQuestionRepo.getStats()
+      bluffQuestions: bluffQuestionRepo.getStats(),
+      truthOrDarePrompts: truthOrDareRepo.getStats()
     };
   });
 
@@ -638,6 +647,92 @@ export async function createApp(options?: {
       }
     }
 
+    async function handleTruthOrDareAsyncAction(
+      socketId: string,
+      actionType: 'pick-choice' | 'reroll-prompt',
+      payload: unknown,
+      ack?: (res: { ok: true; data: void } | { ok: false; error: string; code?: string }) => void
+    ) {
+      const ctx = roomManager.getGameActionContext(socketId);
+      if (!ctx.ok) {
+        ack?.({ ok: false, error: ctx.error, code: ctx.code });
+        return;
+      }
+
+      const { room, player } = ctx;
+      const todState = room.gameState as TruthOrDareServerState;
+
+      if (!player.isAdmin && player.id !== todState.selectedPlayerId) {
+        ack?.({ ok: false, error: '只有被选中玩家或房主可以操作本轮', code: 'FORBIDDEN' });
+        return;
+      }
+
+      if (actionType === 'pick-choice' && todState.stage !== 'choosing') {
+        ack?.({ ok: false, error: '当前不在选择真心话或大冒险阶段', code: 'INVALID_STAGE' });
+        return;
+      }
+
+      if (actionType === 'reroll-prompt' && (todState.stage !== 'prompt' || !todState.currentChoice)) {
+        ack?.({ ok: false, error: '当前没有可更换的题目', code: 'INVALID_STAGE' });
+        return;
+      }
+
+      if (aiBusyRooms.has(room.roomId)) {
+        ack?.({ ok: false, error: '正在为你定制题目，请稍候', code: 'AI_BUSY' });
+        return;
+      }
+
+      const rawChoice =
+        payload && typeof payload === 'object'
+          ? (payload as { choice?: unknown }).choice
+          : undefined;
+      const choice: TruthOrDareChoice =
+        actionType === 'reroll-prompt'
+          ? (todState.currentChoice ?? 'truth')
+          : rawChoice === 'dare'
+            ? 'dare'
+            : 'truth';
+
+      const targetPlayer = room.players.find((p) => p.id === todState.selectedPlayerId);
+
+      aiBusyRooms.add(room.roomId);
+      try {
+        const resolved = await aiService.resolveTruthOrDarePrompt({
+          roomId: room.roomId,
+          choice,
+          relation: todState.config.relation,
+          intensity: todState.config.intensity,
+          source: todState.config.source,
+          targetPlayerName: targetPlayer?.name,
+          excludeContents: room.usedTruthOrDarePrompts
+        });
+
+        room.usedTruthOrDarePrompts.add(resolved.text);
+
+        const applied = roomManager.applyInternalGameAction(room.roomId, player.id, {
+          type: 'set-prompt',
+          payload: {
+            choice: resolved.choice,
+            text: resolved.text,
+            relation: resolved.relation,
+            intensity: resolved.intensity,
+            origin: resolved.origin,
+            isReroll: actionType === 'reroll-prompt'
+          }
+        });
+
+        if (!applied.ok) {
+          ack?.({ ok: false, error: applied.error, code: applied.code });
+          return;
+        }
+        ack?.({ ok: true, data: undefined });
+        broadcastRoomSnapshots(applied.room);
+        broadcastToast(applied.room, applied.toast);
+      } finally {
+        aiBusyRooms.delete(room.roomId);
+      }
+    }
+
     socket.on('game:action', (payload, ack) => {
       const actionType = String(payload?.type ?? '');
       const ctxCheck = roomManager.getSocketBinding(socket.id);
@@ -646,6 +741,14 @@ export async function createApp(options?: {
         (actionType === 'ask-question' || actionType === 'submit-guess')
       ) {
         void handleTurtleSoupAsyncAction(socket.id, actionType, payload?.payload, ack);
+        return;
+      }
+
+      if (
+        ctxCheck?.room.gameId === 'truth-or-dare' &&
+        (actionType === 'pick-choice' || actionType === 'reroll-prompt')
+      ) {
+        void handleTruthOrDareAsyncAction(socket.id, actionType, payload?.payload, ack);
         return;
       }
 
@@ -697,6 +800,7 @@ export async function createApp(options?: {
     wordPairRepo,
     turtleSoupRepo,
     bluffQuestionRepo,
+    truthOrDareRepo,
     aiService,
     get port() {
       return actualPort;

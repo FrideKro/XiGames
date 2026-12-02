@@ -7,7 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test src/__tests__/room-flow.test.ts src/__tests__/undercover-flow.test.ts src/__tests__/turtle-soup-flow.test.ts src/__tests__/bluff-flow.test.ts"
+    "test": "tsx --test src/__tests__/room-flow.test.ts src/__tests__/undercover-flow.test.ts src/__tests__/turtle-soup-flow.test.ts src/__tests__/bluff-flow.test.ts src/__tests__/warmup-tools-flow.test.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",

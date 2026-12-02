@@ -261,7 +261,8 @@ export function AdminPage() {
               <div style={{ color: 'var(--text-muted)' }}>
                 题库沉淀：卧底 <strong style={{ color: 'var(--text-primary)' }}>{stats.wordPairs.total}</strong> · 海龟汤{' '}
                 <strong style={{ color: 'var(--text-primary)' }}>{stats.turtleSoups.total}</strong> · 瞎掰王{' '}
-                <strong style={{ color: 'var(--text-primary)' }}>{stats.bluffQuestions.total}</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>{stats.bluffQuestions.total}</strong> · 真心话{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>{stats.truthOrDarePrompts.total}</strong>
               </div>
             </section>
           )}
@@ -283,7 +284,7 @@ export function AdminPage() {
                   <div className="mb-2 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
                     1. 选择首发游戏（局内可随时无缝切换）
                   </div>
-                  <div className="grid grid-cols-1 xs:grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 gap-2.5">
                     {games.map((item) => {
                       const active = item.meta.id === selectedGameId;
                       return (

@@ -39,6 +39,11 @@ export interface AdminStatsResponse {
     builtinCount: number;
     aiCount: number;
   };
+  truthOrDarePrompts: {
+    total: number;
+    builtinCount: number;
+    aiCount: number;
+  };
 }
 
 export interface CreateRoomResponse {

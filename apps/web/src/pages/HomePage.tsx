@@ -89,8 +89,8 @@ export function HomePage() {
                 className="hidden fold:flex flex-wrap items-center gap-2 rounded-2xl border px-4 py-3 text-xs"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
-                <span style={{ color: 'var(--text-muted)' }}>内置桌游：</span>
-                {['谁是卧底', 'AI 海龟汤', '瞎掰王'].map((game) => (
+                <span style={{ color: 'var(--text-muted)' }}>内置桌游与工具：</span>
+                {['谁是卧底', 'AI 海龟汤', '瞎掰王', '数字炸弹', '真心话大冒险', '聚会工具箱'].map((game) => (
                   <span
                     key={game}
                     className="rounded-full border px-2.5 py-0.5 font-medium"
@@ -106,7 +106,7 @@ export function HomePage() {
       </main>
 
       <footer className="flex flex-wrap items-center justify-between gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-        <span>谁是卧底 · AI 海龟汤 · 瞎掰王</span>
+        <span>谁是卧底 · AI 海龟汤 · 瞎掰王 · 数字炸弹 · 真心话大冒险 · 聚会工具箱</span>
         <Link
           to="/admin"
           className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 py-1.5 font-medium transition hover:opacity-90"

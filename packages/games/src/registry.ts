@@ -2,12 +2,18 @@ import type { GameId, GameMeta, GameModule } from '@xigames/shared';
 import { undercoverModule } from './undercover/index.js';
 import { turtleSoupModule } from './turtle-soup/index.js';
 import { bluffModule } from './bluff/index.js';
+import { numberBombModule } from './number-bomb/index.js';
+import { truthOrDareModule } from './truth-or-dare/index.js';
+import { partyToolboxModule } from './party-toolbox/index.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
   undercover: undercoverModule,
   'turtle-soup': turtleSoupModule,
-  bluff: bluffModule
+  bluff: bluffModule,
+  'number-bomb': numberBombModule,
+  'truth-or-dare': truthOrDareModule,
+  'party-toolbox': partyToolboxModule
 };
 
 export const GAME_LIST: GameMeta[] = Object.values(GAME_REGISTRY).map((mod) => mod.meta);

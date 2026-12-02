@@ -22,6 +22,9 @@ import { motion } from 'motion/react';
 import type { GameId, JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/shared';
 import type {
   BluffClientState,
+  NumberBombClientState,
+  PartyToolboxClientState,
+  TruthOrDareClientState,
   TurtleSoupClientState,
   UndercoverClientState
 } from '@xigames/games';
@@ -37,6 +40,9 @@ import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { QrInviteModal } from '../components/QrInviteModal';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { BluffView } from '../games/BluffView';
+import { NumberBombView } from '../games/NumberBombView';
+import { PartyToolboxView } from '../games/PartyToolboxView';
+import { TruthOrDareView } from '../games/TruthOrDareView';
 import { TurtleSoupView, type ActiveStreamState } from '../games/TurtleSoupView';
 import { UndercoverView } from '../games/UndercoverView';
 
@@ -618,6 +624,44 @@ export function RoomPage() {
                 />
               )}
 
+              {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'number-bomb' && (
+                <NumberBombView
+                  state={snapshot.gameState as NumberBombClientState}
+                  players={snapshot.players}
+                  selfPlayerId={snapshot.selfPlayerId}
+                  isAdmin={isAdmin}
+                  onAction={(type, payload) =>
+                    runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+                  }
+                  onRestart={() =>
+                    void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                  }
+                />
+              )}
+
+              {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'truth-or-dare' && (
+                <TruthOrDareView
+                  state={snapshot.gameState as TruthOrDareClientState}
+                  players={snapshot.players}
+                  selfPlayerId={snapshot.selfPlayerId}
+                  isAdmin={isAdmin}
+                  onAction={(type, payload) =>
+                    runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+                  }
+                />
+              )}
+
+              {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'party-toolbox' && (
+                <PartyToolboxView
+                  state={snapshot.gameState as PartyToolboxClientState}
+                  players={snapshot.players}
+                  isAdmin={isAdmin}
+                  onAction={(type, payload) =>
+                    runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+                  }
+                />
+              )}
+
               {isAdmin && (
                 <div className="flex flex-col xs:flex-row gap-2 fold:hidden">
                   <button
@@ -687,7 +731,7 @@ export function RoomPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2.5 xs:grid-cols-2 md:grid-cols-3">
               {games.map((item) => {
                 const isCurrent = item.meta.id === snapshot.gameId;
                 return (

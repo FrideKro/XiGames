@@ -38,6 +38,7 @@ export interface RoomRecord {
   usedWordTerms: string[];
   usedTurtleSoupTitles: Set<string>;
   usedBluffQuestions: Set<string>;
+  usedTruthOrDarePrompts: Set<string>;
   createdAt: number;
   updatedAt: number;
 }
@@ -143,6 +144,7 @@ export class RoomManager {
       usedWordTerms: [],
       usedTurtleSoupTitles: new Set<string>(),
       usedBluffQuestions: new Set<string>(),
+      usedTruthOrDarePrompts: new Set<string>(),
       createdAt: now,
       updatedAt: now
     };

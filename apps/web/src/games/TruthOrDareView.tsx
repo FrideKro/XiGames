@@ -1,0 +1,420 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Flame,
+  HeartHandshake,
+  RefreshCw,
+  RotateCcw,
+  SkipForward,
+  Sparkles
+} from 'lucide-react';
+import { motion } from 'motion/react';
+import type { RoomPublicSnapshot } from '@xigames/shared';
+import type { TruthOrDareClientState } from '@xigames/games';
+import { LuckyWheel, type LuckyWheelItem } from '../components/LuckyWheel';
+
+interface TruthOrDareViewProps {
+  state: TruthOrDareClientState;
+  players: RoomPublicSnapshot['players'];
+  selfPlayerId: string;
+  isAdmin: boolean;
+  onAction: (type: string, payload?: unknown) => Promise<boolean>;
+}
+
+const RELATION_LABEL: Record<TruthOrDareClientState['config']['relation'], string> = {
+  friends: '普通朋友',
+  besties: '熟人死党',
+  couple: '情侣升温',
+  drinking: '微醺酒局'
+};
+
+const INTENSITY_LABEL: Record<TruthOrDareClientState['config']['intensity'], string> = {
+  mild: '温和轻松',
+  spicy: '刺激加码'
+};
+
+const ORIGIN_LABEL: Record<'ai' | 'builtin' | 'ai-fallback', string> = {
+  ai: 'AI 实时定制',
+  builtin: '精选内置题库',
+  'ai-fallback': '降级精选题库'
+};
+
+export function TruthOrDareView({
+  state,
+  players,
+  selfPlayerId,
+  isAdmin,
+  onAction
+}: TruthOrDareViewProps) {
+  const [busy, setBusy] = useState(false);
+  const [wheelSettledSeq, setWheelSettledSeq] = useState(state.spinSeq);
+  const [showHistory, setShowHistory] = useState(false);
+  const mountedSeqRef = useRef(state.spinSeq);
+
+  useEffect(() => {
+    // 初次挂载已在某个状态中不阻塞展示；新转动时由转盘动画结束后释放
+    if (state.spinSeq === mountedSeqRef.current) {
+      setWheelSettledSeq(state.spinSeq);
+    }
+  }, [state.spinSeq]);
+
+  const playerMap = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
+
+  const wheelItems: LuckyWheelItem[] = useMemo(() => {
+    const orderedIds =
+      state.wheelPlayerIds.length > 0 && state.stage !== 'idle'
+        ? state.wheelPlayerIds
+        : players.map((p) => p.id);
+
+    const list: LuckyWheelItem[] = [];
+    for (const id of orderedIds) {
+      const p = playerMap.get(id);
+      if (p) {
+        list.push({ id: p.id, label: p.name, avatar: p.avatar });
+      }
+    }
+    return list.length >= 2
+      ? list
+      : players.map((p) => ({ id: p.id, label: p.name, avatar: p.avatar }));
+  }, [players, playerMap, state.wheelPlayerIds, state.stage]);
+
+  const selectedPlayer = state.selectedPlayerId
+    ? playerMap.get(state.selectedPlayerId)
+    : undefined;
+
+  const canSpinNow = state.stage === 'idle' && (isAdmin || state.canSpin);
+  const canActCurrent = isAdmin || state.canActCurrent || state.selectedPlayerId === selfPlayerId;
+  const isWheelAnimating = state.stage === 'choosing' && wheelSettledSeq < state.spinSeq;
+
+  const runAction = async (type: string, payload?: unknown) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onAction(type, payload);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* 顶部场景标签栏 */}
+      <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className="rounded-lg px-2 py-0.5 font-bold"
+            style={{
+              background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
+              color: 'var(--accent-primary)'
+            }}
+          >
+            第 {Math.max(1, state.roundNumber)} 轮
+          </span>
+          <span className="font-semibold">{RELATION_LABEL[state.config.relation]}</span>
+          <span
+            className="rounded-full border px-2 py-0.5 text-[11px]"
+            style={{
+              borderColor:
+                state.config.intensity === 'spicy' ? 'var(--accent-danger)' : 'var(--border-subtle)',
+              color:
+                state.config.intensity === 'spicy' ? 'var(--accent-danger)' : 'var(--text-muted)'
+            }}
+          >
+            {INTENSITY_LABEL[state.config.intensity]}
+          </span>
+        </div>
+
+        <span className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--accent-gold)' }}>
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>{state.config.source === 'ai' ? 'AI 定制模式' : '精选内置库'}</span>
+        </span>
+      </div>
+
+      {/* 主交互舞台 */}
+      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-5">
+        {(state.stage === 'idle' || state.stage === 'choosing') && (
+          <div className="space-y-4">
+            <LuckyWheel
+              items={wheelItems}
+              spinSeq={state.spinSeq}
+              targetIndex={state.selectedPlayerIndex}
+              canSpin={canSpinNow && !busy}
+              centerLabel={state.stage === 'idle' ? '开转' : '已锁定'}
+              onSpin={() => void runAction('spin')}
+              onSpinComplete={() => setWheelSettledSeq(state.spinSeq)}
+            />
+
+            {state.stage === 'idle' && (
+              <div className="text-center space-y-2">
+                {canSpinNow ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void runAction('spin')}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl px-6 py-3 text-sm font-bold transition active:scale-98 disabled:opacity-50"
+                    style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    <span>转动转盘抽人</span>
+                  </button>
+                ) : (
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    等待房主转动转盘抽取下一位幸运儿…
+                  </p>
+                )}
+              </div>
+            )}
+
+            {state.stage === 'choosing' && isWheelAnimating && (
+              <div className="text-center text-xs font-semibold animate-pulse" style={{ color: 'var(--accent-gold)' }}>
+                命运转盘飞速旋转中，即将揭晓幸运儿…
+              </div>
+            )}
+
+            {state.stage === 'choosing' && !isWheelAnimating && selectedPlayer && (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="space-y-3 rounded-2xl border p-4 text-center"
+                style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
+              >
+                <div className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+                  本轮选中幸运玩家
+                </div>
+                <div className="text-xl font-black">
+                  {selectedPlayer.avatar} {selectedPlayer.name}
+                  {selectedPlayer.id === selfPlayerId && (
+                    <span className="ml-1.5 text-sm" style={{ color: 'var(--accent-primary)' }}>
+                      （就是你）
+                    </span>
+                  )}
+                </div>
+
+                {canActCurrent ? (
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void runAction('pick-choice', { choice: 'truth' })}
+                      className="flex flex-col items-center justify-center gap-1 rounded-2xl border py-4 px-3 transition active:scale-98 disabled:opacity-50"
+                      style={{
+                        borderColor: 'var(--accent-primary)',
+                        background: 'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-surface))'
+                      }}
+                    >
+                      <HeartHandshake className="h-6 w-6" style={{ color: 'var(--accent-primary)' }} />
+                      <span className="text-sm font-extrabold">真心话</span>
+                      <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        {busy ? '出题中…' : '坦白回答问题'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void runAction('pick-choice', { choice: 'dare' })}
+                      className="flex flex-col items-center justify-center gap-1 rounded-2xl border py-4 px-3 transition active:scale-98 disabled:opacity-50"
+                      style={{
+                        borderColor: 'var(--accent-secondary)',
+                        background: 'color-mix(in srgb, var(--accent-secondary) 14%, var(--bg-surface))'
+                      }}
+                    >
+                      <Flame className="h-6 w-6" style={{ color: 'var(--accent-secondary)' }} />
+                      <span className="text-sm font-extrabold">大冒险</span>
+                      <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        {busy ? '出题中…' : '完成现场挑战'}
+                      </span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    等待 {selectedPlayer.name} 选择「真心话」或「大冒险」…
+                  </div>
+                )}
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void runAction('reselect-player')}
+                    className="inline-flex items-center gap-1 text-xs underline"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>取消并重新抽人</span>
+                  </button>
+                )}
+              </motion.div>
+            )}
+          </div>
+        )}
+
+        {state.stage === 'prompt' && state.currentPrompt && selectedPlayer && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">{selectedPlayer.avatar}</span>
+                <span className="text-sm font-extrabold">{selectedPlayer.name}</span>
+                <span
+                  className="rounded-full px-2.5 py-0.5 text-xs font-bold"
+                  style={{
+                    background:
+                      state.currentPrompt.choice === 'truth'
+                        ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
+                        : 'color-mix(in srgb, var(--accent-secondary) 18%, transparent)',
+                    color:
+                      state.currentPrompt.choice === 'truth'
+                        ? 'var(--accent-primary)'
+                        : 'var(--accent-secondary)'
+                  }}
+                >
+                  {state.currentPrompt.choice === 'truth' ? '真心话' : '大冒险'}
+                </span>
+              </div>
+
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                {ORIGIN_LABEL[state.currentPrompt.origin]}
+                {state.rerollCount > 0 ? ` · 已换 ${state.rerollCount} 次` : ''}
+              </span>
+            </div>
+
+            <div
+              className="rounded-2xl border p-5 text-center"
+              style={{
+                borderColor:
+                  state.currentPrompt.choice === 'truth'
+                    ? 'var(--accent-primary)'
+                    : 'var(--accent-secondary)',
+                background: 'var(--bg-elevated)'
+              }}
+            >
+              <p className="text-base xs:text-lg font-bold leading-relaxed">
+                {state.currentPrompt.text}
+              </p>
+            </div>
+
+            {canActCurrent ? (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void runAction('reroll-prompt')}
+                  className="flex flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-xs font-bold disabled:opacity-50"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+                  <span>{busy ? '生成中' : '换一题'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void runAction('complete-round', { status: 'skipped' })}
+                  className="flex flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-xs font-bold disabled:opacity-50"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-gold)', background: 'var(--bg-elevated)' }}
+                >
+                  <SkipForward className="h-3.5 w-3.5" />
+                  <span>跳过认罚</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void runAction('complete-round', { status: 'completed' })}
+                  className="flex flex-[1.4] min-w-[140px] items-center justify-center gap-1.5 rounded-2xl py-2.5 px-4 text-xs font-bold disabled:opacity-50"
+                  style={{ background: 'var(--accent-success)', color: 'var(--text-inverse)' }}
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>完成挑战</span>
+                </button>
+              </div>
+            ) : (
+              <div className="text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                大家一起来监督 {selectedPlayer.name} 完成这道题吧！
+              </div>
+            )}
+          </motion.div>
+        )}
+      </section>
+
+      {/* 历史与玩家统计折叠板 */}
+      {(state.history.length > 0 || Object.keys(state.stats).length > 0) && (
+        <section className="cyber-card rounded-3xl p-4 xs:p-5">
+          <button
+            type="button"
+            onClick={() => setShowHistory((v) => !v)}
+            className="flex w-full items-center justify-between text-xs font-bold"
+          >
+            <span>本场挑战统计与历史 ({state.history.length} 轮)</span>
+            {showHistory ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
+
+          {showHistory && (
+            <div className="mt-3 space-y-3">
+              <div className="grid grid-cols-2 xs:grid-cols-3 gap-2">
+                {players.map((p) => {
+                  const s = state.stats[p.id] ?? { truthCount: 0, dareCount: 0, skipCount: 0 };
+                  return (
+                    <div
+                      key={p.id}
+                      className="rounded-xl border px-3 py-2 text-xs"
+                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                    >
+                      <div className="truncate font-semibold">
+                        {p.avatar} {p.name}
+                      </div>
+                      <div className="mt-1 flex gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        <span>真 {s.truthCount}</span>
+                        <span>冒 {s.dareCount}</span>
+                        <span>跳 {s.skipCount}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {state.history.length > 0 && (
+                <div className="space-y-1.5 max-h-52 overflow-y-auto thin-scrollbar pr-1">
+                  {[...state.history].reverse().map((h) => {
+                    const p = playerMap.get(h.playerId);
+                    return (
+                      <div
+                        key={h.id}
+                        className="rounded-xl border px-3 py-2 text-xs space-y-1"
+                        style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold">
+                            第{h.round}轮 · {p?.avatar ?? '🎭'} {p?.name ?? '玩家'} ·{' '}
+                            {h.choice === 'truth' ? '真心话' : '大冒险'}
+                          </span>
+                          <span
+                            style={{
+                              color:
+                                h.status === 'completed'
+                                  ? 'var(--accent-success)'
+                                  : 'var(--accent-gold)'
+                            }}
+                          >
+                            {h.status === 'completed' ? '已完成' : '跳过'}
+                          </span>
+                        </div>
+                        <div style={{ color: 'var(--text-muted)' }}>{h.text}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

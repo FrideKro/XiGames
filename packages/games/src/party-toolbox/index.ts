@@ -1,0 +1,554 @@
+import { z } from 'zod';
+import type { GameConfigField, GameModule } from '@xigames/shared';
+
+export const partyToolboxConfigSchema = z.object({
+  defaultTab: z.enum(['wheel', 'touch', 'scoreboard']).default('wheel'),
+  initialScore: z.number().int().min(0).max(10000).default(0),
+  allowAllEditScore: z.boolean().default(true)
+});
+
+export type PartyToolboxConfig = z.infer<typeof partyToolboxConfigSchema>;
+export type PartyToolboxTab = PartyToolboxConfig['defaultTab'];
+export type WheelMode = 'players' | 'custom';
+
+export interface WheelResult {
+  mode: WheelMode;
+  targetIndex: number;
+  label: string;
+  itemsSnapshot: string[];
+  playerId?: string;
+  createdAt: number;
+}
+
+export interface ScoreEntry {
+  entryId: string;
+  playerId?: string;
+  name: string;
+  avatar: string;
+  score: number;
+}
+
+export interface ScoreChangeDetail {
+  entryId: string;
+  entryName: string;
+  delta: number;
+  scoreAfter: number;
+}
+
+export interface ScoreTransaction {
+  id: string;
+  type: 'adjust' | 'transfer';
+  changes: ScoreChangeDetail[];
+  actorId: string;
+  summary: string;
+  createdAt: number;
+}
+
+export interface PartyToolboxServerState {
+  defaultTab: PartyToolboxTab;
+  initialScore: number;
+  allowAllEditScore: boolean;
+  wheelMode: WheelMode;
+  customWheelItems: string[];
+  wheelSpinSeq: number;
+  wheelPlayerIds: string[];
+  wheelLastResult: WheelResult | null;
+  wheelHistory: Array<{ id: string; label: string; createdAt: number }>;
+  scoreEntries: ScoreEntry[];
+  scoreTransactions: ScoreTransaction[];
+  startedAt: number;
+}
+
+export interface PartyToolboxClientState {
+  kind: 'party-toolbox';
+  defaultTab: PartyToolboxTab;
+  initialScore: number;
+  allowAllEditScore: boolean;
+  wheelMode: WheelMode;
+  customWheelItems: string[];
+  wheelSpinSeq: number;
+  wheelPlayerIds: string[];
+  wheelLastResult: WheelResult | null;
+  wheelHistory: Array<{ id: string; label: string; createdAt: number }>;
+  scoreEntries: ScoreEntry[];
+  scoreTransactions: ScoreTransaction[];
+  canEdit: boolean;
+}
+
+export type PartyToolboxAction =
+  | { type: 'set-wheel-mode'; payload?: { mode?: unknown } }
+  | { type: 'set-custom-wheel-items'; payload?: { items?: unknown } }
+  | { type: 'spin-wheel'; payload?: { targetIndex?: unknown } }
+  | { type: 'adjust-score'; payload?: { entryId?: unknown; delta?: unknown; note?: unknown } }
+  | {
+      type: 'transfer-score';
+      payload?: { fromEntryId?: unknown; toEntryId?: unknown; amount?: unknown; note?: unknown };
+    }
+  | { type: 'undo-score'; payload?: unknown }
+  | { type: 'add-score-entry'; payload?: { name?: unknown; avatar?: unknown } }
+  | { type: 'remove-score-entry'; payload?: { entryId?: unknown } }
+  | { type: 'sync-room-players'; payload?: unknown }
+  | { type: 'reset-scores'; payload?: unknown };
+
+const DEFAULT_CUSTOM_WHEEL_ITEMS = [
+  '先手出牌',
+  '喝一口水',
+  '指定一人表演',
+  '发个小红包',
+  '讲个冷笑话',
+  '免罚金牌'
+];
+
+const EXTRA_AVATARS = ['🔥', '⚡', '🎯', '🎲', '🃏', '🏆', '💎', '🌟'] as const;
+
+export const partyToolboxModule: GameModule<
+  PartyToolboxConfig,
+  PartyToolboxServerState,
+  PartyToolboxClientState,
+  PartyToolboxAction
+> = {
+  meta: {
+    id: 'party-toolbox',
+    name: '聚会工具箱',
+    tagline: '随机转盘、多指触屏抽选与通用积分板三合一',
+    description:
+      '离线扑克/麻将/桌游全能辅助：支持房内同步转盘抽选先手、手机桌面多指触屏点名与可撤销原子转分积分板',
+    minPlayers: 1,
+    maxPlayers: 16,
+    estimatedMinutes: '随时使用',
+    tags: ['聚会辅助', '随机抽签', '记分板'],
+    aiPowered: false,
+    status: 'ready'
+  },
+
+  configSchema: partyToolboxConfigSchema,
+
+  defaultConfig: {
+    defaultTab: 'wheel',
+    initialScore: 0,
+    allowAllEditScore: true
+  },
+
+  configFields: [
+    {
+      key: 'defaultTab',
+      label: '默认打开工具页签',
+      type: 'select',
+      options: [
+        { label: '随机转盘（抽先手/抽签）', value: 'wheel' },
+        { label: '多指触屏抽选', value: 'touch' },
+        { label: '通用积分板', value: 'scoreboard' }
+      ]
+    },
+    {
+      key: 'initialScore',
+      label: '积分板初始分数',
+      description: '扑克/麻将筹码起步分，如 0 或 100',
+      type: 'number',
+      min: 0,
+      max: 10000,
+      step: 10
+    },
+    {
+      key: 'allowAllEditScore',
+      label: '允许全员操作工具与记分',
+      description: '关闭后仅房主可转动转盘或修改分数',
+      type: 'boolean'
+    }
+  ] satisfies GameConfigField[],
+
+  createInitialState({ players, config, now }) {
+    const parsed = partyToolboxConfigSchema.parse(config);
+    const scoreEntries: ScoreEntry[] = players.map((p) => ({
+      entryId: `p-${p.id}`,
+      playerId: p.id,
+      name: p.name,
+      avatar: p.avatar,
+      score: parsed.initialScore
+    }));
+
+    return {
+      defaultTab: parsed.defaultTab,
+      initialScore: parsed.initialScore,
+      allowAllEditScore: parsed.allowAllEditScore,
+      wheelMode: players.length >= 2 ? 'players' : 'custom',
+      customWheelItems: [...DEFAULT_CUSTOM_WHEEL_ITEMS],
+      wheelSpinSeq: 0,
+      wheelPlayerIds: players.map((p) => p.id),
+      wheelLastResult: null,
+      wheelHistory: [],
+      scoreEntries,
+      scoreTransactions: [],
+      startedAt: now
+    };
+  },
+
+  reduce(state, action, context) {
+    const canMutate = context.isAdmin || state.allowAllEditScore;
+    if (!canMutate) {
+      return {
+        state,
+        toast: { level: 'error', message: '当前仅房主有权限操作工具箱' }
+      };
+    }
+
+    const actorName =
+      context.players.find((p) => p.id === context.playerId)?.name ?? '成员';
+
+    switch (action.type) {
+      case 'set-wheel-mode': {
+        const mode =
+          action.payload &&
+          typeof action.payload === 'object' &&
+          (action.payload as { mode?: unknown }).mode === 'custom'
+            ? 'custom'
+            : 'players';
+        return {
+          state: {
+            ...state,
+            wheelMode: mode
+          }
+        };
+      }
+
+      case 'set-custom-wheel-items': {
+        const rawItems =
+          action.payload && typeof action.payload === 'object'
+            ? (action.payload as { items?: unknown }).items
+            : undefined;
+        if (!Array.isArray(rawItems)) {
+          return { state, toast: { level: 'warn', message: '转盘选项格式无效' } };
+        }
+        const cleaned = rawItems
+          .map((item) => (typeof item === 'string' ? item.trim().slice(0, 20) : ''))
+          .filter(Boolean)
+          .slice(0, 16);
+
+        if (cleaned.length < 2) {
+          return { state, toast: { level: 'warn', message: '请至少保留 2 个转盘选项' } };
+        }
+
+        return {
+          state: {
+            ...state,
+            customWheelItems: cleaned
+          },
+          toast: { level: 'success', message: `已更新 ${cleaned.length} 个转盘选项` }
+        };
+      }
+
+      case 'spin-wheel': {
+        const isPlayersMode = state.wheelMode === 'players';
+        const playerItems = context.players.map((p) => ({
+          label: p.name,
+          playerId: p.id
+        }));
+        const itemsSnapshot = isPlayersMode
+          ? playerItems.map((x) => x.label)
+          : state.customWheelItems;
+
+        if (itemsSnapshot.length < 2) {
+          return {
+            state,
+            toast: {
+              level: 'warn',
+              message: isPlayersMode
+                ? '房内人数不足 2 人，可切换到自定义选项转盘'
+                : '请至少配置 2 个自定义转盘选项'
+            }
+          };
+        }
+
+        const requestedIdx =
+          action.payload && typeof action.payload === 'object'
+            ? (action.payload as { targetIndex?: unknown }).targetIndex
+            : undefined;
+        const targetIndex =
+          typeof requestedIdx === 'number' &&
+          Number.isInteger(requestedIdx) &&
+          requestedIdx >= 0 &&
+          requestedIdx < itemsSnapshot.length
+            ? requestedIdx
+            : Math.floor(Math.random() * itemsSnapshot.length);
+
+        const chosenLabel = itemsSnapshot[targetIndex]!;
+        const chosenPlayerId = isPlayersMode ? playerItems[targetIndex]?.playerId : undefined;
+        const result: WheelResult = {
+          mode: state.wheelMode,
+          targetIndex,
+          label: chosenLabel,
+          itemsSnapshot,
+          ...(chosenPlayerId ? { playerId: chosenPlayerId } : {}),
+          createdAt: context.now
+        };
+
+        return {
+          state: {
+            ...state,
+            wheelSpinSeq: state.wheelSpinSeq + 1,
+            wheelPlayerIds: isPlayersMode
+              ? context.players.map((p) => p.id)
+              : state.wheelPlayerIds,
+            wheelLastResult: result,
+            wheelHistory: [
+              ...state.wheelHistory,
+              {
+                id: `wh-${context.now}-${state.wheelSpinSeq + 1}`,
+                label: chosenLabel,
+                createdAt: context.now
+              }
+            ].slice(-15)
+          },
+          toast: { level: 'info', message: `转盘抽中：${chosenLabel}` }
+        };
+      }
+
+      case 'adjust-score': {
+        const p = (action.payload ?? {}) as { entryId?: unknown; delta?: unknown; note?: unknown };
+        const entryId = typeof p.entryId === 'string' ? p.entryId : '';
+        const delta = typeof p.delta === 'number' ? p.delta : Number(p.delta);
+        if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 10000) {
+          return { state, toast: { level: 'warn', message: '分值调整须为 ±10000 以内的非零整数' } };
+        }
+
+        const target = state.scoreEntries.find((e) => e.entryId === entryId);
+        if (!target) {
+          return { state, toast: { level: 'warn', message: '未找到对应记分对象' } };
+        }
+
+        const nextScore = target.score + delta;
+        const note = typeof p.note === 'string' ? p.note.trim().slice(0, 24) : '';
+        const sign = delta > 0 ? `+${delta}` : `${delta}`;
+        const tx: ScoreTransaction = {
+          id: `tx-${context.now}-${state.scoreTransactions.length + 1}`,
+          type: 'adjust',
+          changes: [
+            {
+              entryId: target.entryId,
+              entryName: target.name,
+              delta,
+              scoreAfter: nextScore
+            }
+          ],
+          actorId: context.playerId,
+          summary: `${actorName} 为 ${target.name} ${sign}${note ? `（${note}）` : ''}`,
+          createdAt: context.now
+        };
+
+        return {
+          state: {
+            ...state,
+            scoreEntries: state.scoreEntries.map((e) =>
+              e.entryId === entryId ? { ...e, score: nextScore } : e
+            ),
+            scoreTransactions: [...state.scoreTransactions, tx].slice(-40)
+          }
+        };
+      }
+
+      case 'transfer-score': {
+        const p = (action.payload ?? {}) as {
+          fromEntryId?: unknown;
+          toEntryId?: unknown;
+          amount?: unknown;
+          note?: unknown;
+        };
+        const fromId = typeof p.fromEntryId === 'string' ? p.fromEntryId : '';
+        const toId = typeof p.toEntryId === 'string' ? p.toEntryId : '';
+        const amount = typeof p.amount === 'number' ? p.amount : Number(p.amount);
+
+        if (!fromId || !toId || fromId === toId) {
+          return { state, toast: { level: 'warn', message: '请选择不同的转出方与接收方' } };
+        }
+        if (!Number.isInteger(amount) || amount <= 0 || amount > 10000) {
+          return { state, toast: { level: 'warn', message: '转分数值须为 1-10000 的正整数' } };
+        }
+
+        const fromEntry = state.scoreEntries.find((e) => e.entryId === fromId);
+        const toEntry = state.scoreEntries.find((e) => e.entryId === toId);
+        if (!fromEntry || !toEntry) {
+          return { state, toast: { level: 'warn', message: '未找到对应的记分对象' } };
+        }
+
+        const fromAfter = fromEntry.score - amount;
+        const toAfter = toEntry.score + amount;
+        const note = typeof p.note === 'string' ? p.note.trim().slice(0, 24) : '';
+        const tx: ScoreTransaction = {
+          id: `tx-${context.now}-${state.scoreTransactions.length + 1}`,
+          type: 'transfer',
+          changes: [
+            {
+              entryId: fromEntry.entryId,
+              entryName: fromEntry.name,
+              delta: -amount,
+              scoreAfter: fromAfter
+            },
+            {
+              entryId: toEntry.entryId,
+              entryName: toEntry.name,
+              delta: amount,
+              scoreAfter: toAfter
+            }
+          ],
+          actorId: context.playerId,
+          summary: `${fromEntry.name} → ${toEntry.name} 转出 ${amount}${note ? `（${note}）` : ''}`,
+          createdAt: context.now
+        };
+
+        return {
+          state: {
+            ...state,
+            scoreEntries: state.scoreEntries.map((e) => {
+              if (e.entryId === fromId) return { ...e, score: fromAfter };
+              if (e.entryId === toId) return { ...e, score: toAfter };
+              return e;
+            }),
+            scoreTransactions: [...state.scoreTransactions, tx].slice(-40)
+          },
+          toast: { level: 'success', message: `${fromEntry.name} 向 ${toEntry.name} 转分 ${amount}` }
+        };
+      }
+
+      case 'undo-score': {
+        if (state.scoreTransactions.length === 0) {
+          return { state, toast: { level: 'info', message: '暂无可撤销的积分记录' } };
+        }
+        const lastTx = state.scoreTransactions[state.scoreTransactions.length - 1]!;
+        const deltaMap = new Map<string, number>();
+        for (const ch of lastTx.changes) {
+          deltaMap.set(ch.entryId, (deltaMap.get(ch.entryId) ?? 0) - ch.delta);
+        }
+
+        return {
+          state: {
+            ...state,
+            scoreEntries: state.scoreEntries.map((e) => {
+              const rev = deltaMap.get(e.entryId);
+              return rev !== undefined ? { ...e, score: e.score + rev } : e;
+            }),
+            scoreTransactions: state.scoreTransactions.slice(0, -1)
+          },
+          toast: { level: 'info', message: `已撤销：${lastTx.summary}` }
+        };
+      }
+
+      case 'add-score-entry': {
+        if (state.scoreEntries.length >= 16) {
+          return { state, toast: { level: 'warn', message: '积分板最多支持 16 个对象' } };
+        }
+        const p = (action.payload ?? {}) as { name?: unknown; avatar?: unknown };
+        const name = typeof p.name === 'string' ? p.name.trim().slice(0, 16) : '';
+        if (!name) {
+          return { state, toast: { level: 'warn', message: '请输入成员或队伍名称' } };
+        }
+        const avatar =
+          typeof p.avatar === 'string' && p.avatar.trim()
+            ? p.avatar.trim().slice(0, 8)
+            : EXTRA_AVATARS[state.scoreEntries.length % EXTRA_AVATARS.length]!;
+
+        const entry: ScoreEntry = {
+          entryId: `custom-${context.now}-${state.scoreEntries.length + 1}`,
+          name,
+          avatar,
+          score: state.initialScore
+        };
+
+        return {
+          state: {
+            ...state,
+            scoreEntries: [...state.scoreEntries, entry]
+          },
+          toast: { level: 'success', message: `已添加记分对象：${name}` }
+        };
+      }
+
+      case 'remove-score-entry': {
+        if (state.scoreEntries.length <= 1) {
+          return { state, toast: { level: 'warn', message: '积分板至少保留 1 个记分对象' } };
+        }
+        const entryId =
+          action.payload && typeof action.payload === 'object'
+            ? (action.payload as { entryId?: unknown }).entryId
+            : undefined;
+        if (typeof entryId !== 'string') return { state };
+
+        const target = state.scoreEntries.find((e) => e.entryId === entryId);
+        if (!target) return { state };
+
+        return {
+          state: {
+            ...state,
+            scoreEntries: state.scoreEntries.filter((e) => e.entryId !== entryId)
+          },
+          toast: { level: 'info', message: `已移除：${target.name}` }
+        };
+      }
+
+      case 'sync-room-players': {
+        const existingPlayerIds = new Set(
+          state.scoreEntries.map((e) => e.playerId).filter((id): id is string => Boolean(id))
+        );
+        const missing = context.players.filter((p) => !existingPlayerIds.has(p.id));
+        if (missing.length === 0) {
+          return { state, toast: { level: 'info', message: '房内所有玩家已在积分板中' } };
+        }
+
+        const addedEntries: ScoreEntry[] = [];
+        for (const p of missing) {
+          if (state.scoreEntries.length + addedEntries.length >= 16) break;
+          addedEntries.push({
+            entryId: `p-${p.id}`,
+            playerId: p.id,
+            name: p.name,
+            avatar: p.avatar,
+            score: state.initialScore
+          });
+        }
+
+        return {
+          state: {
+            ...state,
+            scoreEntries: [...state.scoreEntries, ...addedEntries]
+          },
+          toast: { level: 'success', message: `已同步 ${addedEntries.length} 位新进玩家` }
+        };
+      }
+
+      case 'reset-scores': {
+        return {
+          state: {
+            ...state,
+            scoreEntries: state.scoreEntries.map((e) => ({
+              ...e,
+              score: state.initialScore
+            })),
+            scoreTransactions: []
+          },
+          toast: { level: 'info', message: `全部积分已重置为 ${state.initialScore}` }
+        };
+      }
+
+      default:
+        return { state };
+    }
+  },
+
+  projectState(state, playerId) {
+    void playerId;
+    return {
+      kind: 'party-toolbox',
+      defaultTab: state.defaultTab,
+      initialScore: state.initialScore,
+      allowAllEditScore: state.allowAllEditScore,
+      wheelMode: state.wheelMode,
+      customWheelItems: state.customWheelItems,
+      wheelSpinSeq: state.wheelSpinSeq,
+      wheelPlayerIds: state.wheelPlayerIds,
+      wheelLastResult: state.wheelLastResult,
+      wheelHistory: state.wheelHistory,
+      scoreEntries: state.scoreEntries,
+      scoreTransactions: state.scoreTransactions,
+      canEdit: state.allowAllEditScore
+    };
+  }
+};

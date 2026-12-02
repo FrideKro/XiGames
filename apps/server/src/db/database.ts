@@ -58,6 +58,18 @@ export class AppDatabase {
         created_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_bluff_questions_type ON bluff_questions(question_type);
+
+      CREATE TABLE IF NOT EXISTS truth_or_dare_prompts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        choice TEXT NOT NULL,
+        relation TEXT NOT NULL,
+        intensity TEXT NOT NULL,
+        content TEXT NOT NULL UNIQUE,
+        source TEXT NOT NULL DEFAULT 'builtin',
+        used_count INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_tod_lookup ON truth_or_dare_prompts(choice, relation, intensity);
     `);
   }
 

@@ -1,8 +1,14 @@
 import { z } from 'zod';
+import type {
+  TruthOrDareChoice,
+  TruthOrDareIntensity,
+  TruthOrDareRelation
+} from '@xigames/games';
 import type { ServerEnv } from '../config/env.js';
 import type { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
 import type { BluffQuestionCategory } from '../db/seedBluffQuestions.js';
 import type { SoupGenre } from '../db/seedTurtleSoups.js';
+import type { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
 import type { TurtleSoupRepo } from '../db/turtleSoupRepo.js';
 import { makePairKey, type WordPairRepo } from '../db/wordPairRepo.js';
 
@@ -50,6 +56,14 @@ export interface ResolvedBluffQuestions {
   origin: ContentOrigin;
 }
 
+export interface ResolvedTruthOrDarePrompt {
+  choice: TruthOrDareChoice;
+  relation: TruthOrDareRelation;
+  intensity: TruthOrDareIntensity;
+  text: string;
+  origin: ContentOrigin;
+}
+
 const aiWordPairSchema = z.object({
   civilianWord: z.string().trim().min(1).max(16),
   undercoverWord: z.string().trim().min(1).max(16),
@@ -79,6 +93,22 @@ const aiBluffQuestionSchema = z.object({
 const aiBluffListSchema = z.object({
   questions: z.array(aiBluffQuestionSchema).min(1).max(10)
 });
+
+const aiTruthOrDareSchema = z.object({
+  content: z.string().trim().min(6).max(120)
+});
+
+const TOD_RELATION_DESC: Record<TruthOrDareRelation, string> = {
+  friends: '普通朋友聚会（轻松破冰、不尴尬、不冒犯）',
+  besties: '熟人死党局（幽默互损、回忆黑历史、互动感强）',
+  couple: '情侣升温局（甜蜜互动、默契考验、轻微心动感）',
+  drinking: '微醺酒局（气氛热烈、搞怪放开、适合现场互动）'
+};
+
+const TOD_INTENSITY_DESC: Record<TruthOrDareIntensity, string> = {
+  mild: '温和轻松（日常健康、不涉及隐私底线）',
+  spicy: '刺激加码（更有戏剧张力和爆笑反转，但仍不低俗不过火）'
+};
 
 const RATE_WINDOW_MS = 60_000;
 const MAX_GENERATION_PER_WINDOW = 6;
@@ -199,6 +229,7 @@ export class AiService {
   private readonly wordPairs: WordPairRepo;
   private readonly turtleSoups: TurtleSoupRepo;
   private readonly bluffQuestions: BluffQuestionRepo;
+  private readonly truthOrDarePrompts: TruthOrDareRepo;
   private readonly fetcher: typeof fetch;
   private readonly timeoutMs: number;
   private readonly rateBuckets = new Map<string, number[]>();
@@ -209,6 +240,7 @@ export class AiService {
       wordPairs: WordPairRepo;
       turtleSoups: TurtleSoupRepo;
       bluffQuestions: BluffQuestionRepo;
+      truthOrDarePrompts: TruthOrDareRepo;
     },
     options?: { fetcher?: typeof fetch; timeoutMs?: number }
   ) {
@@ -216,6 +248,7 @@ export class AiService {
     this.wordPairs = repos.wordPairs;
     this.turtleSoups = repos.turtleSoups;
     this.bluffQuestions = repos.bluffQuestions;
+    this.truthOrDarePrompts = repos.truthOrDarePrompts;
     this.fetcher = options?.fetcher ?? fetch;
     this.timeoutMs = options?.timeoutMs ?? 10_000;
   }
@@ -880,6 +913,124 @@ export class AiService {
           realAnswer: q.realAnswer,
           questionType: q.questionType
         })),
+        origin: 'ai-fallback'
+      };
+    }
+  }
+
+  // -------------------- 真心话大冒险：AI 定制出题 --------------------
+
+  async resolveTruthOrDarePrompt(params: {
+    roomId: string;
+    choice: TruthOrDareChoice;
+    relation: TruthOrDareRelation;
+    intensity: TruthOrDareIntensity;
+    source: 'ai' | 'builtin';
+    targetPlayerName?: string;
+    excludeContents: Set<string>;
+  }): Promise<ResolvedTruthOrDarePrompt> {
+    const { roomId, choice, relation, intensity, source, targetPlayerName, excludeContents } = params;
+
+    if (source === 'builtin' || !this.env.aiApiKey.trim()) {
+      const picked = this.truthOrDarePrompts.pickPrompt({
+        choice,
+        relation,
+        intensity,
+        excludeContents
+      });
+      return {
+        choice,
+        relation,
+        intensity,
+        text: picked.content,
+        origin: 'builtin'
+      };
+    }
+
+    if (!this.consumeQuota(`gen:${roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      const picked = this.truthOrDarePrompts.pickPrompt({
+        choice,
+        relation,
+        intensity,
+        excludeContents
+      });
+      return {
+        choice,
+        relation,
+        intensity,
+        text: picked.content,
+        origin: 'ai-fallback'
+      };
+    }
+
+    const choiceLabel = choice === 'truth' ? '真心话（回答一个真实且有话题感的问题）' : '大冒险（现场立刻可完成的互动小挑战）';
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.92,
+        maxTokens: 260,
+        messages: [
+          {
+            role: 'system',
+            content: [
+              '你是线下聚会游戏《真心话大冒险》的创意主持人。',
+              '请根据聚会关系和尺度要求，出 1 道自然、好玩、现场能立刻执行且不尴尬的题目。',
+              '只输出一道题（15-65字），禁止低俗、危险或伤害他人自尊的内容。',
+              '严格输出合法 JSON：{"content":"题目正文"}'
+            ].join('\n')
+          },
+          {
+            role: 'user',
+            content: [
+              `题型：${choiceLabel}`,
+              `聚会关系：${TOD_RELATION_DESC[relation]}`,
+              `尺度档位：${TOD_INTENSITY_DESC[intensity]}`,
+              targetPlayerName ? `本次接受挑战的玩家昵称：${targetPlayerName}` : '',
+              excludeContents.size > 0
+                ? `避免重复以下已出题目：${[...excludeContents].slice(-12).join(' | ')}`
+                : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = aiTruthOrDareSchema.parse(extractJsonValue(content));
+      if (excludeContents.has(parsed.content)) {
+        throw new Error('AI 生成了重复题目');
+      }
+
+      this.truthOrDarePrompts.saveAiPrompt({
+        choice,
+        relation,
+        intensity,
+        content: parsed.content
+      });
+
+      return {
+        choice,
+        relation,
+        intensity,
+        text: parsed.content,
+        origin: 'ai'
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 真心话大冒险出题失败，已降级本地精选题库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      const picked = this.truthOrDarePrompts.pickPrompt({
+        choice,
+        relation,
+        intensity,
+        excludeContents
+      });
+      return {
+        choice,
+        relation,
+        intensity,
+        text: picked.content,
         origin: 'ai-fallback'
       };
     }
