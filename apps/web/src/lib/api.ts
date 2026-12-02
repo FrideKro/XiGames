@@ -15,7 +15,6 @@ export interface GameCatalogItem {
 export interface AdminMeResponse {
   authenticated: boolean;
   username: string | null;
-  defaultUsernameHint: string;
 }
 
 export interface AdminStatsResponse {

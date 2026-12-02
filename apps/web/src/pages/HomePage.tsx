@@ -117,7 +117,7 @@ export function HomePage() {
           }}
         >
           <Terminal className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
-          <span>管理员控制台</span>
+          <span>控制台</span>
         </Link>
       </footer>
     </div>

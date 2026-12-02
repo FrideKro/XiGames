@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import type { AdminRoomSummary, GameId } from '@xigames/shared';
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,10 +10,11 @@ import {
   Trash2,
   Users
 } from 'lucide-react';
-import type { AdminRoomSummary, GameId } from '@xigames/shared';
-import { api, type AdminStatsResponse, type GameCatalogItem } from '../lib/api';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { type AdminStatsResponse, api, type GameCatalogItem } from '../lib/api';
 
 export function AdminPage() {
   const navigate = useNavigate();
@@ -23,7 +23,7 @@ export function AdminPage() {
   const [authenticated, setAuthenticated] = useState(false);
   const [adminUser, setAdminUser] = useState<string | null>(null);
 
-  const [username, setUsername] = useState('admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
@@ -60,7 +60,6 @@ export function AdminPage() {
       .getAdminMe()
       .then(async (me) => {
         if (!active) return;
-        setUsername(me.defaultUsernameHint || 'admin');
         setAuthenticated(me.authenticated);
         setAdminUser(me.username);
         if (me.authenticated) {
@@ -135,7 +134,7 @@ export function AdminPage() {
   if (checking) {
     return (
       <div className="flex min-h-dvh items-center justify-center text-sm" style={{ color: 'var(--text-muted)' }}>
-        正在校验管理员会话...
+        正在校验登录状态...
       </div>
     );
   }
@@ -182,9 +181,9 @@ export function AdminPage() {
                 <Shield className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-lg font-bold">管理员登录</h1>
+                <h1 className="text-lg font-bold">用户登录</h1>
                 <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  仅授权管理员可创建与管控聚会房间
+                  登录后可创建并管理聚会房间
                 </p>
               </div>
             </div>
@@ -192,7 +191,7 @@ export function AdminPage() {
             <div className="space-y-3">
               <div>
                 <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                  管理员账号（ADMIN_USERNAME）
+                  账号
                 </label>
                 <input
                   type="text"
@@ -200,13 +199,12 @@ export function AdminPage() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-                  placeholder="admin"
                 />
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                  管理员口令（ADMIN_PASSWORD）
+                  密码
                 </label>
                 <input
                   type="password"
@@ -214,7 +212,6 @@ export function AdminPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-                  placeholder="请输入服务端配置的口令"
                 />
               </div>
 

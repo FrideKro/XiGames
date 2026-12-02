@@ -279,7 +279,7 @@ export class RoomManager {
       this.inviteIndex.get(payload.inviteCode!.trim()) === targetRoom.roomId;
 
     if (!hasValidInvite && !isAdminSession) {
-      return { ok: false, error: '请通过管理员分享的邀请链接加入房间', code: 'INVITE_REQUIRED' };
+      return { ok: false, error: '请通过房主分享的邀请链接加入房间', code: 'INVITE_REQUIRED' };
     }
 
     if (targetRoom.locked && !isAdminSession) {
@@ -397,7 +397,7 @@ export class RoomManager {
       return { ok: false, error: '未加入任何房间', code: 'NOT_IN_ROOM' };
     }
     if (!ctx.player.isAdmin) {
-      return { ok: false, error: '仅管理员可执行此操作', code: 'FORBIDDEN' };
+      return { ok: false, error: '仅房主可执行此操作', code: 'FORBIDDEN' };
     }
     return ctx;
   }

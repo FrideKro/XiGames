@@ -38,8 +38,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIST_DIR = path.resolve(__dirname, '../../web/dist');
 
 const loginBodySchema = z.object({
-  username: z.string().trim().min(1, '请输入管理员账号'),
-  password: z.string().min(1, '请输入管理员口令')
+  username: z.string().trim().min(1, '请输入账号'),
+  password: z.string().min(1, '请输入密码')
 });
 
 const createRoomBodySchema = z.object({
@@ -149,8 +149,7 @@ export async function createApp(options?: {
     const verified = auth.verifyRequest(req);
     return {
       authenticated: verified.valid,
-      username: verified.username ?? null,
-      defaultUsernameHint: env.adminUsername
+      username: verified.username ?? null
     };
   });
 
@@ -177,7 +176,7 @@ export async function createApp(options?: {
       auth.recordFailure(ip);
       return reply.code(401).send({
         ok: false,
-        error: '管理员账号或口令错误'
+        error: '账号或密码错误'
       });
     }
 
@@ -205,7 +204,7 @@ export async function createApp(options?: {
   fastify.get('/api/admin/rooms', async (req, reply) => {
     const verified = auth.verifyRequest(req);
     if (!verified.valid) {
-      return reply.code(401).send({ ok: false, error: '未登录管理员账号' });
+      return reply.code(401).send({ ok: false, error: '请先登录' });
     }
     return {
       ok: true,
@@ -216,7 +215,7 @@ export async function createApp(options?: {
   fastify.get('/api/admin/stats', async (req, reply) => {
     const verified = auth.verifyRequest(req);
     if (!verified.valid) {
-      return reply.code(401).send({ ok: false, error: '未登录管理员账号' });
+      return reply.code(401).send({ ok: false, error: '请先登录' });
     }
     return {
       ok: true,
@@ -230,7 +229,7 @@ export async function createApp(options?: {
   fastify.post('/api/admin/rooms', async (req, reply) => {
     const verified = auth.verifyRequest(req);
     if (!verified.valid) {
-      return reply.code(401).send({ ok: false, error: '未登录管理员账号' });
+      return reply.code(401).send({ ok: false, error: '请先登录' });
     }
 
     const parsed = createRoomBodySchema.safeParse(req.body);
@@ -269,7 +268,7 @@ export async function createApp(options?: {
   fastify.delete('/api/admin/rooms/:roomId', async (req, reply) => {
     const verified = auth.verifyRequest(req);
     if (!verified.valid) {
-      return reply.code(401).send({ ok: false, error: '未登录管理员账号' });
+      return reply.code(401).send({ ok: false, error: '请先登录' });
     }
     const { roomId } = req.params as { roomId: string };
     const closed = roomManager.closeRoomByAdmin(roomId);
