@@ -1,36 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { io as createClient, type Socket } from 'socket.io-client';
-import type {
-  AckResult,
-  ClientToServerEvents,
-  JoinRoomSuccess,
-  RoomPublicSnapshot,
-  ServerToClientEvents
-} from '@xigames/shared';
+import type { JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/shared';
 import type { TurtleSoupClientState } from '@xigames/games';
 import { createApp } from '../app.js';
-
-type TestSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
-
-function connectSocket(baseUrl: string, cookie?: string): Promise<TestSocket> {
-  return new Promise((resolve, reject) => {
-    const socket: TestSocket = createClient(baseUrl, {
-      transports: ['websocket'],
-      extraHeaders: cookie ? { cookie } : undefined
-    });
-    socket.once('connect', () => resolve(socket));
-    socket.once('connect_error', (err) => reject(err));
-  });
-}
-
-function emitAck<T = void>(
-  fn: (ack: (res: AckResult<T>) => void) => void
-): Promise<AckResult<T>> {
-  return new Promise((resolve) => {
-    fn((res) => resolve(res));
-  });
-}
+import { createSocketPool, emitAck, waitFor } from './test-helpers.js';
 
 async function loginAndCreateSoupRoom(
   baseUrl: string,
@@ -128,6 +101,7 @@ describe('《AI 海龟汤》流式裁判与完整流程', () => {
     });
 
     await app.start();
+    const pool = createSocketPool();
     try {
       const soupStats = app.turtleSoupRepo.getStats();
       assert.equal(soupStats.builtinCount, 12);
@@ -138,8 +112,8 @@ describe('《AI 海龟汤》流式裁判与完整流程', () => {
         maxHints: 2
       });
 
-      const s1 = await connectSocket(app.baseUrl, adminCookie);
-      const s2 = await connectSocket(app.baseUrl);
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
 
       let latestSnap: RoomPublicSnapshot<TurtleSoupClientState> | null = null;
       const streamEvents: Array<{ status: string; text: string }> = [];
@@ -158,7 +132,7 @@ describe('《AI 海龟汤》流式裁判与完整流程', () => {
 
       const startRes = await emitAck((ack) => s1.emit('room:start', ack));
       assert.equal(startRes.ok, true);
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(() => latestSnap?.gameState?.stage === 'investigating');
 
       const snapStart = latestSnap as RoomPublicSnapshot<TurtleSoupClientState> | null;
       assert.equal(snapStart?.gameState?.stage, 'investigating');
@@ -172,7 +146,11 @@ describe('《AI 海龟汤》流式裁判与完整流程', () => {
         s2.emit('game:action', { type: 'ask-question', payload: { question: '门外有两个人吗？' } }, ack)
       );
       assert.equal(askRes.ok, true);
-      await new Promise((r) => setTimeout(r, 50));
+      await waitFor(
+        () =>
+          streamEvents.some((e) => e.status === 'done') &&
+          latestSnap?.gameState?.qaLog.length === 1
+      );
 
       assert.ok(streamEvents.some((e) => e.status === 'start'));
       assert.ok(streamEvents.some((e) => e.status === 'delta' && e.text.includes('是的')));
@@ -187,7 +165,11 @@ describe('《AI 海龟汤》流式裁判与完整流程', () => {
       // 2. 房主消耗 1 次提示
       const hintRes = await emitAck((ack) => s1.emit('game:action', { type: 'use-hint' }, ack));
       assert.equal(hintRes.ok, true);
-      await new Promise((r) => setTimeout(r, 30));
+      await waitFor(
+        () =>
+          latestSnap?.gameState?.remainingHints === 1 &&
+          latestSnap?.gameState?.revealedHints.length === 1
+      );
 
       const snapAfterHint = latestSnap as RoomPublicSnapshot<TurtleSoupClientState> | null;
       assert.equal(snapAfterHint?.gameState?.remainingHints, 1);
@@ -203,7 +185,9 @@ describe('《AI 海龟汤》流式裁判与完整流程', () => {
         )
       );
       assert.equal(guessRes.ok, true);
-      await new Promise((r) => setTimeout(r, 50));
+      await waitFor(
+        () => latestSnap?.phase === 'ended' && latestSnap?.gameState?.stage === 'solved'
+      );
 
       const snapSolved = latestSnap as RoomPublicSnapshot<TurtleSoupClientState> | null;
       assert.equal(snapSolved?.phase, 'ended');
@@ -213,15 +197,18 @@ describe('《AI 海龟汤》流式裁判与完整流程', () => {
       // 4. 再来一局自动去重换新汤
       const restartRes = await emitAck((ack) => s1.emit('room:restart', ack));
       assert.equal(restartRes.ok, true);
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(
+        () =>
+          latestSnap?.phase === 'playing' &&
+          Boolean(latestSnap?.gameState?.title) &&
+          latestSnap?.gameState?.title !== firstTitle
+      );
 
       const snapRestart = latestSnap as RoomPublicSnapshot<TurtleSoupClientState> | null;
       assert.equal(snapRestart?.phase, 'playing');
       assert.notEqual(snapRestart?.gameState?.title, firstTitle);
-
-      s1.disconnect();
-      s2.disconnect();
     } finally {
+      pool.disconnectAll();
       await app.close();
     }
   });

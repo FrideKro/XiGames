@@ -1,36 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { io as createClient, type Socket } from 'socket.io-client';
-import type {
-  AckResult,
-  ClientToServerEvents,
-  JoinRoomSuccess,
-  RoomPublicSnapshot,
-  ServerToClientEvents
-} from '@xigames/shared';
+import type { JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/shared';
 import type { UndercoverClientState } from '@xigames/games';
 import { createApp } from '../app.js';
-
-type TestSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
-
-function connectSocket(baseUrl: string, cookie?: string): Promise<TestSocket> {
-  return new Promise((resolve, reject) => {
-    const socket: TestSocket = createClient(baseUrl, {
-      transports: ['websocket'],
-      extraHeaders: cookie ? { cookie } : undefined
-    });
-    socket.once('connect', () => resolve(socket));
-    socket.once('connect_error', (err) => reject(err));
-  });
-}
-
-function emitAck<T = void>(
-  fn: (ack: (res: AckResult<T>) => void) => void
-): Promise<AckResult<T>> {
-  return new Promise((resolve) => {
-    fn((res) => resolve(res));
-  });
-}
+import { createSocketPool, emitAck, waitFor } from './test-helpers.js';
 
 async function loginAndCreateRoom(
   baseUrl: string,
@@ -99,6 +72,7 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
     });
 
     await app.start();
+    const pool = createSocketPool();
     try {
       const initialStats = app.wordPairRepo.getStats();
       assert.ok(initialStats.builtinCount >= 40);
@@ -119,9 +93,9 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       assert.equal(statsBody.ai.configured, true);
       assert.equal(statsBody.ai.model, 'mock-model');
 
-      const s1 = await connectSocket(app.baseUrl, adminCookie);
-      const s2 = await connectSocket(app.baseUrl);
-      const s3 = await connectSocket(app.baseUrl);
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
+      const s3 = await pool.connect(app.baseUrl);
 
       let latestSnap: RoomPublicSnapshot<UndercoverClientState> | null = null;
       s1.on('room:snapshot', (snap) => {
@@ -134,7 +108,11 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
 
       const startRes = await emitAck((ack) => s1.emit('room:start', ack));
       assert.equal(startRes.ok, true);
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(
+        () =>
+          latestSnap?.gameState?.wordOrigin === 'ai' &&
+          latestSnap?.gameState?.category === '重口美食'
+      );
 
       const snap1 = latestSnap as RoomPublicSnapshot<UndercoverClientState> | null;
       assert.equal(aiCalls, 1);
@@ -147,17 +125,14 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       // 一键再来一局，应去重出第二组词
       const restartRes = await emitAck((ack) => s1.emit('room:restart', ack));
       assert.equal(restartRes.ok, true);
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(() => latestSnap?.gameState?.category === '提神饮品');
 
       const snap2 = latestSnap as RoomPublicSnapshot<UndercoverClientState> | null;
       assert.equal(aiCalls, 2);
       assert.equal(snap2?.gameState?.category, '提神饮品');
       assert.equal(app.wordPairRepo.getStats().aiCount, 2);
-
-      s1.disconnect();
-      s2.disconnect();
-      s3.disconnect();
     } finally {
+      pool.disconnectAll();
       await app.close();
     }
   });
@@ -178,6 +153,7 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
     });
 
     await app.start();
+    const pool = createSocketPool();
     try {
       const { adminCookie, roomId, inviteCode } = await loginAndCreateRoom(app.baseUrl, {
         undercoverCount: 1,
@@ -186,9 +162,9 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
         theme: '日常美食'
       });
 
-      const s1 = await connectSocket(app.baseUrl, adminCookie);
-      const s2 = await connectSocket(app.baseUrl);
-      const s3 = await connectSocket(app.baseUrl);
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
+      const s3 = await pool.connect(app.baseUrl);
 
       let latestSnap: RoomPublicSnapshot<UndercoverClientState> | null = null;
       s1.on('room:snapshot', (snap) => {
@@ -201,16 +177,17 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
 
       const startRes = await emitAck((ack) => s1.emit('room:start', ack));
       assert.equal(startRes.ok, true);
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(
+        () =>
+          latestSnap?.gameState?.wordOrigin === 'ai-fallback' &&
+          Boolean(latestSnap?.gameState?.myWord)
+      );
 
       const fallbackSnap = latestSnap as RoomPublicSnapshot<UndercoverClientState> | null;
       assert.equal(fallbackSnap?.gameState?.wordOrigin, 'ai-fallback');
       assert.ok(fallbackSnap?.gameState?.myWord);
-
-      s1.disconnect();
-      s2.disconnect();
-      s3.disconnect();
     } finally {
+      pool.disconnectAll();
       await app.close();
     }
   });
@@ -230,6 +207,7 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
     });
 
     await app.start();
+    const pool = createSocketPool();
     try {
       const { adminCookie, roomId, inviteCode } = await loginAndCreateRoom(app.baseUrl, {
         undercoverCount: 1,
@@ -239,10 +217,10 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       });
 
       const sockets = [
-        await connectSocket(app.baseUrl, adminCookie),
-        await connectSocket(app.baseUrl),
-        await connectSocket(app.baseUrl),
-        await connectSocket(app.baseUrl)
+        await pool.connect(app.baseUrl, adminCookie),
+        await pool.connect(app.baseUrl),
+        await pool.connect(app.baseUrl),
+        await pool.connect(app.baseUrl)
       ] as const;
 
       const snaps = new Map<string, RoomPublicSnapshot<UndercoverClientState>>();
@@ -266,7 +244,13 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
 
       const adminSock = sockets[0];
       assert.equal((await emitAck((ack) => adminSock.emit('room:start', ack))).ok, true);
-      await new Promise((r) => setTimeout(r, 50));
+      await waitFor(() =>
+        playerIds.every(
+          (pid) =>
+            snaps.get(pid)?.phase === 'playing' &&
+            Boolean(snaps.get(pid)?.gameState?.myWord)
+        )
+      );
 
       // 通过各玩家视角自己的 myWord 找出哪位是卧底（出现次数为 1 的那个词）
       const wordCounts = new Map<string, string[]>();
@@ -301,7 +285,7 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
         sockMap.get(civilianIds[2]!)!.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: candidateB } }, ack)
       );
 
-      await new Promise((r) => setTimeout(r, 50));
+      await waitFor(() => snaps.get(playerIds[0]!)?.gameState?.stage === 'vote-result');
       const afterTie = snaps.get(playerIds[0]!)!;
       assert.equal(afterTie.gameState?.stage, 'vote-result');
       assert.equal(afterTie.gameState?.pkCandidates?.length, 2);
@@ -323,16 +307,19 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
         sockMap.get(undercoverId)!.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: candidateB } }, ack)
       );
 
-      await new Promise((r) => setTimeout(r, 50));
+      await waitFor(
+        () =>
+          snaps.get(playerIds[0]!)?.phase === 'ended' &&
+          snaps.get(playerIds[0]!)?.gameState?.stage === 'finished'
+      );
       const finalSnap = snaps.get(playerIds[0]!)!;
       assert.equal(finalSnap.phase, 'ended');
       assert.equal(finalSnap.gameState?.stage, 'finished');
       assert.equal(finalSnap.gameState?.revealedSummary?.winner, 'civilian');
       assert.ok(finalSnap.gameState?.revealedSummary?.civilianWord);
       assert.ok(finalSnap.gameState?.revealedSummary?.undercoverWord);
-
-      for (const s of sockets) s.disconnect();
     } finally {
+      pool.disconnectAll();
       await app.close();
     }
   });
@@ -352,6 +339,7 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
     });
 
     await app.start();
+    const pool = createSocketPool();
     try {
       const { adminCookie, roomId, inviteCode } = await loginAndCreateRoom(app.baseUrl, {
         undercoverCount: 1,
@@ -362,10 +350,10 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       });
 
       const sockets = [
-        await connectSocket(app.baseUrl, adminCookie),
-        await connectSocket(app.baseUrl),
-        await connectSocket(app.baseUrl),
-        await connectSocket(app.baseUrl)
+        await pool.connect(app.baseUrl, adminCookie),
+        await pool.connect(app.baseUrl),
+        await pool.connect(app.baseUrl),
+        await pool.connect(app.baseUrl)
       ] as const;
 
       const snaps = new Map<string, RoomPublicSnapshot<UndercoverClientState>>();
@@ -391,7 +379,13 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
 
       const adminSock = sockets[0];
       await emitAck((ack) => adminSock.emit('room:start', ack));
-      await new Promise((r) => setTimeout(r, 50));
+      await waitFor(() =>
+        playerIds.every(
+          (pid) =>
+            snaps.get(pid)?.phase === 'playing' &&
+            snaps.get(pid)?.gameState?.stage === 'speaking'
+        )
+      );
 
       // 找到白板（myWord === null）与平民词（出现次数为 2 的词）
       let blankId = '';
@@ -422,7 +416,7 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
         sockMap.get(blankId)!.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: nonBlankIds[0]! } }, ack)
       );
 
-      await new Promise((r) => setTimeout(r, 50));
+      await waitFor(() => snaps.get(blankId)?.gameState?.stage === 'blank-guess');
       const blankSnap = snaps.get(blankId)!;
       assert.equal(blankSnap.gameState?.stage, 'blank-guess');
       assert.equal(blankSnap.gameState?.isSelfBlankGuessing, true);
@@ -435,14 +429,17 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       );
       assert.equal(guessRes.ok, true);
 
-      await new Promise((r) => setTimeout(r, 50));
+      await waitFor(
+        () =>
+          snaps.get(playerIds[0]!)?.phase === 'ended' &&
+          snaps.get(playerIds[0]!)?.gameState?.stage === 'finished'
+      );
       const finishedSnap = snaps.get(playerIds[0]!)!;
       assert.equal(finishedSnap.phase, 'ended');
       assert.equal(finishedSnap.gameState?.stage, 'finished');
       assert.equal(finishedSnap.gameState?.revealedSummary?.winner, 'blank');
-
-      for (const s of sockets) s.disconnect();
     } finally {
+      pool.disconnectAll();
       await app.close();
     }
   });

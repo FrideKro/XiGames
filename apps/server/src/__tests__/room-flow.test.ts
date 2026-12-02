@@ -1,36 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { io as createClient, type Socket } from 'socket.io-client';
-import type {
-  AckResult,
-  ClientToServerEvents,
-  JoinRoomSuccess,
-  RoomPublicSnapshot,
-  ServerToClientEvents
-} from '@xigames/shared';
+import type { JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/shared';
 import type { UndercoverClientState } from '@xigames/games';
 import { createApp, type AppInstance } from '../app.js';
-
-type TestSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
-
-function connectSocket(baseUrl: string, cookie?: string): Promise<TestSocket> {
-  return new Promise((resolve, reject) => {
-    const socket: TestSocket = createClient(baseUrl, {
-      transports: ['websocket'],
-      extraHeaders: cookie ? { cookie } : undefined
-    });
-    socket.once('connect', () => resolve(socket));
-    socket.once('connect_error', (err) => reject(err));
-  });
-}
-
-function emitAck<T = void>(
-  fn: (ack: (res: AckResult<T>) => void) => void
-): Promise<AckResult<T>> {
-  return new Promise((resolve) => {
-    fn((res) => resolve(res));
-  });
-}
+import { createSocketPool, emitAck, waitFor } from './test-helpers.js';
 
 describe('XiGames 房间安全底座与端到端流程', () => {
   let app: AppInstance;
@@ -118,11 +91,11 @@ describe('XiGames 房间安全底座与端到端流程', () => {
   });
 
   it('支持锁房拦截新人、原玩家锁房下断线重连、重置邀请码、切游戏与视角隔离发词', async () => {
-    const adminSocket = await connectSocket(app.baseUrl, adminCookie);
-    const aliceSocket = await connectSocket(app.baseUrl);
-    const bobSocket = await connectSocket(app.baseUrl);
-
+    const pool = createSocketPool();
     try {
+      const adminSocket = await pool.connect(app.baseUrl, adminCookie);
+      const aliceSocket = await pool.connect(app.baseUrl);
+      const bobSocket = await pool.connect(app.baseUrl);
       // 1. 管理员和两名普通玩家入房
       const adminJoin = await emitAck<JoinRoomSuccess>((ack) =>
         adminSocket.emit('room:join', { roomId, name: '房主Admin', avatar: '👑' }, ack)
@@ -149,7 +122,7 @@ describe('XiGames 房间安全底座与端到端流程', () => {
       );
       assert.equal(lockRes.ok, true);
 
-      const strangerSocket = await connectSocket(app.baseUrl);
+      const strangerSocket = await pool.connect(app.baseUrl);
       const strangerJoin = await emitAck<JoinRoomSuccess>((ack) =>
         strangerSocket.emit('room:join', { inviteCode, name: '陌生人' }, ack)
       );
@@ -161,7 +134,7 @@ describe('XiGames 房间安全底座与端到端流程', () => {
 
       // 3. 已入房玩家 Alice 断线后，在锁房状态下凭 reconnectToken 无感重连成功
       aliceSocket.disconnect();
-      const aliceReconnectSocket = await connectSocket(app.baseUrl);
+      const aliceReconnectSocket = await pool.connect(app.baseUrl);
       const aliceRejoin = await emitAck<JoinRoomSuccess>((ack) =>
         aliceReconnectSocket.emit(
           'room:join',
@@ -190,7 +163,12 @@ describe('XiGames 房间安全底座与端到端流程', () => {
       const startRes = await emitAck((ack) => adminSocket.emit('room:start', ack));
       assert.equal(startRes.ok, true);
 
-      await new Promise((r) => setTimeout(r, 50));
+      await waitFor(
+        () =>
+          latestAdminSnap?.phase === 'playing' &&
+          latestAliceSnap?.phase === 'playing' &&
+          latestBobSnap?.phase === 'playing'
+      );
 
       assert.ok(latestAdminSnap && latestAliceSnap && latestBobSnap);
       const sAdmin = latestAdminSnap as RoomPublicSnapshot<UndercoverClientState>;
@@ -219,7 +197,11 @@ describe('XiGames 房间安全底座与端到端流程', () => {
         adminSocket.emit('room:switch-game', { gameId: 'turtle-soup' }, ack)
       );
       assert.equal(switchRes.ok, true);
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(
+        () =>
+          (latestAliceSnap as RoomPublicSnapshot | null)?.gameId === 'turtle-soup' &&
+          (latestAliceSnap as RoomPublicSnapshot | null)?.phase === 'lobby'
+      );
       assert.equal((latestAliceSnap as RoomPublicSnapshot | null)?.gameId, 'turtle-soup');
       assert.equal((latestAliceSnap as RoomPublicSnapshot | null)?.phase, 'lobby');
 
@@ -240,10 +222,8 @@ describe('XiGames 房间安全底座与端到端流程', () => {
       assert.equal(oldCheck.valid, false);
       assert.equal(newCheck.valid, true);
 
-      aliceReconnectSocket.disconnect();
     } finally {
-      adminSocket.disconnect();
-      bobSocket.disconnect();
+      pool.disconnectAll();
     }
   });
 });

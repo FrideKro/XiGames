@@ -1,13 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { io as createClient, type Socket } from 'socket.io-client';
-import type {
-  AckResult,
-  ClientToServerEvents,
-  JoinRoomSuccess,
-  RoomPublicSnapshot,
-  ServerToClientEvents
-} from '@xigames/shared';
+import type { JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/shared';
 import type {
   NumberBombClientState,
   NumberBombServerState,
@@ -15,27 +8,7 @@ import type {
   TruthOrDareClientState
 } from '@xigames/games';
 import { createApp } from '../app.js';
-
-type TestSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
-
-function connectSocket(baseUrl: string, cookie?: string): Promise<TestSocket> {
-  return new Promise((resolve, reject) => {
-    const socket: TestSocket = createClient(baseUrl, {
-      transports: ['websocket'],
-      extraHeaders: cookie ? { cookie } : undefined
-    });
-    socket.once('connect', () => resolve(socket));
-    socket.once('connect_error', (err) => reject(err));
-  });
-}
-
-function emitAck<T = void>(
-  fn: (ack: (res: AckResult<T>) => void) => void
-): Promise<AckResult<T>> {
-  return new Promise((resolve) => {
-    fn((res) => resolve(res));
-  });
-}
+import { createSocketPool, emitAck, waitFor } from './test-helpers.js';
 
 async function loginAdmin(baseUrl: string): Promise<string> {
   const loginRes = await fetch(`${baseUrl}/api/admin/login`, {
@@ -62,6 +35,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
     });
 
     await app.start();
+    const pool = createSocketPool();
     try {
       const adminCookie = await loginAdmin(app.baseUrl);
       const createRes = await fetch(`${app.baseUrl}/api/admin/rooms`, {
@@ -78,8 +52,8 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       };
       const { roomId, inviteCode } = created.room;
 
-      const s1 = await connectSocket(app.baseUrl, adminCookie);
-      const s2 = await connectSocket(app.baseUrl);
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
       const snaps = new Map<string, RoomPublicSnapshot<NumberBombClientState>>();
 
       const j1 = await emitAck<JoinRoomSuccess>((ack) =>
@@ -101,7 +75,9 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       );
 
       assert.equal((await emitAck((ack) => s1.emit('room:start', ack))).ok, true);
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(
+        () => snaps.get(p1Id)?.phase === 'playing' && Boolean(snaps.get(p1Id)?.gameState)
+      );
 
       const clientState = snaps.get(p1Id)?.gameState;
       assert.ok(clientState);
@@ -120,14 +96,14 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       await emitAck((ack) =>
         otherSocket.emit('game:action', { type: 'guess', payload: { value: 50 } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, 20));
       assert.equal(snaps.get(p1Id)?.gameState?.history.length, 0);
 
       // 2. 越界报数被拦截
       await emitAck((ack) =>
         firstSocket.emit('game:action', { type: 'guess', payload: { value: 101 } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, 20));
       assert.equal(snaps.get(p1Id)?.gameState?.history.length, 0);
 
       // 3. 报一个非炸弹数字缩小区间（若炸弹 > 1 则猜 1 偏小，否则猜 100 偏大）
@@ -135,7 +111,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       await emitAck((ack) =>
         firstSocket.emit('game:action', { type: 'guess', payload: { value: safeGuess } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 30));
+      await waitFor(() => snaps.get(p1Id)?.gameState?.history.length === 1);
 
       const afterSafe = snaps.get(p1Id)?.gameState!;
       assert.equal(afterSafe.history.length, 1);
@@ -150,14 +126,16 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
 
       // 4. 管理员跳过当前玩家，回合回到 firstTurnId
       await emitAck((ack) => s1.emit('game:action', { type: 'skip-turn' }, ack));
-      await new Promise((r) => setTimeout(r, 30));
+      await waitFor(() => snaps.get(p1Id)?.gameState?.currentTurnPlayerId === firstTurnId);
       assert.equal(snaps.get(p1Id)?.gameState?.currentTurnPlayerId, firstTurnId);
 
       // 5. 精准踩中炸弹，结束游戏并揭晓炸弹
       await emitAck((ack) =>
         firstSocket.emit('game:action', { type: 'guess', payload: { value: serverBomb } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 35));
+      await waitFor(
+        () => snaps.get(p1Id)?.phase === 'ended' && snaps.get(p1Id)?.gameState?.stage === 'exploded'
+      );
 
       const endSnap = snaps.get(p1Id)!;
       assert.equal(endSnap.phase, 'ended');
@@ -167,13 +145,15 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
 
       // 6. 再来一局恢复正常
       assert.equal((await emitAck((ack) => s1.emit('room:restart', ack))).ok, true);
-      await new Promise((r) => setTimeout(r, 35));
+      await waitFor(
+        () =>
+          snaps.get(p1Id)?.phase === 'playing' &&
+          snaps.get(p1Id)?.gameState?.revealedBomb === null
+      );
       assert.equal(snaps.get(p1Id)?.phase, 'playing');
       assert.equal(snaps.get(p1Id)?.gameState?.revealedBomb, null);
-
-      s1.disconnect();
-      s2.disconnect();
     } finally {
+      pool.disconnectAll();
       await app.close();
     }
   });
@@ -212,6 +192,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
     });
 
     await app.start();
+    const pool = createSocketPool();
     try {
       assert.equal(app.truthOrDareRepo.getStats().builtinCount, 48);
 
@@ -230,8 +211,8 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       };
       const { roomId, inviteCode } = created.room;
 
-      const s1 = await connectSocket(app.baseUrl, adminCookie);
-      const s2 = await connectSocket(app.baseUrl);
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
       const snaps = new Map<string, RoomPublicSnapshot<TruthOrDareClientState>>();
 
       const j1 = await emitAck<JoinRoomSuccess>((ack) =>
@@ -253,19 +234,27 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       );
 
       assert.equal((await emitAck((ack) => s1.emit('room:start', ack))).ok, true);
-      await new Promise((r) => setTimeout(r, 35));
+      await waitFor(
+        () =>
+          snaps.get(p1Id)?.phase === 'playing' &&
+          snaps.get(p1Id)?.gameState?.stage === 'idle'
+      );
       assert.equal(snaps.get(p1Id)?.gameState?.stage, 'idle');
 
       // 1. 非房主无法在 allowAnySpin=false 时转动转盘
       await emitAck((ack) => s2.emit('game:action', { type: 'spin' }, ack));
-      await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, 20));
       assert.equal(snaps.get(p1Id)?.gameState?.stage, 'idle');
 
       // 2. 房主转动转盘确定性选中 p2Id
       await emitAck((ack) =>
         s1.emit('game:action', { type: 'spin', payload: { targetPlayerId: p2Id } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 35));
+      await waitFor(
+        () =>
+          snaps.get(p2Id)?.gameState?.stage === 'choosing' &&
+          snaps.get(p2Id)?.gameState?.selectedPlayerId === p2Id
+      );
       assert.equal(snaps.get(p2Id)?.gameState?.stage, 'choosing');
       assert.equal(snaps.get(p2Id)?.gameState?.selectedPlayerId, p2Id);
 
@@ -274,7 +263,11 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
         s2.emit('game:action', { type: 'pick-choice', payload: { choice: 'truth' } }, ack)
       );
       assert.equal(pickRes.ok, true);
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(
+        () =>
+          snaps.get(p2Id)?.gameState?.stage === 'prompt' &&
+          snaps.get(p2Id)?.gameState?.currentPrompt?.origin === 'ai'
+      );
 
       const afterPick = snaps.get(p2Id)?.gameState!;
       assert.equal(afterPick.stage, 'prompt');
@@ -287,7 +280,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
         s2.emit('game:action', { type: 'reroll-prompt' }, ack)
       );
       assert.equal(reroll1.ok, true);
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(() => snaps.get(p2Id)?.gameState?.rerollCount === 1);
 
       const afterReroll1 = snaps.get(p2Id)?.gameState!;
       assert.equal(afterReroll1.rerollCount, 1);
@@ -300,7 +293,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
         s2.emit('game:action', { type: 'reroll-prompt' }, ack)
       );
       assert.equal(reroll2.ok, true);
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(() => snaps.get(p2Id)?.gameState?.rerollCount === 2);
 
       const afterFallback = snaps.get(p2Id)?.gameState!;
       assert.equal(afterFallback.rerollCount, 2);
@@ -311,16 +304,18 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       await emitAck((ack) =>
         s2.emit('game:action', { type: 'complete-round', payload: { status: 'completed' } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 35));
+      await waitFor(
+        () =>
+          snaps.get(p1Id)?.gameState?.stage === 'idle' &&
+          snaps.get(p1Id)?.gameState?.history.length === 1
+      );
 
       const afterComplete = snaps.get(p1Id)?.gameState!;
       assert.equal(afterComplete.stage, 'idle');
       assert.equal(afterComplete.history.length, 1);
       assert.equal(afterComplete.stats[p2Id]?.truthCount, 1);
-
-      s1.disconnect();
-      s2.disconnect();
     } finally {
+      pool.disconnectAll();
       await app.close();
     }
   });
@@ -340,6 +335,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
     });
 
     await app.start();
+    const pool = createSocketPool();
     try {
       const adminCookie = await loginAdmin(app.baseUrl);
       const createRes = await fetch(`${app.baseUrl}/api/admin/rooms`, {
@@ -356,7 +352,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       };
       const { roomId, inviteCode } = created.room;
 
-      const s1 = await connectSocket(app.baseUrl, adminCookie);
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
       const snaps = new Map<string, RoomPublicSnapshot<PartyToolboxClientState>>();
 
       const j1 = await emitAck<JoinRoomSuccess>((ack) =>
@@ -373,7 +369,9 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       // 1. 单人即可直接开局 (minPlayers: 1)
       const startRes = await emitAck((ack) => s1.emit('room:start', ack));
       assert.equal(startRes.ok, true);
-      await new Promise((r) => setTimeout(r, 35));
+      await waitFor(
+        () => snaps.get(p1Id)?.phase === 'playing' && Boolean(snaps.get(p1Id)?.gameState)
+      );
       assert.equal(snaps.get(p1Id)?.phase, 'playing');
 
       // 2. 自定义转盘更新与抽签
@@ -390,7 +388,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       await emitAck((ack) =>
         s1.emit('game:action', { type: 'spin-wheel', payload: { targetIndex: 1 } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 35));
+      await waitFor(() => snaps.get(p1Id)?.gameState?.wheelSpinSeq === 1);
 
       const afterWheel = snaps.get(p1Id)?.gameState!;
       assert.equal(afterWheel.wheelSpinSeq, 1);
@@ -398,7 +396,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       assert.equal(afterWheel.wheelHistory.length, 1);
 
       // 3. 新玩家加入并同步到积分板 + 添加线下成员
-      const s2 = await connectSocket(app.baseUrl);
+      const s2 = await pool.connect(app.baseUrl);
       const j2 = await emitAck<JoinRoomSuccess>((ack) =>
         s2.emit('room:join', { inviteCode, name: '南家阿强' }, ack)
       );
@@ -410,7 +408,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       await emitAck((ack) =>
         s1.emit('game:action', { type: 'add-score-entry', payload: { name: '线下小明' } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 35));
+      await waitFor(() => (snaps.get(p1Id)?.gameState?.scoreEntries.length ?? 0) === 3);
 
       const entries = snaps.get(p1Id)?.gameState?.scoreEntries ?? [];
       assert.equal(entries.length, 3);
@@ -433,7 +431,13 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
           ack
         )
       );
-      await new Promise((r) => setTimeout(r, 35));
+      await waitFor(() => {
+        const list = snaps.get(p1Id)?.gameState?.scoreEntries ?? [];
+        return (
+          list.find((e) => e.entryId === p1Entry.entryId)?.score === 150 &&
+          list.find((e) => e.entryId === p2Entry.entryId)?.score === 70
+        );
+      });
 
       let curEntries = snaps.get(p1Id)?.gameState?.scoreEntries!;
       assert.equal(curEntries.find((e) => e.entryId === p1Entry.entryId)?.score, 150);
@@ -441,14 +445,23 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
 
       // 5. 撤销上一步转分
       await emitAck((ack) => s1.emit('game:action', { type: 'undo-score' }, ack));
-      await new Promise((r) => setTimeout(r, 30));
+      await waitFor(() => {
+        const list = snaps.get(p1Id)?.gameState?.scoreEntries ?? [];
+        return (
+          list.find((e) => e.entryId === p1Entry.entryId)?.score === 120 &&
+          list.find((e) => e.entryId === p2Entry.entryId)?.score === 100
+        );
+      });
       curEntries = snaps.get(p1Id)?.gameState?.scoreEntries!;
       assert.equal(curEntries.find((e) => e.entryId === p1Entry.entryId)?.score, 120);
       assert.equal(curEntries.find((e) => e.entryId === p2Entry.entryId)?.score, 100);
 
       // 6. 全部清零（恢复为 initialScore = 100）
       await emitAck((ack) => s1.emit('game:action', { type: 'reset-scores' }, ack));
-      await new Promise((r) => setTimeout(r, 30));
+      await waitFor(() => {
+        const list = snaps.get(p1Id)?.gameState?.scoreEntries ?? [];
+        return list.length === 3 && list.every((e) => e.score === 100);
+      });
       assert.equal(
         snaps.get(p1Id)?.gameState?.scoreEntries.every((e) => e.score === 100),
         true
@@ -464,18 +477,20 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
         )
       );
       await emitAck((ack) => s1.emit('room:start', ack));
-      await new Promise((r) => setTimeout(r, 35));
+      await waitFor(
+        () =>
+          snaps.get(p1Id)?.phase === 'playing' &&
+          snaps.get(p1Id)?.gameState?.scoreEntries[0]?.score === 0
+      );
 
       const lockedEntryId = snaps.get(p1Id)!.gameState!.scoreEntries[0]!.entryId;
       await emitAck((ack) =>
         s2.emit('game:action', { type: 'adjust-score', payload: { entryId: lockedEntryId, delta: 50 } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 30));
+      await new Promise((r) => setTimeout(r, 20));
       assert.equal(snaps.get(p1Id)?.gameState?.scoreEntries[0]?.score, 0);
-
-      s1.disconnect();
-      s2.disconnect();
     } finally {
+      pool.disconnectAll();
       await app.close();
     }
   });

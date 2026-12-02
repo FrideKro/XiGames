@@ -1,36 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { io as createClient, type Socket } from 'socket.io-client';
-import type {
-  AckResult,
-  ClientToServerEvents,
-  JoinRoomSuccess,
-  RoomPublicSnapshot,
-  ServerToClientEvents
-} from '@xigames/shared';
+import type { JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/shared';
 import type { BluffClientState } from '@xigames/games';
 import { createApp } from '../app.js';
-
-type TestSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
-
-function connectSocket(baseUrl: string, cookie?: string): Promise<TestSocket> {
-  return new Promise((resolve, reject) => {
-    const socket: TestSocket = createClient(baseUrl, {
-      transports: ['websocket'],
-      extraHeaders: cookie ? { cookie } : undefined
-    });
-    socket.once('connect', () => resolve(socket));
-    socket.once('connect_error', (err) => reject(err));
-  });
-}
-
-function emitAck<T = void>(
-  fn: (ack: (res: AckResult<T>) => void) => void
-): Promise<AckResult<T>> {
-  return new Promise((resolve) => {
-    fn((res) => resolve(res));
-  });
-}
+import { createSocketPool, emitAck, waitFor } from './test-helpers.js';
 
 describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流程', () => {
   it('内置 24 题入库 + Mock AI 批量出题沉淀 + 3人2轮完整计分与排行榜', async () => {
@@ -90,6 +63,7 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
     });
 
     await app.start();
+    const pool = createSocketPool();
     try {
       assert.equal(app.bluffQuestionRepo.getStats().builtinCount, 24);
 
@@ -114,9 +88,9 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
       };
       const { roomId, inviteCode } = created.room;
 
-      const s1 = await connectSocket(app.baseUrl, adminCookie);
-      const s2 = await connectSocket(app.baseUrl);
-      const s3 = await connectSocket(app.baseUrl);
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
+      const s3 = await pool.connect(app.baseUrl);
       const sockets = [s1, s2, s3] as const;
 
       const snaps = new Map<string, RoomPublicSnapshot<BluffClientState>>();
@@ -141,20 +115,24 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
       }
 
       assert.equal((await emitAck((ack) => s1.emit('room:start', ack))).ok, true);
-      await new Promise((r) => setTimeout(r, 50));
-
-      assert.equal(app.bluffQuestionRepo.getStats().aiCount, 2);
       const p1Id = playerIds[0]!;
       const p2Id = playerIds[1]!;
       const p3Id = playerIds[2]!;
 
+      await waitFor(
+        () =>
+          app.bluffQuestionRepo.getStats().aiCount === 2 &&
+          snaps.get(p1Id)?.gameState?.stage === 'writing'
+      );
+
+      assert.equal(app.bluffQuestionRepo.getStats().aiCount, 2);
       assert.equal(snaps.get(p1Id)?.gameState?.stage, 'writing');
 
       // 第 1 轮：校验与真答案完全一致会被提示拒绝
       await emitAck((ack) =>
         s1.emit('game:action', { type: 'submit-bluff', payload: { text: '真答案甲' } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 30));
+      await new Promise((r) => setTimeout(r, 20));
       assert.equal(snaps.get(p1Id)?.gameState?.mySubmission, null);
 
       // 三人各自提交假答案，自动推进到 voting
@@ -167,7 +145,13 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
       await emitAck((ack) =>
         s3.emit('game:action', { type: 'submit-bluff', payload: { text: '假答案3' } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 50));
+      await waitFor(() =>
+        playerIds.every(
+          (pid) =>
+            snaps.get(pid)?.gameState?.stage === 'voting' &&
+            snaps.get(pid)?.gameState?.votingOptions.length === 4
+        )
+      );
 
       const p1Voting = snaps.get(p1Id)?.gameState!;
       assert.equal(p1Voting.stage, 'voting');
@@ -201,7 +185,7 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
       await emitAck((ack) =>
         s3.emit('game:action', { type: 'submit-vote', payload: { optionId: p3OptForP1.optionId } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 50));
+      await waitFor(() => snaps.get(p1Id)?.gameState?.stage === 'round-result');
 
       const round1Result = snaps.get(p1Id)?.gameState!;
       assert.equal(round1Result.stage, 'round-result');
@@ -211,7 +195,11 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
 
       // 进入第 2 轮
       await emitAck((ack) => s1.emit('game:action', { type: 'next-round' }, ack));
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(
+        () =>
+          snaps.get(p1Id)?.gameState?.currentRound === 2 &&
+          snaps.get(p1Id)?.gameState?.stage === 'writing'
+      );
       assert.equal(snaps.get(p1Id)?.gameState?.currentRound, 2);
       assert.equal(snaps.get(p1Id)?.gameState?.stage, 'writing');
 
@@ -225,7 +213,11 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
       await emitAck((ack) =>
         s3.emit('game:action', { type: 'submit-bluff', payload: { text: '二轮假3' } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(
+        () =>
+          snaps.get(p1Id)?.gameState?.stage === 'voting' &&
+          snaps.get(p1Id)?.gameState?.currentRound === 2
+      );
 
       const r2TruthId = snaps
         .get(p1Id)
@@ -239,11 +231,19 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
       await emitAck((ack) =>
         s3.emit('game:action', { type: 'submit-vote', payload: { optionId: r2TruthId } }, ack)
       );
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(
+        () =>
+          snaps.get(p1Id)?.gameState?.stage === 'round-result' &&
+          snaps.get(p1Id)?.gameState?.currentRound === 2
+      );
 
       // 结算进入终局排行榜
       await emitAck((ack) => s1.emit('game:action', { type: 'next-round' }, ack));
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(
+        () =>
+          snaps.get(p1Id)?.phase === 'ended' &&
+          snaps.get(p1Id)?.gameState?.stage === 'finished'
+      );
 
       const finalSnap = snaps.get(p1Id)!;
       assert.equal(finalSnap.phase, 'ended');
@@ -254,13 +254,17 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
 
       // 再来一局去重出题
       await emitAck((ack) => s1.emit('room:restart', ack));
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(
+        () =>
+          snaps.get(p1Id)?.phase === 'playing' &&
+          snaps.get(p1Id)?.gameState?.currentRound === 1 &&
+          Boolean(snaps.get(p1Id)?.gameState?.promptQuestion.includes('测试词丙'))
+      );
       assert.equal(snaps.get(p1Id)?.phase, 'playing');
       assert.equal(snaps.get(p1Id)?.gameState?.currentRound, 1);
       assert.ok(snaps.get(p1Id)?.gameState?.promptQuestion.includes('测试词丙'));
-
-      for (const s of sockets) s.disconnect();
     } finally {
+      pool.disconnectAll();
       await app.close();
     }
   });
