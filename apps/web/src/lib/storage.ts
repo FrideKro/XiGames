@@ -1,8 +1,9 @@
-import type { ThemeId } from '@xigames/shared';
+import type { GameId, ThemeId } from '@xigames/shared';
 
 const THEME_KEY = 'xigames:theme';
 const PROFILE_KEY = 'xigames:profile';
 const ROOM_TOKEN_PREFIX = 'xigames:room-token:';
+const RECENT_GAMES_KEY = 'xigames:recent-games';
 
 export interface SavedProfile {
   name: string;
@@ -67,6 +68,27 @@ export function saveRoomToken(roomId: string, token: string): void {
 export function clearRoomToken(roomId: string): void {
   try {
     localStorage.removeItem(`${ROOM_TOKEN_PREFIX}${roomId}`);
+  } catch {
+    // ignore
+  }
+}
+
+export function getRecentGameIds(): GameId[] {
+  try {
+    const raw = localStorage.getItem(RECENT_GAMES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is GameId => typeof item === 'string');
+  } catch {
+    return [];
+  }
+}
+
+export function recordRecentGameId(gameId: GameId): void {
+  try {
+    const next = [gameId, ...getRecentGameIds().filter((id) => id !== gameId)].slice(0, 4);
+    localStorage.setItem(RECENT_GAMES_KEY, JSON.stringify(next));
   } catch {
     // ignore
   }

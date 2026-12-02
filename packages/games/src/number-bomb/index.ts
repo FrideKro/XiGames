@@ -148,6 +148,7 @@ export const numberBombModule: GameModule<
   meta: {
     id: 'number-bomb',
     name: '数字炸弹',
+    category: 'warmup',
     tagline: '极速缩圈扫雷，踩中炸弹接受趣味惩罚',
     description:
       '系统隐藏 1 个秘密数字，大家轮流报数不断收窄安全区间，直接踩中炸弹的人接受小惩罚，2 分钟极速暖场',

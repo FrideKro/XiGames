@@ -37,6 +37,7 @@ import {
   saveRoomToken
 } from '../lib/storage';
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
+import { GamePicker } from '../components/GamePicker';
 import { QrInviteModal } from '../components/QrInviteModal';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { BluffView } from '../games/BluffView';
@@ -717,7 +718,7 @@ export function RoomPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="cyber-card-glow w-full max-w-sm sm:max-w-md md:max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto thin-scrollbar rounded-3xl p-4 xs:p-5 sm:p-6"
+            className="cyber-card-glow w-full max-w-sm sm:max-w-xl md:max-w-3xl max-h-[calc(100dvh-2rem)] overflow-y-auto thin-scrollbar rounded-3xl p-4 xs:p-5 sm:p-6"
           >
             <div className="mb-4 flex items-center justify-between gap-2">
               <h3 className="text-base font-bold">切换游戏（全员跟随）</h3>
@@ -731,38 +732,19 @@ export function RoomPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="grid grid-cols-1 gap-2.5 xs:grid-cols-2 md:grid-cols-3">
-              {games.map((item) => {
-                const isCurrent = item.meta.id === snapshot.gameId;
-                return (
-                  <button
-                    key={item.meta.id}
-                    type="button"
-                    onClick={() => {
-                      void runSocketCommand((s, ack) =>
-                        s.emit('room:switch-game', { gameId: item.meta.id as GameId }, ack)
-                      );
-                      setSwitchModalOpen(false);
-                    }}
-                    className="w-full rounded-2xl border p-3.5 text-left transition"
-                    style={{
-                      borderColor: isCurrent ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                      background: 'var(--bg-elevated)'
-                    }}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-bold text-sm">{item.meta.name}</span>
-                      <span className="shrink-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                        {item.meta.minPlayers}-{item.meta.maxPlayers} 人
-                      </span>
-                    </div>
-                    <div className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                      {item.meta.tagline}
-                    </div>
-                  </button>
+            <GamePicker
+              games={games}
+              selectedGameId={snapshot.gameId}
+              playerCountContext={snapshot.players.length}
+              compact
+              actionLabel="切换"
+              onSelect={(item) => {
+                void runSocketCommand((s, ack) =>
+                  s.emit('room:switch-game', { gameId: item.meta.id as GameId }, ack)
                 );
-              })}
-            </div>
+                setSwitchModalOpen(false);
+              }}
+            />
           </div>
         </div>
       )}

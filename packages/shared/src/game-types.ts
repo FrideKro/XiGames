@@ -45,9 +45,24 @@ export type GameConfigField =
       maxLength?: number;
     };
 
+export type GameCategory = 'reasoning' | 'party' | 'warmup';
+
+export interface GameCategoryMeta {
+  id: GameCategory;
+  label: string;
+  description: string;
+}
+
+export const GAME_CATEGORIES: readonly GameCategoryMeta[] = [
+  { id: 'reasoning', label: '推理策略', description: '身份博弈、线索推理与心理战' },
+  { id: 'party', label: '爆笑互动', description: '脑洞创作、社交破冰与整活互动' },
+  { id: 'warmup', label: '暖场工具', description: '快速热身、随机抽签与聚会辅助' }
+];
+
 export interface GameMeta {
   id: GameId;
   name: string;
+  category: GameCategory;
   tagline: string;
   description: string;
   minPlayers: number;
