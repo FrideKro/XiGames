@@ -1,0 +1,65 @@
+# XiGames AI 开发规范
+
+子目录 `AGENTS.md` 继承本文件，冲突时以最近的规范为准
+
+## 项目概览
+
+pnpm workspace Monorepo（Node `>=24.22.0`，`.node-version` 为 `24.22.2`，`pnpm@12.6.0`，原生 ESM），共 4 个子包；核心链路：`@xigames/web (React SPA) → (HTTP + Socket.IO) → @xigames/server (Fastify 5) → node:sqlite (WAL) / OpenAI 兼容 AI`
+
+| 子包 | 路径 | 技术栈 | 职责 |
+| ---- | ---- | ------ | ---- |
+| `@xigames/shared` | `packages/shared/` | TypeScript + Zod | 共享游戏、房间、主题类型与 Socket 事件契约（零运行时业务） |
+| `@xigames/games` | `packages/games/` | TypeScript + Zod | 6 款内置游戏纯函数插件与 `GAME_REGISTRY` |
+| `@xigames/server` | `apps/server/` | Fastify 5 + Socket.IO 4 + `node:sqlite` | 鉴权、内存房间状态机、AI 编排、词库持久化与生产静态托管 |
+| `@xigames/web` | `apps/web/` | React 19 + Router 7 + Vite 6 + Tailwind v4 + Zustand | 移动优先 SPA、双主题皮肤、6 款游戏视图与房控台 |
+
+## 工作原则
+
+- 动手前先读目标子项目 `AGENTS.md`，再按需读 `CONTEXT.md` 定位文件；保持最小修改范围
+- **包管理器**：仅使用 `pnpm`，禁止混用 `npm` 或 `yarn`
+- **跨包构建前置（防踩坑）**：`packages/shared` 与 `packages/games` 的 `exports` 均指向 `dist/`，修改任一包后必须先执行对应包 `build`（或根目录 `pnpm build`），否则 `apps/*` 的 `typecheck`、开发服务与测试会继续读取旧产物
+- **ESM 与 TypeScript**：全局开启 `strict`、`noUncheckedIndexedAccess`、`verbatimModuleSyntax`；`packages/*` 与 `apps/server` 采用 `NodeNext`（相对导入必须带 `.js` 后缀，纯类型用 `import type`）；`apps/web` 采用 `bundler` 省略扩展名
+- **Git 提交**：Conventional Commits 前缀 + 简体中文（`feat:`、`fix:`、`refactor:`、`docs:`、`chore:`）
+
+## 常用检查命令（仓库根目录执行）
+
+```bash
+pnpm --filter @xigames/shared build   # 改动 packages/shared 后先执行
+pnpm --filter @xigames/games build    # 改动 packages/games 后先执行
+pnpm typecheck                        # 全仓库类型检查（pnpm -r typecheck）
+pnpm test                             # 服务端端到端集成测试
+pnpm build                            # 按 shared → games → server → web 顺序全量构建
+```
+
+## 本地调试凭据
+
+- 运行配置仅存于本地未入库 `.env`，变量定义见 [.env.example](.env.example)；严禁将真实密钥、密码或 `.env` 内容写入代码、测试或文档
+- 关键变量：`ADMIN_USERNAME`、`ADMIN_PASSWORD`、`ADMIN_SESSION_SECRET`、`DATABASE_PATH`、`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`、`PUBLIC_ORIGIN`
+- 非生产环境未配置 `ADMIN_PASSWORD` 时由 `apps/server/src/config/env.ts` 自动回退临时开发口令；`NODE_ENV=production` 强制必填
+
+## 禁止（未经明确要求）
+
+- 改动 SQLite 表结构、`packages/shared` 公共协议结构或 Socket 事件名
+- 升级核心依赖、修改 `Dockerfile` / `docker-compose.yml` / `pnpm-workspace.yaml`
+- 改动顶层目录结构、重命名公共包名或破坏向后兼容的路由
+- 删除已有游戏玩法、重写稳定模块或引入未使用的依赖
+
+> **开发期例外**：当前处于开发期，若优化方案需突破上述限制，必须先向用户说明改动范围与理由，经明确确认后方可实施，该授权仅对当次任务有效
+
+## 文档同步
+
+| 变更 | 同步目标 |
+| ---- | -------- |
+| 新增/下线游戏或核心特性 | [README.md](README.md)、[docs/architecture.md](docs/architecture.md)、对应 `CONTEXT.md` |
+| 环境变量或默认配置 | [.env.example](.env.example)、[README.md](README.md)、[docs/deployment.md](docs/deployment.md) |
+| HTTP/Socket 接口、DB 表或核心模块 | [apps/server/CONTEXT.md](apps/server/CONTEXT.md)、[docs/architecture.md](docs/architecture.md) |
+| 前端路由、公共组件或主题 Token | [apps/web/CONTEXT.md](apps/web/CONTEXT.md) |
+
+## Context 按需加载
+
+| 子项目 | 规范 | 模块导航 |
+| ------ | ---- | -------- |
+| `@xigames/server` | [apps/server/AGENTS.md](apps/server/AGENTS.md) | [apps/server/CONTEXT.md](apps/server/CONTEXT.md) |
+| `@xigames/web` | [apps/web/AGENTS.md](apps/web/AGENTS.md) | [apps/web/CONTEXT.md](apps/web/CONTEXT.md) |
+
+深入文档按主题查阅：系统架构 → [docs/architecture.md](docs/architecture.md)；生产部署 → [docs/deployment.md](docs/deployment.md)；后续玩法规划 → [docs/game-backlog.md](docs/game-backlog.md)

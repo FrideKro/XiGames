@@ -1,0 +1,71 @@
+# @xigames/web — 模块导航
+
+> 按需读取，用于快速定位前端页面、路由、公共组件、游戏视图与样式入口
+
+## 架构与目录结构
+
+入口 `src/main.tsx` 挂载 [src/App.tsx](src/App.tsx) 与全局样式 [src/styles/index.css](src/styles/index.css)，房间内通过 Socket.IO 接收服务端裁剪后的 `RoomPublicSnapshot` 并渲染对应游戏视图：
+
+```text
+apps/web/src/
+├── main.tsx          # React 19 挂载入口
+├── App.tsx           # BrowserRouter 路由表（含 /admin 嵌套路由）
+├── pages/            # 首页、邀请入房、对局房与 admin/ 控制台页面
+├── games/            # 6 款内置游戏交互视图（*View.tsx）
+├── components/       # 跨页面/跨游戏复用的 UI 与防窥组件
+├── lib/              # HTTP 客户端、Socket.IO 封装、localStorage 读写
+├── stores/           # Zustand 全局状态（themeStore.ts）
+└── styles/           # Tailwind v4 入口、响应式工具类与双主题 Token
+```
+
+## 路由映射（`src/App.tsx`）
+
+| 路由 | 页面组件 | 职责 |
+| ---- | -------- | ---- |
+| `/` | [src/pages/HomePage.tsx](src/pages/HomePage.tsx) | 欢迎引导与低调进入入口（不展示公开大厅） |
+| `/admin` | [src/pages/admin/AdminLayout.tsx](src/pages/admin/AdminLayout.tsx) | 房控台外壳、登录态守卫与 `AdminIndexRedirect` |
+| `/admin/rooms` | [src/pages/admin/AdminRoomsPage.tsx](src/pages/admin/AdminRoomsPage.tsx) | 房间列表、词库统计概览与房间解散/进入 |
+| `/admin/create` | [src/pages/admin/CreateGameSelectPage.tsx](src/pages/admin/CreateGameSelectPage.tsx) | 建房第一步：选择游戏 |
+| `/admin/create/:gameId` | [src/pages/admin/CreateRoomConfigPage.tsx](src/pages/admin/CreateRoomConfigPage.tsx) | 建房第二步：房间参数配置与创建 |
+| `/j/:code` | [src/pages/JoinPage.tsx](src/pages/JoinPage.tsx) | 校验 10 位邀请码、设置昵称/头像并入房 |
+| `/room/:roomId` | [src/pages/RoomPage.tsx](src/pages/RoomPage.tsx) | 大厅准备、房主控制面板、断线重连与游戏视图分发 |
+
+## 公共组件清单（`src/components/`）
+
+| 组件 | 路径 | 用途 |
+| ---- | ---- | ---- |
+| `SecretCard` | [src/components/SecretCard.tsx](src/components/SecretCard.tsx) | 加密遮罩底牌（移动端长按查看、松手隐藏） |
+| `DynamicConfigForm` | [src/components/DynamicConfigForm.tsx](src/components/DynamicConfigForm.tsx) | 按 `GameConfigField[]` 渲染游戏配置表单 |
+| `GamePicker` | [src/components/GamePicker.tsx](src/components/GamePicker.tsx) | 分类筛选与游戏卡片选择器 |
+| `QrInviteModal` | [src/components/QrInviteModal.tsx](src/components/QrInviteModal.tsx) | 邀请短链复制与二维码弹窗 |
+| `ThemeSwitcher` | [src/components/ThemeSwitcher.tsx](src/components/ThemeSwitcher.tsx) | 双主题切换控件（窄屏支持紧凑模式） |
+| `FingerChooserPanel` | [src/components/FingerChooserPanel.tsx](src/components/FingerChooserPanel.tsx) | 多指触摸抽签面板（聚会工具箱使用） |
+| `LuckyWheel` | [src/components/LuckyWheel.tsx](src/components/LuckyWheel.tsx) | 幸运转盘组件（聚会工具箱使用） |
+
+## 游戏视图映射（`src/games/`）
+
+| `GameId` | 前端视图 | 领域状态机（`packages/games`） |
+| -------- | -------- | ------------------------------ |
+| `undercover` | [src/games/UndercoverView.tsx](src/games/UndercoverView.tsx) | `packages/games/src/undercover/index.ts` |
+| `turtle-soup` | [src/games/TurtleSoupView.tsx](src/games/TurtleSoupView.tsx) | `packages/games/src/turtle-soup/index.ts` |
+| `bluff` | [src/games/BluffView.tsx](src/games/BluffView.tsx) | `packages/games/src/bluff/index.ts` |
+| `number-bomb` | [src/games/NumberBombView.tsx](src/games/NumberBombView.tsx) | `packages/games/src/number-bomb/index.ts` |
+| `truth-or-dare` | [src/games/TruthOrDareView.tsx](src/games/TruthOrDareView.tsx) | `packages/games/src/truth-or-dare/index.ts` |
+| `party-toolbox` | [src/games/PartyToolboxView.tsx](src/games/PartyToolboxView.tsx) | `packages/games/src/party-toolbox/index.ts` |
+
+## 基础封装与样式入口
+
+- HTTP 请求：[src/lib/api.ts](src/lib/api.ts)（`api` 对象与 `requestJson`）
+- 实时连接：[src/lib/socket.ts](src/lib/socket.ts)（`createRoomSocket`、`emitAck`）
+- 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（主题、昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID）
+- 主题 Store：[src/stores/themeStore.ts](src/stores/themeStore.ts)（同步 `document.documentElement[data-theme]`）
+- 样式与构建：[src/styles/themes.css](src/styles/themes.css)、[src/styles/index.css](src/styles/index.css)、[vite.config.ts](vite.config.ts)、[public/manifest.webmanifest](public/manifest.webmanifest)
+
+## 常见开发任务
+
+| 任务 | 涉及文件 |
+| ---- | -------- |
+| 新增游戏前端接入 | `packages/games` 导出与构建 → 新增 `src/games/<Game>View.tsx` → 在 [src/pages/RoomPage.tsx](src/pages/RoomPage.tsx) 分发渲染 → 更新本文件表 |
+| 新增或调整主题皮肤 | `packages/shared/src/themes.ts`（先 `build`）→ [src/styles/themes.css](src/styles/themes.css) → [src/components/ThemeSwitcher.tsx](src/components/ThemeSwitcher.tsx) |
+| 修改建房或控制台流程 | [src/pages/admin/AdminLayout.tsx](src/pages/admin/AdminLayout.tsx)、`AdminRoomsPage.tsx`、`CreateGameSelectPage.tsx`、`CreateRoomConfigPage.tsx` |
+| 调整移动端适配与动效 | [src/styles/index.css](src/styles/index.css)、[index.html](index.html)、对应页面与组件 |
