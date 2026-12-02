@@ -25,7 +25,16 @@ const rawEnvSchema = z.object({
   DATABASE_PATH: z.string().trim().min(1).default('./data/xigames.sqlite'),
   AI_BASE_URL: z.string().trim().default('https://api.deepseek.com/v1'),
   AI_API_KEY: z.string().trim().default(''),
-  AI_MODEL: z.string().trim().default('deepseek-chat')
+  AI_MODEL: z.string().trim().default('deepseek-chat'),
+  AI_DISABLE_THINKING: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => {
+      const normalized = value?.toLowerCase();
+      return normalized === 'true' || normalized === '1' || normalized === 'yes';
+    }),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(15_000)
 });
 
 export interface ServerEnv {
@@ -41,6 +50,8 @@ export interface ServerEnv {
   aiBaseUrl: string;
   aiApiKey: string;
   aiModel: string;
+  aiDisableThinking: boolean;
+  aiTimeoutMs: number;
 }
 
 export function loadServerEnv(overrides: Record<string, string | undefined> = {}): ServerEnv {
@@ -49,9 +60,12 @@ export function loadServerEnv(overrides: Record<string, string | undefined> = {}
     ...overrides
   };
 
-  // 处理空字符串 ADMIN_USERNAME 回退为默认 admin
+  // 处理空字符串 ADMIN_USERNAME / AI_TIMEOUT_MS 回退为默认值
   if (typeof merged.ADMIN_USERNAME === 'string' && merged.ADMIN_USERNAME.trim() === '') {
     merged.ADMIN_USERNAME = undefined;
+  }
+  if (typeof merged.AI_TIMEOUT_MS === 'string' && merged.AI_TIMEOUT_MS.trim() === '') {
+    merged.AI_TIMEOUT_MS = undefined;
   }
 
   const parsed = rawEnvSchema.parse(merged);
@@ -86,6 +100,8 @@ export function loadServerEnv(overrides: Record<string, string | undefined> = {}
     databasePath: parsed.DATABASE_PATH,
     aiBaseUrl: parsed.AI_BASE_URL,
     aiApiKey: parsed.AI_API_KEY,
-    aiModel: parsed.AI_MODEL
+    aiModel: parsed.AI_MODEL,
+    aiDisableThinking: parsed.AI_DISABLE_THINKING,
+    aiTimeoutMs: parsed.AI_TIMEOUT_MS
   };
 }

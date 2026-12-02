@@ -31,7 +31,7 @@ apps/server/src/
 | 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0/O/1/I/l`）与高熵重连令牌 |
 | 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式建表迁移 |
 | 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | 分别对应 `wordPairRepo`、`turtleSoupRepo`、`bluffQuestionRepo`、`truthOrDareRepo` |
-| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow` |
+| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`ai-service` |
 
 ## HTTP 路由速查（`src/app.ts`）
 

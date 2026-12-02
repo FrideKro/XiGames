@@ -250,7 +250,7 @@ export class AiService {
     this.bluffQuestions = repos.bluffQuestions;
     this.truthOrDarePrompts = repos.truthOrDarePrompts;
     this.fetcher = options?.fetcher ?? fetch;
-    this.timeoutMs = options?.timeoutMs ?? 10_000;
+    this.timeoutMs = options?.timeoutMs ?? env.aiTimeoutMs;
   }
 
   getStatus(): { configured: boolean; model: string; baseUrl: string } {
@@ -289,7 +289,8 @@ export class AiService {
         model: this.env.aiModel,
         temperature: params.temperature ?? 0.85,
         max_tokens: params.maxTokens ?? 400,
-        messages: params.messages
+        messages: params.messages,
+        ...(this.env.aiDisableThinking ? { thinking: { type: 'disabled' } } : {})
       }),
       signal: AbortSignal.timeout(this.timeoutMs)
     });
@@ -328,7 +329,8 @@ export class AiService {
         stream: true,
         temperature: params.temperature ?? 0.3,
         max_tokens: params.maxTokens ?? 180,
-        messages: params.messages
+        messages: params.messages,
+        ...(this.env.aiDisableThinking ? { thinking: { type: 'disabled' } } : {})
       }),
       signal: AbortSignal.timeout(this.timeoutMs)
     });

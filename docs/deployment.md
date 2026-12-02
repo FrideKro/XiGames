@@ -25,6 +25,8 @@ cp .env.example .env
 | `AI_BASE_URL` | `https://api.deepseek.com/v1` | OpenAI 兼容接口地址 |
 | `AI_API_KEY` | `sk-xxxx` | 服务端统一 AI Key（留空则自动全部走本地精选词库/题库） |
 | `AI_MODEL` | `deepseek-chat` | 使用的模型名称 |
+| `AI_DISABLE_THINKING` | `false` | 设为 `true` 时请求体附带 `thinking: { type: "disabled" }`，用于关闭部分推理模型默认思考输出（严格 OpenAI 上游保持 `false`） |
+| `AI_TIMEOUT_MS` | `15000` | 单次 AI 请求超时时间（毫秒，范围 `1000`–`120000`，默认 `15000`） |
 
 宿主机默认仅映射 `127.0.0.1:3000`（可在 `.env` 中通过 `PORT` 调整宿主机监听端口）
 
