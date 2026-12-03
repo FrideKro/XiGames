@@ -63,8 +63,11 @@ export function JoinPage() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md fold:max-w-2xl lg:max-w-3xl flex-col safe-x safe-pt safe-pb">
       <header className="mb-4 sm:mb-6 flex items-center justify-between gap-2">
-        <Link to="/" className="text-base tracking-wide">
-          XiGames
+        <Link to="/" className="inline-flex items-baseline gap-1.5 tracking-wide">
+          <span className="text-base">嘻游宝盒</span>
+          <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            XiGames
+          </span>
         </Link>
         <ThemeSwitcher />
       </header>

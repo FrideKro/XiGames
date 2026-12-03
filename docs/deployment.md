@@ -1,6 +1,6 @@
-# XiGames 生产部署指南
+# 嘻游宝盒（XiGames）生产部署指南
 
-XiGames 生产环境采用 **单容器 + 宿主机反向代理（HTTPS）** 架构：Fastify 统一托管前端静态产物、REST API、Socket.IO 实时通信与本地 SQLite 题库
+嘻游宝盒（XiGames）生产环境采用 **单容器 + 宿主机反向代理（HTTPS）** 架构：Fastify 统一托管前端静态产物、REST API、Socket.IO 实时通信与本地 SQLite 题库
 
 ---
 

@@ -19,9 +19,14 @@ export function HomePage() {
             XI
           </div>
           <div className="min-w-0">
-            <div className="text-base tracking-wide">XiGames</div>
+            <div className="flex items-baseline gap-1.5 tracking-wide">
+              <span className="text-base">嘻游宝盒</span>
+              <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                XiGames
+              </span>
+            </div>
             <div className="truncate text-sm" style={{ color: 'var(--text-muted)' }}>
-              私密聚会游戏盒子
+              扫码开盒 · 好友开局
             </div>
           </div>
         </div>
