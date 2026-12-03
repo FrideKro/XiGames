@@ -220,7 +220,7 @@ export function AdminLayout() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex min-h-9 max-w-36 xs:max-w-none items-center gap-1 rounded-full border px-3 py-1.5 text-sm"
+              className="inline-flex min-h-9 max-w-36 xs:max-w-none items-center gap-1 rounded-full border px-3 py-1.5 text-xs"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" />
@@ -330,7 +330,7 @@ export function AdminLayout() {
                   <span>{item.label}</span>
                   {item.badge !== undefined && (
                     <span
-                      className="rounded-full px-2 py-0.5 font-mono text-sm"
+                      className="rounded-full px-2 py-0.5 font-mono text-xs"
                       style={{
                         background: 'var(--bg-elevated)',
                         color: 'var(--text-primary)'

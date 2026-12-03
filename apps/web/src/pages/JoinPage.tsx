@@ -65,7 +65,7 @@ export function JoinPage() {
       <header className="mb-4 sm:mb-6 flex items-center justify-between gap-2">
         <Link to="/" className="inline-flex items-baseline gap-1.5 tracking-wide">
           <span className="text-base">嘻游宝盒</span>
-          <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
             XiGames
           </span>
         </Link>
@@ -108,11 +108,11 @@ export function JoinPage() {
             <div className="grid grid-cols-1 gap-5 fold:grid-cols-[minmax(200px,0.82fr)_minmax(0,1.18fr)] fold:items-start fold:gap-7">
               <div className="space-y-4">
                 <div>
-                  <div className="mb-1 text-sm uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
+                  <div className="mb-1 text-xs uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
                     受邀加入聚会房间
                   </div>
                   <h1 className="text-xl fold:text-2xl break-words">{inviteInfo.roomTitle}</h1>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" style={{ color: 'var(--text-muted)' }}>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <span>当前游戏：《{inviteInfo.gameName}》</span>
                     <span className="inline-flex items-center gap-1">
                       <Users className="h-3.5 w-3.5" />
@@ -132,7 +132,7 @@ export function JoinPage() {
                     {avatar}
                   </div>
                   <div className="max-w-full truncate text-base">{name.trim() || '聚会玩家'}</div>
-                  <div className="mt-0.5 text-sm" style={{ color: 'var(--text-muted)' }}>
+                  <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                     准备以该形象入座
                   </div>
                 </div>

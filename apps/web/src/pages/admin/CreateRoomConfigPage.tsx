@@ -61,7 +61,7 @@ export function CreateRoomConfigPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 text-sm">
+      <div className="flex items-center gap-2 text-xs">
         <Link
           to="/admin/create"
           className="inline-flex items-center gap-1 rounded-full border px-3 py-1 transition hover:opacity-90"
@@ -97,7 +97,7 @@ export function CreateRoomConfigPage() {
               <h1 className="text-lg">{selectedGame.meta.name}</h1>
               {selectedGame.meta.aiPowered && (
                 <span
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm"
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
                   style={{
                     background: 'color-mix(in srgb, var(--accent-gold) 18%, transparent)',
                     color: 'var(--accent-gold)'
@@ -108,14 +108,14 @@ export function CreateRoomConfigPage() {
                 </span>
               )}
               <span
-                className="inline-flex items-center gap-1 text-sm"
+                className="inline-flex items-center gap-1 text-xs"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <Users className="h-3.5 w-3.5" />
                 {selectedGame.meta.minPlayers}-{selectedGame.meta.maxPlayers} 人
               </span>
               <span
-                className="inline-flex items-center gap-1 text-sm"
+                className="inline-flex items-center gap-1 text-xs"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <Clock className="h-3.5 w-3.5" />
@@ -129,7 +129,7 @@ export function CreateRoomConfigPage() {
 
           <Link
             to="/admin/create"
-            className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition hover:opacity-90"
+            className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition hover:opacity-90"
             style={{
               borderColor: 'var(--border-subtle)',
               background: 'var(--bg-surface)',
@@ -145,7 +145,7 @@ export function CreateRoomConfigPage() {
           <div>
             <label
               htmlFor="room-title-input"
-              className="mb-1.5 block text-sm uppercase tracking-wider"
+              className="mb-1.5 block text-xs uppercase tracking-wider"
               style={{ color: 'var(--text-muted)' }}
             >
               房间标题（选填）
@@ -162,7 +162,7 @@ export function CreateRoomConfigPage() {
           </div>
 
           <div>
-            <div className="mb-2 text-sm uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <div className="mb-2 text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               本局参数设置
             </div>
             {selectedGame.configFields.length === 0 ? (

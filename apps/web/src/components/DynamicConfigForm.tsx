@@ -52,7 +52,7 @@ export function DynamicConfigForm({
               <div className="min-w-0">
                 <div className="text-base">{field.label}</div>
                 {field.description && (
-                  <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
                     {field.description}
                   </div>
                 )}
@@ -93,7 +93,7 @@ export function DynamicConfigForm({
               <div className="min-w-0">
                 <div className="text-base">{field.label}</div>
                 {field.description && (
-                  <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
                     {field.description}
                   </div>
                 )}
@@ -143,7 +143,7 @@ export function DynamicConfigForm({
           >
             <div className="mb-1 text-base">{field.label}</div>
             {field.description && (
-              <div className="mb-1.5 text-sm" style={{ color: 'var(--text-muted)' }}>
+              <div className="mb-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                 {field.description}
               </div>
             )}

@@ -23,7 +23,7 @@ pnpm --filter @xigames/web build   # 等价于 tsc --noEmit && vite build
 
 - **双主题唯一改点**：配色、表面层级与阴影仅在 [src/styles/themes.css](src/styles/themes.css) 维护（`cyber-board` 默认暗色、`warm-tabletop` 浅色）；组件必须使用语义 CSS 变量（`var(--bg-*)`、`var(--text-*)`、`var(--accent-*)`）及 `.cyber-card` / `.cyber-card-glow` / `.cyber-input`，禁止硬编码单主题死色值破坏换肤
 - **移动优先与安全区**：复用 [src/styles/index.css](src/styles/index.css) 的 `.safe-x` / `.safe-pt` / `.safe-pb` / `.safe-pb-lg` 与自定义断点 `xs`（`24rem`）/ `fold`（`42rem`）/ `short-landscape`；保留 `<640px` 下 `.cyber-input { font-size: 16px }` 防止 iOS 自动缩放
-- **中文排版与字重字号**：禁止使用小于 `14px` 的小号字体（如 `text-xs`、`text-[10px]`/`text-[11px]`、SVG `fontSize < 14`）及任何加粗字重（`font-medium`、`font-semibold`、`font-bold`、`font-extrabold`、`font-black`、`fontWeight="700"`），以免影响中文渲染清晰度与视觉一致性；正文及标签最低使用 `text-sm`（`14px`），标题与强调改用字号层级（`text-base` / `text-lg`）或语义色区分，全局字重已在 [src/styles/index.css](src/styles/index.css) 锁定为 `400`（含 `b`、`strong`）
+- **中文排版与字重字号**：禁止使用小于 `12px` 的小号字体（如 `text-[10px]`/`text-[11px]`、SVG `fontSize < 12`）及任何加粗字重（`font-medium`、`font-semibold`、`font-bold`、`font-extrabold`、`font-black`、`fontWeight="700"`），以免影响中文渲染清晰度与视觉一致性；最小允许中文字号为 `12px`（最低使用 `text-xs`，正文推荐 `text-sm`），标题与强调改用字号层级（`text-base` / `text-lg`）或语义色区分，全局字重已在 [src/styles/index.css](src/styles/index.css) 锁定为 `400`（含 `b`、`strong`）
 - **组件复用与防窥**：底牌、词卡、秘密身份展示必须复用 `src/components/SecretCard.tsx`（默认加密遮罩、长按查看）；动态参数表单复用 `DynamicConfigForm`，选游戏复用 `GamePicker`，邀请二维码复用 `QrInviteModal`
 - **面向用户文案**：面向玩家与用户的界面及按钮文案禁止出现生硬的「管理员」字样，登录表单不预填默认账号或密码，界面短文案去除非必要末尾标点
 - **产物分包**：`vite.config.ts` 通过 `manualChunks` 拆分 `vendor-react`、`vendor-ui`、`vendor-net`，引入重型三方依赖时核对构建分包体积

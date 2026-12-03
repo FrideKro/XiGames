@@ -88,7 +88,7 @@ export function NumberBombView({
             </span>
           </div>
           <span
-            className="rounded-full border px-2.5 py-0.5 font-mono text-sm"
+            className="rounded-full border px-2.5 py-0.5 font-mono text-xs"
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
           >
             初始 1 - {state.initialMax}
@@ -114,7 +114,7 @@ export function NumberBombView({
                     }}
                   />
                 </div>
-                <div className="flex items-center justify-between text-sm" style={{ color: 'var(--text-muted)' }}>
+                <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
                   <span>剩余候选：{state.remainingCount} 个数</span>
                   <span>{Math.round(ratio * 100)}% 空间</span>
                 </div>
@@ -122,7 +122,7 @@ export function NumberBombView({
 
               {state.remainingCount === 1 && (
                 <div
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm animate-pulse"
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs animate-pulse"
                   style={{
                     background: 'color-mix(in srgb, var(--accent-danger) 18%, transparent)',
                     color: 'var(--accent-danger)'
@@ -156,7 +156,7 @@ export function NumberBombView({
               background: 'color-mix(in srgb, var(--accent-danger) 12%, var(--bg-elevated))'
             }}
           >
-            <div className="text-sm uppercase tracking-widest" style={{ color: 'var(--accent-danger)' }}>
+            <div className="text-xs uppercase tracking-widest" style={{ color: 'var(--accent-danger)' }}>
               BOOM · 炸弹数字揭晓
             </div>
             <div className="font-mono text-5xl" style={{ color: 'var(--accent-gold)' }}>
@@ -210,7 +210,7 @@ export function NumberBombView({
                   <button
                     type="button"
                     onClick={() => void onAction('skip-turn')}
-                    className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-sm"
+                    className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs"
                     style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                   >
                     <SkipForward className="h-3.5 w-3.5" />
@@ -227,7 +227,7 @@ export function NumberBombView({
                   return (
                     <div
                       key={pid}
-                      className="flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm"
+                      className="flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
                       style={{
                         borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                         background: active
@@ -244,7 +244,7 @@ export function NumberBombView({
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5 text-sm" style={{ color: 'var(--accent-primary)' }}>
+            <div className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--accent-primary)' }}>
               <Sparkles className="h-3.5 w-3.5" />
               <span>自由抢答模式：任意成员随时输入数字报数</span>
             </div>
@@ -283,7 +283,7 @@ export function NumberBombView({
                 className="w-full accent-cyan-400"
               />
 
-              <div className="grid grid-cols-3 gap-2 text-sm">
+              <div className="grid grid-cols-3 gap-2 text-xs">
                 {[
                   { label: `下限 ${state.minBound}`, val: state.minBound },
                   { label: `中位 ${quickMid}`, val: quickMid },
@@ -315,7 +315,7 @@ export function NumberBombView({
       {/* 历史报数记录 */}
       {state.history.length > 0 && (
         <section className="cyber-card rounded-3xl p-4 xs:p-5 space-y-2.5">
-          <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
+          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
             报数记录 ({state.history.length})
           </div>
           <div className="space-y-1.5 max-h-56 overflow-y-auto thin-scrollbar pr-1">

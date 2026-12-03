@@ -115,7 +115,7 @@ export function GamePicker({
             <button
               type="button"
               onClick={() => setCategory('all')}
-              className="shrink-0 rounded-full border px-3 py-1.5 text-sm transition"
+              className="shrink-0 rounded-full border px-3 py-1.5 text-xs transition"
               style={{
                 borderColor: category === 'all' ? 'var(--accent-primary)' : 'var(--border-subtle)',
                 background:
@@ -134,7 +134,7 @@ export function GamePicker({
                   key={cat.id}
                   type="button"
                   onClick={() => setCategory(cat.id)}
-                  className="shrink-0 rounded-full border px-3 py-1.5 text-sm transition"
+                  className="shrink-0 rounded-full border px-3 py-1.5 text-xs transition"
                   style={{
                     borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: active
@@ -181,7 +181,7 @@ export function GamePicker({
             <button
               type="button"
               onClick={() => setOnlyFitContext((v) => !v)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition"
               style={{
                 borderColor: onlyFitContext ? 'var(--accent-primary)' : 'var(--border-subtle)',
                 background: onlyFitContext
@@ -201,7 +201,7 @@ export function GamePicker({
                   key={opt.id}
                   type="button"
                   onClick={() => setPlayerRange(opt.id)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-sm transition"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition"
                   style={{
                     borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: active
@@ -225,7 +225,7 @@ export function GamePicker({
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
         >
           <span
-            className="inline-flex items-center gap-1 text-sm"
+            className="inline-flex items-center gap-1 text-xs"
             style={{ color: 'var(--text-muted)' }}
           >
             <History className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
@@ -236,7 +236,7 @@ export function GamePicker({
               key={item.meta.id}
               type="button"
               onClick={() => onSelect(item)}
-              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-sm transition hover:opacity-90"
+              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition hover:opacity-90"
               style={{
                 borderColor: 'var(--border-subtle)',
                 background: 'var(--bg-surface)',
@@ -310,7 +310,7 @@ export function GamePicker({
                       <span className="text-base">{meta.name}</span>
                       {meta.aiPowered && (
                         <span
-                          className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-sm"
+                          className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs"
                           style={{
                             background: 'color-mix(in srgb, var(--accent-gold) 16%, transparent)',
                             color: 'var(--accent-gold)'
@@ -324,7 +324,7 @@ export function GamePicker({
 
                     {isSelected ? (
                       <span
-                        className="shrink-0 rounded-full px-2 py-0.5 text-sm"
+                        className="shrink-0 rounded-full px-2 py-0.5 text-xs"
                         style={{
                           background: 'color-mix(in srgb, var(--accent-primary) 18%, transparent)',
                           color: 'var(--accent-primary)'
@@ -335,7 +335,7 @@ export function GamePicker({
                     ) : (
                       fitBadge && (
                         <span
-                          className="shrink-0 rounded-full px-2 py-0.5 text-sm"
+                          className="shrink-0 rounded-full px-2 py-0.5 text-xs"
                           style={{
                             background: fitBadge.highlight
                               ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
@@ -358,7 +358,7 @@ export function GamePicker({
                       {meta.tags.slice(0, 3).map((tag) => (
                         <span
                           key={tag}
-                          className="rounded-md border px-2 py-0.5 text-sm"
+                          className="rounded-md border px-2 py-0.5 text-xs"
                           style={{
                             borderColor: 'var(--border-subtle)',
                             color: 'var(--text-muted)'
@@ -372,7 +372,7 @@ export function GamePicker({
                 </div>
 
                 <div
-                  className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5 text-sm"
+                  className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5 text-xs"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
                   <div className="flex min-w-0 items-center gap-2.5" style={{ color: 'var(--text-muted)' }}>

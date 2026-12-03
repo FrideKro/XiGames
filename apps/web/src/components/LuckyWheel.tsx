@@ -111,7 +111,7 @@ export function LuckyWheel({
   if (count < 2) {
     return (
       <div
-        className="mx-auto flex h-64 w-64 flex-col items-center justify-center rounded-full border border-dashed text-center text-sm px-6"
+        className="mx-auto flex h-64 w-64 flex-col items-center justify-center rounded-full border border-dashed text-center text-xs px-6"
         style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
       >
         至少需要 2 个可抽选项目才能转动转盘
@@ -172,7 +172,7 @@ export function LuckyWheel({
                       y={48}
                       textAnchor="middle"
                       dominantBaseline="central"
-                      fontSize={count > 10 ? 14 : 16}
+                      fontSize={count > 10 ? 13 : 16}
                     >
                       {item.avatar}
                     </text>
@@ -183,9 +183,9 @@ export function LuckyWheel({
                     textAnchor="middle"
                     dominantBaseline="central"
                     fill="var(--text-primary)"
-                    fontSize={14}
+                    fontSize={count > 10 ? 13 : 14}
                   >
-                    {clipLabel(item.label, count > 10 ? 4 : count > 6 ? 5 : 6)}
+                    {clipLabel(item.label, count > 10 ? 5 : 6)}
                   </text>
                 </g>
               </g>
@@ -198,7 +198,7 @@ export function LuckyWheel({
           type="button"
           disabled={!canSpin || isSpinning}
           onClick={onSpin}
-          className="absolute left-1/2 top-1/2 z-10 flex h-[68px] w-[68px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-sm shadow-lg transition active:scale-95 disabled:cursor-default disabled:opacity-75"
+          className="absolute left-1/2 top-1/2 z-10 flex h-[68px] w-[68px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-xs shadow-lg transition active:scale-95 disabled:cursor-default disabled:opacity-75"
           style={{
             borderColor: 'var(--border-glow)',
             background: canSpin && !isSpinning ? 'var(--accent-primary)' : 'var(--bg-elevated)',

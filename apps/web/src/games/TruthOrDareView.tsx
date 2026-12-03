@@ -104,7 +104,7 @@ export function TruthOrDareView({
       <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-sm">
         <div className="flex flex-wrap items-center gap-2">
           <span
-            className="rounded-lg px-2 py-0.5"
+            className="rounded-lg px-2 py-0.5 text-xs"
             style={{
               background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
               color: 'var(--accent-primary)'
@@ -114,7 +114,7 @@ export function TruthOrDareView({
           </span>
           <span>{RELATION_LABEL[state.config.relation]}</span>
           <span
-            className="rounded-full border px-2 py-0.5 text-sm"
+            className="rounded-full border px-2 py-0.5 text-xs"
             style={{
               borderColor:
                 state.config.intensity === 'spicy' ? 'var(--accent-danger)' : 'var(--border-subtle)',
@@ -126,7 +126,7 @@ export function TruthOrDareView({
           </span>
         </div>
 
-        <span className="inline-flex items-center gap-1 text-sm" style={{ color: 'var(--accent-gold)' }}>
+        <span className="inline-flex items-center gap-1 text-xs" style={{ color: 'var(--accent-gold)' }}>
           <Sparkles className="h-3.5 w-3.5" />
           <span>{state.config.source === 'ai' ? 'AI 定制模式' : '精选内置库'}</span>
         </span>
@@ -180,7 +180,7 @@ export function TruthOrDareView({
                 className="space-y-3 rounded-2xl border p-4 text-center"
                 style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
               >
-                <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
                   本轮选中幸运玩家
                 </div>
                 <div className="text-xl">
@@ -206,7 +206,7 @@ export function TruthOrDareView({
                     >
                       <HeartHandshake className="h-6 w-6" style={{ color: 'var(--accent-primary)' }} />
                       <span className="text-base">真心话</span>
-                      <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                      <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                         {busy ? '出题中…' : '坦白回答问题'}
                       </span>
                     </button>
@@ -223,7 +223,7 @@ export function TruthOrDareView({
                     >
                       <Flame className="h-6 w-6" style={{ color: 'var(--accent-secondary)' }} />
                       <span className="text-base">大冒险</span>
-                      <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                      <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                         {busy ? '出题中…' : '完成现场挑战'}
                       </span>
                     </button>
@@ -239,7 +239,7 @@ export function TruthOrDareView({
                     type="button"
                     disabled={busy}
                     onClick={() => void runAction('reselect-player')}
-                    className="inline-flex items-center gap-1 text-sm underline"
+                    className="inline-flex items-center gap-1 text-xs underline"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     <RotateCcw className="h-3 w-3" />
@@ -262,7 +262,7 @@ export function TruthOrDareView({
                 <span className="text-xl">{selectedPlayer.avatar}</span>
                 <span className="text-base">{selectedPlayer.name}</span>
                 <span
-                  className="rounded-full px-2.5 py-0.5 text-sm"
+                  className="rounded-full px-2.5 py-0.5 text-xs"
                   style={{
                     background:
                       state.currentPrompt.choice === 'truth'
@@ -278,7 +278,7 @@ export function TruthOrDareView({
                 </span>
               </div>
 
-              <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                 {ORIGIN_LABEL[state.currentPrompt.origin]}
                 {state.rerollCount > 0 ? ` · 已换 ${state.rerollCount} 次` : ''}
               </span>
@@ -369,7 +369,7 @@ export function TruthOrDareView({
                       <div className="truncate text-base">
                         {p.avatar} {p.name}
                       </div>
-                      <div className="mt-1 flex gap-2 text-sm" style={{ color: 'var(--text-muted)' }}>
+                      <div className="mt-1 flex gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                         <span>真 {s.truthCount}</span>
                         <span>冒 {s.dareCount}</span>
                         <span>跳 {s.skipCount}</span>
@@ -389,7 +389,7 @@ export function TruthOrDareView({
                         className="rounded-xl border px-3 py-2 text-sm space-y-1"
                         style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2 text-xs">
                           <span>
                             第{h.round}轮 · {p?.avatar ?? '🎭'} {p?.name ?? '玩家'} ·{' '}
                             {h.choice === 'truth' ? '真心话' : '大冒险'}

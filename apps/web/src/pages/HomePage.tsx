@@ -21,11 +21,11 @@ export function HomePage() {
           <div className="min-w-0">
             <div className="flex items-baseline gap-1.5 tracking-wide">
               <span className="text-base">嘻游宝盒</span>
-              <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                 XiGames
               </span>
             </div>
-            <div className="truncate text-sm" style={{ color: 'var(--text-muted)' }}>
+            <div className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>
               扫码开盒 · 好友开局
             </div>
           </div>
@@ -42,7 +42,7 @@ export function HomePage() {
           <div className="grid grid-cols-1 gap-6 fold:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] fold:items-center fold:gap-8 lg:gap-10">
             <div>
               <div
-                className="mb-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm"
+                className="mb-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs"
                 style={{
                   borderColor: 'var(--border-glow)',
                   color: 'var(--accent-primary)'
@@ -91,7 +91,7 @@ export function HomePage() {
               </div>
 
               <div
-                className="hidden fold:flex flex-wrap items-center gap-2 rounded-2xl border px-4 py-3 text-sm"
+                className="hidden fold:flex flex-wrap items-center gap-2 rounded-2xl border px-4 py-3 text-xs"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
                 <span style={{ color: 'var(--text-muted)' }}>内置桌游与工具：</span>
@@ -110,7 +110,7 @@ export function HomePage() {
         </motion.div>
       </main>
 
-      <footer className="flex flex-wrap items-center justify-between gap-3 text-sm" style={{ color: 'var(--text-muted)' }}>
+      <footer className="flex flex-wrap items-center justify-between gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
         <span>谁是卧底 · AI 海龟汤 · 瞎掰王 · 数字炸弹 · 真心话大冒险 · 聚会工具箱</span>
         <Link
           to="/admin"

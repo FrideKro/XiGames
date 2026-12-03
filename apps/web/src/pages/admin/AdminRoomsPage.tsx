@@ -40,7 +40,7 @@ export function AdminRoomsPage() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg">当前活跃房间 ({rooms.length})</h1>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
               随时重进对局中的聚会房间，或解散已结束的房间
             </p>
           </div>
@@ -107,7 +107,7 @@ export function AdminRoomsPage() {
                     <span className="truncate text-base">{rm.title}</span>
                     {rm.locked && <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />}
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" style={{ color: 'var(--text-muted)' }}>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <span>{rm.gameName}</span>
                     <span className="inline-flex items-center gap-1">
                       <Users className="h-3.5 w-3.5" />
@@ -121,7 +121,7 @@ export function AdminRoomsPage() {
                   <button
                     type="button"
                     onClick={() => navigate(`/room/${rm.roomId}`)}
-                    className="min-h-9 rounded-xl px-3.5 py-1.5 text-sm"
+                    className="min-h-9 rounded-xl px-3.5 py-1.5 text-xs"
                     style={{
                       background: 'var(--accent-primary)',
                       color: 'var(--text-inverse)'

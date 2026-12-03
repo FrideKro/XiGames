@@ -329,7 +329,7 @@ export function RoomPage() {
               <h1 className="truncate text-base">{snapshot.title}</h1>
               {snapshot.locked && <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />}
             </div>
-            <div className="flex items-center gap-2 text-sm" style={{ color: 'var(--text-muted)' }}>
+            <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
               <span className="inline-flex items-center gap-1">
                 {connected ? (
                   <Wifi className="h-3.5 w-3.5" style={{ color: 'var(--accent-success)' }} />
@@ -349,7 +349,7 @@ export function RoomPage() {
             <button
               type="button"
               onClick={() => setQrOpen(true)}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs"
               style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
             >
               <QrCode className="h-3.5 w-3.5" />
@@ -382,7 +382,7 @@ export function RoomPage() {
         {/* 玩家席位区 */}
         <aside className="cyber-card rounded-3xl p-3.5 xs:p-4 fold:sticky fold:top-4">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <span className="text-sm uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <span className="text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               在场玩家 ({snapshot.players.length}/{gameMeta?.maxPlayers ?? 12})
             </span>
 
@@ -395,7 +395,7 @@ export function RoomPage() {
                       s.emit('room:toggle-ready', { ready: !selfPlayer.ready }, ack)
                     )
                   }
-                  className="inline-flex min-h-8 items-center gap-1 rounded-full px-3 py-1 text-sm transition"
+                  className="inline-flex min-h-8 items-center gap-1 rounded-full px-3 py-1 text-xs transition"
                   style={{
                     background: selfPlayer.ready ? 'var(--accent-success)' : 'var(--bg-elevated)',
                     color: selfPlayer.ready ? 'var(--text-inverse)' : 'var(--text-primary)',
@@ -411,7 +411,7 @@ export function RoomPage() {
                 <button
                   type="button"
                   onClick={() => setMobileRosterOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-sm fold:hidden"
+                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs fold:hidden"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
                   <span>{mobileRosterOpen ? '收起' : '展开'}</span>
@@ -428,7 +428,7 @@ export function RoomPage() {
                 return (
                   <div
                     key={p.id}
-                    className="flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm"
+                    className="flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
                     style={{
                       borderColor: isMe ? 'var(--accent-primary)' : 'var(--border-subtle)',
                       background: 'var(--bg-elevated)',
@@ -490,7 +490,7 @@ export function RoomPage() {
                     {p.name}
                     {isMe ? ' (我)' : ''}
                   </div>
-                  <div className="mt-0.5 text-sm" style={{ color: 'var(--text-muted)' }}>
+                  <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                     {!p.online
                       ? '离线等待重连'
                       : snapshot.phase === 'lobby'
@@ -540,7 +540,7 @@ export function RoomPage() {
                     <span className="text-lg">《{gameMeta?.name ?? snapshot.gameId}》</span>
                     {gameMeta?.aiPowered && (
                       <span
-                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm"
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
                         style={{
                           background: 'color-mix(in srgb, var(--accent-gold) 18%, transparent)',
                           color: 'var(--accent-gold)'

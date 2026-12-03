@@ -30,7 +30,7 @@ export function SecretCard({
         borderColor: peeking ? 'var(--accent-primary)' : 'var(--border-glow)'
       }}
     >
-      <div className="mb-3 flex items-center justify-center gap-2 text-sm uppercase tracking-widest" style={{ color: 'var(--accent-primary)' }}>
+      <div className="mb-3 flex items-center justify-center gap-2 text-xs uppercase tracking-widest" style={{ color: 'var(--accent-primary)' }}>
         {peeking ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
         <span>{title}</span>
       </div>
@@ -59,7 +59,7 @@ export function SecretCard({
         )}
       </div>
 
-      <div className="flex items-center justify-center gap-1.5 text-sm" style={{ color: 'var(--text-muted)' }}>
+      <div className="flex items-center justify-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
         <ShieldAlert className="h-3.5 w-3.5" />
         <span>{subtitle}</span>
       </div>
