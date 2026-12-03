@@ -15,10 +15,29 @@ if (app.env.adminSessionSecretIsEphemeral && app.env.nodeEnv === 'production') {
     '[XiGames] WARNING: ADMIN_SESSION_SECRET 未配置或长度不足，当前使用进程临时密钥，容器重启后管理员会话将失效。'
   );
 }
+if (app.env.nodeEnv === 'production' && !process.env.TRUST_PROXY?.trim()) {
+  console.info(
+    '[XiGames] INFO: 生产环境未显式配置 TRUST_PROXY，当前默认信任 1 层反向代理；若直接暴露公网请显式设置 TRUST_PROXY=false。'
+  );
+}
 
+let shuttingDown = false;
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
-    await app.close();
-    process.exit(0);
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const forceTimer = setTimeout(() => {
+      console.error('[XiGames] 停机超时，强制退出进程');
+      process.exit(1);
+    }, 5000);
+    forceTimer.unref();
+    try {
+      await app.close();
+      clearTimeout(forceTimer);
+      process.exit(0);
+    } catch (err) {
+      console.error('[XiGames] 优雅停机失败:', err);
+      process.exit(1);
+    }
   });
 }

@@ -1,7 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { BlockList, isIP } from 'node:net';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import {
+  brotliCompress,
+  createBrotliCompress,
+  createGzip,
+  gzip,
+  constants as zlibConstants
+} from 'node:zlib';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import fastifyCors from '@fastify/cors';
@@ -9,6 +19,7 @@ import fastifyStatic from '@fastify/static';
 import { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
 import type {
+  AckResult,
   ClientToServerEvents,
   GameId,
   ServerToClientEvents
@@ -36,10 +47,12 @@ import { seedUndercoverWords } from './db/seedUndercoverWords.js';
 import { TruthOrDareRepo } from './db/truthOrDareRepo.js';
 import { TurtleSoupRepo } from './db/turtleSoupRepo.js';
 import { WordPairRepo } from './db/wordPairRepo.js';
-import { RoomManager, type RoomRecord } from './rooms/RoomManager.js';
+import { addToBoundedSet, RoomManager, type RoomRecord } from './rooms/RoomManager.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIST_DIR = path.resolve(__dirname, '../../web/dist');
+const brotliCompressAsync = promisify(brotliCompress);
+const gzipAsync = promisify(gzip);
 
 const MAX_SOCKETS_PER_IP = 60;
 const SOCKET_EVENT_WINDOW_MS = 5000;
@@ -47,6 +60,8 @@ const MAX_SOCKET_EVENTS_PER_WINDOW = 40;
 const INVITE_RATE_WINDOW_MS = 60_000;
 const MAX_INVITE_CHECKS_PER_WINDOW = 120;
 const MAX_INVITE_RATE_ENTRIES = 10_000;
+const MIN_COMPRESS_BYTES = 1024;
+const HOST_HEADER_RE = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
 
 function isAllowedOrigin(origin: string | undefined, env: ServerEnv): boolean {
   if (!origin) return true;
@@ -68,10 +83,70 @@ function toFastifyTrustProxy(
   return tp;
 }
 
+function createTrustedProxyMatcher(trustProxy: TrustProxyConfig): (ip: string) => boolean {
+  if (typeof trustProxy === 'boolean' || typeof trustProxy === 'number') {
+    return () => false;
+  }
+  const blockList = new BlockList();
+  const entries = Array.isArray(trustProxy) ? trustProxy : [trustProxy];
+  for (const rawEntry of entries) {
+    const entry = rawEntry.trim();
+    if (!entry) continue;
+    const lower = entry.toLowerCase();
+    if (lower === 'loopback') {
+      blockList.addSubnet('127.0.0.0', 8, 'ipv4');
+      blockList.addSubnet('::1', 128, 'ipv6');
+      continue;
+    }
+    if (lower === 'linklocal') {
+      blockList.addSubnet('169.254.0.0', 16, 'ipv4');
+      blockList.addSubnet('fe80::', 10, 'ipv6');
+      continue;
+    }
+    if (lower === 'uniquelocal') {
+      blockList.addSubnet('10.0.0.0', 8, 'ipv4');
+      blockList.addSubnet('172.16.0.0', 12, 'ipv4');
+      blockList.addSubnet('192.168.0.0', 16, 'ipv4');
+      blockList.addSubnet('fc00::', 7, 'ipv6');
+      continue;
+    }
+    const slashIdx = entry.indexOf('/');
+    if (slashIdx > 0) {
+      const addr = normalizeIp(entry.slice(0, slashIdx).trim());
+      const prefix = Number(entry.slice(slashIdx + 1).trim());
+      const fam = isIP(addr);
+      if ((fam === 4 || fam === 6) && Number.isInteger(prefix)) {
+        try {
+          blockList.addSubnet(addr, prefix, fam === 4 ? 'ipv4' : 'ipv6');
+        } catch {
+          // ignore invalid CIDR prefix
+        }
+      }
+      continue;
+    }
+    const normalized = normalizeIp(entry);
+    const fam = isIP(normalized);
+    if (fam === 4 || fam === 6) {
+      try {
+        blockList.addAddress(normalized, fam === 4 ? 'ipv4' : 'ipv6');
+      } catch {
+        // ignore invalid IP
+      }
+    }
+  }
+  return (ip: string) => {
+    const normalized = normalizeIp(ip);
+    const fam = isIP(normalized);
+    if (fam === 0) return false;
+    return blockList.check(normalized, fam === 4 ? 'ipv4' : 'ipv6');
+  };
+}
+
 function resolveSocketClientIp(
   remoteAddress: string | undefined,
   forwardedForHeader: string | string[] | undefined,
-  trustProxy: TrustProxyConfig
+  trustProxy: TrustProxyConfig,
+  isTrustedProxy: (ip: string) => boolean
 ): string {
   const remoteIp = normalizeIp(remoteAddress || 'unknown');
   if (trustProxy === false || trustProxy === 0 || !forwardedForHeader) {
@@ -97,17 +172,76 @@ function resolveSocketClientIp(
     return chain[idx] ?? remoteIp;
   }
 
-  const trustedSet = new Set((Array.isArray(trustProxy) ? trustProxy : [trustProxy]).map(normalizeIp));
-  if (!trustedSet.has(remoteIp)) {
+  if (!isTrustedProxy(remoteIp)) {
     return remoteIp;
   }
   for (let i = chain.length - 1; i >= 0; i -= 1) {
     const candidate = chain[i]!;
-    if (!trustedSet.has(candidate)) {
+    if (!isTrustedProxy(candidate)) {
       return candidate;
     }
   }
   return chain[0] ?? remoteIp;
+}
+
+function isCompressibleContentType(contentType: string): boolean {
+  return (
+    contentType.startsWith('text/') ||
+    contentType.startsWith('application/javascript') ||
+    contentType.startsWith('application/json') ||
+    contentType.startsWith('image/svg+xml') ||
+    contentType.startsWith('application/manifest+json')
+  );
+}
+
+function appendVaryHeader(
+  reply: { getHeader: (name: string) => unknown; header: (name: string, val: string) => unknown },
+  value: string
+): void {
+  const existing = reply.getHeader('vary');
+  if (!existing) {
+    reply.header('Vary', value);
+    return;
+  }
+  const str = Array.isArray(existing) ? existing.join(', ') : String(existing);
+  const parts = str.split(',').map((s) => s.trim().toLowerCase());
+  if (!parts.includes(value.toLowerCase())) {
+    reply.header('Vary', `${str}, ${value}`);
+  }
+}
+
+type SafeAck<T = unknown> = (res: AckResult<T>) => void;
+
+function toSafeAck<T = unknown>(ack: unknown): SafeAck<T> {
+  let called = false;
+  return (res) => {
+    if (called || typeof ack !== 'function') return;
+    called = true;
+    try {
+      (ack as SafeAck<T>)(res);
+    } catch {
+      // ignore ack invocation errors on closed sockets
+    }
+  };
+}
+
+function runSafeSocketHandler(
+  rawAck: unknown,
+  handler: (ack: SafeAck<any>) => void | Promise<void>
+): void {
+  const ack = toSafeAck(rawAck);
+  try {
+    const maybePromise = handler(ack);
+    if (maybePromise && typeof (maybePromise as Promise<void>).catch === 'function') {
+      void (maybePromise as Promise<void>).catch((err) => {
+        console.error('[XiGames Socket] 异步事件处理异常:', err);
+        ack({ ok: false, error: '请求处理失败，请重试', code: 'INTERNAL_ERROR' });
+      });
+    }
+  } catch (err) {
+    console.error('[XiGames Socket] 同步事件处理异常:', err);
+    ack({ ok: false, error: '请求处理失败，请重试', code: 'INTERNAL_ERROR' });
+  }
 }
 
 const loginBodySchema = z.object({
@@ -119,6 +253,45 @@ const createRoomBodySchema = z.object({
   title: z.string().trim().max(32).optional(),
   gameId: z.string().refine(isValidGameId, '不支持的游戏类型'),
   config: z.record(z.unknown()).optional()
+});
+
+const joinRoomSocketSchema = z.object({
+  inviteCode: z.string().max(64).optional(),
+  roomId: z.string().max(64).optional(),
+  name: z.string().max(64).optional(),
+  avatar: z.string().max(32).optional(),
+  reconnectToken: z.string().max(128).optional()
+});
+
+const updateProfileSocketSchema = z.object({
+  name: z.string().max(64),
+  avatar: z.string().max(32).optional().default('')
+});
+
+const toggleReadySocketSchema = z.object({
+  ready: z.boolean()
+});
+
+const updateConfigSocketSchema = z.object({
+  config: z.record(z.unknown())
+});
+
+const switchGameSocketSchema = z.object({
+  gameId: z.string().refine(isValidGameId, '未知游戏类型'),
+  config: z.record(z.unknown()).optional()
+});
+
+const toggleLockSocketSchema = z.object({
+  locked: z.boolean()
+});
+
+const kickSocketSchema = z.object({
+  targetPlayerId: z.string().min(1).max(64)
+});
+
+const gameActionSocketSchema = z.object({
+  type: z.string().min(1).max(64),
+  payload: z.unknown().optional()
 });
 
 export interface AppInstance {
@@ -167,14 +340,63 @@ export async function createApp(options?: {
     }
   );
 
-  const auth = new AdminAuthService(env);
-  const roomManager = new RoomManager({
-    onRoomDeleted: (roomId) => aiService.clearRoomQuota(roomId)
-  });
+  const auth = new AdminAuthService(env, database);
+  const isTrustedProxy = createTrustedProxyMatcher(env.trustProxy);
+  const adminClosingRooms = new Set<string>();
+  const socketAdminCheckers = new Map<string, () => boolean>();
   const launchingRooms = new Set<string>();
   const aiBusyRooms = new Set<string>();
   const socketConnectionsByIp = new Map<string, number>();
   const inviteAttempts = new Map<string, number[]>();
+
+  const fastify = Fastify({
+    logger: options?.logger ?? false,
+    trustProxy: toFastifyTrustProxy(env.trustProxy),
+    bodyLimit: 256 * 1024
+  });
+
+  await fastify.register(fastifyCookie);
+  await fastify.register(fastifyCors, {
+    origin: (origin, cb) => cb(null, isAllowedOrigin(origin, env)),
+    credentials: true
+  });
+
+  const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(fastify.server, {
+    maxHttpBufferSize: 64 * 1024,
+    cors: {
+      origin: (origin, cb) => cb(null, isAllowedOrigin(origin, env)),
+      credentials: true
+    },
+    allowRequest(req, callback) {
+      const origin = req.headers.origin;
+      if (!origin || env.nodeEnv !== 'production') {
+        callback(null, true);
+        return;
+      }
+      if (env.publicOrigin) {
+        callback(null, origin === env.publicOrigin);
+        return;
+      }
+      const host = req.headers.host;
+      if (!host) {
+        callback(null, false);
+        return;
+      }
+      callback(null, origin === `https://${host}` || origin === `http://${host}`);
+    }
+  });
+
+  const roomManager = new RoomManager({
+    onRoomDeleted: (roomId, socketIds) => {
+      aiService.clearRoomQuota(roomId);
+      if (!adminClosingRooms.has(roomId) && socketIds.length > 0) {
+        io.to(roomId).emit('room:closed', { reason: '房间长时间无活动已自动关闭' });
+        for (const sid of socketIds) {
+          io.sockets.sockets.get(sid)?.leave(roomId);
+        }
+      }
+    }
+  });
 
   function auditLog(
     level: 'info' | 'warn',
@@ -215,13 +437,7 @@ export async function createApp(options?: {
     return true;
   }
 
-  const fastify = Fastify({
-    logger: options?.logger ?? false,
-    trustProxy: toFastifyTrustProxy(env.trustProxy),
-    bodyLimit: 256 * 1024
-  });
-
-  fastify.addHook('onSend', async (_req, reply, payload) => {
+  fastify.addHook('onSend', async (req, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'no-referrer');
@@ -231,39 +447,66 @@ export async function createApp(options?: {
         'Content-Security-Policy',
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
       );
+      if (!env.publicOrigin.startsWith('http://')) {
+        reply.header('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+      }
     }
+
+    if (
+      payload == null ||
+      req.method === 'HEAD' ||
+      reply.statusCode !== 200 ||
+      reply.hasHeader('content-encoding')
+    ) {
+      return payload;
+    }
+
+    const contentType = String(reply.getHeader('content-type') ?? '').toLowerCase();
+    if (!isCompressibleContentType(contentType)) {
+      return payload;
+    }
+
+    const acceptEncoding = String(req.headers['accept-encoding'] ?? '').toLowerCase();
+    const encoding = /\bbr\b/.test(acceptEncoding)
+      ? 'br'
+      : /\bgzip\b/.test(acceptEncoding)
+        ? 'gzip'
+        : null;
+    if (!encoding) {
+      return payload;
+    }
+
+    if (typeof payload === 'string' || Buffer.isBuffer(payload)) {
+      if (Buffer.byteLength(payload) < MIN_COMPRESS_BYTES) {
+        return payload;
+      }
+      const compressed =
+        encoding === 'br'
+          ? await brotliCompressAsync(payload, {
+              params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 }
+            })
+          : await gzipAsync(payload, { level: 6 });
+      reply.header('Content-Encoding', encoding);
+      appendVaryHeader(reply, 'Accept-Encoding');
+      reply.removeHeader('content-length');
+      return compressed;
+    }
+
+    if (payload instanceof Readable) {
+      const compressor =
+        encoding === 'br'
+          ? createBrotliCompress({ params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } })
+          : createGzip({ level: 6 });
+      payload.on('error', (err) => {
+        compressor.destroy(err);
+      });
+      reply.header('Content-Encoding', encoding);
+      appendVaryHeader(reply, 'Accept-Encoding');
+      reply.removeHeader('content-length');
+      return payload.pipe(compressor);
+    }
+
     return payload;
-  });
-
-  await fastify.register(fastifyCookie);
-  await fastify.register(fastifyCors, {
-    origin: (origin, cb) => cb(null, isAllowedOrigin(origin, env)),
-    credentials: true
-  });
-
-  const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(fastify.server, {
-    maxHttpBufferSize: 64 * 1024,
-    cors: {
-      origin: (origin, cb) => cb(null, isAllowedOrigin(origin, env)),
-      credentials: true
-    },
-    allowRequest(req, callback) {
-      const origin = req.headers.origin;
-      if (!origin || env.nodeEnv !== 'production') {
-        callback(null, true);
-        return;
-      }
-      if (env.publicOrigin) {
-        callback(null, origin === env.publicOrigin);
-        return;
-      }
-      const host = req.headers.host;
-      if (!host) {
-        callback(null, false);
-        return;
-      }
-      callback(null, origin === `https://${host}` || origin === `http://${host}`);
-    }
   });
 
   function broadcastRoomSnapshots(room: RoomRecord): void {
@@ -271,7 +514,11 @@ export async function createApp(options?: {
       if (!player.socketId) continue;
       const targetSocket = io.sockets.sockets.get(player.socketId);
       if (!targetSocket) continue;
-      targetSocket.emit('room:snapshot', roomManager.buildSnapshotForPlayer(room, player.id));
+      const isAdminSessionValid = socketAdminCheckers.get(player.socketId)?.() ?? false;
+      targetSocket.emit(
+        'room:snapshot',
+        roomManager.buildSnapshotForPlayer(room, player.id, { isAdminSessionValid })
+      );
     }
   }
 
@@ -359,6 +606,12 @@ export async function createApp(options?: {
     auth.revokeSessionToken(req.cookies[ADMIN_COOKIE_NAME]);
     reply.clearCookie(ADMIN_COOKIE_NAME, auth.getCookieOptions());
     auditLog('info', 'admin_logout', { ip: req.ip || 'unknown' });
+    for (const summary of roomManager.listAdminRooms()) {
+      const room = roomManager.getRoom(summary.roomId);
+      if (room && room.players.some((p) => p.isAdmin && p.online)) {
+        broadcastRoomSnapshots(room);
+      }
+    }
     return { ok: true };
   });
 
@@ -412,8 +665,9 @@ export async function createApp(options?: {
       return reply.code(400).send(created);
     }
 
-    const origin =
-      env.publicOrigin || `${req.protocol}://${req.headers.host ?? `localhost:${env.port}`}`;
+    const rawHost = typeof req.headers.host === 'string' ? req.headers.host.trim() : '';
+    const safeHost = HOST_HEADER_RE.test(rawHost) ? rawHost : `localhost:${env.port}`;
+    const origin = env.publicOrigin || `${req.protocol}://${safeHost}`;
 
     auditLog('info', 'admin_room_created', {
       ip: req.ip || 'unknown',
@@ -439,7 +693,13 @@ export async function createApp(options?: {
       return reply.code(401).send({ ok: false, error: '请先登录' });
     }
     const { roomId } = req.params as { roomId: string };
-    const closed = roomManager.closeRoomByAdmin(roomId);
+    let closed: ReturnType<RoomManager['closeRoomByAdmin']>;
+    adminClosingRooms.add(roomId);
+    try {
+      closed = roomManager.closeRoomByAdmin(roomId);
+    } finally {
+      adminClosingRooms.delete(roomId);
+    }
     if (!closed) {
       return reply.code(404).send({ ok: false, error: '房间不存在' });
     }
@@ -473,7 +733,8 @@ export async function createApp(options?: {
     const clientIp = resolveSocketClientIp(
       socket.handshake.address,
       socket.handshake.headers['x-forwarded-for'],
-      env.trustProxy
+      env.trustProxy,
+      isTrustedProxy
     );
     const activeCount = socketConnectionsByIp.get(clientIp) ?? 0;
     if (activeCount >= MAX_SOCKETS_PER_IP) {
@@ -484,6 +745,7 @@ export async function createApp(options?: {
 
     const rawCookieHeader = socket.handshake.headers.cookie;
     const hasValidAdminSession = () => auth.verifyCookieHeader(rawCookieHeader).valid;
+    socketAdminCheckers.set(socket.id, hasValidAdminSession);
     let eventTimestamps: number[] = [];
 
     function consumeSocketEventQuota(now = Date.now()): boolean {
@@ -495,161 +757,211 @@ export async function createApp(options?: {
       return true;
     }
 
-    function rejectIfRateLimited(
-      ack?: (res: { ok: false; error: string; code?: string }) => void
-    ): boolean {
+    function rejectIfRateLimited(ack: SafeAck<any>): boolean {
       if (consumeSocketEventQuota()) {
         return false;
       }
-      ack?.({ ok: false, error: '操作过于频繁，请稍后再试', code: 'RATE_LIMITED' });
+      ack({ ok: false, error: '操作过于频繁，请稍后再试', code: 'RATE_LIMITED' });
       return true;
     }
 
-    socket.on('room:join', (payload, ack) => {
-      if (rejectIfRateLimited(ack)) return;
-      const joined = roomManager.joinRoom({
-        payload: payload ?? {},
-        socketId: socket.id,
-        isAdminSession: hasValidAdminSession()
-      });
-
-      if (!joined.ok) {
-        ack?.({ ok: false, error: joined.error, code: joined.code });
-        return;
-      }
-
-      if (joined.replacedSocketId) {
-        const oldSocket = io.sockets.sockets.get(joined.replacedSocketId);
-        oldSocket?.leave(joined.room.roomId);
-      }
-
-      socket.join(joined.room.roomId);
-      ack?.({ ok: true, data: joined.result });
-      broadcastRoomSnapshots(joined.room);
-    });
-
-    socket.on('room:update-profile', (payload, ack) => {
-      if (rejectIfRateLimited(ack)) return;
-      const res = roomManager.updateProfile(socket.id, payload?.name ?? '', payload?.avatar ?? '');
-      if (!res.ok) {
-        ack?.({ ok: false, error: res.error, code: res.code });
-        return;
-      }
-      ack?.({ ok: true, data: undefined });
-      broadcastRoomSnapshots(res.room);
-    });
-
-    socket.on('room:toggle-ready', (payload, ack) => {
-      if (rejectIfRateLimited(ack)) return;
-      const res = roomManager.toggleReady(socket.id, Boolean(payload?.ready));
-      if (!res.ok) {
-        ack?.({ ok: false, error: res.error, code: res.code });
-        return;
-      }
-      ack?.({ ok: true, data: undefined });
-      broadcastRoomSnapshots(res.room);
-    });
-
-    socket.on('room:update-config', (payload, ack) => {
-      if (rejectIfRateLimited(ack)) return;
-      const res = roomManager.updateConfig(socket.id, payload?.config ?? {}, hasValidAdminSession());
-      if (!res.ok) {
-        ack?.({ ok: false, error: res.error, code: res.code });
-        return;
-      }
-      ack?.({ ok: true, data: undefined });
-      broadcastRoomSnapshots(res.room);
-    });
-
-    socket.on('room:switch-game', (payload, ack) => {
-      if (rejectIfRateLimited(ack)) return;
-      const res = roomManager.switchGame(
-        socket.id,
-        payload?.gameId,
-        payload?.config,
-        hasValidAdminSession()
-      );
-      if (!res.ok) {
-        ack?.({ ok: false, error: res.error, code: res.code });
-        return;
-      }
-      ack?.({ ok: true, data: undefined });
-      broadcastRoomSnapshots(res.room);
-      broadcastToast(res.room, res.toast);
-    });
-
-    socket.on('room:toggle-lock', (payload, ack) => {
-      if (rejectIfRateLimited(ack)) return;
-      const res = roomManager.toggleLock(
-        socket.id,
-        Boolean(payload?.locked),
-        hasValidAdminSession()
-      );
-      if (!res.ok) {
-        ack?.({ ok: false, error: res.error, code: res.code });
-        return;
-      }
-      ack?.({ ok: true, data: undefined });
-      broadcastRoomSnapshots(res.room);
-      broadcastToast(res.room, res.toast);
-    });
-
-    socket.on('room:reset-invite', (ack) => {
-      if (rejectIfRateLimited(ack)) return;
-      const res = roomManager.resetInvite(socket.id, hasValidAdminSession());
-      if (!res.ok) {
-        ack?.({ ok: false, error: res.error, code: res.code });
-        return;
-      }
-      ack?.({ ok: true, data: { inviteCode: res.inviteCode } });
-      broadcastRoomSnapshots(res.room);
-    });
-
-    socket.on('room:kick', (payload, ack) => {
-      if (rejectIfRateLimited(ack)) return;
-      const res = roomManager.kickPlayer(
-        socket.id,
-        payload?.targetPlayerId ?? '',
-        hasValidAdminSession()
-      );
-      if (!res.ok) {
-        ack?.({ ok: false, error: res.error, code: res.code });
-        return;
-      }
-      if (res.kickedSocketId) {
-        const kickedSocket = io.sockets.sockets.get(res.kickedSocketId);
-        if (kickedSocket) {
-          kickedSocket.emit('room:kicked', { reason: '你已被房主移出房间' });
-          kickedSocket.leave(res.room.roomId);
+    socket.on('room:join', (payload, rawAck) => {
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const parsed = joinRoomSocketSchema.safeParse(payload ?? {});
+        if (!parsed.success) {
+          ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
+          return;
         }
-      }
-      ack?.({ ok: true, data: undefined });
-      broadcastRoomSnapshots(res.room);
-      broadcastToast(res.room, res.toast);
+
+        const joined = roomManager.joinRoom({
+          payload: parsed.data,
+          socketId: socket.id,
+          isAdminSession: hasValidAdminSession()
+        });
+
+        if (!joined.ok) {
+          ack({ ok: false, error: joined.error, code: joined.code });
+          return;
+        }
+
+        if (joined.detachedRoom) {
+          socket.leave(joined.detachedRoom.roomId);
+          broadcastRoomSnapshots(joined.detachedRoom);
+        }
+
+        if (joined.replacedSocketId) {
+          const oldSocket = io.sockets.sockets.get(joined.replacedSocketId);
+          oldSocket?.leave(joined.room.roomId);
+        }
+
+        socket.join(joined.room.roomId);
+        ack({ ok: true, data: joined.result });
+        broadcastRoomSnapshots(joined.room);
+      });
     });
 
-    async function handleLaunchGame(
-      socketId: string,
-      isRestart: boolean,
-      ack?: (res: { ok: true; data: void } | { ok: false; error: string; code?: string }) => void
-    ) {
+    socket.on('room:update-profile', (payload, rawAck) => {
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const parsed = updateProfileSocketSchema.safeParse(payload);
+        if (!parsed.success) {
+          ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
+          return;
+        }
+        const res = roomManager.updateProfile(socket.id, parsed.data.name, parsed.data.avatar);
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        ack({ ok: true, data: undefined });
+        broadcastRoomSnapshots(res.room);
+      });
+    });
+
+    socket.on('room:toggle-ready', (payload, rawAck) => {
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const parsed = toggleReadySocketSchema.safeParse(payload);
+        if (!parsed.success) {
+          ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
+          return;
+        }
+        const res = roomManager.toggleReady(socket.id, parsed.data.ready);
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        ack({ ok: true, data: undefined });
+        broadcastRoomSnapshots(res.room);
+      });
+    });
+
+    socket.on('room:update-config', (payload, rawAck) => {
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const parsed = updateConfigSocketSchema.safeParse(payload);
+        if (!parsed.success) {
+          ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
+          return;
+        }
+        const res = roomManager.updateConfig(socket.id, parsed.data.config, hasValidAdminSession());
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        ack({ ok: true, data: undefined });
+        broadcastRoomSnapshots(res.room);
+      });
+    });
+
+    socket.on('room:switch-game', (payload, rawAck) => {
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const parsed = switchGameSocketSchema.safeParse(payload);
+        if (!parsed.success) {
+          ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
+          return;
+        }
+        const res = roomManager.switchGame(
+          socket.id,
+          parsed.data.gameId as GameId,
+          parsed.data.config,
+          hasValidAdminSession()
+        );
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        ack({ ok: true, data: undefined });
+        broadcastRoomSnapshots(res.room);
+        broadcastToast(res.room, res.toast);
+      });
+    });
+
+    socket.on('room:toggle-lock', (payload, rawAck) => {
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const parsed = toggleLockSocketSchema.safeParse(payload);
+        if (!parsed.success) {
+          ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
+          return;
+        }
+        const res = roomManager.toggleLock(socket.id, parsed.data.locked, hasValidAdminSession());
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        ack({ ok: true, data: undefined });
+        broadcastRoomSnapshots(res.room);
+        broadcastToast(res.room, res.toast);
+      });
+    });
+
+    socket.on('room:reset-invite', (...args) => {
+      const rawAck = (args as unknown[])[(args as unknown[]).length - 1];
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const res = roomManager.resetInvite(socket.id, hasValidAdminSession());
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        ack({ ok: true, data: { inviteCode: res.inviteCode } });
+        broadcastRoomSnapshots(res.room);
+      });
+    });
+
+    socket.on('room:kick', (payload, rawAck) => {
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const parsed = kickSocketSchema.safeParse(payload);
+        if (!parsed.success) {
+          ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
+          return;
+        }
+        const res = roomManager.kickPlayer(
+          socket.id,
+          parsed.data.targetPlayerId,
+          hasValidAdminSession()
+        );
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        if (res.kickedSocketId) {
+          const kickedSocket = io.sockets.sockets.get(res.kickedSocketId);
+          if (kickedSocket) {
+            kickedSocket.emit('room:kicked', { reason: '你已被房主移出房间' });
+            kickedSocket.leave(res.room.roomId);
+          }
+        }
+        ack({ ok: true, data: undefined });
+        broadcastRoomSnapshots(res.room);
+        broadcastToast(res.room, res.toast);
+      });
+    });
+
+    async function handleLaunchGame(socketId: string, isRestart: boolean, ack: SafeAck<void>) {
       const adminOk = hasValidAdminSession();
       const check = roomManager.validateAdminCanStart(socketId, adminOk);
       if (!check.ok) {
-        ack?.({ ok: false, error: check.error, code: check.code });
+        ack({ ok: false, error: check.error, code: check.code });
         return;
       }
 
       const roomId = check.room.roomId;
       if (launchingRooms.has(roomId)) {
-        ack?.({ ok: false, error: '正在发牌出词中，请勿重复点击', code: 'LAUNCH_IN_PROGRESS' });
+        ack({ ok: false, error: '正在发牌出词中，请勿重复点击', code: 'LAUNCH_IN_PROGRESS' });
         return;
       }
 
+      const expectedEpoch = check.room.sessionEpoch;
+      const expectedGameId = check.room.gameId;
       launchingRooms.add(roomId);
       try {
         let seed: unknown;
-        if (check.room.gameId === 'undercover') {
+        if (expectedGameId === 'undercover') {
           const cfg = check.room.gameConfig as Partial<UndercoverConfig>;
           seed = await aiService.resolveUndercoverWordPair({
             roomId,
@@ -658,7 +970,7 @@ export async function createApp(options?: {
             excludeWords: check.room.usedWordTerms,
             excludeKeys: check.room.usedWordPairKeys
           });
-        } else if (check.room.gameId === 'turtle-soup') {
+        } else if (expectedGameId === 'turtle-soup') {
           const cfg = check.room.gameConfig as Partial<TurtleSoupConfig>;
           seed = await aiService.resolveTurtleSoup({
             roomId,
@@ -669,7 +981,7 @@ export async function createApp(options?: {
                 : 'classic',
             excludeTitles: check.room.usedTurtleSoupTitles
           });
-        } else if (check.room.gameId === 'bluff') {
+        } else if (expectedGameId === 'bluff') {
           const cfg = check.room.gameConfig as Partial<BluffConfig>;
           const rounds = typeof cfg.rounds === 'number' ? cfg.rounds : 3;
           seed = await aiService.resolveBluffQuestions({
@@ -683,67 +995,82 @@ export async function createApp(options?: {
           });
         }
 
+        const expected = { epoch: expectedEpoch, gameId: expectedGameId };
         const res = isRestart
-          ? roomManager.restartGame(socketId, seed, hasValidAdminSession())
-          : roomManager.startGame(socketId, seed, hasValidAdminSession());
+          ? roomManager.restartGame(socketId, seed, hasValidAdminSession(), expected)
+          : roomManager.startGame(socketId, seed, hasValidAdminSession(), expected);
 
         if (!res.ok) {
-          ack?.({ ok: false, error: res.error, code: res.code });
+          ack({ ok: false, error: res.error, code: res.code });
           return;
         }
-        ack?.({ ok: true, data: undefined });
+        ack({ ok: true, data: undefined });
         broadcastRoomSnapshots(res.room);
         broadcastToast(res.room, res.toast);
+      } catch (err) {
+        console.error('[XiGames] 开局初始化异常:', err);
+        ack({ ok: false, error: '开局初始化失败，请重试', code: 'LAUNCH_FAILED' });
       } finally {
         launchingRooms.delete(roomId);
       }
     }
 
-    socket.on('room:start', (ack) => {
-      if (rejectIfRateLimited(ack)) return;
-      void handleLaunchGame(socket.id, false, ack);
+    socket.on('room:start', (...args) => {
+      const rawAck = (args as unknown[])[(args as unknown[]).length - 1];
+      runSafeSocketHandler(rawAck, async (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        await handleLaunchGame(socket.id, false, ack);
+      });
     });
 
-    socket.on('room:restart', (ack) => {
-      if (rejectIfRateLimited(ack)) return;
-      void handleLaunchGame(socket.id, true, ack);
+    socket.on('room:restart', (...args) => {
+      const rawAck = (args as unknown[])[(args as unknown[]).length - 1];
+      runSafeSocketHandler(rawAck, async (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        await handleLaunchGame(socket.id, true, ack);
+      });
     });
 
-    socket.on('room:return-lobby', (ack) => {
-      if (rejectIfRateLimited(ack)) return;
-      const res = roomManager.returnToLobby(socket.id, hasValidAdminSession());
-      if (!res.ok) {
-        ack?.({ ok: false, error: res.error, code: res.code });
-        return;
-      }
-      ack?.({ ok: true, data: undefined });
-      broadcastRoomSnapshots(res.room);
-      broadcastToast(res.room, res.toast);
+    socket.on('room:return-lobby', (...args) => {
+      const rawAck = (args as unknown[])[(args as unknown[]).length - 1];
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const res = roomManager.returnToLobby(socket.id, hasValidAdminSession());
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        ack({ ok: true, data: undefined });
+        broadcastRoomSnapshots(res.room);
+        broadcastToast(res.room, res.toast);
+      });
     });
 
     async function handleTurtleSoupAsyncAction(
       socketId: string,
       actionType: 'ask-question' | 'submit-guess',
       payload: unknown,
-      ack?: (res: { ok: true; data: void } | { ok: false; error: string; code?: string }) => void
+      ack: SafeAck<void>
     ) {
       const ctx = roomManager.getGameActionContext(socketId);
       if (!ctx.ok) {
-        ack?.({ ok: false, error: ctx.error, code: ctx.code });
+        ack({ ok: false, error: ctx.error, code: ctx.code });
         return;
       }
 
       const { room, player } = ctx;
       const soupState = room.gameState as TurtleSoupServerState;
       if (soupState.stage !== 'investigating') {
-        ack?.({ ok: false, error: '当前海龟汤已揭晓，无法继续提问', code: 'GAME_ENDED' });
+        ack({ ok: false, error: '当前海龟汤已揭晓，无法继续提问', code: 'GAME_ENDED' });
         return;
       }
 
       if (aiBusyRooms.has(room.roomId)) {
-        ack?.({ ok: false, error: 'AI 裁判正在判定上一条，请稍候', code: 'AI_BUSY' });
+        ack({ ok: false, error: 'AI 裁判正在判定上一条，请稍候', code: 'AI_BUSY' });
         return;
       }
+
+      const expectedEpoch = room.sessionEpoch;
 
       if (actionType === 'ask-question') {
         const question =
@@ -751,7 +1078,7 @@ export async function createApp(options?: {
             ? String((payload as { question?: unknown }).question ?? '').trim()
             : '';
         if (!question) {
-          ack?.({ ok: false, error: '请输入要向 AI 裁判提问的问题', code: 'EMPTY_QUESTION' });
+          ack({ ok: false, error: '请输入要向 AI 裁判提问的问题', code: 'EMPTY_QUESTION' });
           return;
         }
         const clippedQuestion = question.slice(0, 120);
@@ -781,6 +1108,7 @@ export async function createApp(options?: {
             })),
             question: clippedQuestion,
             onDelta: (replySoFar) => {
+              if (roomManager.getRoom(room.roomId)?.sessionEpoch !== expectedEpoch) return;
               io.to(room.roomId).emit('game:stream', {
                 streamId,
                 gameId: 'turtle-soup',
@@ -791,6 +1119,11 @@ export async function createApp(options?: {
             }
           });
 
+          if (roomManager.getRoom(room.roomId)?.sessionEpoch !== expectedEpoch) {
+            ack({ ok: false, error: '对局状态已变更，操作已取消', code: 'STALE_ACTION' });
+            return;
+          }
+
           io.to(room.roomId).emit('game:stream', {
             streamId,
             gameId: 'turtle-soup',
@@ -799,26 +1132,43 @@ export async function createApp(options?: {
             text: judged.reply
           });
 
-          const applied = roomManager.applyInternalGameAction(room.roomId, player.id, {
-            type: 'record-qa',
-            payload: {
-              id: streamId,
-              playerId: player.id,
-              question: clippedQuestion,
-              verdict: judged.verdict,
-              reply: judged.reply,
-              ...(judged.matchedClue ? { matchedClue: judged.matchedClue } : {}),
-              usedAi: judged.usedAi,
-              createdAt: Date.now()
-            }
-          });
+          const applied = roomManager.applyInternalGameAction(
+            room.roomId,
+            player.id,
+            {
+              type: 'record-qa',
+              payload: {
+                id: streamId,
+                playerId: player.id,
+                question: clippedQuestion,
+                verdict: judged.verdict,
+                reply: judged.reply,
+                ...(judged.matchedClue ? { matchedClue: judged.matchedClue } : {}),
+                usedAi: judged.usedAi,
+                createdAt: Date.now()
+              }
+            },
+            { expectedEpoch }
+          );
 
           if (!applied.ok) {
-            ack?.({ ok: false, error: applied.error, code: applied.code });
+            ack({ ok: false, error: applied.error, code: applied.code });
             return;
           }
-          ack?.({ ok: true, data: undefined });
+          ack({ ok: true, data: undefined });
           broadcastRoomSnapshots(applied.room);
+        } catch (err) {
+          console.error('[XiGames] 海龟汤提问判定异常:', err);
+          if (roomManager.getRoom(room.roomId)?.sessionEpoch === expectedEpoch) {
+            io.to(room.roomId).emit('game:stream', {
+              streamId,
+              gameId: 'turtle-soup',
+              status: 'done',
+              label,
+              text: ''
+            });
+          }
+          ack({ ok: false, error: 'AI 裁判暂时不可用，请重试', code: 'AI_JUDGE_FAILED' });
         } finally {
           aiBusyRooms.delete(room.roomId);
         }
@@ -831,7 +1181,7 @@ export async function createApp(options?: {
           ? String((payload as { guess?: unknown }).guess ?? '').trim()
           : '';
       if (!guess) {
-        ack?.({ ok: false, error: '请输入你的汤底推理', code: 'EMPTY_GUESS' });
+        ack({ ok: false, error: '请输入你的汤底推理', code: 'EMPTY_GUESS' });
         return;
       }
       const clippedGuess = guess.slice(0, 300);
@@ -846,27 +1196,40 @@ export async function createApp(options?: {
           guess: clippedGuess
         });
 
-        const applied = roomManager.applyInternalGameAction(room.roomId, player.id, {
-          type: 'record-guess',
-          payload: {
-            id: randomUUID(),
-            playerId: player.id,
-            guess: clippedGuess,
-            solved: evalRes.solved,
-            score: evalRes.score,
-            feedback: evalRes.feedback,
-            usedAi: evalRes.usedAi,
-            createdAt: Date.now()
-          }
-        });
-
-        if (!applied.ok) {
-          ack?.({ ok: false, error: applied.error, code: applied.code });
+        if (roomManager.getRoom(room.roomId)?.sessionEpoch !== expectedEpoch) {
+          ack({ ok: false, error: '对局状态已变更，操作已取消', code: 'STALE_ACTION' });
           return;
         }
-        ack?.({ ok: true, data: undefined });
+
+        const applied = roomManager.applyInternalGameAction(
+          room.roomId,
+          player.id,
+          {
+            type: 'record-guess',
+            payload: {
+              id: randomUUID(),
+              playerId: player.id,
+              guess: clippedGuess,
+              solved: evalRes.solved,
+              score: evalRes.score,
+              feedback: evalRes.feedback,
+              usedAi: evalRes.usedAi,
+              createdAt: Date.now()
+            }
+          },
+          { expectedEpoch }
+        );
+
+        if (!applied.ok) {
+          ack({ ok: false, error: applied.error, code: applied.code });
+          return;
+        }
+        ack({ ok: true, data: undefined });
         broadcastRoomSnapshots(applied.room);
         broadcastToast(applied.room, applied.toast);
+      } catch (err) {
+        console.error('[XiGames] 海龟汤猜底评估异常:', err);
+        ack({ ok: false, error: '推理评估失败，请重试', code: 'AI_EVAL_FAILED' });
       } finally {
         aiBusyRooms.delete(room.roomId);
       }
@@ -876,34 +1239,35 @@ export async function createApp(options?: {
       socketId: string,
       actionType: 'pick-choice' | 'reroll-prompt',
       payload: unknown,
-      ack?: (res: { ok: true; data: void } | { ok: false; error: string; code?: string }) => void
+      ack: SafeAck<void>
     ) {
       const ctx = roomManager.getGameActionContext(socketId);
       if (!ctx.ok) {
-        ack?.({ ok: false, error: ctx.error, code: ctx.code });
+        ack({ ok: false, error: ctx.error, code: ctx.code });
         return;
       }
 
       const { room, player } = ctx;
       const todState = room.gameState as TruthOrDareServerState;
+      const isValidAdmin = player.isAdmin && hasValidAdminSession();
 
-      if (!player.isAdmin && player.id !== todState.selectedPlayerId) {
-        ack?.({ ok: false, error: '只有被选中玩家或房主可以操作本轮', code: 'FORBIDDEN' });
+      if (!isValidAdmin && player.id !== todState.selectedPlayerId) {
+        ack({ ok: false, error: '只有被选中玩家或房主可以操作本轮', code: 'FORBIDDEN' });
         return;
       }
 
       if (actionType === 'pick-choice' && todState.stage !== 'choosing') {
-        ack?.({ ok: false, error: '当前不在选择真心话或大冒险阶段', code: 'INVALID_STAGE' });
+        ack({ ok: false, error: '当前不在选择真心话或大冒险阶段', code: 'INVALID_STAGE' });
         return;
       }
 
       if (actionType === 'reroll-prompt' && (todState.stage !== 'prompt' || !todState.currentChoice)) {
-        ack?.({ ok: false, error: '当前没有可更换的题目', code: 'INVALID_STAGE' });
+        ack({ ok: false, error: '当前没有可更换的题目', code: 'INVALID_STAGE' });
         return;
       }
 
       if (aiBusyRooms.has(room.roomId)) {
-        ack?.({ ok: false, error: '正在为你定制题目，请稍候', code: 'AI_BUSY' });
+        ack({ ok: false, error: '正在为你定制题目，请稍候', code: 'AI_BUSY' });
         return;
       }
 
@@ -919,6 +1283,9 @@ export async function createApp(options?: {
             : 'truth';
 
       const targetPlayer = room.players.find((p) => p.id === todState.selectedPlayerId);
+      const expectedEpoch = room.sessionEpoch;
+      const expectedSelectedId = todState.selectedPlayerId;
+      const expectedStage = todState.stage;
 
       aiBusyRooms.add(room.roomId);
       try {
@@ -932,79 +1299,113 @@ export async function createApp(options?: {
           excludeContents: room.usedTruthOrDarePrompts
         });
 
-        room.usedTruthOrDarePrompts.add(resolved.text);
-
-        const applied = roomManager.applyInternalGameAction(room.roomId, player.id, {
-          type: 'set-prompt',
-          payload: {
-            choice: resolved.choice,
-            text: resolved.text,
-            relation: resolved.relation,
-            intensity: resolved.intensity,
-            origin: resolved.origin,
-            isReroll: actionType === 'reroll-prompt'
-          }
-        });
-
-        if (!applied.ok) {
-          ack?.({ ok: false, error: applied.error, code: applied.code });
+        const latestRoom = roomManager.getRoom(room.roomId);
+        const latestState =
+          latestRoom?.gameId === 'truth-or-dare'
+            ? (latestRoom.gameState as TruthOrDareServerState | null)
+            : null;
+        if (
+          !latestRoom ||
+          latestRoom.phase !== 'playing' ||
+          latestRoom.sessionEpoch !== expectedEpoch ||
+          !latestState ||
+          latestState.selectedPlayerId !== expectedSelectedId ||
+          latestState.stage !== expectedStage
+        ) {
+          ack({ ok: false, error: '本轮状态已变更，请重试', code: 'STALE_ACTION' });
           return;
         }
-        ack?.({ ok: true, data: undefined });
+
+        addToBoundedSet(latestRoom.usedTruthOrDarePrompts, resolved.text);
+
+        const applied = roomManager.applyInternalGameAction(
+          latestRoom.roomId,
+          player.id,
+          {
+            type: 'set-prompt',
+            payload: {
+              choice: resolved.choice,
+              text: resolved.text,
+              relation: resolved.relation,
+              intensity: resolved.intensity,
+              origin: resolved.origin,
+              isReroll: actionType === 'reroll-prompt'
+            }
+          },
+          { expectedEpoch, hasAdminSession: isValidAdmin }
+        );
+
+        if (!applied.ok) {
+          ack({ ok: false, error: applied.error, code: applied.code });
+          return;
+        }
+        ack({ ok: true, data: undefined });
         broadcastRoomSnapshots(applied.room);
         broadcastToast(applied.room, applied.toast);
+      } catch (err) {
+        console.error('[XiGames] 真心话大冒险出题异常:', err);
+        ack({ ok: false, error: '出题失败，请重试', code: 'TOD_PROMPT_FAILED' });
       } finally {
         aiBusyRooms.delete(room.roomId);
       }
     }
 
-    socket.on('game:action', (payload, ack) => {
-      if (rejectIfRateLimited(ack)) return;
-      const actionType = String(payload?.type ?? '');
-      const ctxCheck = roomManager.getSocketBinding(socket.id);
-      if (
-        (ctxCheck?.room.gameId === 'turtle-soup' &&
-          (actionType === 'record-qa' || actionType === 'record-guess')) ||
-        (ctxCheck?.room.gameId === 'truth-or-dare' && actionType === 'set-prompt')
-      ) {
-        ack?.({ ok: false, error: '不允许执行该内部操作', code: 'FORBIDDEN_ACTION' });
-        return;
-      }
+    socket.on('game:action', (payload, rawAck) => {
+      runSafeSocketHandler(rawAck, async (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const parsed = gameActionSocketSchema.safeParse(payload);
+        if (!parsed.success) {
+          ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
+          return;
+        }
 
-      if (
-        ctxCheck?.room.gameId === 'turtle-soup' &&
-        (actionType === 'ask-question' || actionType === 'submit-guess')
-      ) {
-        void handleTurtleSoupAsyncAction(socket.id, actionType, payload?.payload, ack);
-        return;
-      }
+        const actionType = parsed.data.type;
+        const ctxCheck = roomManager.getSocketBinding(socket.id);
+        if (
+          (ctxCheck?.room.gameId === 'turtle-soup' &&
+            (actionType === 'record-qa' || actionType === 'record-guess')) ||
+          (ctxCheck?.room.gameId === 'truth-or-dare' && actionType === 'set-prompt')
+        ) {
+          ack({ ok: false, error: '不允许执行该内部操作', code: 'FORBIDDEN_ACTION' });
+          return;
+        }
 
-      if (
-        ctxCheck?.room.gameId === 'truth-or-dare' &&
-        (actionType === 'pick-choice' || actionType === 'reroll-prompt')
-      ) {
-        void handleTruthOrDareAsyncAction(socket.id, actionType, payload?.payload, ack);
-        return;
-      }
+        if (
+          ctxCheck?.room.gameId === 'turtle-soup' &&
+          (actionType === 'ask-question' || actionType === 'submit-guess')
+        ) {
+          await handleTurtleSoupAsyncAction(socket.id, actionType, parsed.data.payload, ack);
+          return;
+        }
 
-      const res = roomManager.handleGameAction(
-        socket.id,
-        {
-          type: actionType,
-          payload: payload?.payload
-        },
-        hasValidAdminSession()
-      );
-      if (!res.ok) {
-        ack?.({ ok: false, error: res.error, code: res.code });
-        return;
-      }
-      ack?.({ ok: true, data: undefined });
-      broadcastRoomSnapshots(res.room);
-      broadcastToast(res.room, res.toast);
+        if (
+          ctxCheck?.room.gameId === 'truth-or-dare' &&
+          (actionType === 'pick-choice' || actionType === 'reroll-prompt')
+        ) {
+          await handleTruthOrDareAsyncAction(socket.id, actionType, parsed.data.payload, ack);
+          return;
+        }
+
+        const res = roomManager.handleGameAction(
+          socket.id,
+          {
+            type: actionType,
+            payload: parsed.data.payload
+          },
+          hasValidAdminSession()
+        );
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        ack({ ok: true, data: undefined });
+        broadcastRoomSnapshots(res.room);
+        broadcastToast(res.room, res.toast);
+      });
     });
 
     socket.on('disconnect', () => {
+      socketAdminCheckers.delete(socket.id);
       const count = socketConnectionsByIp.get(clientIp) ?? 0;
       if (count <= 1) {
         socketConnectionsByIp.delete(clientIp);
@@ -1024,13 +1425,25 @@ export async function createApp(options?: {
   if (existsSync(WEB_DIST_DIR)) {
     await fastify.register(fastifyStatic, {
       root: WEB_DIST_DIR,
-      prefix: '/'
+      prefix: '/',
+      setHeaders(res, filePath) {
+        const normalizedPath = filePath.replace(/\\/g, '/');
+        if (normalizedPath.includes('/assets/')) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (
+          normalizedPath.endsWith('/index.html') ||
+          normalizedPath.endsWith('/manifest.webmanifest')
+        ) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      }
     });
 
     fastify.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/') || req.url.startsWith('/socket.io/')) {
         return reply.code(404).send({ ok: false, error: 'Not Found' });
       }
+      reply.header('Cache-Control', 'no-cache');
       return reply.sendFile('index.html');
     });
   }

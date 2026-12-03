@@ -34,6 +34,7 @@ export interface RoomRecord {
   gameConfig: Record<string, unknown>;
   players: PlayerRecord[];
   gameState: unknown;
+  sessionEpoch: number;
   usedWordPairKeys: Set<string>;
   usedWordTerms: string[];
   usedTurtleSoupTitles: Set<string>;
@@ -60,8 +61,25 @@ export interface RoomMutationResult {
 export type RoomActionOutcome = RoomMutationResult | RoomOperationError;
 
 const ROOM_IDLE_TTL_MS = 4 * 60 * 60 * 1000;
+const ROOM_HARD_TTL_MS = 24 * 60 * 60 * 1000;
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 const MAX_ROOMS = 200;
+
+export function addToBoundedSet<T>(set: Set<T>, value: T, maxSize = 500): void {
+  if (maxSize <= 0) {
+    set.clear();
+    return;
+  }
+  if (set.has(value)) {
+    set.delete(value);
+  }
+  while (set.size >= maxSize) {
+    const oldest = set.values().next();
+    if (oldest.done) break;
+    set.delete(oldest.value);
+  }
+  set.add(value);
+}
 
 const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>> = {
   'turtle-soup': new Set(['record-qa', 'record-guess']),
@@ -73,9 +91,9 @@ export class RoomManager {
   private readonly inviteIndex = new Map<string, string>();
   private readonly socketToPlayer = new Map<string, { roomId: string; playerId: string }>();
   private readonly cleanupTimer: NodeJS.Timeout;
-  private readonly onRoomDeleted?: (roomId: string) => void;
+  private readonly onRoomDeleted?: (roomId: string, socketIds: string[]) => void;
 
-  constructor(options?: { onRoomDeleted?: (roomId: string) => void }) {
+  constructor(options?: { onRoomDeleted?: (roomId: string, socketIds: string[]) => void }) {
     this.onRoomDeleted = options?.onRoomDeleted;
     this.cleanupTimer = setInterval(() => {
       this.cleanupIdleRooms();
@@ -90,7 +108,9 @@ export class RoomManager {
   private cleanupIdleRooms(now = Date.now()): void {
     for (const [roomId, room] of this.rooms) {
       const hasOnline = room.players.some((p) => p.online);
-      if (!hasOnline && now - room.updatedAt > ROOM_IDLE_TTL_MS) {
+      const idleExpired = !hasOnline && now - room.updatedAt > ROOM_IDLE_TTL_MS;
+      const hardExpired = now - room.updatedAt > ROOM_HARD_TTL_MS;
+      if (idleExpired || hardExpired) {
         this.deleteRoomInternal(roomId);
       }
     }
@@ -99,6 +119,10 @@ export class RoomManager {
   private deleteRoomInternal(roomId: string): RoomRecord | null {
     const room = this.rooms.get(roomId);
     if (!room) return null;
+    room.sessionEpoch += 1;
+    const socketIds = room.players
+      .map((p) => p.socketId)
+      .filter((id): id is string => Boolean(id));
     this.inviteIndex.delete(room.inviteCode);
     for (const player of room.players) {
       if (player.socketId) {
@@ -106,7 +130,7 @@ export class RoomManager {
       }
     }
     this.rooms.delete(roomId);
-    this.onRoomDeleted?.(roomId);
+    this.onRoomDeleted?.(roomId, socketIds);
     return room;
   }
 
@@ -156,6 +180,7 @@ export class RoomManager {
       gameConfig: parsedConfig.data as Record<string, unknown>,
       players: [],
       gameState: null,
+      sessionEpoch: 0,
       usedWordPairKeys: new Set<string>(),
       usedWordTerms: [],
       usedTurtleSoupTitles: new Set<string>(),
@@ -234,19 +259,30 @@ export class RoomManager {
         room: RoomRecord;
         result: JoinRoomSuccess;
         replacedSocketId: string | null;
+        detachedRoom: RoomRecord | null;
       }
     | RoomOperationError {
     const { payload, socketId, isAdminSession } = params;
     const now = Date.now();
+    if (!payload || typeof payload !== 'object') {
+      return { ok: false, error: '无效的加入参数', code: 'INVALID_PAYLOAD' };
+    }
+
+    const inviteCode = typeof payload.inviteCode === 'string' ? payload.inviteCode.trim() : '';
+    const roomId = typeof payload.roomId === 'string' ? payload.roomId.trim() : '';
+    const reconnectToken =
+      typeof payload.reconnectToken === 'string' ? payload.reconnectToken.trim() : '';
+    const rawName = typeof payload.name === 'string' ? payload.name.trim() : '';
+    const rawAvatar = typeof payload.avatar === 'string' ? payload.avatar.trim() : '';
 
     let targetRoom: RoomRecord | undefined;
-    if (payload.inviteCode) {
-      const byInviteId = this.inviteIndex.get(payload.inviteCode.trim());
+    if (inviteCode) {
+      const byInviteId = this.inviteIndex.get(inviteCode);
       if (byInviteId) {
         targetRoom = this.rooms.get(byInviteId);
       }
-    } else if (payload.roomId) {
-      targetRoom = this.rooms.get(payload.roomId);
+    } else if (roomId) {
+      targetRoom = this.rooms.get(roomId);
     }
 
     if (!targetRoom) {
@@ -254,10 +290,8 @@ export class RoomManager {
     }
 
     // 1. 优先尝试通过 reconnectToken 恢复既有玩家座位（即使已锁房也允许重连）
-    if (payload.reconnectToken) {
-      const existing = targetRoom.players.find(
-        (p) => p.reconnectToken === payload.reconnectToken
-      );
+    if (reconnectToken) {
+      const existing = targetRoom.players.find((p) => p.reconnectToken === reconnectToken);
       if (existing) {
         if (existing.isAdmin && !isAdminSession) {
           return {
@@ -271,7 +305,8 @@ export class RoomManager {
           this.socketToPlayer.delete(oldSocketId);
         }
         // 若此前此 socket 已绑定别的玩家，清理旧绑定
-        this.detachSocket(socketId);
+        const prevRoom = this.detachSocket(socketId);
+        const detachedRoom = prevRoom && prevRoom.roomId !== targetRoom.roomId ? prevRoom : null;
 
         existing.socketId = socketId;
         existing.online = true;
@@ -288,11 +323,14 @@ export class RoomManager {
           ok: true,
           room: targetRoom,
           replacedSocketId: oldSocketId && oldSocketId !== socketId ? oldSocketId : null,
+          detachedRoom,
           result: {
             roomId: targetRoom.roomId,
             playerId: existing.id,
             reconnectToken: existing.reconnectToken,
-            snapshot: this.buildSnapshotForPlayer(targetRoom, existing.id)
+            snapshot: this.buildSnapshotForPlayer(targetRoom, existing.id, {
+              isAdminSessionValid: isAdminSession
+            })
           }
         };
       }
@@ -300,8 +338,7 @@ export class RoomManager {
 
     // 2. 新玩家入房：必须通过有效 inviteCode，或者管理员直接凭 roomId 进房
     const hasValidInvite =
-      Boolean(payload.inviteCode) &&
-      this.inviteIndex.get(payload.inviteCode!.trim()) === targetRoom.roomId;
+      Boolean(inviteCode) && this.inviteIndex.get(inviteCode) === targetRoom.roomId;
 
     if (!hasValidInvite && !isAdminSession) {
       return { ok: false, error: '请通过房主分享的邀请链接加入房间', code: 'INVITE_REQUIRED' };
@@ -317,11 +354,12 @@ export class RoomManager {
     }
 
     // 如果同一 socket 先前在其他房间，先解绑
-    this.detachSocket(socketId);
+    const prevRoom = this.detachSocket(socketId);
+    const detachedRoom = prevRoom && prevRoom.roomId !== targetRoom.roomId ? prevRoom : null;
 
     // 如果是管理员重复打开页面且没带 token，尽量复用已存在的管理员占位或新建
-    const cleanName = payload.name?.trim().slice(0, 16) || generateRandomNickname();
-    const cleanAvatar = payload.avatar?.trim().slice(0, 8) || pickRandomAvatar();
+    const cleanName = rawName.slice(0, 16) || generateRandomNickname();
+    const cleanAvatar = rawAvatar.slice(0, 8) || pickRandomAvatar();
 
     const newPlayer: PlayerRecord = {
       id: generatePlayerId(),
@@ -346,11 +384,14 @@ export class RoomManager {
       ok: true,
       room: targetRoom,
       replacedSocketId: null,
+      detachedRoom,
       result: {
         roomId: targetRoom.roomId,
         playerId: newPlayer.id,
         reconnectToken: newPlayer.reconnectToken,
-        snapshot: this.buildSnapshotForPlayer(targetRoom, newPlayer.id)
+        snapshot: this.buildSnapshotForPlayer(targetRoom, newPlayer.id, {
+          isAdminSessionValid: isAdminSession
+        })
       }
     };
   }
@@ -391,13 +432,14 @@ export class RoomManager {
     if (!ctx) {
       return { ok: false, error: '未加入任何房间', code: 'NOT_IN_ROOM' };
     }
-    const trimmedName = name.trim().slice(0, 16);
+    const trimmedName = typeof name === 'string' ? name.trim().slice(0, 16) : '';
     if (!trimmedName) {
       return { ok: false, error: '昵称不能为空', code: 'INVALID_NAME' };
     }
     ctx.player.name = trimmedName;
-    if (avatar.trim()) {
-      ctx.player.avatar = avatar.trim().slice(0, 8);
+    const trimmedAvatar = typeof avatar === 'string' ? avatar.trim().slice(0, 8) : '';
+    if (trimmedAvatar) {
+      ctx.player.avatar = trimmedAvatar;
     }
     ctx.room.updatedAt = Date.now();
     return { ok: true, room: ctx.room };
@@ -474,6 +516,7 @@ export class RoomManager {
     ctx.room.gameConfig = parsed.data as Record<string, unknown>;
     ctx.room.phase = 'lobby';
     ctx.room.gameState = null;
+    ctx.room.sessionEpoch += 1;
     for (const p of ctx.room.players) {
       p.ready = p.isAdmin;
     }
@@ -589,20 +632,23 @@ export class RoomManager {
       if (room.gameId === 'undercover') {
         const s = seed as { civilianWord?: unknown; undercoverWord?: unknown };
         if (typeof s.civilianWord === 'string' && typeof s.undercoverWord === 'string') {
-          room.usedWordPairKeys.add(makePairKey(s.civilianWord, s.undercoverWord));
+          addToBoundedSet(
+            room.usedWordPairKeys,
+            makePairKey(s.civilianWord, s.undercoverWord)
+          );
           room.usedWordTerms = [...room.usedWordTerms, s.civilianWord, s.undercoverWord].slice(-40);
         }
       } else if (room.gameId === 'turtle-soup') {
         const s = seed as { title?: unknown };
         if (typeof s.title === 'string' && s.title.trim()) {
-          room.usedTurtleSoupTitles.add(s.title.trim());
+          addToBoundedSet(room.usedTurtleSoupTitles, s.title.trim());
         }
       } else if (room.gameId === 'bluff') {
         const s = seed as { questions?: Array<{ question?: unknown }> };
         if (Array.isArray(s.questions)) {
           for (const q of s.questions) {
             if (typeof q?.question === 'string' && q.question.trim()) {
-              room.usedBluffQuestions.add(q.question.trim());
+              addToBoundedSet(room.usedBluffQuestions, q.question.trim());
             }
           }
         }
@@ -621,6 +667,7 @@ export class RoomManager {
       seed
     });
     room.phase = 'playing';
+    room.sessionEpoch += 1;
     room.updatedAt = now;
 
     return {
@@ -630,15 +677,37 @@ export class RoomManager {
     };
   }
 
-  startGame(socketId: string, seed?: unknown, hasAdminSession = true): RoomActionOutcome {
+  startGame(
+    socketId: string,
+    seed?: unknown,
+    hasAdminSession = true,
+    expected?: { epoch?: number; gameId?: GameId }
+  ): RoomActionOutcome {
     const check = this.validateAdminCanStart(socketId, hasAdminSession);
     if (!check.ok) return check;
+    if (
+      (expected?.epoch !== undefined && check.room.sessionEpoch !== expected.epoch) ||
+      (expected?.gameId !== undefined && check.room.gameId !== expected.gameId)
+    ) {
+      return { ok: false, error: '房间状态已变更，请重试', code: 'STALE_ACTION' };
+    }
     return this.launchGame(check.room, seed);
   }
 
-  restartGame(socketId: string, seed?: unknown, hasAdminSession = true): RoomActionOutcome {
+  restartGame(
+    socketId: string,
+    seed?: unknown,
+    hasAdminSession = true,
+    expected?: { epoch?: number; gameId?: GameId }
+  ): RoomActionOutcome {
     const check = this.validateAdminCanStart(socketId, hasAdminSession);
     if (!check.ok) return check;
+    if (
+      (expected?.epoch !== undefined && check.room.sessionEpoch !== expected.epoch) ||
+      (expected?.gameId !== undefined && check.room.gameId !== expected.gameId)
+    ) {
+      return { ok: false, error: '房间状态已变更，请重试', code: 'STALE_ACTION' };
+    }
     const mod = getGameModule(check.room.gameId);
     return this.launchGame(check.room, seed, `《${mod.meta.name}》新一局已开始！`);
   }
@@ -649,6 +718,7 @@ export class RoomManager {
 
     ctx.room.phase = 'lobby';
     ctx.room.gameState = null;
+    ctx.room.sessionEpoch += 1;
     for (const p of ctx.room.players) {
       p.ready = p.isAdmin;
     }
@@ -677,18 +747,25 @@ export class RoomManager {
   applyInternalGameAction(
     roomId: string,
     playerId: string,
-    action: { type: string; payload?: unknown }
+    action: { type: string; payload?: unknown },
+    options?: { expectedEpoch?: number; hasAdminSession?: boolean }
   ): RoomActionOutcome {
     const room = this.rooms.get(roomId);
     if (!room || room.phase !== 'playing' || !room.gameState) {
       return { ok: false, error: '对局已结束或房间不存在', code: 'NOT_PLAYING' };
+    }
+    if (
+      options?.expectedEpoch !== undefined &&
+      room.sessionEpoch !== options.expectedEpoch
+    ) {
+      return { ok: false, error: '房间状态已变更，请重试', code: 'STALE_ACTION' };
     }
     const actor = room.players.find((p) => p.id === playerId);
     const mod = getGameModule(room.gameId);
     const now = Date.now();
     const res = mod.reduce(room.gameState, action, {
       playerId,
-      isAdmin: Boolean(actor?.isAdmin),
+      isAdmin: Boolean(actor?.isAdmin) && (options?.hasAdminSession ?? true),
       players: room.players.map((p) => ({
         id: p.id,
         name: p.name,
@@ -764,9 +841,13 @@ export class RoomManager {
     return { room: existing, socketIds };
   }
 
-  buildSnapshotForPlayer(room: RoomRecord, playerId: string): RoomPublicSnapshot {
+  buildSnapshotForPlayer(
+    room: RoomRecord,
+    playerId: string,
+    options?: { isAdminSessionValid?: boolean }
+  ): RoomPublicSnapshot {
     const target = room.players.find((p) => p.id === playerId);
-    const isSelfAdmin = Boolean(target?.isAdmin);
+    const isSelfAdmin = Boolean(target?.isAdmin) && (options?.isAdminSessionValid ?? true);
     const mod = getGameModule(room.gameId);
 
     const publicPlayers: PlayerPublic[] = room.players.map((p) => ({
