@@ -136,7 +136,7 @@ export function PartyToolboxView({
   return (
     <div className="space-y-4">
       {/* 顶部 3 段式页签 */}
-      <div className="cyber-card grid grid-cols-3 gap-1.5 rounded-2xl p-1.5 text-xs">
+      <div className="cyber-card grid grid-cols-3 gap-1.5 rounded-2xl p-1.5 text-sm">
         {(
           [
             { key: 'wheel', label: '随机转盘', icon: Dices },
@@ -151,7 +151,7 @@ export function PartyToolboxView({
               key={tab.key}
               type="button"
               onClick={() => setActiveTab(tab.key)}
-              className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-2 font-bold transition"
+              className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-2 transition"
               style={{
                 background: active ? 'var(--accent-primary)' : 'transparent',
                 color: active ? 'var(--text-inverse)' : 'var(--text-muted)'
@@ -168,12 +168,12 @@ export function PartyToolboxView({
       {activeTab === 'wheel' && (
         <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex rounded-xl border p-1 text-xs" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}>
+            <div className="flex rounded-xl border p-1 text-sm" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}>
               <button
                 type="button"
                 disabled={!canMutate}
                 onClick={() => void runAction('set-wheel-mode', { mode: 'players' })}
-                className="rounded-lg px-3 py-1.5 font-semibold transition disabled:opacity-60"
+                className="rounded-lg px-3 py-1.5 transition disabled:opacity-60"
                 style={{
                   background:
                     state.wheelMode === 'players' ? 'var(--accent-primary)' : 'transparent',
@@ -187,7 +187,7 @@ export function PartyToolboxView({
                 type="button"
                 disabled={!canMutate}
                 onClick={() => void runAction('set-wheel-mode', { mode: 'custom' })}
-                className="rounded-lg px-3 py-1.5 font-semibold transition disabled:opacity-60"
+                className="rounded-lg px-3 py-1.5 transition disabled:opacity-60"
                 style={{
                   background:
                     state.wheelMode === 'custom' ? 'var(--accent-primary)' : 'transparent',
@@ -200,7 +200,7 @@ export function PartyToolboxView({
             </div>
 
             {state.wheelLastResult && (
-              <div className="text-xs font-semibold" style={{ color: 'var(--accent-gold)' }}>
+              <div className="text-sm" style={{ color: 'var(--accent-gold)' }}>
                 最新结果：{state.wheelLastResult.label}
               </div>
             )}
@@ -217,7 +217,7 @@ export function PartyToolboxView({
 
           {state.wheelMode === 'custom' && (
             <div className="space-y-3 rounded-2xl border p-3.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}>
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 text-sm">
                 <span style={{ color: 'var(--text-muted)' }}>快捷模板：</span>
                 {WHEEL_TEMPLATES.map((tpl) => (
                   <button
@@ -225,7 +225,7 @@ export function PartyToolboxView({
                     type="button"
                     disabled={!canMutate || busy}
                     onClick={() => void runAction('set-custom-wheel-items', { items: tpl.items })}
-                    className="rounded-lg border px-2.5 py-1 font-medium disabled:opacity-50"
+                    className="rounded-lg border px-2.5 py-1 disabled:opacity-50"
                     style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
                   >
                     {tpl.label}
@@ -237,7 +237,7 @@ export function PartyToolboxView({
                 {state.customWheelItems.map((item, idx) => (
                   <span
                     key={`${item}-${idx}`}
-                    className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium"
+                    className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-sm"
                     style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
                   >
                     <span>{item}</span>
@@ -263,12 +263,12 @@ export function PartyToolboxView({
                     value={newWheelItem}
                     onChange={(e) => setNewWheelItem(e.target.value)}
                     placeholder="添加转盘选项（最多 20 字）"
-                    className="cyber-input flex-1 rounded-xl px-3 py-2 text-xs"
+                    className="cyber-input flex-1 rounded-xl px-3 py-2 text-sm"
                   />
                   <button
                     type="submit"
                     disabled={!newWheelItem.trim() || busy || state.customWheelItems.length >= 16}
-                    className="inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-bold disabled:opacity-45"
+                    className="inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-sm disabled:opacity-45"
                     style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -280,7 +280,7 @@ export function PartyToolboxView({
           )}
 
           {state.wheelHistory.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            <div className="flex flex-wrap items-center gap-1.5 text-sm" style={{ color: 'var(--text-muted)' }}>
               <span>近期记录：</span>
               {[...state.wheelHistory].reverse().slice(0, 6).map((h) => (
                 <span
@@ -301,8 +301,8 @@ export function PartyToolboxView({
         <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-extrabold">桌面多指触屏抽选先手</h2>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              <h2 className="text-base">桌面多指触屏抽选先手</h2>
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
                 把一部手机放在桌面中央，大家同时把手指按上去即可公平开奖
               </p>
             </div>
@@ -316,17 +316,17 @@ export function PartyToolboxView({
         <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
           {/* 顶部工具栏 */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-sm font-extrabold">
+            <div className="text-base">
               通用积分板 ({state.scoreEntries.length})
             </div>
 
             {canMutate && (
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 text-sm">
                 <button
                   type="button"
                   disabled={busy || state.scoreTransactions.length === 0}
                   onClick={() => void runAction('undo-score')}
-                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 font-semibold disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 disabled:opacity-40"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
                   <Undo2 className="h-3.5 w-3.5" />
@@ -337,7 +337,7 @@ export function PartyToolboxView({
                   type="button"
                   disabled={busy}
                   onClick={() => setTransferOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 font-semibold"
+                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5"
                   style={{
                     borderColor: transferOpen ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: 'var(--bg-elevated)'
@@ -351,7 +351,7 @@ export function PartyToolboxView({
                   type="button"
                   disabled={busy}
                   onClick={() => void runAction('sync-room-players')}
-                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 font-semibold"
+                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
                   <Users className="h-3.5 w-3.5" />
@@ -370,7 +370,7 @@ export function PartyToolboxView({
                       void runAction('reset-scores');
                     }
                   }}
-                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 font-semibold"
+                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5"
                   style={{
                     borderColor: confirmReset ? 'var(--accent-danger)' : 'var(--border-subtle)',
                     color: confirmReset ? 'var(--accent-danger)' : 'var(--text-muted)',
@@ -388,17 +388,17 @@ export function PartyToolboxView({
           {canMutate && transferOpen && state.scoreEntries.length >= 2 && (
             <form
               onSubmit={handleTransferSubmit}
-              className="rounded-2xl border p-3.5 space-y-2.5 text-xs"
+              className="rounded-2xl border p-3.5 space-y-2.5 text-sm"
               style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
             >
-              <div className="font-bold" style={{ color: 'var(--accent-primary)' }}>
+              <div style={{ color: 'var(--accent-primary)' }}>
                 成员间原子转分（适合扑克 / 麻将即时结账）
               </div>
               <div className="grid grid-cols-1 xs:grid-cols-3 gap-2">
                 <select
                   value={fromEntryId}
                   onChange={(e) => setFromEntryId(e.target.value)}
-                  className="cyber-input rounded-xl px-2.5 py-2 text-xs"
+                  className="cyber-input rounded-xl px-2.5 py-2 text-sm"
                 >
                   {state.scoreEntries.map((entry) => (
                     <option key={entry.entryId} value={entry.entryId}>
@@ -409,7 +409,7 @@ export function PartyToolboxView({
                 <select
                   value={toEntryId}
                   onChange={(e) => setToEntryId(e.target.value)}
-                  className="cyber-input rounded-xl px-2.5 py-2 text-xs"
+                  className="cyber-input rounded-xl px-2.5 py-2 text-sm"
                 >
                   {state.scoreEntries.map((entry) => (
                     <option key={entry.entryId} value={entry.entryId}>
@@ -425,7 +425,7 @@ export function PartyToolboxView({
                   value={transferAmount}
                   onChange={(e) => setTransferAmount(e.target.value)}
                   placeholder="分值"
-                  className="cyber-input rounded-xl px-2.5 py-2 text-xs font-mono"
+                  className="cyber-input rounded-xl px-2.5 py-2 text-sm font-mono"
                 />
               </div>
               <div className="flex gap-2">
@@ -435,12 +435,12 @@ export function PartyToolboxView({
                   value={transferNote}
                   onChange={(e) => setTransferNote(e.target.value)}
                   placeholder="可选备注，例如：自摸 / 炸弹"
-                  className="cyber-input flex-1 rounded-xl px-3 py-2 text-xs"
+                  className="cyber-input flex-1 rounded-xl px-3 py-2 text-sm"
                 />
                 <button
                   type="submit"
                   disabled={busy || fromEntryId === toEntryId}
-                  className="rounded-xl px-4 py-2 font-bold disabled:opacity-45"
+                  className="rounded-xl px-4 py-2 disabled:opacity-45"
                   style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
                 >
                   确认转分
@@ -467,7 +467,7 @@ export function PartyToolboxView({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-black"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-mono text-sm"
                         style={{
                           background: isLeader
                             ? 'color-mix(in srgb, var(--accent-gold) 22%, transparent)'
@@ -478,12 +478,12 @@ export function PartyToolboxView({
                         {isLeader ? <Crown className="h-3.5 w-3.5" /> : idx + 1}
                       </span>
                       <span className="text-xl shrink-0">{entry.avatar}</span>
-                      <span className="truncate text-sm font-bold">{entry.name}</span>
+                      <span className="truncate text-sm">{entry.name}</span>
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2">
                       <span
-                        className="font-mono text-2xl font-black"
+                        className="font-mono text-2xl"
                         style={{
                           color:
                             entry.score > state.initialScore
@@ -514,7 +514,7 @@ export function PartyToolboxView({
 
                   {canMutate && (
                     <div className="space-y-2">
-                      <div className="grid grid-cols-5 gap-1.5 text-xs font-mono font-bold">
+                      <div className="grid grid-cols-5 gap-1.5 text-sm font-mono">
                         {[-5, -1, 1, 5].map((delta) => (
                           <button
                             key={delta}
@@ -538,7 +538,7 @@ export function PartyToolboxView({
                           onClick={() =>
                             setCustomAdjustEntryId(isCustomOpen ? null : entry.entryId)
                           }
-                          className="rounded-xl border py-1.5 font-sans text-[11px]"
+                          className="rounded-xl border py-1.5 font-sans text-sm"
                           style={{
                             borderColor: isCustomOpen
                               ? 'var(--accent-primary)'
@@ -552,7 +552,7 @@ export function PartyToolboxView({
                       </div>
 
                       {isCustomOpen && (
-                        <div className="flex items-center gap-2 text-xs">
+                        <div className="flex items-center gap-2 text-sm">
                           <input
                             type="number"
                             min={1}
@@ -574,7 +574,7 @@ export function PartyToolboxView({
                                 });
                               }
                             }}
-                            className="flex-1 rounded-xl py-1.5 font-bold"
+                            className="flex-1 rounded-xl py-1.5"
                             style={{
                               background: 'var(--accent-success)',
                               color: 'var(--text-inverse)'
@@ -594,7 +594,7 @@ export function PartyToolboxView({
                                 });
                               }
                             }}
-                            className="flex-1 rounded-xl py-1.5 font-bold"
+                            className="flex-1 rounded-xl py-1.5"
                             style={{
                               background: 'var(--accent-danger)',
                               color: 'var(--text-inverse)'
@@ -620,12 +620,12 @@ export function PartyToolboxView({
                 value={newMemberName}
                 onChange={(e) => setNewMemberName(e.target.value)}
                 placeholder="添加线下朋友或红/蓝队名称…"
-                className="cyber-input flex-1 rounded-xl px-3.5 py-2 text-xs"
+                className="cyber-input flex-1 rounded-xl px-3.5 py-2 text-sm"
               />
               <button
                 type="submit"
                 disabled={!newMemberName.trim() || busy || state.scoreEntries.length >= 16}
-                className="inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-bold disabled:opacity-45"
+                className="inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-sm disabled:opacity-45"
                 style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
               >
                 <UserPlus className="h-3.5 w-3.5" />
@@ -640,7 +640,7 @@ export function PartyToolboxView({
               <button
                 type="button"
                 onClick={() => setShowTxLogs((v) => !v)}
-                className="flex w-full items-center justify-between text-xs font-bold"
+                className="flex w-full items-center justify-between text-sm"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <span>积分变更流水 ({state.scoreTransactions.length})</span>
@@ -652,7 +652,7 @@ export function PartyToolboxView({
                   {[...state.scoreTransactions].reverse().map((tx) => (
                     <div
                       key={tx.id}
-                      className="rounded-xl border px-3 py-2 text-xs"
+                      className="rounded-xl border px-3 py-2 text-sm"
                       style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                     >
                       {tx.summary}

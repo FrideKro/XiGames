@@ -253,14 +253,14 @@ export function RoomPage() {
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center safe-x safe-pt safe-pb text-center">
         <div className="cyber-card w-full rounded-3xl p-6">
-          <h1 className="mb-2 text-lg font-bold">连接已结束</h1>
+          <h1 className="mb-2 text-lg">连接已结束</h1>
           <p className="mb-5 text-sm" style={{ color: 'var(--text-muted)' }}>
             {closedMessage}
           </p>
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="rounded-xl px-5 py-2.5 text-sm font-semibold"
+            className="rounded-xl px-5 py-2.5 text-sm"
             style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
           >
             返回首页
@@ -274,21 +274,21 @@ export function RoomPage() {
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center safe-x safe-pt safe-pb text-center">
         <div className="cyber-card w-full rounded-3xl p-6">
-          <h1 className="mb-2 text-lg font-bold">无法进入房间</h1>
+          <h1 className="mb-2 text-lg">无法进入房间</h1>
           <p className="mb-5 text-sm" style={{ color: 'var(--accent-danger)' }}>
             {joinError}
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Link
               to="/"
-              className="rounded-xl border px-4 py-2 text-xs font-medium"
+              className="rounded-xl border px-4 py-2 text-sm"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               返回首页
             </Link>
             <Link
               to="/admin"
-              className="rounded-xl px-4 py-2 text-xs font-semibold"
+              className="rounded-xl px-4 py-2 text-sm"
               style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
             >
               前往控制台
@@ -326,15 +326,15 @@ export function RoomPage() {
           </Link>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <h1 className="truncate text-sm font-bold">{snapshot.title}</h1>
+              <h1 className="truncate text-base">{snapshot.title}</h1>
               {snapshot.locked && <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />}
             </div>
-            <div className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            <div className="flex items-center gap-2 text-sm" style={{ color: 'var(--text-muted)' }}>
               <span className="inline-flex items-center gap-1">
                 {connected ? (
-                  <Wifi className="h-3 w-3" style={{ color: 'var(--accent-success)' }} />
+                  <Wifi className="h-3.5 w-3.5" style={{ color: 'var(--accent-success)' }} />
                 ) : (
-                  <WifiOff className="h-3 w-3" style={{ color: 'var(--accent-danger)' }} />
+                  <WifiOff className="h-3.5 w-3.5" style={{ color: 'var(--accent-danger)' }} />
                 )}
                 {connected ? '实时在线' : '重连中...'}
               </span>
@@ -349,7 +349,7 @@ export function RoomPage() {
             <button
               type="button"
               onClick={() => setQrOpen(true)}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm"
               style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
             >
               <QrCode className="h-3.5 w-3.5" />
@@ -362,7 +362,7 @@ export function RoomPage() {
       {/* Toast 提示 */}
       {toast && (
         <div
-          className="mb-3 rounded-xl border px-3.5 py-2 text-xs font-medium"
+          className="mb-3 rounded-xl border px-3.5 py-2 text-sm"
           style={{
             borderColor:
               toast.level === 'error'
@@ -382,7 +382,7 @@ export function RoomPage() {
         {/* 玩家席位区 */}
         <aside className="cyber-card rounded-3xl p-3.5 xs:p-4 fold:sticky fold:top-4">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <span className="text-sm uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               在场玩家 ({snapshot.players.length}/{gameMeta?.maxPlayers ?? 12})
             </span>
 
@@ -395,7 +395,7 @@ export function RoomPage() {
                       s.emit('room:toggle-ready', { ready: !selfPlayer.ready }, ack)
                     )
                   }
-                  className="inline-flex min-h-8 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition"
+                  className="inline-flex min-h-8 items-center gap-1 rounded-full px-3 py-1 text-sm transition"
                   style={{
                     background: selfPlayer.ready ? 'var(--accent-success)' : 'var(--bg-elevated)',
                     color: selfPlayer.ready ? 'var(--text-inverse)' : 'var(--text-primary)',
@@ -411,7 +411,7 @@ export function RoomPage() {
                 <button
                   type="button"
                   onClick={() => setMobileRosterOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium fold:hidden"
+                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-sm fold:hidden"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
                   <span>{mobileRosterOpen ? '收起' : '展开'}</span>
@@ -428,7 +428,7 @@ export function RoomPage() {
                 return (
                   <div
                     key={p.id}
-                    className="flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
+                    className="flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm"
                     style={{
                       borderColor: isMe ? 'var(--accent-primary)' : 'var(--border-subtle)',
                       background: 'var(--bg-elevated)',
@@ -436,7 +436,7 @@ export function RoomPage() {
                     }}
                   >
                     <span>{p.avatar}</span>
-                    <span className="max-w-18 truncate font-medium">
+                    <span className="max-w-20 truncate">
                       {p.name}
                       {isMe ? '(我)' : ''}
                     </span>
@@ -486,11 +486,11 @@ export function RoomPage() {
                   )}
 
                   <div className="mt-1 text-2xl">{p.avatar}</div>
-                  <div className="mt-1 truncate text-xs font-semibold">
+                  <div className="mt-1 truncate text-sm">
                     {p.name}
                     {isMe ? ' (我)' : ''}
                   </div>
-                  <div className="mt-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  <div className="mt-0.5 text-sm" style={{ color: 'var(--text-muted)' }}>
                     {!p.online
                       ? '离线等待重连'
                       : snapshot.phase === 'lobby'
@@ -511,7 +511,7 @@ export function RoomPage() {
               <button
                 type="button"
                 onClick={() => void runSocketCommand((s, ack) => s.emit('room:return-lobby', ack))}
-                className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold"
+                className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-sm"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -520,7 +520,7 @@ export function RoomPage() {
               <button
                 type="button"
                 onClick={() => setSwitchModalOpen(true)}
-                className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold"
+                className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-sm"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
                 <RefreshCw className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
@@ -537,21 +537,21 @@ export function RoomPage() {
               <div className="mb-3 flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="mb-1 flex flex-wrap items-center gap-2">
-                    <span className="text-lg font-extrabold">《{gameMeta?.name ?? snapshot.gameId}》</span>
+                    <span className="text-lg">《{gameMeta?.name ?? snapshot.gameId}》</span>
                     {gameMeta?.aiPowered && (
                       <span
-                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm"
                         style={{
                           background: 'color-mix(in srgb, var(--accent-gold) 18%, transparent)',
                           color: 'var(--accent-gold)'
                         }}
                       >
-                        <Sparkles className="h-3 w-3" />
+                        <Sparkles className="h-3.5 w-3.5" />
                         AI 赋能
                       </span>
                     )}
                   </div>
-                  <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                     {gameMeta?.description}
                   </p>
                 </div>
@@ -563,7 +563,7 @@ export function RoomPage() {
                     <button
                       type="button"
                       onClick={() => setSwitchModalOpen(true)}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-sm"
                       style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                     >
                       <RefreshCw className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
@@ -572,7 +572,7 @@ export function RoomPage() {
                     <button
                       type="button"
                       onClick={() => setConfigOpen((v) => !v)}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-sm"
                       style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                     >
                       <Settings2 className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
@@ -598,7 +598,7 @@ export function RoomPage() {
                   <button
                     type="button"
                     onClick={() => void runSocketCommand((s, ack) => s.emit('room:start', ack))}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold transition active:scale-98"
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base transition active:scale-98"
                     style={{
                       background: 'var(--accent-primary)',
                       color: 'var(--text-inverse)'
@@ -612,7 +612,7 @@ export function RoomPage() {
 
               {!isAdmin && (
                 <div
-                  className="mt-4 rounded-2xl border border-dashed p-4 text-center text-xs"
+                  className="mt-4 rounded-2xl border border-dashed p-4 text-center text-sm"
                   style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
                 >
                   等待房主确认参数并开始游戏...
@@ -624,7 +624,7 @@ export function RoomPage() {
               <Suspense
                 fallback={
                   <div
-                    className="cyber-card rounded-3xl p-6 text-center text-xs"
+                    className="cyber-card rounded-3xl p-6 text-center text-sm"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     正在加载游戏视图...
@@ -719,7 +719,7 @@ export function RoomPage() {
                   <button
                     type="button"
                     onClick={() => void runSocketCommand((s, ack) => s.emit('room:return-lobby', ack))}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-xs font-semibold"
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-sm"
                     style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
@@ -728,7 +728,7 @@ export function RoomPage() {
                   <button
                     type="button"
                     onClick={() => setSwitchModalOpen(true)}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-xs font-semibold"
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-sm"
                     style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                   >
                     <RefreshCw className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
@@ -774,7 +774,7 @@ export function RoomPage() {
             className="cyber-card-glow w-full max-w-sm sm:max-w-xl md:max-w-3xl max-h-[calc(100dvh-2rem)] overflow-y-auto thin-scrollbar rounded-3xl p-4 xs:p-5 sm:p-6"
           >
             <div className="mb-4 flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold">切换游戏（全员跟随）</h3>
+              <h3 className="text-lg">切换游戏（全员跟随）</h3>
               <button
                 type="button"
                 onClick={() => setSwitchModalOpen(false)}

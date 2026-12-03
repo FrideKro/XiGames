@@ -12,7 +12,7 @@ export function CreateGameSelectPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 text-xs font-semibold">
+      <div className="flex items-center gap-2 text-sm">
         <span
           className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1"
           style={{
@@ -39,8 +39,8 @@ export function CreateGameSelectPage() {
       <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-lg font-extrabold">选择聚会游戏</h1>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            <h1 className="text-lg">选择聚会游戏</h1>
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
               先挑好本场首发游戏，下一步再设置房间标题与规则参数（入房后仍可随时切换）
             </p>
           </div>
@@ -48,7 +48,7 @@ export function CreateGameSelectPage() {
         </div>
 
         {!dataLoaded && loadingData ? (
-          <div className="py-12 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+          <div className="py-12 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
             正在加载游戏目录...
           </div>
         ) : (

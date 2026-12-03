@@ -80,10 +80,10 @@ function TurtleSoupStreamBanner({
   if (activeStream && activeStream.status !== 'done') {
     return (
       <div
-        className="rounded-2xl border p-3 text-xs space-y-1.5"
+        className="rounded-2xl border p-3 text-sm space-y-1.5"
         style={{ borderColor: 'var(--accent-primary)', background: 'var(--bg-elevated)' }}
       >
-        <div className="font-semibold">{activeStream.label}</div>
+        <div>{activeStream.label}</div>
         <div style={{ color: 'var(--accent-primary)' }}>
           AI 裁判：{activeStream.text || '思考判定中...'}
         </div>
@@ -94,7 +94,7 @@ function TurtleSoupStreamBanner({
   if (showEmptyPlaceholder) {
     return (
       <div
-        className="rounded-2xl border border-dashed py-6 text-center text-xs"
+        className="rounded-2xl border border-dashed py-6 text-center text-sm"
         style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
       >
         还没有人提问，在下方输入只能回答「是/否/无关」的问题开始推理吧！
@@ -148,7 +148,7 @@ export function TurtleSoupView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span
-              className="rounded-lg px-2 py-0.5 text-[11px] font-bold"
+              className="rounded-lg px-2 py-0.5 text-sm"
               style={{
                 background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
                 color: 'var(--accent-primary)'
@@ -156,11 +156,11 @@ export function TurtleSoupView({
             >
               {GENRE_LABELS[state.genre]}
             </span>
-            <h2 className="text-base font-extrabold">{state.title}</h2>
+            <h2 className="text-base">{state.title}</h2>
           </div>
 
           <span
-            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px]"
+            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm"
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-gold)' }}
           >
             <Lightbulb className="h-3 w-3" />
@@ -181,7 +181,7 @@ export function TurtleSoupView({
               type="button"
               disabled={state.remainingHints <= 0}
               onClick={() => void onAction('use-hint')}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold disabled:opacity-45"
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm disabled:opacity-45"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <Lightbulb className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
@@ -191,7 +191,7 @@ export function TurtleSoupView({
             <button
               type="button"
               onClick={() => void onAction('reveal-truth')}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <Eye className="h-3.5 w-3.5" style={{ color: 'var(--accent-secondary)' }} />
@@ -204,7 +204,7 @@ export function TurtleSoupView({
       {/* 关键线索板 */}
       {(state.confirmedClues.length > 0 || state.revealedHints.length > 0) && (
         <div className="cyber-card rounded-3xl p-4 space-y-2.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--accent-gold)' }}>
+          <div className="flex items-center gap-1.5 text-sm uppercase tracking-wider" style={{ color: 'var(--accent-gold)' }}>
             <Sparkles className="h-3.5 w-3.5" />
             <span>关键线索板</span>
           </div>
@@ -212,7 +212,7 @@ export function TurtleSoupView({
             {state.confirmedClues.map((clue, idx) => (
               <div
                 key={`clue-${idx}`}
-                className="flex items-start gap-2 rounded-xl border px-3 py-2 text-xs"
+                className="flex items-start gap-2 rounded-xl border px-3 py-2 text-sm"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-success)' }} />
@@ -222,7 +222,7 @@ export function TurtleSoupView({
             {state.revealedHints.map((hint, idx) => (
               <div
                 key={`hint-${idx}`}
-                className="flex items-start gap-2 rounded-xl border px-3 py-2 text-xs"
+                className="flex items-start gap-2 rounded-xl border px-3 py-2 text-sm"
                 style={{ borderColor: 'var(--accent-gold)', background: 'var(--bg-elevated)' }}
               >
                 <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
@@ -243,11 +243,11 @@ export function TurtleSoupView({
           <div className="flex items-center gap-2">
             <Award className="h-5 w-5" style={{ color: 'var(--accent-gold)' }} />
             <div>
-              <div className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
+              <div className="text-sm uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
                 {state.stage === 'solved' ? '成功还原汤底！' : '真相已揭晓'}
               </div>
               {solver && (
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
                   由 {solver.avatar} {solver.name} 破解核心真相
                 </div>
               )}
@@ -263,11 +263,11 @@ export function TurtleSoupView({
 
           {state.revealedTruth.keyClues.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+              <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
                 完整关键推理链
               </div>
               {state.revealedTruth.keyClues.map((c, idx) => (
-                <div key={idx} className="text-xs" style={{ color: 'var(--text-primary)' }}>
+                <div key={idx} className="text-sm" style={{ color: 'var(--text-primary)' }}>
                   {idx + 1}. {c}
                 </div>
               ))}
@@ -278,7 +278,7 @@ export function TurtleSoupView({
             <button
               type="button"
               onClick={onRestart}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm"
               style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
             >
               <RotateCw className="h-4 w-4" />
@@ -294,7 +294,7 @@ export function TurtleSoupView({
         {/* 问答记录与实时流式输出 */}
         <div className="cyber-card rounded-3xl p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <div className="flex items-center gap-1.5 text-sm uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               <MessageSquare className="h-3.5 w-3.5" />
               <span>推理问答记录 ({state.qaLog.length})</span>
             </div>
@@ -314,15 +314,15 @@ export function TurtleSoupView({
                 return (
                   <div
                     key={item.id}
-                    className="rounded-2xl border p-3 text-xs space-y-1.5"
+                    className="rounded-2xl border p-3 text-sm space-y-1.5"
                     style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">
+                      <span>
                         {asker?.avatar ?? '🕵️'} {asker?.name ?? '玩家'}：{item.question}
                       </span>
                       <span
-                        className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold"
+                        className="shrink-0 rounded-full px-2 py-0.5 text-sm"
                         style={{
                           background: `color-mix(in srgb, ${badge.color} 18%, transparent)`,
                           color: badge.color
@@ -345,7 +345,7 @@ export function TurtleSoupView({
 
         {state.guessLog.length > 0 && (
           <div className="border-t pt-3 space-y-2" style={{ borderColor: 'var(--border-subtle)' }}>
-            <div className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+            <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
               汤底尝试记录
             </div>
             {state.guessLog.map((g) => {
@@ -353,15 +353,14 @@ export function TurtleSoupView({
               return (
                 <div
                   key={g.id}
-                  className="rounded-xl border p-2.5 text-xs"
+                  className="rounded-xl border p-2.5 text-sm"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-input)' }}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold">
+                    <span>
                       {p?.avatar} {p?.name} 尝试还原
                     </span>
                     <span
-                      className="font-bold"
                       style={{ color: g.solved ? 'var(--accent-success)' : 'var(--accent-gold)' }}
                     >
                       匹配度 {g.score}%
@@ -384,7 +383,7 @@ export function TurtleSoupView({
             <button
               type="button"
               onClick={() => setTab('ask')}
-              className="flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition"
+              className="flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm transition"
               style={{
                 background: tab === 'ask' ? 'var(--bg-elevated)' : 'transparent',
                 color: tab === 'ask' ? 'var(--accent-primary)' : 'var(--text-muted)'
@@ -396,7 +395,7 @@ export function TurtleSoupView({
             <button
               type="button"
               onClick={() => setTab('guess')}
-              className="flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition"
+              className="flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm transition"
               style={{
                 background: tab === 'guess' ? 'var(--bg-elevated)' : 'transparent',
                 color: tab === 'guess' ? 'var(--accent-gold)' : 'var(--text-muted)'
@@ -425,7 +424,7 @@ export function TurtleSoupView({
             <button
               type="submit"
               disabled={submitting || !inputText.trim()}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 xs:px-4 py-2.5 text-xs font-bold disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 xs:px-4 py-2.5 text-sm disabled:opacity-50"
               style={{
                 background: tab === 'ask' ? 'var(--accent-primary)' : 'var(--accent-gold)',
                 color: '#090d16'

@@ -61,7 +61,7 @@ export function CreateRoomConfigPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 text-xs font-semibold">
+      <div className="flex items-center gap-2 text-sm">
         <Link
           to="/admin/create"
           className="inline-flex items-center gap-1 rounded-full border px-3 py-1 transition hover:opacity-90"
@@ -94,42 +94,42 @@ export function CreateRoomConfigPage() {
         >
           <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg font-extrabold">{selectedGame.meta.name}</h1>
+              <h1 className="text-lg">{selectedGame.meta.name}</h1>
               {selectedGame.meta.aiPowered && (
                 <span
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm"
                   style={{
                     background: 'color-mix(in srgb, var(--accent-gold) 18%, transparent)',
                     color: 'var(--accent-gold)'
                   }}
                 >
-                  <Sparkles className="h-3 w-3" />
+                  <Sparkles className="h-3.5 w-3.5" />
                   AI 赋能
                 </span>
               )}
               <span
-                className="inline-flex items-center gap-1 text-xs"
+                className="inline-flex items-center gap-1 text-sm"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <Users className="h-3.5 w-3.5" />
                 {selectedGame.meta.minPlayers}-{selectedGame.meta.maxPlayers} 人
               </span>
               <span
-                className="inline-flex items-center gap-1 text-xs"
+                className="inline-flex items-center gap-1 text-sm"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <Clock className="h-3.5 w-3.5" />
                 {selectedGame.meta.status === 'ready' ? selectedGame.meta.estimatedMinutes : '预览中'}
               </span>
             </div>
-            <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
               {selectedGame.meta.description}
             </p>
           </div>
 
           <Link
             to="/admin/create"
-            className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition hover:opacity-90"
+            className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition hover:opacity-90"
             style={{
               borderColor: 'var(--border-subtle)',
               background: 'var(--bg-surface)',
@@ -145,7 +145,7 @@ export function CreateRoomConfigPage() {
           <div>
             <label
               htmlFor="room-title-input"
-              className="mb-1.5 block text-xs font-semibold uppercase tracking-wider"
+              className="mb-1.5 block text-sm uppercase tracking-wider"
               style={{ color: 'var(--text-muted)' }}
             >
               房间标题（选填）
@@ -162,12 +162,12 @@ export function CreateRoomConfigPage() {
           </div>
 
           <div>
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <div className="mb-2 text-sm uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               本局参数设置
             </div>
             {selectedGame.configFields.length === 0 ? (
               <div
-                className="rounded-xl border px-3.5 py-3 text-xs"
+                className="rounded-xl border px-3.5 py-3 text-sm"
                 style={{
                   borderColor: 'var(--border-subtle)',
                   background: 'var(--bg-elevated)',
@@ -188,7 +188,7 @@ export function CreateRoomConfigPage() {
 
           {createError && (
             <div
-              className="rounded-xl border px-3 py-2 text-xs"
+              className="rounded-xl border px-3 py-2 text-sm"
               style={{
                 borderColor: 'var(--accent-danger)',
                 color: 'var(--accent-danger)',
@@ -202,7 +202,7 @@ export function CreateRoomConfigPage() {
           <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center">
             <Link
               to="/admin/create"
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border px-4 py-3 text-sm font-semibold transition hover:opacity-90 sm:w-auto"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border px-4 py-3 text-sm transition hover:opacity-90 sm:w-auto"
               style={{
                 borderColor: 'var(--border-subtle)',
                 background: 'var(--bg-elevated)',
@@ -216,7 +216,7 @@ export function CreateRoomConfigPage() {
             <button
               type="submit"
               disabled={creating}
-              className="flex flex-1 items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold transition active:scale-98 disabled:opacity-60"
+              className="flex flex-1 items-center justify-center gap-2 rounded-2xl py-3.5 text-base transition active:scale-98 disabled:opacity-60"
               style={{
                 background: 'var(--accent-primary)',
                 color: 'var(--text-inverse)'

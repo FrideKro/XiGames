@@ -80,10 +80,10 @@ export function UndercoverView({
   return (
     <div className="space-y-4">
       {/* 顶部状态栏 */}
-      <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs">
+      <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-sm">
         <div className="flex items-center gap-2">
           <span
-            className="rounded-lg px-2 py-0.5 font-bold"
+            className="rounded-lg px-2 py-0.5"
             style={{
               background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
               color: 'var(--accent-primary)'
@@ -91,10 +91,10 @@ export function UndercoverView({
           >
             第 {state.round} 轮
           </span>
-          <span className="font-semibold">分类：{state.category}</span>
+          <span>分类：{state.category}</span>
         </div>
         <div
-          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px]"
+          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm"
           style={{ borderColor: 'var(--border-subtle)', color: originInfo.color }}
         >
           <OriginIcon className="h-3 w-3" />
@@ -108,14 +108,14 @@ export function UndercoverView({
           <div className="space-y-3">
             {!state.isSelfAlive && (
               <div
-                className="flex items-center justify-between rounded-2xl border px-4 py-2.5 text-xs"
+                className="flex items-center justify-between rounded-2xl border px-4 py-2.5 text-sm"
                 style={{
                   borderColor: 'var(--accent-danger)',
                   background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)',
                   color: 'var(--accent-danger)'
                 }}
               >
-                <span className="inline-flex items-center gap-1.5 font-semibold">
+                <span className="inline-flex items-center gap-1.5">
                   <Skull className="h-4 w-4 shrink-0" />
                   你已被投出局（请保持沉默观战，不要剧透底牌）
                 </span>
@@ -135,9 +135,9 @@ export function UndercoverView({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Mic className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
-              <span className="text-sm font-bold">轮流描述阶段</span>
+              <span className="text-base">轮流描述阶段</span>
             </div>
-            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
               剩余 {state.alivePlayerIds.length} 人存活
             </span>
           </div>
@@ -146,10 +146,10 @@ export function UndercoverView({
             className="rounded-2xl border p-3.5"
             style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
           >
-            <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
               当前请这位玩家用一句话描述自己的词（不能包含词里的字）
             </div>
-            <div className="mt-1.5 flex items-center gap-2 text-lg font-extrabold">
+            <div className="mt-1.5 flex items-center gap-2 text-lg">
               <span>{currentSpeaker?.avatar ?? '🎙️'}</span>
               <span style={{ color: 'var(--accent-gold)' }}>
                 {currentSpeaker?.name ?? '待指定'}
@@ -164,7 +164,7 @@ export function UndercoverView({
               return (
                 <span
                   key={pid}
-                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
+                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-sm"
                   style={{
                     borderColor: isCurrent ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: isCurrent
@@ -185,7 +185,7 @@ export function UndercoverView({
               <button
                 type="button"
                 onClick={() => onAction('next-speaker')}
-                className="rounded-xl border py-2.5 text-xs font-semibold"
+                className="rounded-xl border py-2.5 text-sm"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
                 下一位发言
@@ -193,7 +193,7 @@ export function UndercoverView({
               <button
                 type="button"
                 onClick={() => onAction('start-voting')}
-                className="flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold"
+                className="flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm"
                 style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
               >
                 <Vote className="h-3.5 w-3.5" />
@@ -201,7 +201,7 @@ export function UndercoverView({
               </button>
             </div>
           ) : (
-            <div className="text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+            <div className="text-center text-sm" style={{ color: 'var(--text-muted)' }}>
               全部玩家描述完毕后，由房主开启同步投票
             </div>
           )}
@@ -218,11 +218,11 @@ export function UndercoverView({
               ) : (
                 <Vote className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
               )}
-              <span className="text-sm font-bold">
+              <span className="text-base">
                 {isPkRound ? '平票 PK 投票' : `第 ${state.round} 轮投票指认`}
               </span>
             </div>
-            <span className="font-mono text-xs font-semibold" style={{ color: 'var(--accent-gold)' }}>
+            <span className="font-mono text-sm" style={{ color: 'var(--accent-gold)' }}>
               已投 {state.votedPlayerIds.length}/{eligibleVoterCount}
             </span>
           </div>
@@ -257,8 +257,8 @@ export function UndercoverView({
                     </span>
                   )}
                   <span className="text-2xl">{candidate?.avatar ?? '🎭'}</span>
-                  <span className="mt-1 truncate text-xs font-bold">{candidate?.name}</span>
-                  <span className="mt-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  <span className="mt-1 truncate text-sm">{candidate?.name}</span>
+                  <span className="mt-0.5 text-sm" style={{ color: 'var(--text-muted)' }}>
                     {isSelf ? '不能投自己' : isPicked ? '已投此人' : '点击投票'}
                   </span>
                 </button>
@@ -270,7 +270,7 @@ export function UndercoverView({
             <button
               type="button"
               onClick={() => onAction('finalize-voting')}
-              className="w-full rounded-xl border py-2.5 text-xs font-semibold"
+              className="w-full rounded-xl border py-2.5 text-sm"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               立即结算当前票数（跳过未投票/掉线玩家）
@@ -293,7 +293,7 @@ export function UndercoverView({
               <button
                 type="button"
                 onClick={() => onAction('start-pk-voting')}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm"
                 style={{ background: 'var(--accent-secondary)', color: '#fff' }}
               >
                 <Swords className="h-4 w-4" />
@@ -303,7 +303,7 @@ export function UndercoverView({
               <button
                 type="button"
                 onClick={() => onAction('next-round')}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm"
                 style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
               >
                 <Play className="h-4 w-4" />
@@ -311,7 +311,7 @@ export function UndercoverView({
               </button>
             )
           ) : (
-            <div className="text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+            <div className="text-center text-sm" style={{ color: 'var(--text-muted)' }}>
               等待房主进入下一环节...
             </div>
           )}
@@ -322,13 +322,13 @@ export function UndercoverView({
       {state.stage === 'blank-guess' && (
         <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
           <div className="text-center">
-            <div className="text-xs font-bold uppercase tracking-widest" style={{ color: 'var(--accent-gold)' }}>
+            <div className="text-sm uppercase tracking-widest" style={{ color: 'var(--accent-gold)' }}>
               白板绝地翻盘机会
             </div>
-            <h3 className="mt-1 text-lg font-extrabold">
+            <h3 className="mt-1 text-lg">
               {playerMap.get(state.pendingBlankPlayerId ?? '')?.name ?? '白板'} 被投出！
             </h3>
-            <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
               若能准确说出平民词，白板将直接逆转获胜！
             </p>
           </div>
@@ -346,7 +346,7 @@ export function UndercoverView({
               />
               <button
                 type="submit"
-                className="w-full rounded-xl py-3 text-sm font-bold"
+                className="w-full rounded-xl py-3 text-sm"
                 style={{ background: 'var(--accent-gold)', color: '#111827' }}
               >
                 提交猜词冲击翻盘！
@@ -354,7 +354,7 @@ export function UndercoverView({
             </form>
           ) : (
             <div
-              className="rounded-2xl border border-dashed p-4 text-center text-xs"
+              className="rounded-2xl border border-dashed p-4 text-center text-sm"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
             >
               正在等待白板玩家输入猜测的平民词...
@@ -365,7 +365,7 @@ export function UndercoverView({
             <button
               type="button"
               onClick={() => onAction('skip-blank-guess')}
-              className="w-full rounded-xl border py-2 text-xs"
+              className="w-full rounded-xl border py-2 text-sm"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               跳过猜词环节
@@ -386,10 +386,10 @@ export function UndercoverView({
         >
           <div className="text-center">
             <Award className="mx-auto mb-2 h-10 w-10" style={{ color: 'var(--accent-gold)' }} />
-            <div className="text-xs font-bold uppercase tracking-widest" style={{ color: 'var(--accent-primary)' }}>
+            <div className="text-sm uppercase tracking-widest" style={{ color: 'var(--accent-primary)' }}>
               本局游戏结束
             </div>
-            <h2 className="mt-1 text-xl font-extrabold">{state.revealedSummary.winReason}</h2>
+            <h2 className="mt-1 text-xl">{state.revealedSummary.winReason}</h2>
           </div>
 
           <div className="grid grid-cols-1 xs:grid-cols-2 gap-3">
@@ -397,10 +397,10 @@ export function UndercoverView({
               className="rounded-2xl border p-3.5 text-center"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
                 平民词
               </div>
-              <div className="mt-1 text-lg font-extrabold" style={{ color: 'var(--accent-primary)' }}>
+              <div className="mt-1 text-lg" style={{ color: 'var(--accent-primary)' }}>
                 {state.revealedSummary.civilianWord}
               </div>
             </div>
@@ -408,17 +408,17 @@ export function UndercoverView({
               className="rounded-2xl border p-3.5 text-center"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
                 卧底词
               </div>
-              <div className="mt-1 text-lg font-extrabold" style={{ color: 'var(--accent-secondary)' }}>
+              <div className="mt-1 text-lg" style={{ color: 'var(--accent-secondary)' }}>
                 {state.revealedSummary.undercoverWord}
               </div>
             </div>
           </div>
 
           <div className="space-y-2">
-            <div className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+            <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
               全员身份揭晓
             </div>
             <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -428,14 +428,14 @@ export function UndercoverView({
                 return (
                   <div
                     key={p.id}
-                    className="flex items-center justify-between rounded-xl border px-3 py-2 text-xs"
+                    className="flex items-center justify-between rounded-xl border px-3 py-2 text-sm"
                     style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                   >
                     <span className="truncate">
                       {p.avatar} {p.name}
                     </span>
                     <span
-                      className="shrink-0 font-bold"
+                      className="shrink-0"
                       style={{
                         color:
                           role === 'undercover'
@@ -459,7 +459,7 @@ export function UndercoverView({
               <button
                 type="button"
                 onClick={() => setShowHistory((v) => !v)}
-                className="flex w-full items-center justify-between text-xs font-semibold"
+                className="flex w-full items-center justify-between text-sm"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <span>查看每轮投票记录 ({state.history.length} 轮)</span>
@@ -485,7 +485,7 @@ export function UndercoverView({
             <button
               type="button"
               onClick={onRestart}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm"
               style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
             >
               <RotateCw className="h-4 w-4" />
@@ -514,19 +514,19 @@ function RoundSummaryBlock({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <span className={compact ? 'text-xs font-bold' : 'text-sm font-bold'}>
+        <span className="text-sm">
           第 {result.round} 轮{result.isPk ? ' · PK 投票' : ''}结果
         </span>
         {result.eliminatedPlayerId && result.eliminatedRole ? (
-          <span className="text-xs font-bold" style={{ color: 'var(--accent-secondary)' }}>
+          <span className="text-sm" style={{ color: 'var(--accent-secondary)' }}>
             {eliminated?.avatar} {eliminated?.name} 出局（{roleLabel(result.eliminatedRole)}）
           </span>
         ) : result.tiedPlayerIds.length >= 2 ? (
-          <span className="text-xs font-bold" style={{ color: 'var(--accent-gold)' }}>
+          <span className="text-sm" style={{ color: 'var(--accent-gold)' }}>
             {result.tiedPlayerIds.map((id) => playerMap.get(id)?.name ?? id).join(' / ')} 平票
           </span>
         ) : (
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
             无人出局
           </span>
         )}
@@ -538,7 +538,7 @@ function RoundSummaryBlock({
           return (
             <span
               key={pid}
-              className="rounded-lg border px-2 py-0.5 text-[11px]"
+              className="rounded-lg border px-2 py-0.5 text-sm"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
               {p?.avatar} {p?.name}：{count} 票
@@ -548,7 +548,7 @@ function RoundSummaryBlock({
       </div>
 
       {Object.keys(result.votes).length > 0 && (
-        <div className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+        <div className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
           {Object.entries(result.votes)
             .map(([vid, tid]) => {
               const vName = playerMap.get(vid)?.name ?? vid;
@@ -560,7 +560,7 @@ function RoundSummaryBlock({
       )}
 
       {result.blankGuess && (
-        <div className="text-[11px]" style={{ color: 'var(--accent-gold)' }}>
+        <div className="text-sm" style={{ color: 'var(--accent-gold)' }}>
           白板猜词「{result.blankGuess.guess}」—{' '}
           {result.blankGuess.correct ? '命中平民词！' : '未猜中'}
         </div>

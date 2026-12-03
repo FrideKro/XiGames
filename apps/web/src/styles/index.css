@@ -19,7 +19,13 @@
     color: var(--text-primary);
     font-family:
       "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    font-weight: 400;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  b,
+  strong {
+    font-weight: 400;
   }
 
   body {

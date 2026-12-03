@@ -115,7 +115,7 @@ export function GamePicker({
             <button
               type="button"
               onClick={() => setCategory('all')}
-              className="shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition"
+              className="shrink-0 rounded-full border px-3 py-1.5 text-sm transition"
               style={{
                 borderColor: category === 'all' ? 'var(--accent-primary)' : 'var(--border-subtle)',
                 background:
@@ -134,7 +134,7 @@ export function GamePicker({
                   key={cat.id}
                   type="button"
                   onClick={() => setCategory(cat.id)}
-                  className="shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition"
+                  className="shrink-0 rounded-full border px-3 py-1.5 text-sm transition"
                   style={{
                     borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: active
@@ -160,7 +160,7 @@ export function GamePicker({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索游戏、玩法或标签"
               aria-label="搜索游戏"
-              className="cyber-input w-full rounded-xl py-2 pl-8 pr-8 text-xs sm:text-[13px]"
+              className="cyber-input w-full rounded-xl py-2 pl-8 pr-8 text-sm sm:text-base"
             />
             {query && (
               <button
@@ -181,7 +181,7 @@ export function GamePicker({
             <button
               type="button"
               onClick={() => setOnlyFitContext((v) => !v)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition"
               style={{
                 borderColor: onlyFitContext ? 'var(--accent-primary)' : 'var(--border-subtle)',
                 background: onlyFitContext
@@ -201,7 +201,7 @@ export function GamePicker({
                   key={opt.id}
                   type="button"
                   onClick={() => setPlayerRange(opt.id)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-sm transition"
                   style={{
                     borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: active
@@ -225,7 +225,7 @@ export function GamePicker({
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
         >
           <span
-            className="inline-flex items-center gap-1 text-[11px] font-semibold"
+            className="inline-flex items-center gap-1 text-sm"
             style={{ color: 'var(--text-muted)' }}
           >
             <History className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
@@ -236,7 +236,7 @@ export function GamePicker({
               key={item.meta.id}
               type="button"
               onClick={() => onSelect(item)}
-              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition hover:opacity-90"
+              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-sm transition hover:opacity-90"
               style={{
                 borderColor: 'var(--border-subtle)',
                 background: 'var(--bg-surface)',
@@ -255,13 +255,13 @@ export function GamePicker({
           className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-4 py-8 text-center"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <div className="text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
+          <div className="text-sm sm:text-base" style={{ color: 'var(--text-muted)' }}>
             没有找到符合当前筛选条件的游戏
           </div>
           <button
             type="button"
             onClick={resetFilters}
-            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm"
             style={{
               borderColor: 'var(--border-subtle)',
               background: 'var(--bg-elevated)',
@@ -307,16 +307,16 @@ export function GamePicker({
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span className="font-bold text-sm sm:text-[15px]">{meta.name}</span>
+                      <span className="text-base">{meta.name}</span>
                       {meta.aiPowered && (
                         <span
-                          className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold"
+                          className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-sm"
                           style={{
                             background: 'color-mix(in srgb, var(--accent-gold) 16%, transparent)',
                             color: 'var(--accent-gold)'
                           }}
                         >
-                          <Sparkles className="h-2.5 w-2.5" />
+                          <Sparkles className="h-3 w-3" />
                           AI
                         </span>
                       )}
@@ -324,7 +324,7 @@ export function GamePicker({
 
                     {isSelected ? (
                       <span
-                        className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                        className="shrink-0 rounded-full px-2 py-0.5 text-sm"
                         style={{
                           background: 'color-mix(in srgb, var(--accent-primary) 18%, transparent)',
                           color: 'var(--accent-primary)'
@@ -335,7 +335,7 @@ export function GamePicker({
                     ) : (
                       fitBadge && (
                         <span
-                          className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                          className="shrink-0 rounded-full px-2 py-0.5 text-sm"
                           style={{
                             background: fitBadge.highlight
                               ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
@@ -349,16 +349,16 @@ export function GamePicker({
                     )}
                   </div>
 
-                  <p className="line-clamp-2 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  <p className="line-clamp-2 text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                     {meta.tagline}
                   </p>
 
                   {meta.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5">
                       {meta.tags.slice(0, 3).map((tag) => (
                         <span
                           key={tag}
-                          className="rounded-md border px-1.5 py-0.5 text-[10px]"
+                          className="rounded-md border px-2 py-0.5 text-sm"
                           style={{
                             borderColor: 'var(--border-subtle)',
                             color: 'var(--text-muted)'
@@ -372,22 +372,22 @@ export function GamePicker({
                 </div>
 
                 <div
-                  className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5 text-[11px]"
+                  className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5 text-sm"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
                   <div className="flex min-w-0 items-center gap-2.5" style={{ color: 'var(--text-muted)' }}>
                     <span className="inline-flex items-center gap-1">
-                      <Users className="h-3 w-3 shrink-0" />
+                      <Users className="h-3.5 w-3.5 shrink-0" />
                       {meta.minPlayers}-{meta.maxPlayers} 人
                     </span>
                     <span className="inline-flex items-center gap-1 truncate">
-                      <Clock className="h-3 w-3 shrink-0" />
+                      <Clock className="h-3.5 w-3.5 shrink-0" />
                       {meta.status === 'ready' ? meta.estimatedMinutes : '预览中'}
                     </span>
                   </div>
 
                   <span
-                    className="inline-flex shrink-0 items-center gap-0.5 font-semibold"
+                    className="inline-flex shrink-0 items-center gap-0.5"
                     style={{ color: 'var(--accent-primary)' }}
                   >
                     <span>{actionLabel}</span>

@@ -17,7 +17,7 @@ export function ThemeSwitcher({ compactOnNarrow = false }: ThemeSwitcherProps) {
       onClick={toggleTheme}
       title="切换桌面皮肤"
       aria-label={`切换桌面皮肤（当前：${current?.name ?? ''}）`}
-      className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition active:scale-95"
+      className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition active:scale-95"
       style={{
         borderColor: 'var(--border-subtle)',
         background: 'var(--bg-elevated)',

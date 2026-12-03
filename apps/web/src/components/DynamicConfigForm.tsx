@@ -50,9 +50,9 @@ export function DynamicConfigForm({
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <div className="min-w-0">
-                <div className="text-sm font-medium">{field.label}</div>
+                <div className="text-base">{field.label}</div>
                 {field.description && (
-                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
                     {field.description}
                   </div>
                 )}
@@ -67,7 +67,7 @@ export function DynamicConfigForm({
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </button>
-                <span className="w-8 text-center font-mono text-sm font-bold">{num}</span>
+                <span className="w-8 text-center font-mono text-base">{num}</span>
                 <button
                   type="button"
                   disabled={disabled || num >= field.max}
@@ -91,9 +91,9 @@ export function DynamicConfigForm({
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <div className="min-w-0">
-                <div className="text-sm font-medium">{field.label}</div>
+                <div className="text-base">{field.label}</div>
                 {field.description && (
-                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
                     {field.description}
                   </div>
                 )}
@@ -117,7 +117,7 @@ export function DynamicConfigForm({
               className="rounded-xl border px-3.5 py-2.5"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
-              <div className="mb-1.5 text-sm font-medium">{field.label}</div>
+              <div className="mb-1.5 text-base">{field.label}</div>
               <select
                 disabled={disabled}
                 value={selected}
@@ -141,9 +141,9 @@ export function DynamicConfigForm({
             className={`rounded-xl border px-3.5 py-2.5 ${TEXT_SPAN_CLASS_MAP[twoColumnAt]}`.trim()}
             style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
           >
-            <div className="mb-1 text-sm font-medium">{field.label}</div>
+            <div className="mb-1 text-base">{field.label}</div>
             {field.description && (
-              <div className="mb-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div className="mb-1.5 text-sm" style={{ color: 'var(--text-muted)' }}>
                 {field.description}
               </div>
             )}

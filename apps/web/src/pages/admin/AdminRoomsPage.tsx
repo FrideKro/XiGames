@@ -14,15 +14,15 @@ export function AdminRoomsPage() {
   return (
     <div className="space-y-5">
       {stats && (
-        <section className="cyber-card flex flex-col gap-2 fold:flex-row fold:items-center fold:justify-between rounded-2xl px-4 py-3 text-xs">
+        <section className="cyber-card flex flex-col gap-2 fold:flex-row fold:items-center fold:justify-between rounded-2xl px-4 py-3 text-sm">
           <div className="flex items-center gap-2">
             <Sparkles
               className="h-4 w-4 shrink-0"
               style={{ color: stats.ai.configured ? 'var(--accent-gold)' : 'var(--text-muted)' }}
             />
-            <span>
+            <span style={{ color: 'var(--text-muted)' }}>
               AI 服务：
-              <strong className="ml-1 break-all">
+              <strong className="ml-1 break-all" style={{ color: 'var(--text-primary)' }}>
                 {stats.ai.configured ? `已连接 (${stats.ai.model})` : '未配置 Key（自动使用内置词库）'}
               </strong>
             </span>
@@ -39,8 +39,8 @@ export function AdminRoomsPage() {
       <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-lg font-extrabold">当前活跃房间 ({rooms.length})</h1>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            <h1 className="text-lg">当前活跃房间 ({rooms.length})</h1>
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
               随时重进对局中的聚会房间，或解散已结束的房间
             </p>
           </div>
@@ -49,7 +49,7 @@ export function AdminRoomsPage() {
             <button
               type="button"
               onClick={() => void refreshData()}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <RefreshCw className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
@@ -58,7 +58,7 @@ export function AdminRoomsPage() {
 
             <Link
               to="/admin/create"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition active:scale-98"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm transition active:scale-98"
               style={{
                 background: 'var(--accent-primary)',
                 color: 'var(--text-inverse)'
@@ -71,7 +71,7 @@ export function AdminRoomsPage() {
         </div>
 
         {!dataLoaded ? (
-          <div className="py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+          <div className="py-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
             正在加载活跃房间...
           </div>
         ) : rooms.length === 0 ? (
@@ -79,12 +79,12 @@ export function AdminRoomsPage() {
             className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-4 py-10 text-center"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
-            <div className="text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
+            <div className="text-sm sm:text-base" style={{ color: 'var(--text-muted)' }}>
               暂无活跃房间，选择一款游戏即可发起聚会
             </div>
             <Link
               to="/admin/create"
-              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold"
+              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm"
               style={{
                 background: 'var(--accent-primary)',
                 color: 'var(--text-inverse)'
@@ -104,13 +104,13 @@ export function AdminRoomsPage() {
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-bold">{rm.title}</span>
+                    <span className="truncate text-base">{rm.title}</span>
                     {rm.locked && <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />}
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" style={{ color: 'var(--text-muted)' }}>
                     <span>{rm.gameName}</span>
                     <span className="inline-flex items-center gap-1">
-                      <Users className="h-3 w-3" />
+                      <Users className="h-3.5 w-3.5" />
                       {rm.onlineCount}/{rm.playerCount} 在线
                     </span>
                     <span className="font-mono break-all">/j/{rm.inviteCode}</span>
@@ -121,7 +121,7 @@ export function AdminRoomsPage() {
                   <button
                     type="button"
                     onClick={() => navigate(`/room/${rm.roomId}`)}
-                    className="min-h-9 rounded-xl px-3.5 py-1.5 text-xs font-semibold"
+                    className="min-h-9 rounded-xl px-3.5 py-1.5 text-sm"
                     style={{
                       background: 'var(--accent-primary)',
                       color: 'var(--text-inverse)'

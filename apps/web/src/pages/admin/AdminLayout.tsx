@@ -208,7 +208,7 @@ export function AdminLayout() {
       <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Link
           to="/"
-          className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium"
+          className="inline-flex min-h-9 items-center gap-1.5 text-sm"
           style={{ color: 'var(--text-muted)' }}
         >
           <ArrowLeft className="h-4 w-4" />
@@ -220,7 +220,7 @@ export function AdminLayout() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex min-h-9 max-w-36 xs:max-w-none items-center gap-1 rounded-full border px-3 py-1.5 text-xs"
+              className="inline-flex min-h-9 max-w-36 xs:max-w-none items-center gap-1 rounded-full border px-3 py-1.5 text-sm"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" />
@@ -245,8 +245,8 @@ export function AdminLayout() {
                 <Shield className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-lg font-bold">用户登录</h1>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                <h1 className="text-lg">用户登录</h1>
+                <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
                   登录后可创建并管理聚会房间
                 </p>
               </div>
@@ -254,7 +254,7 @@ export function AdminLayout() {
 
             <div className="space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
                   账号
                 </label>
                 <input
@@ -267,7 +267,7 @@ export function AdminLayout() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
                   密码
                 </label>
                 <input
@@ -281,7 +281,7 @@ export function AdminLayout() {
 
               {authError && (
                 <div
-                  className="rounded-xl border px-3 py-2 text-xs"
+                  className="rounded-xl border px-3 py-2 text-sm"
                   style={{
                     borderColor: 'var(--accent-danger)',
                     color: 'var(--accent-danger)',
@@ -295,7 +295,7 @@ export function AdminLayout() {
               <button
                 type="submit"
                 disabled={loggingIn}
-                className="mt-2 w-full rounded-xl py-2.5 text-sm font-bold transition active:scale-98 disabled:opacity-60"
+                className="mt-2 w-full rounded-xl py-2.5 text-base transition active:scale-98 disabled:opacity-60"
                 style={{
                   background: 'var(--accent-primary)',
                   color: 'var(--text-inverse)'
@@ -318,7 +318,7 @@ export function AdminLayout() {
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-[13px] font-semibold transition"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm sm:text-base transition"
                   style={({ isActive }) => ({
                     background: isActive
                       ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
@@ -330,7 +330,7 @@ export function AdminLayout() {
                   <span>{item.label}</span>
                   {item.badge !== undefined && (
                     <span
-                      className="rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold"
+                      className="rounded-full px-2 py-0.5 font-mono text-sm"
                       style={{
                         background: 'var(--bg-elevated)',
                         color: 'var(--text-primary)'

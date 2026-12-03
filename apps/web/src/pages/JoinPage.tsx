@@ -63,7 +63,7 @@ export function JoinPage() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md fold:max-w-2xl lg:max-w-3xl flex-col safe-x safe-pt safe-pb">
       <header className="mb-4 sm:mb-6 flex items-center justify-between gap-2">
-        <Link to="/" className="text-sm font-bold tracking-wide">
+        <Link to="/" className="text-base tracking-wide">
           XiGames
         </Link>
         <ThemeSwitcher />
@@ -77,13 +77,13 @@ export function JoinPage() {
         ) : error || !inviteInfo?.valid ? (
           <div className="cyber-card mx-auto w-full max-w-md rounded-3xl p-6 text-center">
             <ShieldAlert className="mx-auto mb-3 h-10 w-10" style={{ color: 'var(--accent-danger)' }} />
-            <h1 className="mb-2 text-lg font-bold">无法加入房间</h1>
+            <h1 className="mb-2 text-lg">无法加入房间</h1>
             <p className="mb-5 text-sm" style={{ color: 'var(--text-muted)' }}>
               {error || inviteInfo?.reason || '邀请链接无效或已作废'}
             </p>
             <Link
               to="/"
-              className="inline-block rounded-xl border px-4 py-2 text-xs font-medium"
+              className="inline-block rounded-xl border px-4 py-2 text-sm"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               返回首页
@@ -92,11 +92,11 @@ export function JoinPage() {
         ) : inviteInfo.locked ? (
           <div className="cyber-card mx-auto w-full max-w-md rounded-3xl p-6 text-center">
             <Lock className="mx-auto mb-3 h-10 w-10" style={{ color: 'var(--accent-gold)' }} />
-            <h1 className="mb-2 text-lg font-bold">{inviteInfo.roomTitle}</h1>
+            <h1 className="mb-2 text-lg">{inviteInfo.roomTitle}</h1>
             <p className="mb-3 text-sm" style={{ color: 'var(--text-muted)' }}>
               房主已锁定该房间，暂不允许新玩家进入
             </p>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
               如果你之前已经在房间内但误清了浏览器缓存，请联系房主暂时解锁
             </p>
           </div>
@@ -105,11 +105,11 @@ export function JoinPage() {
             <div className="grid grid-cols-1 gap-5 fold:grid-cols-[minmax(200px,0.82fr)_minmax(0,1.18fr)] fold:items-start fold:gap-7">
               <div className="space-y-4">
                 <div>
-                  <div className="mb-1 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
+                  <div className="mb-1 text-sm uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
                     受邀加入聚会房间
                   </div>
-                  <h1 className="text-xl fold:text-2xl font-extrabold break-words">{inviteInfo.roomTitle}</h1>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <h1 className="text-xl fold:text-2xl break-words">{inviteInfo.roomTitle}</h1>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" style={{ color: 'var(--text-muted)' }}>
                     <span>当前游戏：《{inviteInfo.gameName}》</span>
                     <span className="inline-flex items-center gap-1">
                       <Users className="h-3.5 w-3.5" />
@@ -128,8 +128,8 @@ export function JoinPage() {
                   >
                     {avatar}
                   </div>
-                  <div className="max-w-full truncate text-sm font-bold">{name.trim() || '聚会玩家'}</div>
-                  <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <div className="max-w-full truncate text-base">{name.trim() || '聚会玩家'}</div>
+                  <div className="mt-0.5 text-sm" style={{ color: 'var(--text-muted)' }}>
                     准备以该形象入座
                   </div>
                 </div>
@@ -137,7 +137,7 @@ export function JoinPage() {
 
               <div>
                 <div className="mb-4">
-                  <div className="mb-2 text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                  <div className="mb-2 text-sm" style={{ color: 'var(--text-muted)' }}>
                     选择你的头像
                   </div>
                   <div className="grid grid-cols-4 xs:grid-cols-6 gap-2">
@@ -164,7 +164,7 @@ export function JoinPage() {
                 </div>
 
                 <div className="mb-5">
-                  <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                  <label className="mb-1.5 block text-sm" style={{ color: 'var(--text-muted)' }}>
                     聚会昵称
                   </label>
                   <div className="flex gap-2">
@@ -192,7 +192,7 @@ export function JoinPage() {
 
                 <button
                   type="submit"
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold transition active:scale-98"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base transition active:scale-98"
                   style={{
                     background: 'var(--accent-primary)',
                     color: 'var(--text-inverse)'

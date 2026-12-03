@@ -74,8 +74,8 @@ export function QrInviteModal({
       >
         <div className="mb-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="text-base font-bold">扫码邀请朋友加入</h3>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            <h3 className="text-lg">扫码邀请朋友加入</h3>
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
               高熵随机短链，仅受邀成员可进入
             </p>
           </div>
@@ -100,7 +100,7 @@ export function QrInviteModal({
                   className="h-44 w-44 xs:h-52 xs:w-52 short-landscape:h-36 short-landscape:w-36 rounded-lg"
                 />
               ) : (
-                <div className="flex h-44 w-44 xs:h-52 xs:w-52 short-landscape:h-36 short-landscape:w-36 items-center justify-center text-xs text-slate-500">
+                <div className="flex h-44 w-44 xs:h-52 xs:w-52 short-landscape:h-36 short-landscape:w-36 items-center justify-center text-sm text-slate-500">
                   生成二维码中...
                 </div>
               )}
@@ -109,7 +109,7 @@ export function QrInviteModal({
 
           <div className="min-w-0 space-y-2.5">
             <div
-              className="w-full truncate rounded-lg border px-3 py-2 text-center font-mono text-xs"
+              className="w-full truncate rounded-lg border px-3 py-2 text-center font-mono text-sm"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-input)' }}
             >
               {inviteUrl}
@@ -118,7 +118,7 @@ export function QrInviteModal({
             <button
               type="button"
               onClick={handleCopy}
-              className="flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition active:scale-98"
+              className="flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-base transition active:scale-98"
               style={{
                 background: 'var(--accent-primary)',
                 color: 'var(--text-inverse)'
@@ -132,7 +132,7 @@ export function QrInviteModal({
               <button
                 type="button"
                 onClick={onToggleLock}
-                className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 px-3 text-xs font-medium"
+                className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 px-3 text-sm"
                 style={{
                   borderColor: locked ? 'var(--accent-gold)' : 'var(--border-subtle)',
                   background: 'var(--bg-elevated)',
@@ -147,7 +147,7 @@ export function QrInviteModal({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 px-3 text-xs font-medium"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 px-3 text-sm"
                   style={{
                     borderColor: 'var(--border-subtle)',
                     background: 'var(--bg-elevated)'
@@ -163,7 +163,7 @@ export function QrInviteModal({
                     onResetInvite();
                     setConfirmReset(false);
                   }}
-                  className="flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-3 text-xs font-semibold"
+                  className="flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-3 text-sm"
                   style={{
                     background: 'var(--accent-secondary)',
                     color: '#fff'
