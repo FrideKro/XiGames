@@ -101,7 +101,7 @@ export const truthOrDareModule: GameModule<
     id: 'truth-or-dare',
     name: '真心话大冒险',
     category: 'party',
-    tagline: '转盘抽幸运儿，AI 按聚会关系定制不尴尬好题',
+    tagline: '转盘随机抽人挑战真心话或大冒险，AI 按关系尺度定制题目',
     description:
       '转盘随机点名，选中玩家自选真心话或大冒险，AI 结合聚会关系与尺度实时定制题目，支持一键换题',
     minPlayers: 2,

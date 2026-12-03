@@ -55,7 +55,7 @@ export function CreateGameSelectPage() {
           <GamePicker
             games={games}
             recentGameIds={recentGameIds}
-            actionLabel="去设置"
+            actionLabel=""
             onSelect={(item) => navigate(`/admin/create/${item.meta.id}`)}
           />
         )}

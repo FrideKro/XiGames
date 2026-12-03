@@ -272,7 +272,7 @@ export const bluffMeta: GameMeta = {
   id: 'bluff',
   name: '瞎掰王',
   category: 'party',
-  tagline: '胡说八道骗投票 · 真假冷知识乱斗',
+  tagline: '针对冷门词条匿名编造假解释骗投票，混入真答案后互猜得分',
   description:
     '面对极度冷门的生僻词或离谱冷知识，全员匿名编造“看起来最像真的”解释。系统混入真答案后乱序投票，选对 +2 分、每骗到一人 +1 分！',
   minPlayers: 3,

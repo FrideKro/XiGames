@@ -111,7 +111,7 @@ export const partyToolboxModule: GameModule<
     id: 'party-toolbox',
     name: '聚会工具箱',
     category: 'warmup',
-    tagline: '随机转盘、多指触屏抽选与通用积分板三合一',
+    tagline: '集同步转盘、多指触屏抽选与可撤销积分板于一体的桌游辅助',
     description:
       '离线扑克/麻将/桌游全能辅助：支持房内同步转盘抽选先手、手机桌面多指触屏点名与可撤销原子转分积分板',
     minPlayers: 1,

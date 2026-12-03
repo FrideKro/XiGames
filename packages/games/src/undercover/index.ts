@@ -349,7 +349,7 @@ export const undercoverMeta: GameMeta = {
   id: 'undercover',
   name: '谁是卧底',
   category: 'reasoning',
-  tagline: 'AI 主题出词 · 防窥词卡 · 轮流发言与平票 PK',
+  tagline: '玩家轮流描述手中词卡并投票淘汰卧底，白板无词全靠现场编',
   description:
     '平民拿到相同词语，卧底拿到相似词，白板无词全靠现场编。支持 AI 实时出词与本地词库兜底、长按防窥、同步投票、平票 PK 与白板猜词翻盘',
   minPlayers: 3,

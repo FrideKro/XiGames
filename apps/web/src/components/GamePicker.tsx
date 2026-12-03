@@ -390,7 +390,7 @@ export function GamePicker({
                     className="inline-flex shrink-0 items-center gap-0.5"
                     style={{ color: 'var(--accent-primary)' }}
                   >
-                    <span>{actionLabel}</span>
+                    {actionLabel && <span>{actionLabel}</span>}
                     <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
                   </span>
                 </div>
