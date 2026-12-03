@@ -1426,6 +1426,7 @@ export async function createApp(options?: {
     await fastify.register(fastifyStatic, {
       root: WEB_DIST_DIR,
       prefix: '/',
+      cacheControl: false,
       setHeaders(res, filePath) {
         const normalizedPath = filePath.replace(/\\/g, '/');
         if (normalizedPath.includes('/assets/')) {
