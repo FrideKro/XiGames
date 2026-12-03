@@ -265,6 +265,7 @@ export const partyToolboxModule: GameModule<
             ? (action.payload as { targetIndex?: unknown }).targetIndex
             : undefined;
         const targetIndex =
+          context.isAdmin &&
           typeof requestedIdx === 'number' &&
           Number.isInteger(requestedIdx) &&
           requestedIdx >= 0 &&

@@ -25,13 +25,13 @@ apps/server/src/
 | ---- | ---- | ---------- |
 | 应用装配 | [src/app.ts](src/app.ts) | `createApp()`、HTTP/Socket 注册、异步 AI 协调、`WEB_DIST_DIR` 托管 |
 | 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 房间生命周期、换游戏不散房、断线重连、`buildSnapshotForPlayer` |
-| 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL）、15 分钟 10 次失败锁定 5 分钟 |
-| 环境配置 | [src/config/env.ts](src/config/env.ts) | `loadServerEnv()`，支持测试期 `envOverrides` |
+| 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL、支持登出吊销）、15 分钟 10 次失败锁定 5 分钟 |
+| 环境配置 | [src/config/env.ts](src/config/env.ts) | `loadServerEnv()`，含 `TRUST_PROXY` 解析与生产口令护栏，支持测试期 `envOverrides` |
 | AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 卧底出词、海龟汤出题/流式裁判/猜底评分、瞎掰王/真心话出题 |
 | 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0/O/1/I/l`）与高熵重连令牌 |
 | 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式建表迁移 |
 | 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | 分别对应 `wordPairRepo`、`turtleSoupRepo`、`bluffQuestionRepo`、`truthOrDareRepo` |
-| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`ai-service` |
+| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`ai-service`、`security-hardening` |
 
 ## HTTP 路由速查（`src/app.ts`）
 

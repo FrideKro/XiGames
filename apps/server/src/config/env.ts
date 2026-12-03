@@ -34,18 +34,56 @@ const rawEnvSchema = z.object({
       const normalized = value?.toLowerCase();
       return normalized === 'true' || normalized === '1' || normalized === 'yes';
     }),
-  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(15_000)
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(15_000),
+  TRUST_PROXY: z.string().trim().optional()
 });
+
+export type TrustProxyConfig = boolean | number | string | string[];
+
+const PLACEHOLDER_PASSWORDS = new Set(['change-me-please', 'admin123']);
+const PLACEHOLDER_SESSION_SECRET = 'replace-with-a-long-random-secret';
+
+export function parseTrustProxy(
+  raw: string | undefined,
+  nodeEnv: 'development' | 'production' | 'test'
+): TrustProxyConfig {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) {
+    return nodeEnv === 'production' ? 1 : false;
+  }
+
+  const normalized = trimmed.toLowerCase();
+  if (normalized === 'false' || normalized === '0' || normalized === 'no') {
+    return false;
+  }
+  if (normalized === 'true') {
+    return true;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    return Number(trimmed);
+  }
+
+  const parts = trimmed
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length === 0) {
+    return nodeEnv === 'production' ? 1 : false;
+  }
+  return parts.length === 1 ? parts[0]! : parts;
+}
 
 export interface ServerEnv {
   nodeEnv: 'development' | 'production' | 'test';
   host: string;
   port: number;
   publicOrigin: string;
+  trustProxy: TrustProxyConfig;
   adminUsername: string;
   adminPassword: string;
   adminPasswordIsDefaultDev: boolean;
   adminSessionSecret: string;
+  adminSessionSecretIsEphemeral: boolean;
   databasePath: string;
   aiBaseUrl: string;
   aiApiKey: string;
@@ -82,21 +120,33 @@ export function loadServerEnv(overrides: Record<string, string | undefined> = {}
     }
     adminPassword = 'admin123';
     adminPasswordIsDefaultDev = true;
+  } else if (
+    parsed.NODE_ENV === 'production' &&
+    (PLACEHOLDER_PASSWORDS.has(adminPassword) || adminPassword.length < 8)
+  ) {
+    throw new Error(
+      '生产环境 ADMIN_PASSWORD 强度不足，长度至少 8 位且禁止使用示例占位密码。'
+    );
   }
 
   const trimmedSecret = parsed.ADMIN_SESSION_SECRET?.trim() ?? '';
-  const adminSessionSecret =
-    trimmedSecret.length >= 16 ? trimmedSecret : randomBytes(32).toString('hex');
+  const isPlaceholderSecret = trimmedSecret === PLACEHOLDER_SESSION_SECRET;
+  const hasValidSecret =
+    trimmedSecret.length >= 16 && !(parsed.NODE_ENV === 'production' && isPlaceholderSecret);
+  const adminSessionSecretIsEphemeral = !hasValidSecret;
+  const adminSessionSecret = hasValidSecret ? trimmedSecret : randomBytes(32).toString('hex');
 
   return {
     nodeEnv: parsed.NODE_ENV,
     host: parsed.HOST,
     port: parsed.PORT,
     publicOrigin: parsed.PUBLIC_ORIGIN.replace(/\/+$/, ''),
+    trustProxy: parseTrustProxy(parsed.TRUST_PROXY, parsed.NODE_ENV),
     adminUsername: parsed.ADMIN_USERNAME,
     adminPassword,
     adminPasswordIsDefaultDev,
     adminSessionSecret,
+    adminSessionSecretIsEphemeral,
     databasePath: parsed.DATABASE_PATH,
     aiBaseUrl: parsed.AI_BASE_URL,
     aiApiKey: parsed.AI_API_KEY,

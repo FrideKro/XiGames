@@ -61,14 +61,22 @@ export type RoomActionOutcome = RoomMutationResult | RoomOperationError;
 
 const ROOM_IDLE_TTL_MS = 4 * 60 * 60 * 1000;
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+const MAX_ROOMS = 200;
+
+const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>> = {
+  'turtle-soup': new Set(['record-qa', 'record-guess']),
+  'truth-or-dare': new Set(['set-prompt'])
+};
 
 export class RoomManager {
   private readonly rooms = new Map<string, RoomRecord>();
   private readonly inviteIndex = new Map<string, string>();
   private readonly socketToPlayer = new Map<string, { roomId: string; playerId: string }>();
   private readonly cleanupTimer: NodeJS.Timeout;
+  private readonly onRoomDeleted?: (roomId: string) => void;
 
-  constructor() {
+  constructor(options?: { onRoomDeleted?: (roomId: string) => void }) {
+    this.onRoomDeleted = options?.onRoomDeleted;
     this.cleanupTimer = setInterval(() => {
       this.cleanupIdleRooms();
     }, CLEANUP_INTERVAL_MS);
@@ -98,6 +106,7 @@ export class RoomManager {
       }
     }
     this.rooms.delete(roomId);
+    this.onRoomDeleted?.(roomId);
     return room;
   }
 
@@ -116,6 +125,13 @@ export class RoomManager {
     gameId: GameId;
     config?: Record<string, unknown>;
   }): { ok: true; room: RoomRecord } | RoomOperationError {
+    if (this.rooms.size >= MAX_ROOMS) {
+      return {
+        ok: false,
+        error: '当前活跃房间数已达上限，请先解散闲置房间',
+        code: 'TOO_MANY_ROOMS'
+      };
+    }
     if (!isValidGameId(params.gameId)) {
       return { ok: false, error: '不支持的游戏类型', code: 'INVALID_GAME' };
     }
@@ -243,6 +259,13 @@ export class RoomManager {
         (p) => p.reconnectToken === payload.reconnectToken
       );
       if (existing) {
+        if (existing.isAdmin && !isAdminSession) {
+          return {
+            ok: false,
+            error: '房主重连需要有效的管理员登录态',
+            code: 'ADMIN_SESSION_REQUIRED'
+          };
+        }
         const oldSocketId = existing.socketId;
         if (oldSocketId && oldSocketId !== socketId) {
           this.socketToPlayer.delete(oldSocketId);
@@ -393,7 +416,10 @@ export class RoomManager {
     return { ok: true, room: ctx.room };
   }
 
-  private requireAdmin(socketId: string): { room: RoomRecord; player: PlayerRecord } | RoomOperationError {
+  private requireAdmin(
+    socketId: string,
+    hasAdminSession = true
+  ): { room: RoomRecord; player: PlayerRecord } | RoomOperationError {
     const ctx = this.getSocketBinding(socketId);
     if (!ctx) {
       return { ok: false, error: '未加入任何房间', code: 'NOT_IN_ROOM' };
@@ -401,11 +427,18 @@ export class RoomManager {
     if (!ctx.player.isAdmin) {
       return { ok: false, error: '仅房主可执行此操作', code: 'FORBIDDEN' };
     }
+    if (!hasAdminSession) {
+      return { ok: false, error: '管理员登录态已失效，请重新登录', code: 'ADMIN_SESSION_EXPIRED' };
+    }
     return ctx;
   }
 
-  updateConfig(socketId: string, config: Record<string, unknown>): RoomActionOutcome {
-    const ctx = this.requireAdmin(socketId);
+  updateConfig(
+    socketId: string,
+    config: Record<string, unknown>,
+    hasAdminSession = true
+  ): RoomActionOutcome {
+    const ctx = this.requireAdmin(socketId, hasAdminSession);
     if ('ok' in ctx) return ctx;
     if (ctx.room.phase !== 'lobby') {
       return { ok: false, error: '请先返回大厅再修改参数', code: 'INVALID_PHASE' };
@@ -423,9 +456,10 @@ export class RoomManager {
   switchGame(
     socketId: string,
     gameId: GameId,
-    config?: Record<string, unknown>
+    config?: Record<string, unknown>,
+    hasAdminSession = true
   ): RoomActionOutcome {
-    const ctx = this.requireAdmin(socketId);
+    const ctx = this.requireAdmin(socketId, hasAdminSession);
     if ('ok' in ctx) return ctx;
     if (!isValidGameId(gameId)) {
       return { ok: false, error: '未知游戏类型', code: 'INVALID_GAME' };
@@ -452,8 +486,8 @@ export class RoomManager {
     };
   }
 
-  toggleLock(socketId: string, locked: boolean): RoomActionOutcome {
-    const ctx = this.requireAdmin(socketId);
+  toggleLock(socketId: string, locked: boolean, hasAdminSession = true): RoomActionOutcome {
+    const ctx = this.requireAdmin(socketId, hasAdminSession);
     if ('ok' in ctx) return ctx;
     ctx.room.locked = locked;
     ctx.room.updatedAt = Date.now();
@@ -468,9 +502,10 @@ export class RoomManager {
   }
 
   resetInvite(
-    socketId: string
+    socketId: string,
+    hasAdminSession = true
   ): { ok: true; room: RoomRecord; inviteCode: string } | RoomOperationError {
-    const ctx = this.requireAdmin(socketId);
+    const ctx = this.requireAdmin(socketId, hasAdminSession);
     if ('ok' in ctx) return ctx;
 
     this.inviteIndex.delete(ctx.room.inviteCode);
@@ -482,8 +517,12 @@ export class RoomManager {
     return { ok: true, room: ctx.room, inviteCode: nextCode };
   }
 
-  kickPlayer(socketId: string, targetPlayerId: string): RoomActionOutcome {
-    const ctx = this.requireAdmin(socketId);
+  kickPlayer(
+    socketId: string,
+    targetPlayerId: string,
+    hasAdminSession = true
+  ): RoomActionOutcome {
+    const ctx = this.requireAdmin(socketId, hasAdminSession);
     if ('ok' in ctx) return ctx;
 
     if (ctx.player.id === targetPlayerId) {
@@ -512,8 +551,11 @@ export class RoomManager {
     };
   }
 
-  validateAdminCanStart(socketId: string): { ok: true; room: RoomRecord } | RoomOperationError {
-    const ctx = this.requireAdmin(socketId);
+  validateAdminCanStart(
+    socketId: string,
+    hasAdminSession = true
+  ): { ok: true; room: RoomRecord } | RoomOperationError {
+    const ctx = this.requireAdmin(socketId, hasAdminSession);
     if ('ok' in ctx) return ctx;
 
     const mod = getGameModule(ctx.room.gameId);
@@ -588,21 +630,21 @@ export class RoomManager {
     };
   }
 
-  startGame(socketId: string, seed?: unknown): RoomActionOutcome {
-    const check = this.validateAdminCanStart(socketId);
+  startGame(socketId: string, seed?: unknown, hasAdminSession = true): RoomActionOutcome {
+    const check = this.validateAdminCanStart(socketId, hasAdminSession);
     if (!check.ok) return check;
     return this.launchGame(check.room, seed);
   }
 
-  restartGame(socketId: string, seed?: unknown): RoomActionOutcome {
-    const check = this.validateAdminCanStart(socketId);
+  restartGame(socketId: string, seed?: unknown, hasAdminSession = true): RoomActionOutcome {
+    const check = this.validateAdminCanStart(socketId, hasAdminSession);
     if (!check.ok) return check;
     const mod = getGameModule(check.room.gameId);
     return this.launchGame(check.room, seed, `《${mod.meta.name}》新一局已开始！`);
   }
 
-  returnToLobby(socketId: string): RoomActionOutcome {
-    const ctx = this.requireAdmin(socketId);
+  returnToLobby(socketId: string, hasAdminSession = true): RoomActionOutcome {
+    const ctx = this.requireAdmin(socketId, hasAdminSession);
     if ('ok' in ctx) return ctx;
 
     ctx.room.phase = 'lobby';
@@ -671,7 +713,8 @@ export class RoomManager {
 
   handleGameAction(
     socketId: string,
-    action: { type: string; payload?: unknown }
+    action: { type: string; payload?: unknown },
+    hasAdminSession = true
   ): RoomActionOutcome {
     const ctx = this.getSocketBinding(socketId);
     if (!ctx) {
@@ -680,12 +723,15 @@ export class RoomManager {
     if (ctx.room.phase !== 'playing' || !ctx.room.gameState) {
       return { ok: false, error: '当前不在对局中', code: 'NOT_PLAYING' };
     }
+    if (INTERNAL_ONLY_ACTIONS[ctx.room.gameId]?.has(action.type)) {
+      return { ok: false, error: '不允许执行该内部操作', code: 'FORBIDDEN_ACTION' };
+    }
 
     const mod = getGameModule(ctx.room.gameId);
     const now = Date.now();
     const res = mod.reduce(ctx.room.gameState, action, {
       playerId: ctx.player.id,
-      isAdmin: ctx.player.isAdmin,
+      isAdmin: ctx.player.isAdmin && hasAdminSession,
       players: ctx.room.players.map((p) => ({
         id: p.id,
         name: p.name,

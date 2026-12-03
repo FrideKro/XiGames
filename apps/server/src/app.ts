@@ -26,7 +26,7 @@ import {
 } from '@xigames/games';
 import { AiService } from './ai/aiService.js';
 import { ADMIN_COOKIE_NAME, AdminAuthService } from './auth/adminAuth.js';
-import { loadServerEnv, type ServerEnv } from './config/env.js';
+import { loadServerEnv, type ServerEnv, type TrustProxyConfig } from './config/env.js';
 import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { AppDatabase } from './db/database.js';
 import { seedBluffQuestions } from './db/seedBluffQuestions.js';
@@ -41,9 +41,78 @@ import { RoomManager, type RoomRecord } from './rooms/RoomManager.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIST_DIR = path.resolve(__dirname, '../../web/dist');
 
+const MAX_SOCKETS_PER_IP = 60;
+const SOCKET_EVENT_WINDOW_MS = 5000;
+const MAX_SOCKET_EVENTS_PER_WINDOW = 40;
+const INVITE_RATE_WINDOW_MS = 60_000;
+const MAX_INVITE_CHECKS_PER_WINDOW = 120;
+const MAX_INVITE_RATE_ENTRIES = 10_000;
+
+function isAllowedOrigin(origin: string | undefined, env: ServerEnv): boolean {
+  if (!origin) return true;
+  if (env.nodeEnv !== 'production') return true;
+  if (!env.publicOrigin) return false;
+  return origin === env.publicOrigin;
+}
+
+function normalizeIp(ip: string): string {
+  return ip.startsWith('::ffff:') ? ip.slice(7) : ip;
+}
+
+function toFastifyTrustProxy(
+  tp: TrustProxyConfig
+): boolean | string | string[] | ((address: string, hop: number) => boolean) {
+  if (typeof tp === 'number') {
+    return (_address: string, hop: number) => hop < tp;
+  }
+  return tp;
+}
+
+function resolveSocketClientIp(
+  remoteAddress: string | undefined,
+  forwardedForHeader: string | string[] | undefined,
+  trustProxy: TrustProxyConfig
+): string {
+  const remoteIp = normalizeIp(remoteAddress || 'unknown');
+  if (trustProxy === false || trustProxy === 0 || !forwardedForHeader) {
+    return remoteIp;
+  }
+
+  const rawHeader = Array.isArray(forwardedForHeader)
+    ? forwardedForHeader.join(',')
+    : forwardedForHeader;
+  const chain = rawHeader
+    .split(',')
+    .map((part) => normalizeIp(part.trim()))
+    .filter(Boolean);
+  if (chain.length === 0) {
+    return remoteIp;
+  }
+
+  if (trustProxy === true) {
+    return chain[0] ?? remoteIp;
+  }
+  if (typeof trustProxy === 'number') {
+    const idx = Math.max(0, chain.length - trustProxy);
+    return chain[idx] ?? remoteIp;
+  }
+
+  const trustedSet = new Set((Array.isArray(trustProxy) ? trustProxy : [trustProxy]).map(normalizeIp));
+  if (!trustedSet.has(remoteIp)) {
+    return remoteIp;
+  }
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    const candidate = chain[i]!;
+    if (!trustedSet.has(candidate)) {
+      return candidate;
+    }
+  }
+  return chain[0] ?? remoteIp;
+}
+
 const loginBodySchema = z.object({
-  username: z.string().trim().min(1, '请输入账号'),
-  password: z.string().min(1, '请输入密码')
+  username: z.string().trim().min(1, '请输入账号').max(64, '账号长度超出限制'),
+  password: z.string().min(1, '请输入密码').max(256, '密码长度超出限制')
 });
 
 const createRoomBodySchema = z.object({
@@ -99,25 +168,101 @@ export async function createApp(options?: {
   );
 
   const auth = new AdminAuthService(env);
-  const roomManager = new RoomManager();
+  const roomManager = new RoomManager({
+    onRoomDeleted: (roomId) => aiService.clearRoomQuota(roomId)
+  });
   const launchingRooms = new Set<string>();
   const aiBusyRooms = new Set<string>();
+  const socketConnectionsByIp = new Map<string, number>();
+  const inviteAttempts = new Map<string, number[]>();
+
+  function auditLog(
+    level: 'info' | 'warn',
+    event: string,
+    details: Record<string, string | number | boolean>
+  ): void {
+    if (env.nodeEnv !== 'production') return;
+    const line = JSON.stringify({ ts: new Date().toISOString(), event, ...details });
+    if (level === 'warn') {
+      console.warn(line);
+    } else {
+      console.info(line);
+    }
+  }
+
+  function consumeInviteQuota(ip: string, now = Date.now()): boolean {
+    const existing = inviteAttempts.get(ip) ?? [];
+    const recent = existing.filter((ts) => now - ts < INVITE_RATE_WINDOW_MS);
+    if (recent.length >= MAX_INVITE_CHECKS_PER_WINDOW) {
+      inviteAttempts.set(ip, recent);
+      return false;
+    }
+    if (!inviteAttempts.has(ip) && inviteAttempts.size >= MAX_INVITE_RATE_ENTRIES) {
+      for (const [key, list] of inviteAttempts) {
+        const active = list.filter((ts) => now - ts < INVITE_RATE_WINDOW_MS);
+        if (active.length === 0) {
+          inviteAttempts.delete(key);
+        }
+      }
+      while (inviteAttempts.size >= MAX_INVITE_RATE_ENTRIES) {
+        const oldest = inviteAttempts.keys().next().value;
+        if (!oldest) break;
+        inviteAttempts.delete(oldest);
+      }
+    }
+    recent.push(now);
+    inviteAttempts.set(ip, recent);
+    return true;
+  }
 
   const fastify = Fastify({
     logger: options?.logger ?? false,
-    trustProxy: true
+    trustProxy: toFastifyTrustProxy(env.trustProxy),
+    bodyLimit: 256 * 1024
+  });
+
+  fastify.addHook('onSend', async (_req, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+    if (env.nodeEnv === 'production') {
+      reply.header(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      );
+    }
+    return payload;
   });
 
   await fastify.register(fastifyCookie);
   await fastify.register(fastifyCors, {
-    origin: true,
+    origin: (origin, cb) => cb(null, isAllowedOrigin(origin, env)),
     credentials: true
   });
 
   const io = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(fastify.server, {
+    maxHttpBufferSize: 64 * 1024,
     cors: {
-      origin: true,
+      origin: (origin, cb) => cb(null, isAllowedOrigin(origin, env)),
       credentials: true
+    },
+    allowRequest(req, callback) {
+      const origin = req.headers.origin;
+      if (!origin || env.nodeEnv !== 'production') {
+        callback(null, true);
+        return;
+      }
+      if (env.publicOrigin) {
+        callback(null, origin === env.publicOrigin);
+        return;
+      }
+      const host = req.headers.host;
+      if (!host) {
+        callback(null, false);
+        return;
+      }
+      callback(null, origin === `https://${host}` || origin === `http://${host}`);
     }
   });
 
@@ -141,6 +286,12 @@ export async function createApp(options?: {
   // -------------------- REST API --------------------
 
   fastify.get('/api/health', async () => {
+    if (env.nodeEnv === 'production') {
+      return {
+        ok: true,
+        time: Date.now()
+      };
+    }
     return {
       ok: true,
       node: process.version,
@@ -165,6 +316,7 @@ export async function createApp(options?: {
     const ip = req.ip || 'unknown';
     const rate = auth.checkRateLimit(ip);
     if (!rate.allowed) {
+      auditLog('warn', 'admin_login_rate_limited', { ip, retryAfterSec: rate.retryAfterSec ?? 60 });
       return reply.code(429).send({
         ok: false,
         error: `登录尝试过于频繁，请 ${rate.retryAfterSec ?? 60} 秒后再试`
@@ -182,6 +334,7 @@ export async function createApp(options?: {
     const { username, password } = parsed.data;
     if (!auth.verifyCredentials(username, password)) {
       auth.recordFailure(ip);
+      auditLog('warn', 'admin_login_failed', { ip, username: username.slice(0, 32) });
       return reply.code(401).send({
         ok: false,
         error: '账号或密码错误'
@@ -191,12 +344,10 @@ export async function createApp(options?: {
     auth.clearFailures(ip);
     const token = auth.issueSessionToken(env.adminUsername);
     reply.setCookie(ADMIN_COOKIE_NAME, token, {
-      path: '/',
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: env.nodeEnv === 'production' && env.publicOrigin.startsWith('https://'),
+      ...auth.getCookieOptions(),
       maxAge: 7 * 24 * 60 * 60
     });
+    auditLog('info', 'admin_login_success', { ip, username: env.adminUsername });
 
     return {
       ok: true,
@@ -204,8 +355,10 @@ export async function createApp(options?: {
     };
   });
 
-  fastify.post('/api/admin/logout', async (_req, reply) => {
-    reply.clearCookie(ADMIN_COOKIE_NAME, { path: '/' });
+  fastify.post('/api/admin/logout', async (req, reply) => {
+    auth.revokeSessionToken(req.cookies[ADMIN_COOKIE_NAME]);
+    reply.clearCookie(ADMIN_COOKIE_NAME, auth.getCookieOptions());
+    auditLog('info', 'admin_logout', { ip: req.ip || 'unknown' });
     return { ok: true };
   });
 
@@ -262,6 +415,12 @@ export async function createApp(options?: {
     const origin =
       env.publicOrigin || `${req.protocol}://${req.headers.host ?? `localhost:${env.port}`}`;
 
+    auditLog('info', 'admin_room_created', {
+      ip: req.ip || 'unknown',
+      roomId: created.room.roomId,
+      gameId: created.room.gameId
+    });
+
     return reply.code(201).send({
       ok: true,
       room: {
@@ -285,6 +444,8 @@ export async function createApp(options?: {
       return reply.code(404).send({ ok: false, error: '房间不存在' });
     }
 
+    auditLog('info', 'admin_room_closed', { ip: req.ip || 'unknown', roomId });
+
     io.to(roomId).emit('room:closed', { reason: '房主已解散该房间' });
     for (const sid of closed.socketIds) {
       const s = io.sockets.sockets.get(sid);
@@ -294,7 +455,14 @@ export async function createApp(options?: {
     return { ok: true };
   });
 
-  fastify.get('/api/invite/:code', async (req) => {
+  fastify.get('/api/invite/:code', async (req, reply) => {
+    const ip = req.ip || 'unknown';
+    if (!consumeInviteQuota(ip)) {
+      return reply.code(429).send({
+        valid: false,
+        reason: '查询过于频繁，请稍后再试'
+      });
+    }
     const { code } = req.params as { code: string };
     return roomManager.checkInvite(code);
   });
@@ -302,14 +470,47 @@ export async function createApp(options?: {
   // -------------------- Socket.IO --------------------
 
   io.on('connection', (socket) => {
-    const adminCheck = auth.verifyCookieHeader(socket.handshake.headers.cookie);
-    const isAdminSession = adminCheck.valid;
+    const clientIp = resolveSocketClientIp(
+      socket.handshake.address,
+      socket.handshake.headers['x-forwarded-for'],
+      env.trustProxy
+    );
+    const activeCount = socketConnectionsByIp.get(clientIp) ?? 0;
+    if (activeCount >= MAX_SOCKETS_PER_IP) {
+      socket.disconnect(true);
+      return;
+    }
+    socketConnectionsByIp.set(clientIp, activeCount + 1);
+
+    const rawCookieHeader = socket.handshake.headers.cookie;
+    const hasValidAdminSession = () => auth.verifyCookieHeader(rawCookieHeader).valid;
+    let eventTimestamps: number[] = [];
+
+    function consumeSocketEventQuota(now = Date.now()): boolean {
+      eventTimestamps = eventTimestamps.filter((ts) => now - ts < SOCKET_EVENT_WINDOW_MS);
+      if (eventTimestamps.length >= MAX_SOCKET_EVENTS_PER_WINDOW) {
+        return false;
+      }
+      eventTimestamps.push(now);
+      return true;
+    }
+
+    function rejectIfRateLimited(
+      ack?: (res: { ok: false; error: string; code?: string }) => void
+    ): boolean {
+      if (consumeSocketEventQuota()) {
+        return false;
+      }
+      ack?.({ ok: false, error: '操作过于频繁，请稍后再试', code: 'RATE_LIMITED' });
+      return true;
+    }
 
     socket.on('room:join', (payload, ack) => {
+      if (rejectIfRateLimited(ack)) return;
       const joined = roomManager.joinRoom({
         payload: payload ?? {},
         socketId: socket.id,
-        isAdminSession
+        isAdminSession: hasValidAdminSession()
       });
 
       if (!joined.ok) {
@@ -328,6 +529,7 @@ export async function createApp(options?: {
     });
 
     socket.on('room:update-profile', (payload, ack) => {
+      if (rejectIfRateLimited(ack)) return;
       const res = roomManager.updateProfile(socket.id, payload?.name ?? '', payload?.avatar ?? '');
       if (!res.ok) {
         ack?.({ ok: false, error: res.error, code: res.code });
@@ -338,6 +540,7 @@ export async function createApp(options?: {
     });
 
     socket.on('room:toggle-ready', (payload, ack) => {
+      if (rejectIfRateLimited(ack)) return;
       const res = roomManager.toggleReady(socket.id, Boolean(payload?.ready));
       if (!res.ok) {
         ack?.({ ok: false, error: res.error, code: res.code });
@@ -348,7 +551,8 @@ export async function createApp(options?: {
     });
 
     socket.on('room:update-config', (payload, ack) => {
-      const res = roomManager.updateConfig(socket.id, payload?.config ?? {});
+      if (rejectIfRateLimited(ack)) return;
+      const res = roomManager.updateConfig(socket.id, payload?.config ?? {}, hasValidAdminSession());
       if (!res.ok) {
         ack?.({ ok: false, error: res.error, code: res.code });
         return;
@@ -358,7 +562,13 @@ export async function createApp(options?: {
     });
 
     socket.on('room:switch-game', (payload, ack) => {
-      const res = roomManager.switchGame(socket.id, payload?.gameId, payload?.config);
+      if (rejectIfRateLimited(ack)) return;
+      const res = roomManager.switchGame(
+        socket.id,
+        payload?.gameId,
+        payload?.config,
+        hasValidAdminSession()
+      );
       if (!res.ok) {
         ack?.({ ok: false, error: res.error, code: res.code });
         return;
@@ -369,7 +579,12 @@ export async function createApp(options?: {
     });
 
     socket.on('room:toggle-lock', (payload, ack) => {
-      const res = roomManager.toggleLock(socket.id, Boolean(payload?.locked));
+      if (rejectIfRateLimited(ack)) return;
+      const res = roomManager.toggleLock(
+        socket.id,
+        Boolean(payload?.locked),
+        hasValidAdminSession()
+      );
       if (!res.ok) {
         ack?.({ ok: false, error: res.error, code: res.code });
         return;
@@ -380,7 +595,8 @@ export async function createApp(options?: {
     });
 
     socket.on('room:reset-invite', (ack) => {
-      const res = roomManager.resetInvite(socket.id);
+      if (rejectIfRateLimited(ack)) return;
+      const res = roomManager.resetInvite(socket.id, hasValidAdminSession());
       if (!res.ok) {
         ack?.({ ok: false, error: res.error, code: res.code });
         return;
@@ -390,7 +606,12 @@ export async function createApp(options?: {
     });
 
     socket.on('room:kick', (payload, ack) => {
-      const res = roomManager.kickPlayer(socket.id, payload?.targetPlayerId ?? '');
+      if (rejectIfRateLimited(ack)) return;
+      const res = roomManager.kickPlayer(
+        socket.id,
+        payload?.targetPlayerId ?? '',
+        hasValidAdminSession()
+      );
       if (!res.ok) {
         ack?.({ ok: false, error: res.error, code: res.code });
         return;
@@ -412,7 +633,8 @@ export async function createApp(options?: {
       isRestart: boolean,
       ack?: (res: { ok: true; data: void } | { ok: false; error: string; code?: string }) => void
     ) {
-      const check = roomManager.validateAdminCanStart(socketId);
+      const adminOk = hasValidAdminSession();
+      const check = roomManager.validateAdminCanStart(socketId, adminOk);
       if (!check.ok) {
         ack?.({ ok: false, error: check.error, code: check.code });
         return;
@@ -462,8 +684,8 @@ export async function createApp(options?: {
         }
 
         const res = isRestart
-          ? roomManager.restartGame(socketId, seed)
-          : roomManager.startGame(socketId, seed);
+          ? roomManager.restartGame(socketId, seed, hasValidAdminSession())
+          : roomManager.startGame(socketId, seed, hasValidAdminSession());
 
         if (!res.ok) {
           ack?.({ ok: false, error: res.error, code: res.code });
@@ -478,15 +700,18 @@ export async function createApp(options?: {
     }
 
     socket.on('room:start', (ack) => {
+      if (rejectIfRateLimited(ack)) return;
       void handleLaunchGame(socket.id, false, ack);
     });
 
     socket.on('room:restart', (ack) => {
+      if (rejectIfRateLimited(ack)) return;
       void handleLaunchGame(socket.id, true, ack);
     });
 
     socket.on('room:return-lobby', (ack) => {
-      const res = roomManager.returnToLobby(socket.id);
+      if (rejectIfRateLimited(ack)) return;
+      const res = roomManager.returnToLobby(socket.id, hasValidAdminSession());
       if (!res.ok) {
         ack?.({ ok: false, error: res.error, code: res.code });
         return;
@@ -734,8 +959,18 @@ export async function createApp(options?: {
     }
 
     socket.on('game:action', (payload, ack) => {
+      if (rejectIfRateLimited(ack)) return;
       const actionType = String(payload?.type ?? '');
       const ctxCheck = roomManager.getSocketBinding(socket.id);
+      if (
+        (ctxCheck?.room.gameId === 'turtle-soup' &&
+          (actionType === 'record-qa' || actionType === 'record-guess')) ||
+        (ctxCheck?.room.gameId === 'truth-or-dare' && actionType === 'set-prompt')
+      ) {
+        ack?.({ ok: false, error: '不允许执行该内部操作', code: 'FORBIDDEN_ACTION' });
+        return;
+      }
+
       if (
         ctxCheck?.room.gameId === 'turtle-soup' &&
         (actionType === 'ask-question' || actionType === 'submit-guess')
@@ -752,10 +987,14 @@ export async function createApp(options?: {
         return;
       }
 
-      const res = roomManager.handleGameAction(socket.id, {
-        type: actionType,
-        payload: payload?.payload
-      });
+      const res = roomManager.handleGameAction(
+        socket.id,
+        {
+          type: actionType,
+          payload: payload?.payload
+        },
+        hasValidAdminSession()
+      );
       if (!res.ok) {
         ack?.({ ok: false, error: res.error, code: res.code });
         return;
@@ -766,6 +1005,13 @@ export async function createApp(options?: {
     });
 
     socket.on('disconnect', () => {
+      const count = socketConnectionsByIp.get(clientIp) ?? 0;
+      if (count <= 1) {
+        socketConnectionsByIp.delete(clientIp);
+      } else {
+        socketConnectionsByIp.set(clientIp, count - 1);
+      }
+
       const room = roomManager.handleDisconnect(socket.id);
       if (room) {
         broadcastRoomSnapshots(room);

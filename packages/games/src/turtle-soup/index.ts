@@ -232,7 +232,7 @@ export const turtleSoupModule: GameModule<
           state: {
             ...state,
             confirmedClues: nextClues,
-            qaLog: [...state.qaLog, item]
+            qaLog: [...state.qaLog, item].slice(-200)
           }
         };
       }
@@ -242,7 +242,7 @@ export const turtleSoupModule: GameModule<
         if (!item || typeof item.guess !== 'string') {
           return { state };
         }
-        const nextGuesses = [...state.guessLog, item];
+        const nextGuesses = [...state.guessLog, item].slice(-50);
         if (item.solved) {
           return {
             state: {

@@ -214,7 +214,11 @@ export const truthOrDareModule: GameModule<
             : undefined;
 
         let chosenId: string;
-        if (typeof requestedTarget === 'string' && wheelPlayerIds.includes(requestedTarget)) {
+        if (
+          context.isAdmin &&
+          typeof requestedTarget === 'string' &&
+          wheelPlayerIds.includes(requestedTarget)
+        ) {
           chosenId = requestedTarget;
         } else {
           const candidates =

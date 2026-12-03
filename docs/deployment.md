@@ -17,10 +17,11 @@ cp .env.example .env
 | 变量名 | 示例值 | 说明 |
 | :--- | :--- | :--- |
 | `NODE_ENV` | `production` | 生产环境固定为 `production`（Docker Compose 已内置） |
-| `PUBLIC_ORIGIN` | `https://games.example.com` | **建议填写**，用于准确生成邀请短链与二维码；以 `https://` 开头时自动为管理员 Cookie 开启 `Secure` |
+| `PUBLIC_ORIGIN` | `https://games.example.com` | **生产建议强配**，用于校验跨域 Origin 白名单并准确生成邀请短链与二维码；生产环境管理员 Cookie 默认开启 `Secure`（仅当显式配置 `http://` 时关闭） |
+| `TRUST_PROXY` | `1`（或网关内网 IP） | 反向代理信任策略：`production` 默认 `1`（仅信最外层 1 跳代理，防伪造 `X-Forwarded-For`），也可显式设为网关服务器内网 IP / CIDR（逗号分隔） |
 | `ADMIN_USERNAME` | `admin` | 管理员账号，默认 `admin` |
-| `ADMIN_PASSWORD` | `StrongPass!2026` | **生产环境必填**，未设置将拒绝启动 |
-| `ADMIN_SESSION_SECRET` | 32 位以上随机字符串 | 长度 ≥ 16（推荐 `openssl rand -hex 32`）；未设置或不足 16 位时每次重启将随机生成，导致已登录 Cookie 失效 |
+| `ADMIN_PASSWORD` | `StrongPass!2026` | **生产环境必填**（长度 ≥ 8 且禁止示例占位密码），未设置或强度不足将拒绝启动 |
+| `ADMIN_SESSION_SECRET` | 32 位以上随机字符串 | 长度 ≥ 16（推荐 `openssl rand -hex 32`）；未设置、不足 16 位或使用示例占位符时每次重启将随机生成，导致已登录 Cookie 失效 |
 | `DATABASE_PATH` | `/app/data/xigames.sqlite` | SQLite 持久化路径（Docker Compose 已内置 `/app/data/xigames.sqlite`） |
 | `AI_BASE_URL` | `https://api.deepseek.com/v1` | OpenAI 兼容接口地址 |
 | `AI_API_KEY` | `sk-xxxx` | 服务端统一 AI Key（留空则自动全部走本地精选词库/题库） |

@@ -1,14 +1,12 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 
 // 去掉容易混淆的字符 0/O/1/I/l
 const INVITE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 export function generateInviteCode(length = 10): string {
-  const bytes = randomBytes(length);
   let out = '';
   for (let i = 0; i < length; i += 1) {
-    const idx = (bytes[i] ?? 0) % INVITE_ALPHABET.length;
-    out += INVITE_ALPHABET[idx] ?? 'x';
+    out += INVITE_ALPHABET[randomInt(0, INVITE_ALPHABET.length)] ?? 'x';
   }
   return out;
 }
