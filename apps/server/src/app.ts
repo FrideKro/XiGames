@@ -315,6 +315,7 @@ export async function createApp(options?: {
   logger?: boolean;
   aiFetcher?: typeof fetch;
   aiTimeoutMs?: number;
+  webDistDir?: string;
 }): Promise<AppInstance> {
   const env = loadServerEnv(options?.envOverrides);
   const database = new AppDatabase(env.databasePath);
@@ -1422,9 +1423,10 @@ export async function createApp(options?: {
 
   // -------------------- 生产静态产物托管 --------------------
 
-  if (existsSync(WEB_DIST_DIR)) {
+  const webDistDir = options?.webDistDir ?? WEB_DIST_DIR;
+  if (existsSync(webDistDir)) {
     await fastify.register(fastifyStatic, {
-      root: WEB_DIST_DIR,
+      root: webDistDir,
       prefix: '/',
       cacheControl: false,
       setHeaders(res, filePath) {

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { io as createClient } from 'socket.io-client';
 import type { AckResult, JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/shared';
@@ -1250,21 +1249,35 @@ describe('安全加固基线回归测试', () => {
   });
 
   it('HTTP 响应应支持 gzip 压缩与 Vary 头，静态构建产物应下发正确的长期与无缓存头', async () => {
-    const app = await createApp({
-      envOverrides: {
-        NODE_ENV: 'test',
-        HOST: '127.0.0.1',
-        PORT: '0',
-        ADMIN_USERNAME: 'admin',
-        ADMIN_PASSWORD: 'test-password',
-        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
-        DATABASE_PATH: ':memory:',
-        AI_API_KEY: ''
-      }
-    });
-    await app.start();
+    const tempWebDist = mkdtempSync(path.join(os.tmpdir(), 'xigames-web-dist-'));
+    const assetsDir = path.join(tempWebDist, 'assets');
+    mkdirSync(assetsDir, { recursive: true });
+    const assetContent = `export const payload = "${'x'.repeat(2048)}";\n`;
+    writeFileSync(path.join(assetsDir, 'app-bundle.js'), assetContent, 'utf8');
+    writeFileSync(
+      path.join(tempWebDist, 'index.html'),
+      '<!doctype html><html><body>XiGames</body></html>',
+      'utf8'
+    );
+    writeFileSync(path.join(tempWebDist, 'manifest.webmanifest'), '{"name":"XiGames"}', 'utf8');
 
+    let app: Awaited<ReturnType<typeof createApp>> | undefined;
     try {
+      app = await createApp({
+        envOverrides: {
+          NODE_ENV: 'test',
+          HOST: '127.0.0.1',
+          PORT: '0',
+          ADMIN_USERNAME: 'admin',
+          ADMIN_PASSWORD: 'test-password',
+          ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+          DATABASE_PATH: ':memory:',
+          AI_API_KEY: ''
+        },
+        webDistDir: tempWebDist
+      });
+      await app.start();
+
       const gamesRes = await httpGetRaw(`${app.baseUrl}/api/games`, {
         'Accept-Encoding': 'gzip'
       });
@@ -1276,18 +1289,7 @@ describe('安全加固基线回归测试', () => {
       };
       assert.ok(Array.isArray(decodedGames.games) && decodedGames.games.length >= 6);
 
-      const webDistDir = path.resolve(
-        path.dirname(fileURLToPath(import.meta.url)),
-        '../../../web/dist'
-      );
-      const assetsDir = path.join(webDistDir, 'assets');
-      assert.equal(existsSync(assetsDir), true, '应存在已构建的 apps/web/dist/assets 目录');
-
-      const jsFiles = readdirSync(assetsDir).filter((name) => name.endsWith('.js'));
-      const targetJs = jsFiles.find((name) => name.startsWith('vendor-react-')) ?? jsFiles[0];
-      assert.ok(targetJs, '应存在静态 JS 分包文件');
-
-      const assetRes = await httpGetRaw(`${app.baseUrl}/assets/${targetJs}`, {
+      const assetRes = await httpGetRaw(`${app.baseUrl}/assets/app-bundle.js`, {
         'Accept-Encoding': 'gzip'
       });
       assert.equal(assetRes.statusCode, 200);
@@ -1296,12 +1298,19 @@ describe('安全加固基线回归测试', () => {
       assert.ok(assetCache.includes('immutable'));
       assert.equal(assetRes.headers['content-encoding'], 'gzip');
       assert.ok(String(assetRes.headers.vary ?? '').toLowerCase().includes('accept-encoding'));
+      assert.equal(gunzipSync(assetRes.body).toString('utf8'), assetContent);
 
-      const indexRes = await httpGetRaw(`${app.baseUrl}/index.html`);
-      assert.equal(indexRes.statusCode, 200);
-      assert.ok(String(indexRes.headers['cache-control'] ?? '').includes('no-cache'));
+      for (const noCachePath of ['/index.html', '/manifest.webmanifest', '/room/demo']) {
+        const res = await httpGetRaw(`${app.baseUrl}${noCachePath}`);
+        assert.equal(res.statusCode, 200, `${noCachePath} 应返回 200`);
+        assert.ok(
+          String(res.headers['cache-control'] ?? '').includes('no-cache'),
+          `${noCachePath} 应下发 no-cache 缓存头`
+        );
+      }
     } finally {
-      await app.close();
+      await app?.close();
+      rmSync(tempWebDist, { recursive: true, force: true });
     }
   });
 });
