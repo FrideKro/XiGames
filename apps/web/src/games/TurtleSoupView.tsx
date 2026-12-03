@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Award,
   CheckCircle2,
@@ -21,11 +21,15 @@ export interface ActiveStreamState {
   status: 'start' | 'delta' | 'done';
 }
 
+export type StreamListener = (next: ActiveStreamState | null) => void;
+export type StreamSubscriber = (listener: StreamListener) => () => void;
+
 interface TurtleSoupViewProps {
   state: TurtleSoupClientState;
   players: RoomPublicSnapshot['players'];
   isAdmin: boolean;
-  streamState: ActiveStreamState | null;
+  subscribeStream?: StreamSubscriber;
+  streamState?: ActiveStreamState | null;
   onAction: (type: string, payload?: unknown) => Promise<boolean>;
   onRestart: () => void;
 }
@@ -50,10 +54,62 @@ function verdictBadge(verdict: TurtleSoupVerdict) {
   }
 }
 
+function TurtleSoupStreamBanner({
+  subscribeStream,
+  fallbackStreamState,
+  showEmptyPlaceholder = false
+}: {
+  subscribeStream?: StreamSubscriber;
+  fallbackStreamState?: ActiveStreamState | null;
+  showEmptyPlaceholder?: boolean;
+}) {
+  const [liveStream, setLiveStream] = useState<ActiveStreamState | null>(
+    fallbackStreamState ?? null
+  );
+
+  useEffect(() => {
+    if (subscribeStream) {
+      return subscribeStream(setLiveStream);
+    }
+    setLiveStream(fallbackStreamState ?? null);
+    return undefined;
+  }, [subscribeStream, fallbackStreamState]);
+
+  const activeStream = subscribeStream ? liveStream : (fallbackStreamState ?? null);
+
+  if (activeStream && activeStream.status !== 'done') {
+    return (
+      <div
+        className="rounded-2xl border p-3 text-xs space-y-1.5"
+        style={{ borderColor: 'var(--accent-primary)', background: 'var(--bg-elevated)' }}
+      >
+        <div className="font-semibold">{activeStream.label}</div>
+        <div style={{ color: 'var(--accent-primary)' }}>
+          AI 裁判：{activeStream.text || '思考判定中...'}
+        </div>
+      </div>
+    );
+  }
+
+  if (showEmptyPlaceholder) {
+    return (
+      <div
+        className="rounded-2xl border border-dashed py-6 text-center text-xs"
+        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+      >
+        还没有人提问，在下方输入只能回答「是/否/无关」的问题开始推理吧！
+      </div>
+    );
+  }
+
+  return null;
+}
+
 export function TurtleSoupView({
   state,
   players,
   isAdmin,
+  subscribeStream,
   streamState,
   onAction,
   onRestart
@@ -244,53 +300,48 @@ export function TurtleSoupView({
             </div>
           </div>
 
-          {state.qaLog.length === 0 && !streamState ? (
-            <div className="rounded-2xl border border-dashed py-6 text-center text-xs" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
-              还没有人提问，在下方输入只能回答「是/否/无关」的问题开始推理吧！
-            </div>
+          {state.qaLog.length === 0 ? (
+            <TurtleSoupStreamBanner
+              subscribeStream={subscribeStream}
+              fallbackStreamState={streamState}
+              showEmptyPlaceholder
+            />
           ) : (
             <div className="max-h-[42dvh] fold:max-h-[48dvh] lg:max-h-[56dvh] space-y-2.5 overflow-y-auto pr-1 thin-scrollbar">
-            {state.qaLog.map((item) => {
-              const asker = playerMap.get(item.playerId);
-              const badge = verdictBadge(item.verdict);
-              return (
-                <div
-                  key={item.id}
-                  className="rounded-2xl border p-3 text-xs space-y-1.5"
-                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">
-                      {asker?.avatar ?? '🕵️'} {asker?.name ?? '玩家'}：{item.question}
-                    </span>
-                    <span
-                      className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold"
-                      style={{
-                        background: `color-mix(in srgb, ${badge.color} 18%, transparent)`,
-                        color: badge.color
-                      }}
-                    >
-                      {badge.text}
-                    </span>
+              {state.qaLog.map((item) => {
+                const asker = playerMap.get(item.playerId);
+                const badge = verdictBadge(item.verdict);
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-2xl border p-3 text-xs space-y-1.5"
+                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">
+                        {asker?.avatar ?? '🕵️'} {asker?.name ?? '玩家'}：{item.question}
+                      </span>
+                      <span
+                        className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold"
+                        style={{
+                          background: `color-mix(in srgb, ${badge.color} 18%, transparent)`,
+                          color: badge.color
+                        }}
+                      >
+                        {badge.text}
+                      </span>
+                    </div>
+                    <div style={{ color: 'var(--text-muted)' }}>AI 裁判：{item.reply}</div>
                   </div>
-                  <div style={{ color: 'var(--text-muted)' }}>AI 裁判：{item.reply}</div>
-                </div>
-              );
-            })}
+                );
+              })}
 
-            {streamState && streamState.status !== 'done' && (
-              <div
-                className="rounded-2xl border p-3 text-xs space-y-1.5"
-                style={{ borderColor: 'var(--accent-primary)', background: 'var(--bg-elevated)' }}
-              >
-                <div className="font-semibold">{streamState.label}</div>
-                <div style={{ color: 'var(--accent-primary)' }}>
-                  AI 裁判：{streamState.text || '思考判定中...'}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+              <TurtleSoupStreamBanner
+                subscribeStream={subscribeStream}
+                fallbackStreamState={streamState}
+              />
+            </div>
+          )}
 
         {state.guessLog.length > 0 && (
           <div className="border-t pt-3 space-y-2" style={{ borderColor: 'var(--border-subtle)' }}>

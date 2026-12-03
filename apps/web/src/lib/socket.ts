@@ -16,10 +16,21 @@ export function createRoomSocket(): TypedSocket {
 }
 
 export function emitAck<T = void>(
-  exec: (ack: (res: AckResult<T>) => void) => void
+  exec: (ack: (res: AckResult<T>) => void) => void,
+  timeoutMs = 20_000
 ): Promise<T> {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('请求超时，请检查网络后重试'));
+    }, timeoutMs);
+
     exec((res) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       if (res.ok) {
         resolve(res.data);
       } else {

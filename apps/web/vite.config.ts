@@ -28,8 +28,7 @@ export default defineConfig({
           }
           if (
             id.includes('/socket.io-client/') ||
-            id.includes('/engine.io-client/') ||
-            id.includes('/qrcode/')
+            id.includes('/engine.io-client/')
           ) {
             return 'vendor-net';
           }

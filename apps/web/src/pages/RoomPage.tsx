@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   ArrowLeft,
@@ -38,24 +38,45 @@ import {
 } from '../lib/storage';
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { GamePicker } from '../components/GamePicker';
-import { QrInviteModal } from '../components/QrInviteModal';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
-import { BluffView } from '../games/BluffView';
-import { NumberBombView } from '../games/NumberBombView';
-import { PartyToolboxView } from '../games/PartyToolboxView';
-import { TruthOrDareView } from '../games/TruthOrDareView';
-import { TurtleSoupView, type ActiveStreamState } from '../games/TurtleSoupView';
-import { UndercoverView } from '../games/UndercoverView';
+import type { ActiveStreamState, StreamListener } from '../games/TurtleSoupView';
+
+const QrInviteModal = lazy(() =>
+  import('../components/QrInviteModal').then((m) => ({ default: m.QrInviteModal }))
+);
+const BluffView = lazy(() =>
+  import('../games/BluffView').then((m) => ({ default: m.BluffView }))
+);
+const NumberBombView = lazy(() =>
+  import('../games/NumberBombView').then((m) => ({ default: m.NumberBombView }))
+);
+const PartyToolboxView = lazy(() =>
+  import('../games/PartyToolboxView').then((m) => ({ default: m.PartyToolboxView }))
+);
+const TruthOrDareView = lazy(() =>
+  import('../games/TruthOrDareView').then((m) => ({ default: m.TruthOrDareView }))
+);
+const TurtleSoupView = lazy(() =>
+  import('../games/TurtleSoupView').then((m) => ({ default: m.TurtleSoupView }))
+);
+const UndercoverView = lazy(() =>
+  import('../games/UndercoverView').then((m) => ({ default: m.UndercoverView }))
+);
 
 export function RoomPage() {
   const { roomId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const inviteFromUrl = searchParams.get('invite') || undefined;
-  const showQrInitial = searchParams.get('showQr') === '1';
+  const initialInviteRef = useRef(searchParams.get('invite') || undefined);
+  const initialShowQrRef = useRef(searchParams.get('showQr') === '1');
+  const setSearchParamsRef = useRef(setSearchParams);
+  setSearchParamsRef.current = setSearchParams;
 
   const socketRef = useRef<TypedSocket | null>(null);
+  const streamListenersRef = useRef(new Set<StreamListener>());
+  const latestStreamRef = useRef<ActiveStreamState | null>(null);
+
   const [connected, setConnected] = useState(false);
   const [snapshot, setSnapshot] = useState<RoomPublicSnapshot | null>(null);
   const [joinError, setJoinError] = useState('');
@@ -63,11 +84,18 @@ export function RoomPage() {
   const [toast, setToast] = useState<{ level: string; message: string } | null>(null);
 
   const [games, setGames] = useState<GameCatalogItem[]>([]);
-  const [qrOpen, setQrOpen] = useState(showQrInitial);
+  const [qrOpen, setQrOpen] = useState(initialShowQrRef.current);
   const [switchModalOpen, setSwitchModalOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [mobileRosterOpen, setMobileRosterOpen] = useState(false);
-  const [streamState, setStreamState] = useState<ActiveStreamState | null>(null);
+
+  const subscribeStream = useCallback((listener: StreamListener) => {
+    streamListenersRef.current.add(listener);
+    listener(latestStreamRef.current);
+    return () => {
+      streamListenersRef.current.delete(listener);
+    };
+  }, []);
 
   const showToast = useCallback((level: string, message: string) => {
     setToast({ level, message });
@@ -93,13 +121,15 @@ export function RoomPage() {
     const performJoin = async () => {
       const savedToken = getRoomToken(roomId) ?? undefined;
       const profile = getSavedProfile();
+      const inviteCode = initialInviteRef.current;
+      const hadShowQr = initialShowQrRef.current;
       try {
         const res = await emitAck<JoinRoomSuccess>((ack) =>
           socket.emit(
             'room:join',
             {
               roomId,
-              inviteCode: inviteFromUrl,
+              inviteCode,
               reconnectToken: savedToken,
               name: profile?.name,
               avatar: profile?.avatar
@@ -111,13 +141,22 @@ export function RoomPage() {
         setSnapshot(res.snapshot);
         setJoinError('');
 
-        // 清理 URL 上的一次性参数，避免刷新时误触发
-        if (inviteFromUrl || showQrInitial) {
-          setSearchParams({}, { replace: true });
+        // 清理 URL 上的一次性参数，避免刷新时误触发或重建 Socket 连接
+        if (inviteCode || hadShowQr) {
+          initialInviteRef.current = undefined;
+          initialShowQrRef.current = false;
+          setSearchParamsRef.current({}, { replace: true });
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : '加入房间失败';
         setJoinError(msg);
+      }
+    };
+
+    const notifyStreamListeners = (next: ActiveStreamState | null) => {
+      latestStreamRef.current = next;
+      for (const listener of streamListenersRef.current) {
+        listener(next);
       }
     };
 
@@ -136,9 +175,9 @@ export function RoomPage() {
 
     socket.on('game:stream', (payload) => {
       if (payload.status === 'done') {
-        setStreamState(null);
+        notifyStreamListeners(null);
       } else {
-        setStreamState({
+        notifyStreamListeners({
           streamId: payload.streamId,
           label: payload.label,
           text: payload.text,
@@ -180,10 +219,11 @@ export function RoomPage() {
     return () => {
       document.removeEventListener('visibilitychange', handleWakeReconnect);
       window.removeEventListener('online', handleOnline);
+      notifyStreamListeners(null);
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [roomId, inviteFromUrl, showQrInitial, setSearchParams, showToast]);
+  }, [roomId, showToast]);
 
   const currentGameCatalog = useMemo(
     () => games.find((g) => g.meta.id === snapshot?.gameId),
@@ -581,87 +621,98 @@ export function RoomPage() {
             </section>
           ) : (
             <section className="space-y-4">
-              {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'undercover' && (
-                <UndercoverView
-                  state={snapshot.gameState as UndercoverClientState}
-                  players={snapshot.players}
-                  selfPlayerId={snapshot.selfPlayerId}
-                  isAdmin={isAdmin}
-                  onAction={(type, payload) =>
-                    void runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                  }
-                  onRestart={() =>
-                    void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                  }
-                />
-              )}
+              <Suspense
+                fallback={
+                  <div
+                    className="cyber-card rounded-3xl p-6 text-center text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    正在加载游戏视图...
+                  </div>
+                }
+              >
+                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'undercover' && (
+                  <UndercoverView
+                    state={snapshot.gameState as UndercoverClientState}
+                    players={snapshot.players}
+                    selfPlayerId={snapshot.selfPlayerId}
+                    isAdmin={isAdmin}
+                    onAction={(type, payload) =>
+                      void runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+                    }
+                    onRestart={() =>
+                      void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                    }
+                  />
+                )}
 
-              {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'turtle-soup' && (
-                <TurtleSoupView
-                  state={snapshot.gameState as TurtleSoupClientState}
-                  players={snapshot.players}
-                  isAdmin={isAdmin}
-                  streamState={streamState}
-                  onAction={(type, payload) =>
-                    runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                  }
-                  onRestart={() =>
-                    void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                  }
-                />
-              )}
+                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'turtle-soup' && (
+                  <TurtleSoupView
+                    state={snapshot.gameState as TurtleSoupClientState}
+                    players={snapshot.players}
+                    isAdmin={isAdmin}
+                    subscribeStream={subscribeStream}
+                    onAction={(type, payload) =>
+                      runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+                    }
+                    onRestart={() =>
+                      void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                    }
+                  />
+                )}
 
-              {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'bluff' && (
-                <BluffView
-                  state={snapshot.gameState as BluffClientState}
-                  players={snapshot.players}
-                  isAdmin={isAdmin}
-                  onAction={(type, payload) =>
-                    runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                  }
-                  onRestart={() =>
-                    void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                  }
-                />
-              )}
+                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'bluff' && (
+                  <BluffView
+                    state={snapshot.gameState as BluffClientState}
+                    players={snapshot.players}
+                    isAdmin={isAdmin}
+                    onAction={(type, payload) =>
+                      runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+                    }
+                    onRestart={() =>
+                      void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                    }
+                  />
+                )}
 
-              {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'number-bomb' && (
-                <NumberBombView
-                  state={snapshot.gameState as NumberBombClientState}
-                  players={snapshot.players}
-                  selfPlayerId={snapshot.selfPlayerId}
-                  isAdmin={isAdmin}
-                  onAction={(type, payload) =>
-                    runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                  }
-                  onRestart={() =>
-                    void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                  }
-                />
-              )}
+                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'number-bomb' && (
+                  <NumberBombView
+                    state={snapshot.gameState as NumberBombClientState}
+                    players={snapshot.players}
+                    selfPlayerId={snapshot.selfPlayerId}
+                    isAdmin={isAdmin}
+                    onAction={(type, payload) =>
+                      runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+                    }
+                    onRestart={() =>
+                      void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                    }
+                  />
+                )}
 
-              {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'truth-or-dare' && (
-                <TruthOrDareView
-                  state={snapshot.gameState as TruthOrDareClientState}
-                  players={snapshot.players}
-                  selfPlayerId={snapshot.selfPlayerId}
-                  isAdmin={isAdmin}
-                  onAction={(type, payload) =>
-                    runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                  }
-                />
-              )}
+                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'truth-or-dare' && (
+                  <TruthOrDareView
+                    state={snapshot.gameState as TruthOrDareClientState}
+                    players={snapshot.players}
+                    selfPlayerId={snapshot.selfPlayerId}
+                    isAdmin={isAdmin}
+                    onAction={(type, payload) =>
+                      runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+                    }
+                  />
+                )}
 
-              {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'party-toolbox' && (
-                <PartyToolboxView
-                  state={snapshot.gameState as PartyToolboxClientState}
-                  players={snapshot.players}
-                  isAdmin={isAdmin}
-                  onAction={(type, payload) =>
-                    runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                  }
-                />
-              )}
+                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'party-toolbox' && (
+                  <PartyToolboxView
+                    state={snapshot.gameState as PartyToolboxClientState}
+                    players={snapshot.players}
+                    isAdmin={isAdmin}
+                    onAction={(type, payload) =>
+                      runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+                    }
+                  />
+                )}
+              </Suspense>
 
               {isAdmin && (
                 <div className="flex flex-col xs:flex-row gap-2 fold:hidden">
@@ -691,23 +742,25 @@ export function RoomPage() {
       </div>
 
       {/* 邀请二维码弹窗 */}
-      {isAdmin && snapshot.inviteCode && (
-        <QrInviteModal
-          open={qrOpen}
-          onClose={() => setQrOpen(false)}
-          inviteCode={snapshot.inviteCode}
-          locked={snapshot.locked}
-          onToggleLock={() =>
-            void runSocketCommand((s, ack) =>
-              s.emit('room:toggle-lock', { locked: !snapshot.locked }, ack)
-            )
-          }
-          onResetInvite={() =>
-            void runSocketCommand<{ inviteCode: string }>((s, ack) =>
-              s.emit('room:reset-invite', ack)
-            )
-          }
-        />
+      {isAdmin && snapshot.inviteCode && qrOpen && (
+        <Suspense fallback={null}>
+          <QrInviteModal
+            open={qrOpen}
+            onClose={() => setQrOpen(false)}
+            inviteCode={snapshot.inviteCode}
+            locked={snapshot.locked}
+            onToggleLock={() =>
+              void runSocketCommand((s, ack) =>
+                s.emit('room:toggle-lock', { locked: !snapshot.locked }, ack)
+              )
+            }
+            onResetInvite={() =>
+              void runSocketCommand<{ inviteCode: string }>((s, ack) =>
+                s.emit('room:reset-invite', ack)
+              )
+            }
+          />
+        </Suspense>
       )}
 
       {/* 房内切换游戏弹窗 */}

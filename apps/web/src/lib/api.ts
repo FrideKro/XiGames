@@ -67,9 +67,18 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     }
   });
 
-  const data = (await res.json()) as T & { error?: string };
+  let data: (T & { error?: string }) | null = null;
+  try {
+    data = (await res.json()) as T & { error?: string };
+  } catch {
+    data = null;
+  }
+
   if (!res.ok) {
-    throw new Error(data.error || `请求失败 (${res.status})`);
+    throw new Error(data?.error || `请求失败 (${res.status})`);
+  }
+  if (data === null) {
+    throw new Error(`响应解析失败 (${res.status})`);
   }
   return data;
 }
