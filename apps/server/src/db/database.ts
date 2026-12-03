@@ -11,6 +11,7 @@ export class AppDatabase {
       mkdirSync(path.dirname(resolved), { recursive: true });
       this.db = new DatabaseSync(resolved);
       this.db.exec('PRAGMA journal_mode = WAL;');
+      this.db.exec('PRAGMA synchronous = NORMAL;');
       this.db.exec('PRAGMA busy_timeout = 5000;');
     } else {
       this.db = new DatabaseSync(':memory:');
@@ -33,6 +34,7 @@ export class AppDatabase {
         UNIQUE(civilian_word, undercover_word)
       );
       CREATE INDEX IF NOT EXISTS idx_word_pairs_theme ON word_pairs(theme);
+      CREATE INDEX IF NOT EXISTS idx_word_pairs_used ON word_pairs(used_count, id);
 
       CREATE TABLE IF NOT EXISTS turtle_soups (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,6 +48,8 @@ export class AppDatabase {
         created_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_turtle_soups_genre ON turtle_soups(genre);
+      CREATE INDEX IF NOT EXISTS idx_turtle_soups_genre_used ON turtle_soups(genre, used_count, id);
+      CREATE INDEX IF NOT EXISTS idx_turtle_soups_used ON turtle_soups(used_count, id);
 
       CREATE TABLE IF NOT EXISTS bluff_questions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,6 +62,8 @@ export class AppDatabase {
         created_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_bluff_questions_type ON bluff_questions(question_type);
+      CREATE INDEX IF NOT EXISTS idx_bluff_questions_type_used ON bluff_questions(question_type, used_count, id);
+      CREATE INDEX IF NOT EXISTS idx_bluff_questions_used ON bluff_questions(used_count, id);
 
       CREATE TABLE IF NOT EXISTS truth_or_dare_prompts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,6 +76,14 @@ export class AppDatabase {
         created_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_tod_lookup ON truth_or_dare_prompts(choice, relation, intensity);
+      CREATE INDEX IF NOT EXISTS idx_tod_lookup_used ON truth_or_dare_prompts(choice, relation, intensity, used_count, id);
+      CREATE INDEX IF NOT EXISTS idx_tod_choice_used ON truth_or_dare_prompts(choice, used_count, id);
+
+      CREATE TABLE IF NOT EXISTS revoked_admin_tokens (
+        token_hash TEXT PRIMARY KEY,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_revoked_admin_tokens_exp ON revoked_admin_tokens(expires_at);
     `);
   }
 

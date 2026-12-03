@@ -17,7 +17,10 @@ interface BluffQuestionRow {
   real_answer: string;
   question_type: string;
   source: string;
+  used_count: number;
 }
+
+const MAX_AI_ROWS = 2000;
 
 function mapRow(row: BluffQuestionRow): BluffQuestionRecord {
   return {
@@ -30,11 +33,80 @@ function mapRow(row: BluffQuestionRow): BluffQuestionRecord {
   };
 }
 
+function shuffleWithinUsedTiers<T extends { used_count: number }>(rows: T[]): T[] {
+  const result: T[] = [];
+  let i = 0;
+  while (i < rows.length) {
+    const tierUsed = rows[i]!.used_count;
+    let j = i + 1;
+    while (j < rows.length && rows[j]!.used_count === tierUsed) {
+      j += 1;
+    }
+    const slice = rows.slice(i, j);
+    for (let k = slice.length - 1; k > 0; k -= 1) {
+      const swapIdx = Math.floor(Math.random() * (k + 1));
+      const tmp = slice[k]!;
+      slice[k] = slice[swapIdx]!;
+      slice[swapIdx] = tmp;
+    }
+    result.push(...slice);
+    i = j;
+  }
+  return result;
+}
+
+type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
+
 export class BluffQuestionRepo {
   private readonly database: AppDatabase;
+  private readonly selectByTypeStmt: PreparedStmt;
+  private readonly selectAllStmt: PreparedStmt;
+  private readonly incUsedStmt: PreparedStmt;
+  private readonly insertAiStmt: PreparedStmt;
+  private readonly pruneAiStmt: PreparedStmt;
+  private readonly statsStmt: PreparedStmt;
 
   constructor(database: AppDatabase) {
     this.database = database;
+    const db = database.db;
+    this.selectByTypeStmt = db.prepare(
+      `SELECT id, prompt_title, question, real_answer, question_type, source, used_count
+       FROM bluff_questions
+       WHERE question_type = ?
+       ORDER BY used_count ASC, id ASC
+       LIMIT ?`
+    );
+    this.selectAllStmt = db.prepare(
+      `SELECT id, prompt_title, question, real_answer, question_type, source, used_count
+       FROM bluff_questions
+       ORDER BY used_count ASC, id ASC
+       LIMIT ?`
+    );
+    this.incUsedStmt = db.prepare('UPDATE bluff_questions SET used_count = used_count + 1 WHERE id = ?');
+    this.insertAiStmt = db.prepare(
+      `INSERT OR IGNORE INTO bluff_questions (
+        prompt_title,
+        question,
+        real_answer,
+        question_type,
+        source,
+        used_count,
+        created_at
+      ) VALUES (?, ?, ?, ?, 'ai', 1, ?)`
+    );
+    this.pruneAiStmt = db.prepare(
+      `DELETE FROM bluff_questions
+       WHERE id IN (
+         SELECT id FROM bluff_questions WHERE source = 'ai' ORDER BY created_at DESC LIMIT -1 OFFSET ?
+       )`
+    );
+    this.statsStmt = db.prepare(
+      `SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN source = 'builtin' THEN 1 ELSE 0 END) AS builtin_count,
+        SUM(CASE WHEN source = 'ai' THEN 1 ELSE 0 END) AS ai_count
+      FROM bluff_questions`
+    );
   }
 
   pickQuestions(params: {
@@ -43,24 +115,20 @@ export class BluffQuestionRepo {
     excludeQuestions?: Set<string>;
   }): BluffQuestionRecord[] {
     const exclude = params.excludeQuestions ?? new Set<string>();
-    const rows = this.database.db
-      .prepare(
-        `SELECT id, prompt_title, question, real_answer, question_type, source
-         FROM bluff_questions
-         ORDER BY used_count ASC, RANDOM()`
-      )
-      .all() as unknown as BluffQuestionRow[];
+    const limit = Math.min(300, Math.max(48, exclude.size + params.count + 32));
 
-    if (rows.length === 0) return [];
-
-    const typeMatch = (r: BluffQuestionRow) =>
-      params.questionType === 'mixed' || r.question_type === params.questionType;
+    const typeRows =
+      params.questionType !== 'mixed'
+        ? shuffleWithinUsedTiers(
+            this.selectByTypeStmt.all(params.questionType, limit) as unknown as BluffQuestionRow[]
+          )
+        : [];
 
     const pickedRows: BluffQuestionRow[] = [];
     const pickedQuestions = new Set<string>();
 
-    const tryCollect = (predicate: (r: BluffQuestionRow) => boolean) => {
-      for (const row of rows) {
+    const tryCollect = (source: BluffQuestionRow[], predicate: (r: BluffQuestionRow) => boolean) => {
+      for (const row of source) {
         if (pickedRows.length >= params.count) break;
         if (pickedQuestions.has(row.question)) continue;
         if (predicate(row)) {
@@ -70,16 +138,36 @@ export class BluffQuestionRepo {
       }
     };
 
-    tryCollect((r) => typeMatch(r) && !exclude.has(r.question));
-    tryCollect((r) => !exclude.has(r.question));
-    tryCollect((r) => typeMatch(r));
-    tryCollect(() => true);
+    if (typeRows.length > 0) {
+      tryCollect(typeRows, (r) => !exclude.has(r.question));
+    }
 
-    const updateStmt = this.database.db.prepare(
-      'UPDATE bluff_questions SET used_count = used_count + 1 WHERE id = ?'
-    );
-    for (const r of pickedRows) {
-      updateStmt.run(r.id);
+    if (pickedRows.length < params.count) {
+      const allRows = shuffleWithinUsedTiers(
+        this.selectAllStmt.all(limit) as unknown as BluffQuestionRow[]
+      );
+      if (allRows.length === 0 && typeRows.length === 0) return [];
+      const typeMatch = (r: BluffQuestionRow) =>
+        params.questionType === 'mixed' || r.question_type === params.questionType;
+
+      tryCollect(allRows, (r) => typeMatch(r) && !exclude.has(r.question));
+      tryCollect(allRows, (r) => !exclude.has(r.question));
+      tryCollect(typeRows, () => true);
+      tryCollect(allRows, (r) => typeMatch(r));
+      tryCollect(allRows, () => true);
+    }
+
+    if (pickedRows.length > 0) {
+      this.database.db.exec('BEGIN IMMEDIATE');
+      try {
+        for (const r of pickedRows) {
+          this.incUsedStmt.run(r.id);
+        }
+        this.database.db.exec('COMMIT');
+      } catch (err) {
+        this.database.db.exec('ROLLBACK');
+        throw err;
+      }
     }
 
     return pickedRows.map(mapRow);
@@ -91,38 +179,22 @@ export class BluffQuestionRepo {
     realAnswer: string;
     questionType: BluffQuestionCategory;
   }): boolean {
-    const res = this.database.db
-      .prepare(
-        `INSERT OR IGNORE INTO bluff_questions (
-          prompt_title,
-          question,
-          real_answer,
-          question_type,
-          source,
-          used_count,
-          created_at
-        ) VALUES (?, ?, ?, ?, 'ai', 1, ?)`
-      )
-      .run(
-        params.promptTitle.trim(),
-        params.question.trim(),
-        params.realAnswer.trim(),
-        params.questionType,
-        Date.now()
-      );
-    return Number(res.changes ?? 0) > 0;
+    const res = this.insertAiStmt.run(
+      params.promptTitle.trim(),
+      params.question.trim(),
+      params.realAnswer.trim(),
+      params.questionType,
+      Date.now()
+    );
+    const inserted = Number(res.changes ?? 0) > 0;
+    if (inserted) {
+      this.pruneAiStmt.run(MAX_AI_ROWS);
+    }
+    return inserted;
   }
 
   getStats(): { total: number; builtinCount: number; aiCount: number } {
-    const row = this.database.db
-      .prepare(
-        `SELECT
-          COUNT(*) AS total,
-          SUM(CASE WHEN source = 'builtin' THEN 1 ELSE 0 END) AS builtin_count,
-          SUM(CASE WHEN source = 'ai' THEN 1 ELSE 0 END) AS ai_count
-        FROM bluff_questions`
-      )
-      .get() as unknown as {
+    const row = this.statsStmt.get() as unknown as {
       total: number | null;
       builtin_count: number | null;
       ai_count: number | null;

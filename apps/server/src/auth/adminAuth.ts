@@ -1,12 +1,14 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyRequest } from 'fastify';
 import type { ServerEnv } from '../config/env.js';
+import type { AppDatabase } from '../db/database.js';
 
 export const ADMIN_COOKIE_NAME = 'xigames_admin';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const LOCK_DURATION_MS = 5 * 60 * 1000;
 const MAX_FAILURES = 10;
+const MAX_GLOBAL_FAILURES = 40;
 const MAX_ATTEMPT_ENTRIES = 10_000;
 const MAX_REVOKED_TOKENS = 1000;
 const COMPARE_KEY = randomBytes(32);
@@ -29,7 +31,7 @@ function constantTimeEquals(a: string, b: string): boolean {
 }
 
 export function parseCookieHeader(header: string | undefined): Record<string, string> {
-  const result: Record<string, string> = {};
+  const result = Object.create(null) as Record<string, string>;
   if (!header) {
     return result;
   }
@@ -47,13 +49,31 @@ export function parseCookieHeader(header: string | undefined): Record<string, st
   return result;
 }
 
+type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
+
 export class AdminAuthService {
   private readonly env: ServerEnv;
   private readonly attempts = new Map<string, LoginAttemptRecord>();
+  private globalAttempt: LoginAttemptRecord = { failures: 0, windowStart: 0, lockedUntil: 0 };
   private readonly revokedTokenHashes = new Map<string, number>();
+  private readonly insertRevokedStmt?: PreparedStmt;
+  private readonly selectRevokedStmt?: PreparedStmt;
+  private readonly deleteExpiredRevokedStmt?: PreparedStmt;
 
-  constructor(env: ServerEnv) {
+  constructor(env: ServerEnv, database?: AppDatabase) {
     this.env = env;
+    if (database) {
+      const db = database.db;
+      this.insertRevokedStmt = db.prepare(
+        'INSERT OR REPLACE INTO revoked_admin_tokens (token_hash, expires_at) VALUES (?, ?)'
+      );
+      this.selectRevokedStmt = db.prepare(
+        'SELECT expires_at FROM revoked_admin_tokens WHERE token_hash = ?'
+      );
+      this.deleteExpiredRevokedStmt = db.prepare(
+        'DELETE FROM revoked_admin_tokens WHERE expires_at <= ?'
+      );
+    }
   }
 
   private signPayload(encodedPayload: string): string {
@@ -70,6 +90,14 @@ export class AdminAuthService {
     for (const [ip, rec] of this.attempts) {
       if (now - rec.windowStart > RATE_WINDOW_MS && rec.lockedUntil <= now) {
         this.attempts.delete(ip);
+      }
+    }
+    if (this.attempts.size >= MAX_ATTEMPT_ENTRIES) {
+      for (const [ip, rec] of this.attempts) {
+        if (rec.lockedUntil <= now) {
+          this.attempts.delete(ip);
+          if (this.attempts.size < MAX_ATTEMPT_ENTRIES) break;
+        }
       }
     }
     while (this.attempts.size >= MAX_ATTEMPT_ENTRIES) {
@@ -90,6 +118,7 @@ export class AdminAuthService {
       if (!oldestKey) break;
       this.revokedTokenHashes.delete(oldestKey);
     }
+    this.deleteExpiredRevokedStmt?.run(now);
   }
 
   getCookieSecureFlag(): boolean {
@@ -109,6 +138,13 @@ export class AdminAuthService {
   }
 
   checkRateLimit(ip: string, now = Date.now()): { allowed: boolean; retryAfterSec?: number } {
+    if (this.globalAttempt.lockedUntil > now) {
+      return {
+        allowed: false,
+        retryAfterSec: Math.ceil((this.globalAttempt.lockedUntil - now) / 1000)
+      };
+    }
+
     const record = this.attempts.get(ip);
     if (!record) {
       return { allowed: true };
@@ -127,6 +163,17 @@ export class AdminAuthService {
   }
 
   recordFailure(ip: string, now = Date.now()): void {
+    if (this.globalAttempt.windowStart === 0 || now - this.globalAttempt.windowStart > RATE_WINDOW_MS) {
+      this.globalAttempt = { failures: 1, windowStart: now, lockedUntil: 0 };
+    } else {
+      const globalFailures = this.globalAttempt.failures + 1;
+      this.globalAttempt = {
+        failures: globalFailures,
+        windowStart: this.globalAttempt.windowStart,
+        lockedUntil: globalFailures >= MAX_GLOBAL_FAILURES ? now + LOCK_DURATION_MS : 0
+      };
+    }
+
     const existing = this.attempts.get(ip);
     if (!existing || now - existing.windowStart > RATE_WINDOW_MS) {
       if (!existing && this.attempts.size >= MAX_ATTEMPT_ENTRIES) {
@@ -180,12 +227,38 @@ export class AdminAuthService {
         exp?: number;
       };
       if (typeof payload.exp === 'number' && payload.exp > now) {
+        const tokenHash = this.hashToken(token);
         this.pruneRevokedTokens(now);
-        this.revokedTokenHashes.set(this.hashToken(token), payload.exp);
+        this.revokedTokenHashes.set(tokenHash, payload.exp);
+        this.insertRevokedStmt?.run(tokenHash, payload.exp);
       }
     } catch {
       // ignore invalid token
     }
+  }
+
+  private isTokenRevoked(tokenHash: string, now: number): boolean {
+    const revokedExp = this.revokedTokenHashes.get(tokenHash);
+    if (revokedExp !== undefined) {
+      if (revokedExp > now) {
+        return true;
+      }
+      this.revokedTokenHashes.delete(tokenHash);
+    }
+
+    if (this.selectRevokedStmt) {
+      const row = this.selectRevokedStmt.get(tokenHash) as unknown as
+        | { expires_at: number }
+        | undefined;
+      if (row) {
+        if (row.expires_at > now) {
+          this.revokedTokenHashes.set(tokenHash, row.expires_at);
+          return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   verifySessionToken(token: string | undefined, now = Date.now()): { valid: boolean; username?: string } {
@@ -204,13 +277,8 @@ export class AdminAuthService {
       return { valid: false };
     }
 
-    const tokenHash = this.hashToken(token);
-    const revokedExp = this.revokedTokenHashes.get(tokenHash);
-    if (revokedExp !== undefined) {
-      if (revokedExp > now) {
-        return { valid: false };
-      }
-      this.revokedTokenHashes.delete(tokenHash);
+    if (this.isTokenRevoked(this.hashToken(token), now)) {
+      return { valid: false };
     }
 
     try {

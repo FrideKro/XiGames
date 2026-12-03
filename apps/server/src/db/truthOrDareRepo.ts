@@ -21,7 +21,10 @@ interface TruthOrDareRow {
   intensity: string;
   content: string;
   source: string;
+  used_count: number;
 }
+
+const MAX_AI_ROWS = 2000;
 
 function mapRow(row: TruthOrDareRow): TruthOrDarePromptRecord {
   const relation: TruthOrDareRelation =
@@ -38,11 +41,69 @@ function mapRow(row: TruthOrDareRow): TruthOrDarePromptRecord {
   };
 }
 
+function pickFromMinUsedTier<T extends { used_count: number }>(candidates: T[]): T | null {
+  if (candidates.length === 0) return null;
+  const minUsed = candidates[0]!.used_count;
+  let tierEnd = 1;
+  while (tierEnd < candidates.length && candidates[tierEnd]!.used_count === minUsed) {
+    tierEnd += 1;
+  }
+  return candidates[Math.floor(Math.random() * tierEnd)] ?? candidates[0]!;
+}
+
+type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
+
 export class TruthOrDareRepo {
-  private readonly database: AppDatabase;
+  private readonly selectExactStmt: PreparedStmt;
+  private readonly selectByChoiceStmt: PreparedStmt;
+  private readonly incUsedStmt: PreparedStmt;
+  private readonly insertAiStmt: PreparedStmt;
+  private readonly pruneAiStmt: PreparedStmt;
+  private readonly statsStmt: PreparedStmt;
 
   constructor(database: AppDatabase) {
-    this.database = database;
+    const db = database.db;
+    this.selectExactStmt = db.prepare(
+      `SELECT id, choice, relation, intensity, content, source, used_count
+       FROM truth_or_dare_prompts
+       WHERE choice = ? AND relation = ? AND intensity = ?
+       ORDER BY used_count ASC, id ASC
+       LIMIT ?`
+    );
+    this.selectByChoiceStmt = db.prepare(
+      `SELECT id, choice, relation, intensity, content, source, used_count
+       FROM truth_or_dare_prompts
+       WHERE choice = ?
+       ORDER BY used_count ASC, id ASC
+       LIMIT ?`
+    );
+    this.incUsedStmt = db.prepare(
+      'UPDATE truth_or_dare_prompts SET used_count = used_count + 1 WHERE id = ?'
+    );
+    this.insertAiStmt = db.prepare(
+      `INSERT OR IGNORE INTO truth_or_dare_prompts (
+        choice,
+        relation,
+        intensity,
+        content,
+        source,
+        used_count,
+        created_at
+      ) VALUES (?, ?, ?, ?, 'ai', 1, ?)`
+    );
+    this.pruneAiStmt = db.prepare(
+      `DELETE FROM truth_or_dare_prompts
+       WHERE id IN (
+         SELECT id FROM truth_or_dare_prompts WHERE source = 'ai' ORDER BY created_at DESC LIMIT -1 OFFSET ?
+       )`
+    );
+    this.statsStmt = db.prepare(
+      `SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN source = 'builtin' THEN 1 ELSE 0 END) AS builtin_count,
+        SUM(CASE WHEN source = 'ai' THEN 1 ELSE 0 END) AS ai_count
+      FROM truth_or_dare_prompts`
+    );
   }
 
   pickPrompt(params: {
@@ -52,30 +113,35 @@ export class TruthOrDareRepo {
     excludeContents?: Set<string>;
   }): TruthOrDarePromptRecord {
     const exclude = params.excludeContents ?? new Set<string>();
-    const rows = this.database.db
-      .prepare(
-        `SELECT id, choice, relation, intensity, content, source
-         FROM truth_or_dare_prompts
-         WHERE choice = ?
-         ORDER BY used_count ASC, RANDOM()`
-      )
-      .all(params.choice) as unknown as TruthOrDareRow[];
+    const limit = Math.min(300, Math.max(48, exclude.size + 32));
 
-    const candidates = [
-      rows.find(
-        (r) =>
-          r.relation === params.relation &&
-          r.intensity === params.intensity &&
-          !exclude.has(r.content)
-      ),
-      rows.find((r) => r.relation === params.relation && !exclude.has(r.content)),
-      rows.find((r) => r.intensity === params.intensity && !exclude.has(r.content)),
-      rows.find((r) => !exclude.has(r.content)),
-      rows.find((r) => r.relation === params.relation && r.intensity === params.intensity),
-      rows[0]
-    ];
+    const exactRows = this.selectExactStmt.all(
+      params.choice,
+      params.relation,
+      params.intensity,
+      limit
+    ) as unknown as TruthOrDareRow[];
 
-    const picked = candidates.find((c): c is TruthOrDareRow => Boolean(c));
+    let picked = pickFromMinUsedTier(exactRows.filter((r) => !exclude.has(r.content)));
+
+    if (!picked) {
+      const choiceRows = this.selectByChoiceStmt.all(
+        params.choice,
+        limit
+      ) as unknown as TruthOrDareRow[];
+
+      picked =
+        pickFromMinUsedTier(
+          choiceRows.filter((r) => r.relation === params.relation && !exclude.has(r.content))
+        ) ??
+        pickFromMinUsedTier(
+          choiceRows.filter((r) => r.intensity === params.intensity && !exclude.has(r.content))
+        ) ??
+        pickFromMinUsedTier(choiceRows.filter((r) => !exclude.has(r.content))) ??
+        pickFromMinUsedTier(exactRows) ??
+        pickFromMinUsedTier(choiceRows);
+    }
+
     if (!picked) {
       return {
         id: 0,
@@ -90,10 +156,7 @@ export class TruthOrDareRepo {
       };
     }
 
-    this.database.db
-      .prepare('UPDATE truth_or_dare_prompts SET used_count = used_count + 1 WHERE id = ?')
-      .run(picked.id);
-
+    this.incUsedStmt.run(picked.id);
     return mapRow(picked);
   }
 
@@ -103,32 +166,22 @@ export class TruthOrDareRepo {
     intensity: TruthOrDareIntensity;
     content: string;
   }): boolean {
-    const res = this.database.db
-      .prepare(
-        `INSERT OR IGNORE INTO truth_or_dare_prompts (
-          choice,
-          relation,
-          intensity,
-          content,
-          source,
-          used_count,
-          created_at
-        ) VALUES (?, ?, ?, ?, 'ai', 1, ?)`
-      )
-      .run(params.choice, params.relation, params.intensity, params.content.trim(), Date.now());
-    return Number(res.changes ?? 0) > 0;
+    const res = this.insertAiStmt.run(
+      params.choice,
+      params.relation,
+      params.intensity,
+      params.content.trim(),
+      Date.now()
+    );
+    const inserted = Number(res.changes ?? 0) > 0;
+    if (inserted) {
+      this.pruneAiStmt.run(MAX_AI_ROWS);
+    }
+    return inserted;
   }
 
   getStats(): { total: number; builtinCount: number; aiCount: number } {
-    const row = this.database.db
-      .prepare(
-        `SELECT
-          COUNT(*) AS total,
-          SUM(CASE WHEN source = 'builtin' THEN 1 ELSE 0 END) AS builtin_count,
-          SUM(CASE WHEN source = 'ai' THEN 1 ELSE 0 END) AS ai_count
-        FROM truth_or_dare_prompts`
-      )
-      .get() as unknown as {
+    const row = this.statsStmt.get() as unknown as {
       total: number | null;
       builtin_count: number | null;
       ai_count: number | null;
