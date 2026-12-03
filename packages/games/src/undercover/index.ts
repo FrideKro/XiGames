@@ -617,14 +617,15 @@ export const undercoverModule: GameModule<
         if (context.playerId !== state.pendingBlankPlayerId) {
           return { state, toast: { level: 'warn', message: '仅当前出局的白板可提交猜词' } };
         }
-        const guess =
+        const rawGuess =
           action.payload && typeof action.payload === 'object'
             ? String((action.payload as { guess?: unknown }).guess ?? '').trim()
             : '';
 
-        if (!guess) {
+        if (!rawGuess) {
           return { state, toast: { level: 'warn', message: '请输入你猜测的平民词' } };
         }
+        const guess = rawGuess.slice(0, 32);
 
         const correct = guess.toLowerCase() === state.civilianWord.trim().toLowerCase();
         const updatedHistory = [...state.history];

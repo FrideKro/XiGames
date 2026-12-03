@@ -250,7 +250,12 @@ export const truthOrDareModule: GameModule<
       }
 
       case 'set-prompt': {
+        if (!state.selectedPlayerId) return { state };
         const p = (action.payload ?? {}) as Record<string, unknown>;
+        const isReroll = Boolean(p.isReroll);
+        if (isReroll ? state.stage !== 'prompt' : state.stage !== 'choosing') {
+          return { state };
+        }
         const choice: TruthOrDareChoice = p.choice === 'dare' ? 'dare' : 'truth';
         const text = typeof p.text === 'string' ? p.text.trim() : '';
         if (!text) return { state };
@@ -262,7 +267,6 @@ export const truthOrDareModule: GameModule<
         const intensity: TruthOrDareIntensity = p.intensity === 'spicy' ? 'spicy' : 'mild';
         const origin: TruthOrDareOrigin =
           p.origin === 'ai' || p.origin === 'ai-fallback' ? p.origin : 'builtin';
-        const isReroll = Boolean(p.isReroll);
 
         return {
           state: {
