@@ -15,3 +15,9 @@ services:
       - "127.0.0.1:${PORT:-3000}:3000"
     volumes:
       - ./data:/app/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    mem_limit: 512m

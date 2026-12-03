@@ -18,7 +18,7 @@ cp .env.example .env
 | :--- | :--- | :--- |
 | `NODE_ENV` | `production` | 生产环境固定为 `production`（Docker Compose 已内置） |
 | `PUBLIC_ORIGIN` | `https://games.example.com` | **生产建议强配**，用于校验跨域 Origin 白名单并准确生成邀请短链与二维码；生产环境管理员 Cookie 默认开启 `Secure`（仅当显式配置 `http://` 时关闭） |
-| `TRUST_PROXY` | `1`（或网关内网 IP） | 反向代理信任策略：`production` 默认 `1`（仅信最外层 1 跳代理，防伪造 `X-Forwarded-For`），也可显式设为网关服务器内网 IP / CIDR（逗号分隔） |
+| `TRUST_PROXY` | `1`（或网关内网 IP / CIDR） | 反向代理信任策略：`production` 默认 `1`（仅信最外层 1 跳代理，防伪造 `X-Forwarded-For`）；支持 `loopback`、`linklocal`、`uniquelocal`、内网 IP 或 CIDR（逗号分隔）。**若无反向代理直连公网，必须显式设置 `TRUST_PROXY=false`** |
 | `ADMIN_USERNAME` | `admin` | 管理员账号，默认 `admin` |
 | `ADMIN_PASSWORD` | `StrongPass!2026` | **生产环境必填**（长度 ≥ 8 且禁止示例占位密码），未设置或强度不足将拒绝启动 |
 | `ADMIN_SESSION_SECRET` | 32 位以上随机字符串 | 长度 ≥ 16（推荐 `openssl rand -hex 32`）；未设置、不足 16 位或使用示例占位符时每次重启将随机生成，导致已登录 Cookie 失效 |
@@ -42,7 +42,9 @@ mkdir -p data
 docker compose up -d --build
 ```
 
-默认仅监听 `127.0.0.1:3000`（推荐由宿主机 Nginx / Caddy 终结 HTTPS 后转发）
+默认仅监听 `127.0.0.1:3000`（推荐由宿主机 Nginx / Caddy 终结 HTTPS 后转发）。
+
+> **容器最小权限与隔离说明**：`Dockerfile` 运行阶段仅安装 `@xigames/server...` 生产依赖，并以非特权用户 `node` 运行；`/app` 代码与静态产物目录对运行用户保持只读，仅 `/app/data` 数据卷目录归属 `node` 可写。`docker-compose.yml` 默认启用 `cap_drop: ALL`、`no-new-privileges:true`、`pids_limit: 256` 与 `mem_limit: 512m`。
 
 ### 查看日志与健康状态
 

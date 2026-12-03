@@ -23,9 +23,9 @@ apps/server/src/
 
 | 模块 | 路径 | 职责与说明 |
 | ---- | ---- | ---------- |
-| 应用装配 | [src/app.ts](src/app.ts) | `createApp()`、HTTP/Socket 注册、异步 AI 协调、`WEB_DIST_DIR` 托管 |
-| 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 房间生命周期、换游戏不散房、断线重连、`buildSnapshotForPlayer` |
-| 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL、支持登出吊销）、15 分钟 10 次失败锁定 5 分钟 |
+| 应用装配 | [src/app.ts](src/app.ts) | `createApp()`、HTTP/Socket 注册（Zod 载荷校验与统一 `TRUST_PROXY` 匹配）、异步 AI 协调、零依赖 Brotli/Gzip 压缩、`WEB_DIST_DIR` 缓存托管 |
+| 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 房间生命周期（`ROOM_HARD_TTL_MS = 24h` 硬过期）、`sessionEpoch` 防异步 AI 竞态、有界去重 `Set`（上限 500）、`buildSnapshotForPlayer` |
+| 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL、SQLite 持久化登出吊销 `revoked_admin_tokens`）、IP（15 分钟 10 次）与全局（15 分钟 40 次）失败锁定 5 分钟 |
 | 环境配置 | [src/config/env.ts](src/config/env.ts) | `loadServerEnv()`，含 `TRUST_PROXY` 解析与生产口令护栏，支持测试期 `envOverrides` |
 | AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 卧底出词、海龟汤出题/流式裁判/猜底评分、瞎掰王/真心话出题 |
 | 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0/O/1/I/l`）与高熵重连令牌 |
@@ -56,12 +56,13 @@ apps/server/src/
 
 ## SQLite 表清单（`src/db/database.ts`）
 
-| 表名 | 索引 | 对应 Repo / Seed |
-| ---- | ---- | ---------------- |
-| `word_pairs` | `idx_word_pairs_theme` | `src/db/wordPairRepo.ts` / `src/db/seedUndercoverWords.ts` |
-| `turtle_soups` | `idx_turtle_soups_genre` | `src/db/turtleSoupRepo.ts` / `src/db/seedTurtleSoups.ts` |
-| `bluff_questions` | `idx_bluff_questions_type` | `src/db/bluffQuestionRepo.ts` / `src/db/seedBluffQuestions.ts` |
-| `truth_or_dare_prompts` | `idx_tod_lookup` | `src/db/truthOrDareRepo.ts` / `src/db/seedTruthOrDare.ts` |
+| 表名 | 索引 | 对应 Repo / Seed / 服务 |
+| ---- | ---- | ---------------------- |
+| `word_pairs` | `idx_word_pairs_theme`、`idx_word_pairs_used` | `src/db/wordPairRepo.ts` / `src/db/seedUndercoverWords.ts` |
+| `turtle_soups` | `idx_turtle_soups_genre`、`idx_turtle_soups_genre_used`、`idx_turtle_soups_used` | `src/db/turtleSoupRepo.ts` / `src/db/seedTurtleSoups.ts` |
+| `bluff_questions` | `idx_bluff_questions_type`、`idx_bluff_questions_type_used`、`idx_bluff_questions_used` | `src/db/bluffQuestionRepo.ts` / `src/db/seedBluffQuestions.ts` |
+| `truth_or_dare_prompts` | `idx_tod_lookup`、`idx_tod_lookup_used`、`idx_tod_choice_used` | `src/db/truthOrDareRepo.ts` / `src/db/seedTruthOrDare.ts` |
+| `revoked_admin_tokens` | `idx_revoked_admin_tokens_exp` | `src/auth/adminAuth.ts`（持久化已登出吊销的管理员令牌哈希与过期时间） |
 
 ## 常见开发任务
 
