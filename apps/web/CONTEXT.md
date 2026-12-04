@@ -27,6 +27,7 @@ apps/web/src/
 | `/admin/rooms` | [src/pages/admin/AdminRoomsPage.tsx](src/pages/admin/AdminRoomsPage.tsx) | 房间列表、词库统计概览与房间解散/进入 |
 | `/admin/create` | [src/pages/admin/CreateGameSelectPage.tsx](src/pages/admin/CreateGameSelectPage.tsx) | 建房第一步：选择游戏 |
 | `/admin/create/:gameId` | [src/pages/admin/CreateRoomConfigPage.tsx](src/pages/admin/CreateRoomConfigPage.tsx) | 建房第二步：房间参数配置与创建 |
+| `/admin/settings` | [src/pages/admin/AdminSettingsPage.tsx](src/pages/admin/AdminSettingsPage.tsx) | 站点设置（含隐藏站点开关） |
 | `/j/:code` | [src/pages/JoinPage.tsx](src/pages/JoinPage.tsx) | 校验 10 位邀请码、设置昵称/头像并入房 |
 | `/room/:roomId` | [src/pages/RoomPage.tsx](src/pages/RoomPage.tsx) | 大厅准备、房主控制面板、断线重连与游戏视图分发 |
 
@@ -39,6 +40,7 @@ apps/web/src/
 | `GamePicker` | [src/components/GamePicker.tsx](src/components/GamePicker.tsx) | 分类筛选与游戏卡片选择器 |
 | `QrInviteModal` | [src/components/QrInviteModal.tsx](src/components/QrInviteModal.tsx) | 邀请短链复制与二维码弹窗 |
 | `ThemeSwitcher` | [src/components/ThemeSwitcher.tsx](src/components/ThemeSwitcher.tsx) | 双主题切换控件（窄屏支持紧凑模式） |
+| `StealthLoginView` | [src/components/StealthLoginView.tsx](src/components/StealthLoginView.tsx) | 隐藏站点模式下的极简无信息登录界面 |
 | `FingerChooserPanel` | [src/components/FingerChooserPanel.tsx](src/components/FingerChooserPanel.tsx) | 多指触摸抽签面板（聚会工具箱使用） |
 | `LuckyWheel` | [src/components/LuckyWheel.tsx](src/components/LuckyWheel.tsx) | 幸运转盘组件（聚会工具箱使用） |
 
@@ -59,6 +61,7 @@ apps/web/src/
 - 实时连接：[src/lib/socket.ts](src/lib/socket.ts)（`createRoomSocket`、`emitAck`）
 - 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（主题、昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID）
 - 主题 Store：[src/stores/themeStore.ts](src/stores/themeStore.ts)（同步 `document.documentElement[data-theme]`）
+- 站点 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态与 `hideSite` 状态）
 - 样式与构建：[src/styles/themes.css](src/styles/themes.css)、[src/styles/index.css](src/styles/index.css)、[vite.config.ts](vite.config.ts)、[public/manifest.webmanifest](public/manifest.webmanifest)
 
 ## 常见开发任务

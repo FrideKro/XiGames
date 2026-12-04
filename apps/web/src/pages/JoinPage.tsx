@@ -10,10 +10,15 @@ import {
 import { api } from '../lib/api';
 import { getRoomToken, getSavedProfile, saveProfile } from '../lib/storage';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { useSiteStore } from '../stores/siteStore';
 
 export function JoinPage() {
   const { code = '' } = useParams();
   const navigate = useNavigate();
+  const siteInitialized = useSiteStore((s) => s.initialized);
+  const hideSite = useSiteStore((s) => s.hideSite);
+  const authenticated = useSiteStore((s) => s.authenticated);
+  const stealthActive = !siteInitialized || (hideSite && !authenticated);
 
   const savedProfile = getSavedProfile();
   const [name, setName] = useState(savedProfile?.name || generateRandomNickname());
@@ -63,12 +68,16 @@ export function JoinPage() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md fold:max-w-2xl lg:max-w-3xl flex-col safe-x safe-pt safe-pb">
       <header className="mb-4 sm:mb-6 flex items-center justify-between gap-2">
-        <Link to="/" className="inline-flex items-baseline gap-1.5 tracking-wide">
-          <span className="text-base">嘻游宝盒</span>
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            XiGames
-          </span>
-        </Link>
+        {stealthActive ? (
+          <div />
+        ) : (
+          <Link to="/" className="inline-flex items-baseline gap-1.5 tracking-wide">
+            <span className="text-base">嘻游宝盒</span>
+            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              XiGames
+            </span>
+          </Link>
+        )}
         <ThemeSwitcher />
       </header>
 
@@ -84,13 +93,15 @@ export function JoinPage() {
             <p className="mb-5 text-sm" style={{ color: 'var(--text-muted)' }}>
               {error || inviteInfo?.reason || '邀请链接无效或已作废'}
             </p>
-            <Link
-              to="/"
-              className="inline-block rounded-xl border px-4 py-2 text-sm"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-            >
-              返回首页
-            </Link>
+            {!stealthActive && (
+              <Link
+                to="/"
+                className="inline-block rounded-xl border px-4 py-2 text-sm"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                返回首页
+              </Link>
+            )}
           </div>
         ) : inviteInfo.locked ? (
           <div className="cyber-card mx-auto w-full max-w-md rounded-3xl p-6 text-center">

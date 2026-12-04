@@ -1,6 +1,8 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { lazy, Suspense, useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router';
+import { StealthLoginView } from './components/StealthLoginView';
 import { HomePage } from './pages/HomePage';
+import { useSiteStore } from './stores/siteStore';
 
 const AdminLayout = lazy(() =>
   import('./pages/admin/AdminLayout').then((m) => ({ default: m.AdminLayout }))
@@ -11,6 +13,9 @@ const AdminIndexRedirect = lazy(() =>
 const AdminRoomsPage = lazy(() =>
   import('./pages/admin/AdminRoomsPage').then((m) => ({ default: m.AdminRoomsPage }))
 );
+const AdminSettingsPage = lazy(() =>
+  import('./pages/admin/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage }))
+);
 const CreateGameSelectPage = lazy(() =>
   import('./pages/admin/CreateGameSelectPage').then((m) => ({ default: m.CreateGameSelectPage }))
 );
@@ -20,26 +25,95 @@ const CreateRoomConfigPage = lazy(() =>
 const JoinPage = lazy(() => import('./pages/JoinPage').then((m) => ({ default: m.JoinPage })));
 const RoomPage = lazy(() => import('./pages/RoomPage').then((m) => ({ default: m.RoomPage })));
 
+const DEFAULT_DOCUMENT_TITLE = '嘻游宝盒 · XiGames';
+
+function SiteHeadSync() {
+  const initialized = useSiteStore((s) => s.initialized);
+  const hideSite = useSiteStore((s) => s.hideSite);
+  const authenticated = useSiteStore((s) => s.authenticated);
+
+  useEffect(() => {
+    if (!initialized) return;
+    const stealth = hideSite && !authenticated;
+    if (stealth) {
+      document.title = '';
+      document
+        .querySelectorAll(
+          'link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"], link[rel="manifest"], meta[name="apple-mobile-web-app-title"]'
+        )
+        .forEach((el) => el.remove());
+      return;
+    }
+
+    document.title = DEFAULT_DOCUMENT_TITLE;
+    if (!document.querySelector('link[rel="icon"]')) {
+      const iconLink = document.createElement('link');
+      iconLink.rel = 'icon';
+      iconLink.type = 'image/svg+xml';
+      iconLink.href = '/favicon.svg';
+      document.head.appendChild(iconLink);
+    }
+    if (!document.querySelector('link[rel="manifest"]')) {
+      const manifestLink = document.createElement('link');
+      manifestLink.rel = 'manifest';
+      manifestLink.href = '/manifest.webmanifest';
+      document.head.appendChild(manifestLink);
+    }
+    if (!document.querySelector('meta[name="apple-mobile-web-app-title"]')) {
+      const appTitleMeta = document.createElement('meta');
+      appTitleMeta.name = 'apple-mobile-web-app-title';
+      appTitleMeta.content = '嘻游宝盒';
+      document.head.appendChild(appTitleMeta);
+    }
+  }, [authenticated, hideSite, initialized]);
+
+  return null;
+}
+
+function RootEntry() {
+  const navigate = useNavigate();
+  const initialized = useSiteStore((s) => s.initialized);
+  const hideSite = useSiteStore((s) => s.hideSite);
+  const authenticated = useSiteStore((s) => s.authenticated);
+
+  if (!initialized) {
+    return <div className="min-h-dvh" />;
+  }
+
+  if (hideSite) {
+    if (authenticated) {
+      return <Navigate to="/admin" replace />;
+    }
+    return <StealthLoginView onSuccess={() => navigate('/admin', { replace: true })} />;
+  }
+
+  return <HomePage />;
+}
+
 export function App() {
+  useEffect(() => {
+    void useSiteStore.getState().refreshSession();
+  }, []);
+
   return (
     <BrowserRouter>
+      <SiteHeadSync />
       <Suspense
         fallback={
           <div
             className="flex min-h-dvh items-center justify-center safe-x text-sm"
             style={{ color: 'var(--text-muted)' }}
-          >
-            正在加载页面...
-          </div>
+          />
         }
       >
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<RootEntry />} />
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminIndexRedirect />} />
             <Route path="rooms" element={<AdminRoomsPage />} />
             <Route path="create" element={<CreateGameSelectPage />} />
             <Route path="create/:gameId" element={<CreateRoomConfigPage />} />
+            <Route path="settings" element={<AdminSettingsPage />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Route>
           <Route path="/j/:code" element={<JoinPage />} />

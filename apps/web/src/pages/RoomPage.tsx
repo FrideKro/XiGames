@@ -39,6 +39,7 @@ import {
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { GamePicker } from '../components/GamePicker';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { useSiteStore } from '../stores/siteStore';
 import type { ActiveStreamState, StreamListener } from '../games/TurtleSoupView';
 
 const QrInviteModal = lazy(() =>
@@ -67,6 +68,10 @@ export function RoomPage() {
   const { roomId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const siteInitialized = useSiteStore((s) => s.initialized);
+  const hideSite = useSiteStore((s) => s.hideSite);
+  const authenticated = useSiteStore((s) => s.authenticated);
+  const stealthActive = !siteInitialized || (hideSite && !authenticated);
 
   const initialInviteRef = useRef(searchParams.get('invite') || undefined);
   const initialShowQrRef = useRef(searchParams.get('showQr') === '1');
@@ -104,14 +109,16 @@ export function RoomPage() {
     }, 3200);
   }, []);
 
+  const isSelfAdmin = snapshot?.isSelfAdmin ?? false;
   useEffect(() => {
+    if (!isSelfAdmin || games.length > 0) return;
     api
       .getGames()
       .then((res) => setGames(res.games))
       .catch(() => {
         // ignore
       });
-  }, []);
+  }, [games.length, isSelfAdmin]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -257,14 +264,16 @@ export function RoomPage() {
           <p className="mb-5 text-sm" style={{ color: 'var(--text-muted)' }}>
             {closedMessage}
           </p>
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="rounded-xl px-5 py-2.5 text-sm"
-            style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
-          >
-            返回首页
-          </button>
+          {!stealthActive && (
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="rounded-xl px-5 py-2.5 text-sm"
+              style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+            >
+              返回首页
+            </button>
+          )}
         </div>
       </div>
     );
@@ -278,22 +287,24 @@ export function RoomPage() {
           <p className="mb-5 text-sm" style={{ color: 'var(--accent-danger)' }}>
             {joinError}
           </p>
-          <div className="flex flex-wrap justify-center gap-3">
-            <Link
-              to="/"
-              className="rounded-xl border px-4 py-2 text-sm"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-            >
-              返回首页
-            </Link>
-            <Link
-              to="/admin"
-              className="rounded-xl px-4 py-2 text-sm"
-              style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
-            >
-              前往控制台
-            </Link>
-          </div>
+          {!stealthActive && (
+            <div className="flex flex-wrap justify-center gap-3">
+              <Link
+                to="/"
+                className="rounded-xl border px-4 py-2 text-sm"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                返回首页
+              </Link>
+              <Link
+                to="/admin"
+                className="rounded-xl px-4 py-2 text-sm"
+                style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+              >
+                前往控制台
+              </Link>
+            </div>
+          )}
         </div>
       </div>
     );

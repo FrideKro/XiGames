@@ -1,9 +1,11 @@
 import type { AdminRoomSummary, GameId } from '@xigames/shared';
-import { ArrowLeft, LayoutGrid, LogOut, PlusCircle, Shield } from 'lucide-react';
+import { ArrowLeft, LayoutGrid, LogOut, PlusCircle, Settings, Shield } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, NavLink, Outlet, useOutletContext } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useNavigate, useOutletContext } from 'react-router';
+import { StealthLoginView } from '../../components/StealthLoginView';
 import { ThemeSwitcher } from '../../components/ThemeSwitcher';
 import { type AdminStatsResponse, api, type GameCatalogItem } from '../../lib/api';
+import { useSiteStore } from '../../stores/siteStore';
 
 export interface AdminOutletContext {
   games: GameCatalogItem[];
@@ -39,9 +41,13 @@ export function AdminIndexRedirect() {
 }
 
 export function AdminLayout() {
-  const [checking, setChecking] = useState(true);
-  const [authenticated, setAuthenticated] = useState(false);
-  const [adminUser, setAdminUser] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const initialized = useSiteStore((s) => s.initialized);
+  const authenticated = useSiteStore((s) => s.authenticated);
+  const adminUser = useSiteStore((s) => s.username);
+  const hideSite = useSiteStore((s) => s.hideSite);
+  const refreshSession = useSiteStore((s) => s.refreshSession);
+  const setAuthState = useSiteStore((s) => s.setAuthState);
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -79,27 +85,14 @@ export function AdminLayout() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    api
-      .getAdminMe()
-      .then(async (me) => {
-        if (!active) return;
-        setAuthenticated(me.authenticated);
-        setAdminUser(me.username);
-        if (me.authenticated) {
-          await refreshData();
-        }
-      })
-      .catch(() => {
-        if (active) setAuthenticated(false);
-      })
-      .finally(() => {
-        if (active) setChecking(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [refreshData]);
+    void refreshSession();
+  }, [refreshSession]);
+
+  useEffect(() => {
+    if (authenticated && !loadedOnceRef.current) {
+      void refreshData();
+    }
+  }, [authenticated, refreshData]);
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -107,8 +100,7 @@ export function AdminLayout() {
     setLoggingIn(true);
     try {
       const res = await api.adminLogin(username, password);
-      setAuthenticated(true);
-      setAdminUser(res.username);
+      setAuthState(true, res.username);
       setPassword('');
       await refreshData();
     } catch (err) {
@@ -120,14 +112,16 @@ export function AdminLayout() {
 
   const handleLogout = async () => {
     await api.adminLogout();
-    setAuthenticated(false);
-    setAdminUser(null);
+    setAuthState(false, null);
     setRooms([]);
     setStats(null);
     loadedOnceRef.current = false;
     setDataLoaded(false);
     setConfigDrafts({});
     setTitleDrafts({});
+    if (hideSite) {
+      navigate('/', { replace: true });
+    }
   };
 
   const deleteRoom = useCallback(async (roomId: string) => {
@@ -190,12 +184,16 @@ export function AdminLayout() {
   const navItems = useMemo(
     () => [
       { to: '/admin/rooms', label: '活跃房间', icon: LayoutGrid, badge: rooms.length },
-      { to: '/admin/create', label: '创建房间', icon: PlusCircle }
+      { to: '/admin/create', label: '创建房间', icon: PlusCircle },
+      { to: '/admin/settings', label: '站点设置', icon: Settings }
     ],
     [rooms.length]
   );
 
-  if (checking) {
+  if (!initialized) {
+    if (hideSite) {
+      return <div className="min-h-dvh" />;
+    }
     return (
       <div className="flex min-h-dvh items-center justify-center text-sm" style={{ color: 'var(--text-muted)' }}>
         正在校验登录状态...
@@ -203,17 +201,25 @@ export function AdminLayout() {
     );
   }
 
+  if (!authenticated && hideSite) {
+    return <StealthLoginView onSuccess={() => void refreshData()} />;
+  }
+
   return (
     <div className="mx-auto min-h-dvh w-full max-w-2xl fold:max-w-4xl lg:max-w-6xl safe-x safe-pt safe-pb-lg">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <Link
-          to="/"
-          className="inline-flex min-h-9 items-center gap-1.5 text-sm"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>返回首页</span>
-        </Link>
+        {hideSite ? (
+          <div />
+        ) : (
+          <Link
+            to="/"
+            className="inline-flex min-h-9 items-center gap-1.5 text-sm"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>返回首页</span>
+          </Link>
+        )}
         <div className="flex items-center gap-2">
           <ThemeSwitcher compactOnNarrow />
           {authenticated && (

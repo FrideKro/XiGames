@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { BlockList, isIP } from 'node:net';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -12,7 +12,7 @@ import {
   gzip,
   constants as zlibConstants
 } from 'node:zlib';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import fastifyCors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
@@ -44,6 +44,7 @@ import { seedBluffQuestions } from './db/seedBluffQuestions.js';
 import { seedTruthOrDarePrompts } from './db/seedTruthOrDare.js';
 import { seedTurtleSoups } from './db/seedTurtleSoups.js';
 import { seedUndercoverWords } from './db/seedUndercoverWords.js';
+import { SiteSettingsRepo } from './db/siteSettingsRepo.js';
 import { TruthOrDareRepo } from './db/truthOrDareRepo.js';
 import { TurtleSoupRepo } from './db/turtleSoupRepo.js';
 import { WordPairRepo } from './db/wordPairRepo.js';
@@ -255,6 +256,25 @@ const createRoomBodySchema = z.object({
   config: z.record(z.unknown()).optional()
 });
 
+const updateSiteSettingsBodySchema = z.object({
+  hideSite: z.boolean()
+});
+
+function buildStealthIndexHtml(rawHtml: string): string {
+  let html = rawHtml
+    .replace(
+      /<link\b[^>]*\brel=["'](?:icon|shortcut icon|apple-touch-icon|manifest)["'][^>]*>\s*/gi,
+      ''
+    )
+    .replace(/<meta\b[^>]*\bname=["']apple-mobile-web-app-title["'][^>]*>\s*/gi, '')
+    .replace(/<title>[\s\S]*?<\/title>/i, '<title></title>');
+
+  if (!/<meta\b[^>]*\bname=["']robots["'][^>]*>/i.test(html)) {
+    html = html.replace(/<\/head>/i, '    <meta name="robots" content="noindex, nofollow" />\n  </head>');
+  }
+  return html;
+}
+
 const joinRoomSocketSchema = z.object({
   inviteCode: z.string().max(64).optional(),
   roomId: z.string().max(64).optional(),
@@ -303,6 +323,7 @@ export interface AppInstance {
   turtleSoupRepo: TurtleSoupRepo;
   bluffQuestionRepo: BluffQuestionRepo;
   truthOrDareRepo: TruthOrDareRepo;
+  siteSettingsRepo: SiteSettingsRepo;
   aiService: AiService;
   port: number;
   baseUrl: string;
@@ -327,6 +348,7 @@ export async function createApp(options?: {
   const turtleSoupRepo = new TurtleSoupRepo(database);
   const bluffQuestionRepo = new BluffQuestionRepo(database);
   const truthOrDareRepo = new TruthOrDareRepo(database);
+  const siteSettingsRepo = new SiteSettingsRepo(database);
   const aiService = new AiService(
     env,
     {
@@ -452,6 +474,9 @@ export async function createApp(options?: {
         reply.header('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
       }
     }
+    if (siteSettingsRepo.isSiteHidden()) {
+      reply.header('X-Robots-Tag', 'noindex, nofollow');
+    }
 
     if (
       payload == null ||
@@ -547,7 +572,10 @@ export async function createApp(options?: {
     };
   });
 
-  fastify.get('/api/games', async () => {
+  fastify.get('/api/games', async (req, reply) => {
+    if (siteSettingsRepo.isSiteHidden() && !auth.verifyRequest(req).valid) {
+      return reply.code(404).send({ ok: false, error: 'Not Found' });
+    }
     const games = (Object.keys(GAME_REGISTRY) as GameId[]).map((id) => getGameWithSchema(id));
     return { games };
   });
@@ -556,8 +584,40 @@ export async function createApp(options?: {
     const verified = auth.verifyRequest(req);
     return {
       authenticated: verified.valid,
-      username: verified.username ?? null
+      username: verified.username ?? null,
+      hideSite: siteSettingsRepo.isSiteHidden()
     };
+  });
+
+  fastify.get('/api/admin/settings', async (req, reply) => {
+    const verified = auth.verifyRequest(req);
+    if (!verified.valid) {
+      return reply.code(401).send({ ok: false, error: '请先登录' });
+    }
+    return {
+      ok: true,
+      settings: siteSettingsRepo.getSettings()
+    };
+  });
+
+  fastify.patch('/api/admin/settings', async (req, reply) => {
+    const verified = auth.verifyRequest(req);
+    if (!verified.valid) {
+      return reply.code(401).send({ ok: false, error: '请先登录' });
+    }
+    const parsed = updateSiteSettingsBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? '设置参数无效'
+      });
+    }
+    const settings = siteSettingsRepo.updateSettings({ hideSite: parsed.data.hideSite });
+    auditLog('info', 'admin_site_settings_updated', {
+      ip: req.ip || 'unknown',
+      hideSite: settings.hideSite
+    });
+    return { ok: true, settings };
   });
 
   fastify.post('/api/admin/login', async (req, reply) => {
@@ -726,6 +786,14 @@ export async function createApp(options?: {
     }
     const { code } = req.params as { code: string };
     return roomManager.checkInvite(code);
+  });
+
+  fastify.get('/robots.txt', async (_req, reply) => {
+    if (!siteSettingsRepo.isSiteHidden()) {
+      return reply.code(404).type('text/plain; charset=utf-8').send('Not Found');
+    }
+    reply.header('Cache-Control', 'no-cache, no-store, must-revalidate');
+    return reply.type('text/plain; charset=utf-8').send('User-agent: *\nDisallow: /\n');
   });
 
   // -------------------- Socket.IO --------------------
@@ -1425,9 +1493,30 @@ export async function createApp(options?: {
 
   const webDistDir = options?.webDistDir ?? WEB_DIST_DIR;
   if (existsSync(webDistDir)) {
+    const indexHtmlPath = path.join(webDistDir, 'index.html');
+    const rawIndexHtml = existsSync(indexHtmlPath) ? readFileSync(indexHtmlPath, 'utf8') : null;
+    const stealthIndexHtml = rawIndexHtml ? buildStealthIndexHtml(rawIndexHtml) : null;
+
+    const sendIndexHtml = (req: Parameters<typeof auth.verifyRequest>[0], reply: FastifyReply) => {
+      const hidden = siteSettingsRepo.isSiteHidden();
+      const isAdmin = hidden ? auth.verifyRequest(req).valid : false;
+      appendVaryHeader(reply, 'Cookie');
+      reply.header(
+        'Cache-Control',
+        hidden ? 'no-cache, no-store, must-revalidate' : 'no-cache'
+      );
+      if (rawIndexHtml !== null && stealthIndexHtml !== null) {
+        return reply
+          .type('text/html; charset=utf-8')
+          .send(hidden && !isAdmin ? stealthIndexHtml : rawIndexHtml);
+      }
+      return reply.sendFile('index.html');
+    };
+
     await fastify.register(fastifyStatic, {
       root: webDistDir,
       prefix: '/',
+      index: false,
       cacheControl: false,
       setHeaders(res, filePath) {
         const normalizedPath = filePath.replace(/\\/g, '/');
@@ -1442,12 +1531,38 @@ export async function createApp(options?: {
       }
     });
 
+    fastify.get('/', (req, reply) => sendIndexHtml(req, reply));
+    fastify.get('/index.html', (req, reply) => sendIndexHtml(req, reply));
+
+    fastify.get('/manifest.webmanifest', (req, reply) => {
+      const hidden = siteSettingsRepo.isSiteHidden();
+      const isAdmin = hidden ? auth.verifyRequest(req).valid : false;
+      appendVaryHeader(reply, 'Cookie');
+      if (hidden && !isAdmin) {
+        reply.header('Cache-Control', 'no-store');
+        return reply.code(404).send({ ok: false, error: 'Not Found' });
+      }
+      reply.header('Cache-Control', 'no-cache');
+      return reply.sendFile('manifest.webmanifest');
+    });
+
+    fastify.get('/favicon.svg', (req, reply) => {
+      const hidden = siteSettingsRepo.isSiteHidden();
+      const isAdmin = hidden ? auth.verifyRequest(req).valid : false;
+      appendVaryHeader(reply, 'Cookie');
+      if (hidden && !isAdmin) {
+        reply.header('Cache-Control', 'no-store');
+        return reply.code(404).send({ ok: false, error: 'Not Found' });
+      }
+      reply.header('Cache-Control', 'no-cache');
+      return reply.sendFile('favicon.svg');
+    });
+
     fastify.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/') || req.url.startsWith('/socket.io/')) {
         return reply.code(404).send({ ok: false, error: 'Not Found' });
       }
-      reply.header('Cache-Control', 'no-cache');
-      return reply.sendFile('index.html');
+      return sendIndexHtml(req, reply);
     });
   }
 
@@ -1463,6 +1578,7 @@ export async function createApp(options?: {
     turtleSoupRepo,
     bluffQuestionRepo,
     truthOrDareRepo,
+    siteSettingsRepo,
     aiService,
     get port() {
       return actualPort;

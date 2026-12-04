@@ -84,6 +84,12 @@ export class AppDatabase {
         expires_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_revoked_admin_tokens_exp ON revoked_admin_tokens(expires_at);
+
+      CREATE TABLE IF NOT EXISTS site_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
     `);
   }
 

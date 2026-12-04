@@ -12,9 +12,14 @@ export interface GameCatalogItem {
   configFields: GameConfigField[];
 }
 
+export interface SiteSettings {
+  hideSite: boolean;
+}
+
 export interface AdminMeResponse {
   authenticated: boolean;
   username: string | null;
+  hideSite: boolean;
 }
 
 export interface AdminStatsResponse {
@@ -104,6 +109,15 @@ export const api = {
   },
   getAdminStats(): Promise<AdminStatsResponse> {
     return requestJson('/api/admin/stats');
+  },
+  getAdminSettings(): Promise<{ ok: true; settings: SiteSettings }> {
+    return requestJson('/api/admin/settings');
+  },
+  updateAdminSettings(payload: Partial<SiteSettings>): Promise<{ ok: true; settings: SiteSettings }> {
+    return requestJson('/api/admin/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
   },
   createRoom(payload: {
     title?: string;

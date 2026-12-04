@@ -30,8 +30,8 @@ apps/server/src/
 | AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 卧底出词、海龟汤出题/流式裁判/猜底评分、瞎掰王/真心话出题 |
 | 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0/O/1/I/l`）与高熵重连令牌 |
 | 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式建表迁移 |
-| 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | 分别对应 `wordPairRepo`、`turtleSoupRepo`、`bluffQuestionRepo`、`truthOrDareRepo` |
-| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`ai-service`、`security-hardening` |
+| 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | 分别对应 `wordPairRepo`、`turtleSoupRepo`、`bluffQuestionRepo`、`truthOrDareRepo`、`siteSettingsRepo` |
+| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`ai-service`、`security-hardening`、`site-settings` |
 
 ## HTTP 路由速查（`src/app.ts`）
 
@@ -45,6 +45,8 @@ apps/server/src/
 | `POST /api/admin/logout` | 公开 | 清除 `xigames_admin` Cookie |
 | `GET /api/admin/rooms` | 需管理员 Cookie | 列出管理员名下活跃房间摘要 |
 | `GET /api/admin/stats` | 需管理员 Cookie | 统计题库总量、内置/AI 占比与使用热度 |
+| `GET /api/admin/settings` | 需管理员 Cookie | 读取站点级设置（含 `hideSite` 开关） |
+| `PATCH /api/admin/settings` | 需管理员 Cookie | 更新站点级设置（实时切换隐藏站点模式） |
 | `POST /api/admin/rooms` | 需管理员 Cookie | 创建房间并分配初始游戏与邀请码 |
 | `DELETE /api/admin/rooms/:roomId` | 需管理员 Cookie | 解散房间并广播 `room:closed` |
 
@@ -63,6 +65,7 @@ apps/server/src/
 | `bluff_questions` | `idx_bluff_questions_type`、`idx_bluff_questions_type_used`、`idx_bluff_questions_used` | `src/db/bluffQuestionRepo.ts` / `src/db/seedBluffQuestions.ts` |
 | `truth_or_dare_prompts` | `idx_tod_lookup`、`idx_tod_lookup_used`、`idx_tod_choice_used` | `src/db/truthOrDareRepo.ts` / `src/db/seedTruthOrDare.ts` |
 | `revoked_admin_tokens` | `idx_revoked_admin_tokens_exp` | `src/auth/adminAuth.ts`（持久化已登出吊销的管理员令牌哈希与过期时间） |
+| `site_settings` | 主键 `key` | `src/db/siteSettingsRepo.ts`（持久化隐藏站点等站点级配置） |
 
 ## 常见开发任务
 
