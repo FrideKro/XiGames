@@ -1,9 +1,11 @@
 import { EyeOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Navigate } from 'react-router';
 import { api } from '../../lib/api';
 import { useSiteStore } from '../../stores/siteStore';
 
 export function AdminSettingsPage() {
+  const role = useSiteStore((s) => s.role);
   const hideSite = useSiteStore((s) => s.hideSite);
   const setHideSite = useSiteStore((s) => s.setHideSite);
 
@@ -13,6 +15,7 @@ export function AdminSettingsPage() {
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
+    if (role !== 'admin') return;
     let active = true;
     api
       .getAdminSettings()
@@ -30,7 +33,11 @@ export function AdminSettingsPage() {
     return () => {
       active = false;
     };
-  }, [setHideSite]);
+  }, [role, setHideSite]);
+
+  if (role !== 'admin') {
+    return <Navigate to="/admin/rooms" replace />;
+  }
 
   const handleToggleHideSite = async () => {
     if (saving || loading) return;

@@ -1,3 +1,4 @@
+import type { AuthUserPublic, UserRole } from '@xigames/shared';
 import { create } from 'zustand';
 import { api } from '../lib/api';
 
@@ -5,9 +6,17 @@ interface SiteStore {
   initialized: boolean;
   authenticated: boolean;
   username: string | null;
+  role: UserRole | null;
+  user: AuthUserPublic | null;
   hideSite: boolean;
   refreshSession: () => Promise<void>;
-  setAuthState: (authenticated: boolean, username: string | null) => void;
+  setAuthState: (
+    authenticated: boolean,
+    username: string | null,
+    role?: UserRole | null,
+    user?: AuthUserPublic | null
+  ) => void;
+  setUser: (user: AuthUserPublic | null) => void;
   setHideSite: (hideSite: boolean) => void;
 }
 
@@ -17,6 +26,8 @@ export const useSiteStore = create<SiteStore>((set) => ({
   initialized: false,
   authenticated: false,
   username: null,
+  role: null,
+  user: null,
   hideSite: false,
 
   refreshSession() {
@@ -30,6 +41,8 @@ export const useSiteStore = create<SiteStore>((set) => ({
           initialized: true,
           authenticated: me.authenticated,
           username: me.username,
+          role: me.role,
+          user: me.user,
           hideSite: me.hideSite
         });
       })
@@ -37,7 +50,9 @@ export const useSiteStore = create<SiteStore>((set) => ({
         set({
           initialized: true,
           authenticated: false,
-          username: null
+          username: null,
+          role: null,
+          user: null
         });
       })
       .finally(() => {
@@ -46,12 +61,23 @@ export const useSiteStore = create<SiteStore>((set) => ({
     return inflightRefresh;
   },
 
-  setAuthState(authenticated, username) {
+  setAuthState(authenticated, username, role = null, user = null) {
     set({
       initialized: true,
       authenticated,
-      username
+      username,
+      role: authenticated ? role : null,
+      user: authenticated ? user : null
     });
+  },
+
+  setUser(user) {
+    set((prev) => ({
+      ...prev,
+      user,
+      username: user ? user.username : prev.username,
+      role: user ? user.role : prev.role
+    }));
   },
 
   setHideSite(hideSite) {

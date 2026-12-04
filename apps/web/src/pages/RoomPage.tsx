@@ -12,7 +12,9 @@ import {
   RefreshCw,
   RotateCcw,
   Settings2,
+  ShieldCheck,
   Sparkles,
+  Users,
   UserX,
   Wifi,
   WifiOff,
@@ -339,6 +341,15 @@ export function RoomPage() {
             <div className="flex items-center gap-1.5">
               <h1 className="truncate text-base">{snapshot.title}</h1>
               {snapshot.locked && <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />}
+              {snapshot.entryPolicy === 'registered' && (
+                <span
+                  className="hidden xs:inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs shrink-0"
+                  style={{ borderColor: 'var(--accent-gold)', color: 'var(--accent-gold)' }}
+                >
+                  <ShieldCheck className="h-3 w-3" />
+                  仅注册玩家
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
               <span className="inline-flex items-center gap-1">
@@ -509,8 +520,12 @@ export function RoomPage() {
                           ? '房主'
                           : p.ready
                             ? '已准备'
-                            : '未准备'
-                        : '对局中'}
+                            : p.isGuest
+                              ? '游客 · 未准备'
+                              : '未准备'
+                        : p.isGuest
+                          ? '对局中 · 游客'
+                          : '对局中'}
                   </div>
                 </motion.div>
               );
@@ -588,6 +603,42 @@ export function RoomPage() {
                     >
                       <Settings2 className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
                       <span>{configOpen ? '收起参数设置' : '调整本局参数'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void runSocketCommand((s, ack) =>
+                          s.emit(
+                            'room:update-entry-policy',
+                            {
+                              entryPolicy:
+                                snapshot.entryPolicy === 'registered' ? 'guest' : 'registered'
+                            },
+                            ack
+                          )
+                        )
+                      }
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 text-sm"
+                      style={{
+                        borderColor:
+                          snapshot.entryPolicy === 'registered'
+                            ? 'var(--accent-gold)'
+                            : 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)',
+                        color:
+                          snapshot.entryPolicy === 'registered'
+                            ? 'var(--accent-gold)'
+                            : 'var(--text-primary)'
+                      }}
+                    >
+                      {snapshot.entryPolicy === 'registered' ? (
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                      ) : (
+                        <Users className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+                      )}
+                      <span>
+                        门槛：{snapshot.entryPolicy === 'registered' ? '仅注册玩家' : '允许游客'}
+                      </span>
                     </button>
                   </div>
 
@@ -760,9 +811,21 @@ export function RoomPage() {
             onClose={() => setQrOpen(false)}
             inviteCode={snapshot.inviteCode}
             locked={snapshot.locked}
+            entryPolicy={snapshot.entryPolicy}
             onToggleLock={() =>
               void runSocketCommand((s, ack) =>
                 s.emit('room:toggle-lock', { locked: !snapshot.locked }, ack)
+              )
+            }
+            onToggleEntryPolicy={() =>
+              void runSocketCommand((s, ack) =>
+                s.emit(
+                  'room:update-entry-policy',
+                  {
+                    entryPolicy: snapshot.entryPolicy === 'registered' ? 'guest' : 'registered'
+                  },
+                  ack
+                )
               )
             }
             onResetInvite={() =>

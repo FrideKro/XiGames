@@ -1,5 +1,15 @@
-import type { AdminRoomSummary, GameId } from '@xigames/shared';
-import { ArrowLeft, LayoutGrid, LogOut, PlusCircle, Settings, Shield } from 'lucide-react';
+import type { AdminRoomSummary, AuthUserPublic, GameId, UserRole } from '@xigames/shared';
+import {
+  ArrowLeft,
+  History,
+  LayoutGrid,
+  LogOut,
+  PlusCircle,
+  Settings,
+  Shield,
+  UserCircle,
+  Users
+} from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useNavigate, useOutletContext } from 'react-router';
 import { StealthLoginView } from '../../components/StealthLoginView';
@@ -8,12 +18,16 @@ import { type AdminStatsResponse, api, type GameCatalogItem } from '../../lib/ap
 import { useSiteStore } from '../../stores/siteStore';
 
 export interface AdminOutletContext {
+  user: AuthUserPublic | null;
+  role: UserRole | null;
   games: GameCatalogItem[];
   rooms: AdminRoomSummary[];
+  roomScope: 'mine' | 'all';
+  setRoomScope: (scope: 'mine' | 'all') => void;
   stats: AdminStatsResponse | null;
   loadingData: boolean;
   dataLoaded: boolean;
-  refreshData: () => Promise<void>;
+  refreshData: (overrideScope?: 'mine' | 'all') => Promise<void>;
   deleteRoom: (roomId: string) => Promise<void>;
   configDrafts: Partial<Record<GameId, Record<string, unknown>>>;
   setConfigDraft: (gameId: GameId, config: Record<string, unknown>) => void;
@@ -32,7 +46,7 @@ export function AdminIndexRedirect() {
   if (!dataLoaded) {
     return (
       <div className="flex min-h-48 items-center justify-center text-sm" style={{ color: 'var(--text-muted)' }}>
-        正在加载控制台数据...
+        正在加载工作台数据...
       </div>
     );
   }
@@ -45,6 +59,8 @@ export function AdminLayout() {
   const initialized = useSiteStore((s) => s.initialized);
   const authenticated = useSiteStore((s) => s.authenticated);
   const adminUser = useSiteStore((s) => s.username);
+  const role = useSiteStore((s) => s.role);
+  const currentUser = useSiteStore((s) => s.user);
   const hideSite = useSiteStore((s) => s.hideSite);
   const refreshSession = useSiteStore((s) => s.refreshSession);
   const setAuthState = useSiteStore((s) => s.setAuthState);
@@ -56,6 +72,7 @@ export function AdminLayout() {
 
   const [games, setGames] = useState<GameCatalogItem[]>([]);
   const [rooms, setRooms] = useState<AdminRoomSummary[]>([]);
+  const [roomScope, setRoomScopeState] = useState<'mine' | 'all'>('mine');
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
@@ -64,25 +81,39 @@ export function AdminLayout() {
   const [configDrafts, setConfigDrafts] = useState<Partial<Record<GameId, Record<string, unknown>>>>({});
   const [titleDrafts, setTitleDrafts] = useState<Partial<Record<GameId, string>>>({});
 
-  const refreshData = useCallback(async () => {
-    if (!loadedOnceRef.current) {
-      setLoadingData(true);
-    }
-    try {
-      const [gamesRes, roomsRes, statsRes] = await Promise.all([
-        api.getGames(),
-        api.listAdminRooms(),
-        api.getAdminStats()
-      ]);
-      setGames(gamesRes.games);
-      setRooms(roomsRes.rooms);
-      setStats(statsRes);
-      loadedOnceRef.current = true;
-      setDataLoaded(true);
-    } finally {
-      setLoadingData(false);
-    }
-  }, []);
+  const refreshData = useCallback(
+    async (overrideScope?: 'mine' | 'all', overrideRole?: UserRole | null) => {
+      if (!loadedOnceRef.current) {
+        setLoadingData(true);
+      }
+      const effectiveRole = overrideRole !== undefined ? overrideRole : useSiteStore.getState().role;
+      const targetScope =
+        effectiveRole === 'admin' ? (overrideScope ?? roomScope) : 'mine';
+      try {
+        const [gamesRes, roomsRes, statsRes] = await Promise.all([
+          api.getGames(),
+          api.listAdminRooms(targetScope),
+          effectiveRole === 'admin' ? api.getAdminStats() : Promise.resolve(null)
+        ]);
+        setGames(gamesRes.games);
+        setRooms(roomsRes.rooms);
+        setStats(statsRes);
+        loadedOnceRef.current = true;
+        setDataLoaded(true);
+      } finally {
+        setLoadingData(false);
+      }
+    },
+    [roomScope]
+  );
+
+  const setRoomScope = useCallback(
+    (nextScope: 'mine' | 'all') => {
+      setRoomScopeState(nextScope);
+      void refreshData(nextScope);
+    },
+    [refreshData]
+  );
 
   useEffect(() => {
     void refreshSession();
@@ -100,9 +131,11 @@ export function AdminLayout() {
     setLoggingIn(true);
     try {
       const res = await api.adminLogin(username, password);
-      setAuthState(true, res.username);
+      setAuthState(true, res.username, res.role, res.user);
       setPassword('');
-      await refreshData();
+      const defaultScope = 'mine';
+      setRoomScopeState(defaultScope);
+      await refreshData(defaultScope, res.role);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : '登录失败');
     } finally {
@@ -112,9 +145,10 @@ export function AdminLayout() {
 
   const handleLogout = async () => {
     await api.adminLogout();
-    setAuthState(false, null);
+    setAuthState(false, null, null, null);
     setRooms([]);
     setStats(null);
+    setRoomScopeState('mine');
     loadedOnceRef.current = false;
     setDataLoaded(false);
     setConfigDrafts({});
@@ -152,8 +186,12 @@ export function AdminLayout() {
 
   const outletContext = useMemo<AdminOutletContext>(
     () => ({
+      user: currentUser,
+      role,
       games,
       rooms,
+      roomScope,
+      setRoomScope,
       stats,
       loadingData,
       dataLoaded,
@@ -168,27 +206,41 @@ export function AdminLayout() {
     [
       clearDraft,
       configDrafts,
+      currentUser,
       dataLoaded,
       deleteRoom,
       games,
       loadingData,
       refreshData,
+      role,
+      roomScope,
       rooms,
       setConfigDraft,
+      setRoomScope,
       setTitleDraft,
       stats,
       titleDrafts
     ]
   );
 
-  const navItems = useMemo(
-    () => [
+  const navItems = useMemo(() => {
+    const items: Array<{
+      to: string;
+      label: string;
+      icon: typeof LayoutGrid;
+      badge?: number;
+    }> = [
       { to: '/admin/rooms', label: '活跃房间', icon: LayoutGrid, badge: rooms.length },
       { to: '/admin/create', label: '创建房间', icon: PlusCircle },
-      { to: '/admin/settings', label: '站点设置', icon: Settings }
-    ],
-    [rooms.length]
-  );
+      { to: '/admin/records', label: '游戏记录', icon: History },
+      { to: '/admin/profile', label: '个人资料', icon: UserCircle }
+    ];
+    if (role === 'admin') {
+      items.push({ to: '/admin/users', label: '用户管理', icon: Users });
+      items.push({ to: '/admin/settings', label: '站点设置', icon: Settings });
+    }
+    return items;
+  }, [role, rooms.length]);
 
   if (!initialized) {
     if (hideSite) {
@@ -226,11 +278,12 @@ export function AdminLayout() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex min-h-9 max-w-36 xs:max-w-none items-center gap-1 rounded-full border px-3 py-1.5 text-xs"
+              className="inline-flex min-h-9 max-w-44 xs:max-w-none items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
+              {currentUser?.avatar && <span>{currentUser.avatar}</span>}
               <LogOut className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">退出 ({adminUser})</span>
+              <span className="truncate">退出 ({currentUser?.displayName || adminUser})</span>
             </button>
           )}
         </div>
@@ -251,9 +304,9 @@ export function AdminLayout() {
                 <Shield className="h-5 w-5" />
               </div>
               <div>
-                <h1 className="text-lg">用户登录</h1>
+                <h1 className="text-lg">账号登录</h1>
                 <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                  登录后可创建并管理聚会房间
+                  登录后可自行开房并查看游戏记录
                 </p>
               </div>
             </div>
@@ -307,7 +360,7 @@ export function AdminLayout() {
                   color: 'var(--text-inverse)'
                 }}
               >
-                {loggingIn ? '验证中...' : '登录控制台'}
+                {loggingIn ? '验证中...' : '登录工作台'}
               </button>
             </div>
           </form>
@@ -315,7 +368,7 @@ export function AdminLayout() {
       ) : (
         <div className="space-y-5">
           <nav
-            aria-label="控制台导航"
+            aria-label="工作台导航"
             className="cyber-card flex flex-nowrap items-center gap-1.5 overflow-x-auto thin-scrollbar rounded-2xl p-1.5"
           >
             {navItems.map((item) => {

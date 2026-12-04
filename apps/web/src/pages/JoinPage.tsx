@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowRight, Dices, Lock, ShieldAlert, Users } from 'lucide-react';
+import { ArrowRight, Dices, Lock, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
 import {
   AVATAR_PRESETS,
   generateRandomNickname,
@@ -18,44 +18,74 @@ export function JoinPage() {
   const siteInitialized = useSiteStore((s) => s.initialized);
   const hideSite = useSiteStore((s) => s.hideSite);
   const authenticated = useSiteStore((s) => s.authenticated);
+  const authUser = useSiteStore((s) => s.user);
+  const setAuthState = useSiteStore((s) => s.setAuthState);
   const stealthActive = !siteInitialized || (hideSite && !authenticated);
 
   const savedProfile = getSavedProfile();
-  const [name, setName] = useState(savedProfile?.name || generateRandomNickname());
-  const [avatar, setAvatar] = useState(savedProfile?.avatar || pickRandomAvatar());
+  const [name, setName] = useState(
+    savedProfile?.name || authUser?.displayName || generateRandomNickname()
+  );
+  const [avatar, setAvatar] = useState(
+    savedProfile?.avatar || authUser?.avatar || pickRandomAvatar()
+  );
   const [checking, setChecking] = useState(true);
   const [inviteInfo, setInviteInfo] = useState<InviteCheckResponse | null>(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let active = true;
+  // 当房间门槛为“仅注册玩家”且未登录时，页内就地登录状态
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
+
+  const fetchInvite = useCallback(async () => {
     setChecking(true);
-    api
-      .checkInvite(code)
-      .then((info) => {
-        if (!active) return;
-        setInviteInfo(info);
-
-        // 若本地已有该房间的断线重连凭证，直接跳入房间自动恢复座位（即便已锁房也能回）
-        if (info.valid && info.roomId) {
-          const existingToken = getRoomToken(info.roomId);
-          if (existingToken) {
-            navigate(`/room/${info.roomId}`, { replace: true });
-          }
+    setError('');
+    try {
+      const info = await api.checkInvite(code);
+      setInviteInfo(info);
+      if (info.valid && info.roomId) {
+        const existingToken = getRoomToken(info.roomId);
+        if (existingToken) {
+          navigate(`/room/${info.roomId}`, { replace: true });
         }
-      })
-      .catch((err) => {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : '校验邀请码失败');
-      })
-      .finally(() => {
-        if (active) setChecking(false);
-      });
-
-    return () => {
-      active = false;
-    };
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '校验邀请码失败');
+    } finally {
+      setChecking(false);
+    }
   }, [code, navigate]);
+
+  useEffect(() => {
+    void fetchInvite();
+  }, [fetchInvite]);
+
+  useEffect(() => {
+    if (authUser && !savedProfile) {
+      setName(authUser.displayName);
+      setAvatar(authUser.avatar);
+    }
+  }, [authUser, savedProfile]);
+
+  const handleInlineLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoggingIn(true);
+    try {
+      const res = await api.adminLogin(loginUsername, loginPassword);
+      setAuthState(true, res.username, res.role, res.user);
+      setLoginPassword('');
+      setName(res.user.displayName);
+      setAvatar(res.user.avatar);
+      await fetchInvite();
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : '登录失败');
+    } finally {
+      setLoggingIn(false);
+    }
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -114,17 +144,104 @@ export function JoinPage() {
               如果你之前已经在房间内但误清了浏览器缓存，请联系房主暂时解锁
             </p>
           </div>
+        ) : inviteInfo.requiresLogin ? (
+          <form onSubmit={handleInlineLogin} className="cyber-card-glow mx-auto w-full max-w-md rounded-3xl p-5 xs:p-6">
+            <div className="mb-4 flex items-center gap-3">
+              <div
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
+                style={{
+                  borderColor: 'var(--accent-gold)',
+                  background: 'var(--bg-elevated)',
+                  color: 'var(--accent-gold)'
+                }}
+              >
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="truncate text-lg">{inviteInfo.roomTitle}</h1>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  该房间已设为「仅注册玩家」可进，请先登录账号
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
+                  账号
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoComplete="username"
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
+                  密码
+                </label>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                />
+              </div>
+
+              {loginError && (
+                <div
+                  className="rounded-xl border px-3 py-2 text-sm"
+                  style={{
+                    borderColor: 'var(--accent-danger)',
+                    color: 'var(--accent-danger)',
+                    background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)'
+                  }}
+                >
+                  {loginError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loggingIn}
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-base transition active:scale-98 disabled:opacity-60"
+                style={{
+                  background: 'var(--accent-primary)',
+                  color: 'var(--text-inverse)'
+                }}
+              >
+                <span>{loggingIn ? '登录校验中...' : '登录并继续进房'}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </form>
         ) : (
           <form onSubmit={handleSubmit} className="cyber-card-glow rounded-3xl p-5 xs:p-6 fold:p-7">
             <div className="grid grid-cols-1 gap-5 fold:grid-cols-[minmax(200px,0.82fr)_minmax(0,1.18fr)] fold:items-start fold:gap-7">
               <div className="space-y-4">
                 <div>
-                  <div className="mb-1 text-xs uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
-                    受邀加入聚会房间
+                  <div className="mb-1 flex flex-wrap items-center gap-2 text-xs uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
+                    <span>受邀加入聚会房间</span>
+                    {inviteInfo.entryPolicy === 'registered' && (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 normal-case"
+                        style={{ borderColor: 'var(--accent-gold)', color: 'var(--accent-gold)' }}
+                      >
+                        <ShieldCheck className="h-3 w-3" />
+                        仅注册玩家
+                      </span>
+                    )}
                   </div>
                   <h1 className="text-xl fold:text-2xl break-words">{inviteInfo.roomTitle}</h1>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <span>当前游戏：《{inviteInfo.gameName}》</span>
+                    {inviteInfo.ownerName && <span>房主：{inviteInfo.ownerName}</span>}
                     <span className="inline-flex items-center gap-1">
                       <Users className="h-3.5 w-3.5" />
                       {inviteInfo.playerCount}/{inviteInfo.maxPlayers}
@@ -144,7 +261,7 @@ export function JoinPage() {
                   </div>
                   <div className="max-w-full truncate text-base">{name.trim() || '聚会玩家'}</div>
                   <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    准备以该形象入座
+                    {authenticated ? `已登录账号 (${authUser?.displayName})` : '以游客身份入座'}
                   </div>
                 </div>
               </div>

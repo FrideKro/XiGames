@@ -1,9 +1,15 @@
 import type {
   AdminRoomSummary,
+  AuthUserPublic,
   GameConfigField,
   GameId,
   GameMeta,
-  InviteCheckResponse
+  GameRecordDetail,
+  GameRecordSummary,
+  InviteCheckResponse,
+  RoomEntryPolicy,
+  UserRole,
+  UserStatus
 } from '@xigames/shared';
 
 export interface GameCatalogItem {
@@ -19,7 +25,16 @@ export interface SiteSettings {
 export interface AdminMeResponse {
   authenticated: boolean;
   username: string | null;
+  role: UserRole | null;
+  user: AuthUserPublic | null;
   hideSite: boolean;
+}
+
+export interface LoginResponse {
+  ok: true;
+  username: string;
+  role: UserRole;
+  user: AuthUserPublic;
 }
 
 export interface AdminStatsResponse {
@@ -57,6 +72,9 @@ export interface CreateRoomResponse {
     roomId: string;
     title: string;
     gameId: GameId;
+    entryPolicy: RoomEntryPolicy;
+    ownerUserId: string;
+    ownerName: string;
     inviteCode: string;
     inviteUrl: string;
   };
@@ -93,19 +111,31 @@ export const api = {
     return requestJson('/api/games');
   },
   getAdminMe(): Promise<AdminMeResponse> {
-    return requestJson('/api/admin/me');
+    return requestJson('/api/auth/me');
   },
-  adminLogin(username: string, password: string): Promise<{ ok: true; username: string }> {
-    return requestJson('/api/admin/login', {
+  adminLogin(username: string, password: string): Promise<LoginResponse> {
+    return requestJson('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password })
     });
   },
   adminLogout(): Promise<{ ok: true }> {
-    return requestJson('/api/admin/logout', { method: 'POST' });
+    return requestJson('/api/auth/logout', { method: 'POST' });
   },
-  listAdminRooms(): Promise<{ ok: true; rooms: AdminRoomSummary[] }> {
-    return requestJson('/api/admin/rooms');
+  updateSelfProfile(payload: {
+    displayName?: string;
+    avatar?: string;
+    currentPassword?: string;
+    newPassword?: string;
+  }): Promise<{ ok: true; user: AuthUserPublic }> {
+    return requestJson('/api/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+  },
+  listAdminRooms(scope: 'mine' | 'all' = 'mine'): Promise<{ ok: true; rooms: AdminRoomSummary[] }> {
+    const query = scope === 'all' ? '?scope=all' : '';
+    return requestJson(`/api/rooms${query}`);
   },
   getAdminStats(): Promise<AdminStatsResponse> {
     return requestJson('/api/admin/stats');
@@ -123,18 +153,76 @@ export const api = {
     title?: string;
     gameId: GameId;
     config?: Record<string, unknown>;
+    entryPolicy?: RoomEntryPolicy;
   }): Promise<CreateRoomResponse> {
-    return requestJson('/api/admin/rooms', {
+    return requestJson('/api/rooms', {
       method: 'POST',
       body: JSON.stringify(payload)
     });
   },
   deleteRoom(roomId: string): Promise<{ ok: true }> {
-    return requestJson(`/api/admin/rooms/${encodeURIComponent(roomId)}`, {
+    return requestJson(`/api/rooms/${encodeURIComponent(roomId)}`, {
       method: 'DELETE'
     });
   },
   checkInvite(code: string): Promise<InviteCheckResponse> {
     return requestJson(`/api/invite/${encodeURIComponent(code)}`);
+  },
+  listUsers(): Promise<{ ok: true; users: AuthUserPublic[] }> {
+    return requestJson('/api/admin/users');
+  },
+  createUser(payload: {
+    username: string;
+    password: string;
+    displayName?: string;
+    avatar?: string;
+    role?: UserRole;
+  }): Promise<{ ok: true; user: AuthUserPublic }> {
+    return requestJson('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+  updateUser(
+    userId: string,
+    payload: {
+      displayName?: string;
+      avatar?: string;
+      role?: UserRole;
+      status?: UserStatus;
+      password?: string;
+    }
+  ): Promise<{ ok: true; user: AuthUserPublic }> {
+    return requestJson(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+  },
+  deleteUser(userId: string): Promise<{ ok: true }> {
+    return requestJson(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'DELETE'
+    });
+  },
+  listRecords(params?: {
+    gameId?: GameId;
+    scope?: 'mine' | 'all';
+    limit?: number;
+    offset?: number;
+  }): Promise<{ ok: true; records: GameRecordSummary[]; total: number; limit: number; offset: number }> {
+    const search = new URLSearchParams();
+    if (params?.gameId) search.set('gameId', params.gameId);
+    if (params?.scope) search.set('scope', params.scope);
+    if (params?.limit !== undefined) search.set('limit', String(params.limit));
+    if (params?.offset !== undefined) search.set('offset', String(params.offset));
+    const qs = search.toString();
+    return requestJson(`/api/records${qs ? `?${qs}` : ''}`);
+  },
+  getRecordDetail(recordId: string): Promise<{ ok: true; record: GameRecordDetail }> {
+    return requestJson(`/api/records/${encodeURIComponent(recordId)}`);
+  },
+  deleteRecord(recordId: string): Promise<{ ok: true }> {
+    return requestJson(`/api/records/${encodeURIComponent(recordId)}`, {
+      method: 'DELETE'
+    });
   }
 };

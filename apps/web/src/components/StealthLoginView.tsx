@@ -20,7 +20,7 @@ export function StealthLoginView({ onSuccess }: StealthLoginViewProps) {
     try {
       const res = await api.adminLogin(username, password);
       setPassword('');
-      setAuthState(true, res.username);
+      setAuthState(true, res.username, res.role, res.user);
       onSuccess?.();
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : '登录失败');

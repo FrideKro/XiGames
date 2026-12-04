@@ -1,4 +1,15 @@
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Clock, RefreshCw, Sparkles, Users } from 'lucide-react';
+import type { RoomEntryPolicy } from '@xigames/shared';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronRight,
+  Clock,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Users
+} from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { DynamicConfigForm } from '../../components/DynamicConfigForm';
@@ -19,6 +30,7 @@ export function CreateRoomConfigPage() {
     clearDraft
   } = useAdminContext();
 
+  const [entryPolicy, setEntryPolicy] = useState<RoomEntryPolicy>('guest');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
 
@@ -47,7 +59,8 @@ export function CreateRoomConfigPage() {
       const res = await api.createRoom({
         title: roomTitle.trim() || undefined,
         gameId: currentGameId,
-        config: gameConfig
+        config: gameConfig,
+        entryPolicy
       });
       recordRecentGameId(currentGameId);
       clearDraft(currentGameId);
@@ -159,6 +172,63 @@ export function CreateRoomConfigPage() {
               placeholder={`${selectedGame.meta.name} · 聚会房`}
               className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
             />
+          </div>
+
+          <div>
+            <div className="mb-2 text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              进房门槛
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setEntryPolicy('guest')}
+                className="flex items-start gap-3 rounded-2xl border p-3.5 text-left transition"
+                style={{
+                  borderColor:
+                    entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  background:
+                    entryPolicy === 'guest'
+                      ? 'color-mix(in srgb, var(--accent-primary) 12%, var(--bg-elevated))'
+                      : 'var(--bg-elevated)'
+                }}
+              >
+                <Users
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  style={{ color: entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+                />
+                <div className="min-w-0">
+                  <div className="text-sm">允许游客</div>
+                  <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    好友扫码填写昵称头像即可免登录直接进房
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setEntryPolicy('registered')}
+                className="flex items-start gap-3 rounded-2xl border p-3.5 text-left transition"
+                style={{
+                  borderColor:
+                    entryPolicy === 'registered' ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                  background:
+                    entryPolicy === 'registered'
+                      ? 'color-mix(in srgb, var(--accent-gold) 12%, var(--bg-elevated))'
+                      : 'var(--bg-elevated)'
+                }}
+              >
+                <ShieldCheck
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  style={{ color: entryPolicy === 'registered' ? 'var(--accent-gold)' : 'var(--text-muted)' }}
+                />
+                <div className="min-w-0">
+                  <div className="text-sm">仅注册玩家</div>
+                  <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    需登录已分配的账号才可通过邀请链接进入房间
+                  </div>
+                </div>
+              </button>
+            </div>
           </div>
 
           <div>

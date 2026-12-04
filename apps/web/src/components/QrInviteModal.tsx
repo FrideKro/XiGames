@@ -1,6 +1,7 @@
+import type { RoomEntryPolicy } from '@xigames/shared';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, Copy, Lock, RefreshCw, Unlock, X } from 'lucide-react';
+import { Check, Copy, Lock, RefreshCw, ShieldCheck, Unlock, Users, X } from 'lucide-react';
 import { motion } from 'motion/react';
 
 interface QrInviteModalProps {
@@ -8,7 +9,9 @@ interface QrInviteModalProps {
   onClose: () => void;
   inviteCode: string;
   locked: boolean;
+  entryPolicy: RoomEntryPolicy;
   onToggleLock: () => void;
+  onToggleEntryPolicy: () => void;
   onResetInvite: () => void;
 }
 
@@ -17,7 +20,9 @@ export function QrInviteModal({
   onClose,
   inviteCode,
   locked,
+  entryPolicy,
   onToggleLock,
+  onToggleEntryPolicy,
   onResetInvite
 }: QrInviteModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState('');
@@ -141,6 +146,30 @@ export function QrInviteModal({
               >
                 {locked ? <Lock className="h-3.5 w-3.5 shrink-0" /> : <Unlock className="h-3.5 w-3.5 shrink-0" />}
                 <span>{locked ? '已锁房（点此解锁）' : '人齐锁房'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleEntryPolicy}
+                className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 px-3 text-xs xs:col-span-2 fold:col-span-1 short-landscape:col-span-1"
+                style={{
+                  borderColor:
+                    entryPolicy === 'registered' ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                  background: 'var(--bg-elevated)',
+                  color:
+                    entryPolicy === 'registered' ? 'var(--accent-gold)' : 'var(--text-primary)'
+                }}
+              >
+                {entryPolicy === 'registered' ? (
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <Users className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>
+                  {entryPolicy === 'registered'
+                    ? '门槛：仅注册玩家（点击切回允许游客）'
+                    : '门槛：允许游客（点击限注册玩家）'}
+                </span>
               </button>
 
               {!confirmReset ? (

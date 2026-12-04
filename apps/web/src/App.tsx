@@ -16,6 +16,15 @@ const AdminRoomsPage = lazy(() =>
 const AdminSettingsPage = lazy(() =>
   import('./pages/admin/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage }))
 );
+const AdminUsersPage = lazy(() =>
+  import('./pages/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage }))
+);
+const GameRecordsPage = lazy(() =>
+  import('./pages/admin/GameRecordsPage').then((m) => ({ default: m.GameRecordsPage }))
+);
+const ProfilePage = lazy(() =>
+  import('./pages/admin/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+);
 const CreateGameSelectPage = lazy(() =>
   import('./pages/admin/CreateGameSelectPage').then((m) => ({ default: m.CreateGameSelectPage }))
 );
@@ -113,6 +122,9 @@ export function App() {
             <Route path="rooms" element={<AdminRoomsPage />} />
             <Route path="create" element={<CreateGameSelectPage />} />
             <Route path="create/:gameId" element={<CreateRoomConfigPage />} />
+            <Route path="records" element={<GameRecordsPage />} />
+            <Route path="profile" element={<ProfilePage />} />
+            <Route path="users" element={<AdminUsersPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Route>

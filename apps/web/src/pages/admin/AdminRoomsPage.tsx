@@ -1,11 +1,21 @@
-import { Lock, PlusCircle, RefreshCw, Sparkles, Trash2, Users } from 'lucide-react';
+import { Lock, PlusCircle, RefreshCw, ShieldCheck, Sparkles, Trash2, Users } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAdminContext } from './AdminLayout';
 
 export function AdminRoomsPage() {
   const navigate = useNavigate();
-  const { rooms, stats, dataLoaded, refreshData, deleteRoom } = useAdminContext();
+  const {
+    user,
+    role,
+    rooms,
+    roomScope,
+    setRoomScope,
+    stats,
+    dataLoaded,
+    refreshData,
+    deleteRoom
+  } = useAdminContext();
 
   useEffect(() => {
     void refreshData();
@@ -22,16 +32,16 @@ export function AdminRoomsPage() {
             />
             <span style={{ color: 'var(--text-muted)' }}>
               AI 服务：
-              <strong className="ml-1 break-all" style={{ color: 'var(--text-primary)' }}>
+              <span className="ml-1 break-all" style={{ color: 'var(--text-primary)' }}>
                 {stats.ai.configured ? `已连接 (${stats.ai.model})` : '未配置 Key（自动使用内置词库）'}
-              </strong>
+              </span>
             </span>
           </div>
           <div style={{ color: 'var(--text-muted)' }}>
-            题库沉淀：卧底 <strong style={{ color: 'var(--text-primary)' }}>{stats.wordPairs.total}</strong> · 海龟汤{' '}
-            <strong style={{ color: 'var(--text-primary)' }}>{stats.turtleSoups.total}</strong> · 瞎掰王{' '}
-            <strong style={{ color: 'var(--text-primary)' }}>{stats.bluffQuestions.total}</strong> · 真心话{' '}
-            <strong style={{ color: 'var(--text-primary)' }}>{stats.truthOrDarePrompts.total}</strong>
+            题库沉淀：卧底 <span style={{ color: 'var(--text-primary)' }}>{stats.wordPairs.total}</span> · 海龟汤{' '}
+            <span style={{ color: 'var(--text-primary)' }}>{stats.turtleSoups.total}</span> · 瞎掰王{' '}
+            <span style={{ color: 'var(--text-primary)' }}>{stats.bluffQuestions.total}</span> · 真心话{' '}
+            <span style={{ color: 'var(--text-primary)' }}>{stats.truthOrDarePrompts.total}</span>
           </div>
         </section>
       )}
@@ -39,13 +49,51 @@ export function AdminRoomsPage() {
       <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-lg">当前活跃房间 ({rooms.length})</h1>
+            <h1 className="text-lg">
+              {roomScope === 'all' && role === 'admin' ? '全站活跃房间' : '我的活跃房间'} ({rooms.length})
+            </h1>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              随时重进对局中的聚会房间，或解散已结束的房间
+              各房主名下房间相互独立，随时重进对局中的聚会房间或解散闲置房间
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {role === 'admin' && (
+              <div
+                className="inline-flex rounded-xl border p-0.5 text-xs"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setRoomScope('mine')}
+                  className="rounded-lg px-2.5 py-1 transition"
+                  style={{
+                    background:
+                      roomScope === 'mine'
+                        ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
+                        : 'transparent',
+                    color: roomScope === 'mine' ? 'var(--accent-primary)' : 'var(--text-muted)'
+                  }}
+                >
+                  我的房间
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRoomScope('all')}
+                  className="rounded-lg px-2.5 py-1 transition"
+                  style={{
+                    background:
+                      roomScope === 'all'
+                        ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
+                        : 'transparent',
+                    color: roomScope === 'all' ? 'var(--accent-primary)' : 'var(--text-muted)'
+                  }}
+                >
+                  全部房间
+                </button>
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => void refreshData()}
@@ -96,55 +144,75 @@ export function AdminRoomsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 fold:grid-cols-2">
-            {rooms.map((rm) => (
-              <div
-                key={rm.roomId}
-                className="flex flex-col gap-3 xs:flex-row xs:items-center xs:justify-between rounded-2xl border p-3.5"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-base">{rm.title}</span>
-                    {rm.locked && <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />}
+            {rooms.map((rm) => {
+              const isOwn = rm.ownerUserId === user?.id;
+              return (
+                <div
+                  key={rm.roomId}
+                  className="flex flex-col gap-3 xs:flex-row xs:items-center xs:justify-between rounded-2xl border p-3.5"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-base">{rm.title}</span>
+                      {rm.locked && <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />}
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
+                        style={{
+                          borderColor:
+                            rm.entryPolicy === 'registered'
+                              ? 'var(--accent-gold)'
+                              : 'var(--border-subtle)',
+                          color:
+                            rm.entryPolicy === 'registered'
+                              ? 'var(--accent-gold)'
+                              : 'var(--text-muted)'
+                        }}
+                      >
+                        {rm.entryPolicy === 'registered' && <ShieldCheck className="h-3 w-3" />}
+                        {rm.entryPolicy === 'registered' ? '仅注册玩家' : '允许游客'}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      <span>{rm.gameName}</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5" />
+                        {rm.onlineCount}/{rm.playerCount} 在线
+                      </span>
+                      {!isOwn && <span>房主：{rm.ownerName}</span>}
+                      <span className="font-mono break-all">/j/{rm.inviteCode}</span>
+                    </div>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    <span>{rm.gameName}</span>
-                    <span className="inline-flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5" />
-                      {rm.onlineCount}/{rm.playerCount} 在线
-                    </span>
-                    <span className="font-mono break-all">/j/{rm.inviteCode}</span>
-                  </div>
-                </div>
 
-                <div className="flex shrink-0 items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/room/${rm.roomId}`)}
-                    className="min-h-9 rounded-xl px-3.5 py-1.5 text-xs"
-                    style={{
-                      background: 'var(--accent-primary)',
-                      color: 'var(--text-inverse)'
-                    }}
-                  >
-                    进入
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void deleteRoom(rm.roomId)}
-                    title="解散房间"
-                    aria-label={`解散房间 ${rm.title}`}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border"
-                    style={{
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--accent-danger)'
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex shrink-0 items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/room/${rm.roomId}`)}
+                      className="min-h-9 rounded-xl px-3.5 py-1.5 text-xs"
+                      style={{
+                        background: 'var(--accent-primary)',
+                        color: 'var(--text-inverse)'
+                      }}
+                    >
+                      进入
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteRoom(rm.roomId)}
+                      title="解散房间"
+                      aria-label={`解散房间 ${rm.title}`}
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--accent-danger)'
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
