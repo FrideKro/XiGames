@@ -13,8 +13,10 @@ export class AppDatabase {
       this.db.exec('PRAGMA journal_mode = WAL;');
       this.db.exec('PRAGMA synchronous = NORMAL;');
       this.db.exec('PRAGMA busy_timeout = 5000;');
+      this.db.exec('PRAGMA foreign_keys = ON;');
     } else {
       this.db = new DatabaseSync(':memory:');
+      this.db.exec('PRAGMA foreign_keys = ON;');
     }
 
     this.migrate();
@@ -90,7 +92,66 @@ export class AppDatabase {
         value TEXT NOT NULL,
         updated_at INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        display_name TEXT NOT NULL,
+        avatar TEXT NOT NULL DEFAULT '🦊',
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'user',
+        status TEXT NOT NULL DEFAULT 'active',
+        token_version INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        last_login_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_users_role_status ON users(role, status);
+
+      CREATE TABLE IF NOT EXISTS game_records (
+        id TEXT PRIMARY KEY,
+        room_id TEXT NOT NULL,
+        room_title TEXT NOT NULL,
+        owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+        owner_name TEXT NOT NULL,
+        game_id TEXT NOT NULL,
+        game_name TEXT NOT NULL,
+        entry_policy TEXT NOT NULL DEFAULT 'guest',
+        player_count INTEGER NOT NULL,
+        winner_summary TEXT NOT NULL,
+        topic_summary TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        ended_at INTEGER NOT NULL,
+        duration_sec INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_game_records_owner_ended ON game_records(owner_user_id, ended_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_game_records_game_ended ON game_records(game_id, ended_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_game_records_ended ON game_records(ended_at DESC);
+
+      CREATE TABLE IF NOT EXISTS game_record_players (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        record_id TEXT NOT NULL REFERENCES game_records(id) ON DELETE CASCADE,
+        user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+        player_seat_id TEXT NOT NULL,
+        nickname TEXT NOT NULL,
+        avatar TEXT NOT NULL,
+        is_guest INTEGER NOT NULL DEFAULT 1,
+        role_label TEXT,
+        score INTEGER,
+        is_winner INTEGER,
+        detail_json TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_grp_record ON game_record_players(record_id);
+      CREATE INDEX IF NOT EXISTS idx_grp_user_record ON game_record_players(user_id, record_id);
     `);
+
+    const versionRow = this.db.prepare('PRAGMA user_version').get() as
+      | { user_version: number }
+      | undefined;
+    if ((versionRow?.user_version ?? 0) < 1) {
+      this.db.exec('PRAGMA user_version = 1;');
+    }
   }
 
   close(): void {

@@ -22,3 +22,11 @@ export function generatePlayerId(): string {
 export function generateReconnectToken(): string {
   return randomBytes(24).toString('base64url');
 }
+
+export function generateUserId(): string {
+  return `usr_${randomBytes(6).toString('hex')}`;
+}
+
+export function generateRecordId(): string {
+  return `rec_${randomBytes(6).toString('hex')}`;
+}

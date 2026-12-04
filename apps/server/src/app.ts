@@ -22,6 +22,7 @@ import type {
   AckResult,
   ClientToServerEvents,
   GameId,
+  RoomEntryPolicy,
   ServerToClientEvents
 } from '@xigames/shared';
 import {
@@ -36,7 +37,11 @@ import {
   type UndercoverConfig
 } from '@xigames/games';
 import { AiService } from './ai/aiService.js';
-import { ADMIN_COOKIE_NAME, AdminAuthService } from './auth/adminAuth.js';
+import {
+  ADMIN_COOKIE_NAME,
+  AdminAuthService,
+  type SessionVerifyResult
+} from './auth/adminAuth.js';
 import { loadServerEnv, type ServerEnv, type TrustProxyConfig } from './config/env.js';
 import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { AppDatabase } from './db/database.js';
@@ -47,6 +52,7 @@ import { seedUndercoverWords } from './db/seedUndercoverWords.js';
 import { SiteSettingsRepo } from './db/siteSettingsRepo.js';
 import { TruthOrDareRepo } from './db/truthOrDareRepo.js';
 import { TurtleSoupRepo } from './db/turtleSoupRepo.js';
+import { UserRepo } from './db/userRepo.js';
 import { WordPairRepo } from './db/wordPairRepo.js';
 import { addToBoundedSet, RoomManager, type RoomRecord } from './rooms/RoomManager.js';
 
@@ -253,11 +259,35 @@ const loginBodySchema = z.object({
 const createRoomBodySchema = z.object({
   title: z.string().trim().max(32).optional(),
   gameId: z.string().refine(isValidGameId, '不支持的游戏类型'),
-  config: z.record(z.unknown()).optional()
+  config: z.record(z.unknown()).optional(),
+  entryPolicy: z.enum(['guest', 'registered']).optional()
 });
 
 const updateSiteSettingsBodySchema = z.object({
   hideSite: z.boolean()
+});
+
+const updateSelfProfileBodySchema = z.object({
+  displayName: z.string().trim().min(1, '昵称不能为空').max(20).optional(),
+  avatar: z.string().trim().min(1).max(8).optional(),
+  currentPassword: z.string().max(256).optional(),
+  newPassword: z.string().min(6, '新密码至少 6 位').max(128).optional()
+});
+
+const createUserBodySchema = z.object({
+  username: z.string().trim().min(2, '账号至少 2 个字符').max(32, '账号最多 32 个字符'),
+  password: z.string().min(6, '密码至少 6 位').max(128),
+  displayName: z.string().trim().max(20).optional(),
+  avatar: z.string().trim().max(8).optional(),
+  role: z.enum(['admin', 'user']).optional()
+});
+
+const adminUpdateUserBodySchema = z.object({
+  displayName: z.string().trim().min(1).max(20).optional(),
+  avatar: z.string().trim().min(1).max(8).optional(),
+  role: z.enum(['admin', 'user']).optional(),
+  status: z.enum(['active', 'disabled']).optional(),
+  password: z.string().min(6, '密码至少 6 位').max(128).optional()
 });
 
 function buildStealthIndexHtml(rawHtml: string): string {
@@ -305,6 +335,10 @@ const toggleLockSocketSchema = z.object({
   locked: z.boolean()
 });
 
+const updateEntryPolicySocketSchema = z.object({
+  entryPolicy: z.enum(['guest', 'registered'])
+});
+
 const kickSocketSchema = z.object({
   targetPlayerId: z.string().min(1).max(64)
 });
@@ -319,6 +353,7 @@ export interface AppInstance {
   fastify: FastifyInstance;
   io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
   roomManager: RoomManager;
+  userRepo: UserRepo;
   wordPairRepo: WordPairRepo;
   turtleSoupRepo: TurtleSoupRepo;
   bluffQuestionRepo: BluffQuestionRepo;
@@ -349,6 +384,9 @@ export async function createApp(options?: {
   const bluffQuestionRepo = new BluffQuestionRepo(database);
   const truthOrDareRepo = new TruthOrDareRepo(database);
   const siteSettingsRepo = new SiteSettingsRepo(database);
+  const userRepo = new UserRepo(database);
+  userRepo.ensureRootAdmin(env.adminUsername, env.adminPassword);
+
   const aiService = new AiService(
     env,
     {
@@ -363,10 +401,10 @@ export async function createApp(options?: {
     }
   );
 
-  const auth = new AdminAuthService(env, database);
+  const auth = new AdminAuthService(env, database, userRepo);
   const isTrustedProxy = createTrustedProxyMatcher(env.trustProxy);
   const adminClosingRooms = new Set<string>();
-  const socketAdminCheckers = new Map<string, () => boolean>();
+  const socketSessionCheckers = new Map<string, () => SessionVerifyResult>();
   const launchingRooms = new Set<string>();
   const aiBusyRooms = new Set<string>();
   const socketConnectionsByIp = new Map<string, number>();
@@ -540,7 +578,10 @@ export async function createApp(options?: {
       if (!player.socketId) continue;
       const targetSocket = io.sockets.sockets.get(player.socketId);
       if (!targetSocket) continue;
-      const isAdminSessionValid = socketAdminCheckers.get(player.socketId)?.() ?? false;
+      const session = socketSessionCheckers.get(player.socketId)?.();
+      const isAdminSessionValid = Boolean(
+        session?.valid && session.userId && session.userId === room.ownerUserId
+      );
       targetSocket.emit(
         'room:snapshot',
         roomManager.buildSnapshotForPlayer(room, player.id, { isAdminSessionValid })
@@ -580,20 +621,47 @@ export async function createApp(options?: {
     return { games };
   });
 
-  fastify.get('/api/admin/me', async (req) => {
+  function requireAuthenticated(
+    req: Parameters<typeof auth.verifyRequest>[0],
+    reply: FastifyReply
+  ): SessionVerifyResult | null {
+    const verified = auth.verifyRequest(req);
+    if (!verified.valid || !verified.userId || !verified.user) {
+      void reply.code(401).send({ ok: false, error: '请先登录' });
+      return null;
+    }
+    return verified;
+  }
+
+  function requireAdminRole(
+    req: Parameters<typeof auth.verifyRequest>[0],
+    reply: FastifyReply
+  ): SessionVerifyResult | null {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified) return null;
+    if (verified.role !== 'admin') {
+      void reply.code(403).send({ ok: false, error: '需要管理员权限' });
+      return null;
+    }
+    return verified;
+  }
+
+  const handleMe = async (req: Parameters<typeof auth.verifyRequest>[0]) => {
     const verified = auth.verifyRequest(req);
     return {
       authenticated: verified.valid,
       username: verified.username ?? null,
+      role: verified.role ?? null,
+      user: verified.user ?? null,
       hideSite: siteSettingsRepo.isSiteHidden()
     };
-  });
+  };
+
+  fastify.get('/api/auth/me', handleMe);
+  fastify.get('/api/admin/me', handleMe);
 
   fastify.get('/api/admin/settings', async (req, reply) => {
-    const verified = auth.verifyRequest(req);
-    if (!verified.valid) {
-      return reply.code(401).send({ ok: false, error: '请先登录' });
-    }
+    if (!requireAdminRole(req, reply)) return;
     return {
       ok: true,
       settings: siteSettingsRepo.getSettings()
@@ -601,10 +669,7 @@ export async function createApp(options?: {
   });
 
   fastify.patch('/api/admin/settings', async (req, reply) => {
-    const verified = auth.verifyRequest(req);
-    if (!verified.valid) {
-      return reply.code(401).send({ ok: false, error: '请先登录' });
-    }
+    if (!requireAdminRole(req, reply)) return;
     const parsed = updateSiteSettingsBodySchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({
@@ -620,7 +685,10 @@ export async function createApp(options?: {
     return { ok: true, settings };
   });
 
-  fastify.post('/api/admin/login', async (req, reply) => {
+  const handleLogin = async (
+    req: Parameters<typeof auth.verifyRequest>[0],
+    reply: FastifyReply
+  ) => {
     const ip = req.ip || 'unknown';
     const rate = auth.checkRateLimit(ip);
     if (!rate.allowed) {
@@ -640,9 +708,20 @@ export async function createApp(options?: {
     }
 
     const { username, password } = parsed.data;
-    if (!auth.verifyCredentials(username, password)) {
+    const authRes = auth.authenticate(username, password);
+    if (!authRes.ok) {
       auth.recordFailure(ip);
-      auditLog('warn', 'admin_login_failed', { ip, username: username.slice(0, 32) });
+      auditLog('warn', 'admin_login_failed', {
+        ip,
+        username: username.slice(0, 32),
+        reason: authRes.reason
+      });
+      if (authRes.reason === 'disabled') {
+        return reply.code(403).send({
+          ok: false,
+          error: '账号已被禁用，请联系管理员'
+        });
+      }
       return reply.code(401).send({
         ok: false,
         error: '账号或密码错误'
@@ -650,48 +729,200 @@ export async function createApp(options?: {
     }
 
     auth.clearFailures(ip);
-    const token = auth.issueSessionToken(env.adminUsername);
+    const token = auth.issueSessionToken(authRes.user);
     reply.setCookie(ADMIN_COOKIE_NAME, token, {
       ...auth.getCookieOptions(),
       maxAge: 7 * 24 * 60 * 60
     });
-    auditLog('info', 'admin_login_success', { ip, username: env.adminUsername });
+    auditLog('info', 'admin_login_success', {
+      ip,
+      username: authRes.user.username,
+      role: authRes.user.role
+    });
 
     return {
       ok: true,
-      username: env.adminUsername
+      username: authRes.user.username,
+      role: authRes.user.role,
+      user: {
+        id: authRes.user.id,
+        username: authRes.user.username,
+        displayName: authRes.user.displayName,
+        avatar: authRes.user.avatar,
+        role: authRes.user.role,
+        status: authRes.user.status,
+        createdAt: authRes.user.createdAt,
+        updatedAt: authRes.user.updatedAt,
+        lastLoginAt: authRes.user.lastLoginAt
+      }
     };
-  });
+  };
 
-  fastify.post('/api/admin/logout', async (req, reply) => {
+  fastify.post('/api/auth/login', handleLogin);
+  fastify.post('/api/admin/login', handleLogin);
+
+  const handleLogout = async (
+    req: Parameters<typeof auth.verifyRequest>[0],
+    reply: FastifyReply
+  ) => {
+    const current = auth.verifyRequest(req);
     auth.revokeSessionToken(req.cookies[ADMIN_COOKIE_NAME]);
     reply.clearCookie(ADMIN_COOKIE_NAME, auth.getCookieOptions());
     auditLog('info', 'admin_logout', { ip: req.ip || 'unknown' });
     for (const summary of roomManager.listAdminRooms()) {
       const room = roomManager.getRoom(summary.roomId);
-      if (room && room.players.some((p) => p.isAdmin && p.online)) {
+      if (
+        room &&
+        (!current.userId || room.ownerUserId === current.userId) &&
+        room.players.some((p) => p.isAdmin && p.online)
+      ) {
         broadcastRoomSnapshots(room);
       }
     }
     return { ok: true };
-  });
+  };
 
-  fastify.get('/api/admin/rooms', async (req, reply) => {
-    const verified = auth.verifyRequest(req);
-    if (!verified.valid) {
-      return reply.code(401).send({ ok: false, error: '请先登录' });
+  fastify.post('/api/auth/logout', handleLogout);
+  fastify.post('/api/admin/logout', handleLogout);
+
+  fastify.patch('/api/auth/profile', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId) return;
+
+    const parsed = updateSelfProfileBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? '资料参数无效'
+      });
     }
+
+    const updated = userRepo.updateSelfProfile(verified.userId, parsed.data);
+    if (!updated.ok) {
+      const status = updated.code === 'WRONG_PASSWORD' ? 403 : 400;
+      return reply.code(status).send(updated);
+    }
+
+    if (updated.passwordChanged) {
+      auth.revokeSessionToken(req.cookies[ADMIN_COOKIE_NAME]);
+      const nextToken = auth.issueSessionToken(updated.user);
+      reply.setCookie(ADMIN_COOKIE_NAME, nextToken, {
+        ...auth.getCookieOptions(),
+        maxAge: 7 * 24 * 60 * 60
+      });
+    }
+
     return {
       ok: true,
-      rooms: roomManager.listAdminRooms()
+      user: {
+        id: updated.user.id,
+        username: updated.user.username,
+        displayName: updated.user.displayName,
+        avatar: updated.user.avatar,
+        role: updated.user.role,
+        status: updated.user.status,
+        createdAt: updated.user.createdAt,
+        updatedAt: updated.user.updatedAt,
+        lastLoginAt: updated.user.lastLoginAt
+      }
     };
   });
 
-  fastify.get('/api/admin/stats', async (req, reply) => {
-    const verified = auth.verifyRequest(req);
-    if (!verified.valid) {
-      return reply.code(401).send({ ok: false, error: '请先登录' });
+  // -------------------- 用户管理（仅管理员） --------------------
+
+  fastify.get('/api/admin/users', async (req, reply) => {
+    if (!requireAdminRole(req, reply)) return;
+    return {
+      ok: true,
+      users: userRepo.listUsers()
+    };
+  });
+
+  fastify.post('/api/admin/users', async (req, reply) => {
+    if (!requireAdminRole(req, reply)) return;
+    const parsed = createUserBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? '用户参数无效'
+      });
     }
+    const created = userRepo.createUser(parsed.data);
+    if (!created.ok) {
+      return reply.code(created.code === 'USERNAME_EXISTS' ? 409 : 400).send(created);
+    }
+    auditLog('info', 'admin_user_created', {
+      ip: req.ip || 'unknown',
+      targetUserId: created.user.id,
+      role: created.user.role
+    });
+    return reply.code(201).send({ ok: true, user: created.user });
+  });
+
+  fastify.patch('/api/admin/users/:userId', async (req, reply) => {
+    if (!requireAdminRole(req, reply)) return;
+    const { userId } = req.params as { userId: string };
+    const parsed = adminUpdateUserBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? '用户参数无效'
+      });
+    }
+    const updated = userRepo.adminUpdateUser(userId, parsed.data);
+    if (!updated.ok) {
+      const code =
+        updated.code === 'USER_NOT_FOUND' ? 404 : updated.code === 'ROOT_ADMIN_PROTECTED' ? 403 : 400;
+      return reply.code(code).send(updated);
+    }
+    auditLog('info', 'admin_user_updated', {
+      ip: req.ip || 'unknown',
+      targetUserId: userId,
+      status: updated.user.status,
+      role: updated.user.role
+    });
+    return { ok: true, user: updated.user };
+  });
+
+  fastify.delete('/api/admin/users/:userId', async (req, reply) => {
+    const verified = requireAdminRole(req, reply);
+    if (!verified || !verified.userId) return;
+    const { userId } = req.params as { userId: string };
+    const deleted = userRepo.deleteUser(userId, verified.userId);
+    if (!deleted.ok) {
+      const code =
+        deleted.code === 'USER_NOT_FOUND'
+          ? 404
+          : deleted.code === 'ROOT_ADMIN_PROTECTED'
+            ? 403
+            : 400;
+      return reply.code(code).send(deleted);
+    }
+    auditLog('info', 'admin_user_deleted', { ip: req.ip || 'unknown', targetUserId: userId });
+    return { ok: true };
+  });
+
+  // -------------------- 房间管理（登录用户均可开房，各自隔离） --------------------
+
+  const handleListRooms = async (
+    req: Parameters<typeof auth.verifyRequest>[0],
+    reply: FastifyReply
+  ) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId) return;
+    const scope = (req.query as { scope?: string } | undefined)?.scope;
+    const showAll = verified.role === 'admin' && scope === 'all';
+    return {
+      ok: true,
+      rooms: roomManager.listAdminRooms(showAll ? undefined : { ownerUserId: verified.userId })
+    };
+  };
+
+  fastify.get('/api/rooms', handleListRooms);
+  fastify.get('/api/admin/rooms', handleListRooms);
+
+  fastify.get('/api/admin/stats', async (req, reply) => {
+    if (!requireAdminRole(req, reply)) return;
     return {
       ok: true,
       ai: aiService.getStatus(),
@@ -702,11 +933,12 @@ export async function createApp(options?: {
     };
   });
 
-  fastify.post('/api/admin/rooms', async (req, reply) => {
-    const verified = auth.verifyRequest(req);
-    if (!verified.valid) {
-      return reply.code(401).send({ ok: false, error: '请先登录' });
-    }
+  const handleCreateRoom = async (
+    req: Parameters<typeof auth.verifyRequest>[0],
+    reply: FastifyReply
+  ) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.user) return;
 
     const parsed = createRoomBodySchema.safeParse(req.body);
     if (!parsed.success) {
@@ -719,7 +951,11 @@ export async function createApp(options?: {
     const created = roomManager.createRoom({
       title: parsed.data.title,
       gameId: parsed.data.gameId,
-      config: parsed.data.config
+      config: parsed.data.config,
+      ownerUserId: verified.userId,
+      ownerName: verified.user.displayName,
+      ownerRole: verified.role,
+      entryPolicy: parsed.data.entryPolicy
     });
 
     if (!created.ok) {
@@ -733,7 +969,9 @@ export async function createApp(options?: {
     auditLog('info', 'admin_room_created', {
       ip: req.ip || 'unknown',
       roomId: created.room.roomId,
-      gameId: created.room.gameId
+      gameId: created.room.gameId,
+      ownerUserId: verified.userId,
+      entryPolicy: created.room.entryPolicy
     });
 
     return reply.code(201).send({
@@ -742,30 +980,47 @@ export async function createApp(options?: {
         roomId: created.room.roomId,
         title: created.room.title,
         gameId: created.room.gameId,
+        entryPolicy: created.room.entryPolicy,
+        ownerUserId: created.room.ownerUserId,
+        ownerName: created.room.ownerName,
         inviteCode: created.room.inviteCode,
         inviteUrl: `${origin}/j/${created.room.inviteCode}`
       }
     });
-  });
+  };
 
-  fastify.delete('/api/admin/rooms/:roomId', async (req, reply) => {
-    const verified = auth.verifyRequest(req);
-    if (!verified.valid) {
-      return reply.code(401).send({ ok: false, error: '请先登录' });
-    }
+  fastify.post('/api/rooms', handleCreateRoom);
+  fastify.post('/api/admin/rooms', handleCreateRoom);
+
+  const handleDeleteRoom = async (
+    req: Parameters<typeof auth.verifyRequest>[0],
+    reply: FastifyReply
+  ) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.role) return;
     const { roomId } = req.params as { roomId: string };
-    let closed: ReturnType<RoomManager['closeRoomByAdmin']>;
+    let closed: ReturnType<RoomManager['closeRoomByActor']>;
     adminClosingRooms.add(roomId);
     try {
-      closed = roomManager.closeRoomByAdmin(roomId);
+      closed = roomManager.closeRoomByActor(roomId, {
+        userId: verified.userId,
+        role: verified.role
+      });
     } finally {
       adminClosingRooms.delete(roomId);
     }
-    if (!closed) {
+    if (closed.status === 'not_found') {
       return reply.code(404).send({ ok: false, error: '房间不存在' });
     }
+    if (closed.status === 'forbidden') {
+      return reply.code(403).send({ ok: false, error: '无权解散他人创建的房间' });
+    }
 
-    auditLog('info', 'admin_room_closed', { ip: req.ip || 'unknown', roomId });
+    auditLog('info', 'admin_room_closed', {
+      ip: req.ip || 'unknown',
+      roomId,
+      actorUserId: verified.userId
+    });
 
     io.to(roomId).emit('room:closed', { reason: '房主已解散该房间' });
     for (const sid of closed.socketIds) {
@@ -774,7 +1029,10 @@ export async function createApp(options?: {
     }
 
     return { ok: true };
-  });
+  };
+
+  fastify.delete('/api/rooms/:roomId', handleDeleteRoom);
+  fastify.delete('/api/admin/rooms/:roomId', handleDeleteRoom);
 
   fastify.get('/api/invite/:code', async (req, reply) => {
     const ip = req.ip || 'unknown';
@@ -785,7 +1043,8 @@ export async function createApp(options?: {
       });
     }
     const { code } = req.params as { code: string };
-    return roomManager.checkInvite(code);
+    const session = auth.verifyRequest(req);
+    return roomManager.checkInvite(code, { valid: session.valid });
   });
 
   fastify.get('/robots.txt', async (_req, reply) => {
@@ -813,8 +1072,14 @@ export async function createApp(options?: {
     socketConnectionsByIp.set(clientIp, activeCount + 1);
 
     const rawCookieHeader = socket.handshake.headers.cookie;
-    const hasValidAdminSession = () => auth.verifyCookieHeader(rawCookieHeader).valid;
-    socketAdminCheckers.set(socket.id, hasValidAdminSession);
+    const getSocketSession = () => auth.verifyCookieHeader(rawCookieHeader);
+    const hasValidHostSession = (): boolean => {
+      const binding = roomManager.getSocketBinding(socket.id);
+      if (!binding) return false;
+      const s = getSocketSession();
+      return Boolean(s.valid && s.userId && s.userId === binding.room.ownerUserId);
+    };
+    socketSessionCheckers.set(socket.id, getSocketSession);
     let eventTimestamps: number[] = [];
 
     function consumeSocketEventQuota(now = Date.now()): boolean {
@@ -843,10 +1108,19 @@ export async function createApp(options?: {
           return;
         }
 
+        const s = getSocketSession();
         const joined = roomManager.joinRoom({
           payload: parsed.data,
           socketId: socket.id,
-          isAdminSession: hasValidAdminSession()
+          session: s.valid
+            ? {
+                valid: true,
+                userId: s.userId,
+                displayName: s.user?.displayName,
+                avatar: s.user?.avatar,
+                role: s.role
+              }
+            : { valid: false }
         });
 
         if (!joined.ok) {
@@ -914,13 +1188,36 @@ export async function createApp(options?: {
           ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
           return;
         }
-        const res = roomManager.updateConfig(socket.id, parsed.data.config, hasValidAdminSession());
+        const res = roomManager.updateConfig(socket.id, parsed.data.config, hasValidHostSession());
         if (!res.ok) {
           ack({ ok: false, error: res.error, code: res.code });
           return;
         }
         ack({ ok: true, data: undefined });
         broadcastRoomSnapshots(res.room);
+      });
+    });
+
+    socket.on('room:update-entry-policy', (payload, rawAck) => {
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const parsed = updateEntryPolicySocketSchema.safeParse(payload);
+        if (!parsed.success) {
+          ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
+          return;
+        }
+        const res = roomManager.updateEntryPolicy(
+          socket.id,
+          parsed.data.entryPolicy as RoomEntryPolicy,
+          hasValidHostSession()
+        );
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        ack({ ok: true, data: undefined });
+        broadcastRoomSnapshots(res.room);
+        broadcastToast(res.room, res.toast);
       });
     });
 
@@ -936,7 +1233,7 @@ export async function createApp(options?: {
           socket.id,
           parsed.data.gameId as GameId,
           parsed.data.config,
-          hasValidAdminSession()
+          hasValidHostSession()
         );
         if (!res.ok) {
           ack({ ok: false, error: res.error, code: res.code });
@@ -956,7 +1253,7 @@ export async function createApp(options?: {
           ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
           return;
         }
-        const res = roomManager.toggleLock(socket.id, parsed.data.locked, hasValidAdminSession());
+        const res = roomManager.toggleLock(socket.id, parsed.data.locked, hasValidHostSession());
         if (!res.ok) {
           ack({ ok: false, error: res.error, code: res.code });
           return;
@@ -971,7 +1268,7 @@ export async function createApp(options?: {
       const rawAck = (args as unknown[])[(args as unknown[]).length - 1];
       runSafeSocketHandler(rawAck, (ack) => {
         if (rejectIfRateLimited(ack)) return;
-        const res = roomManager.resetInvite(socket.id, hasValidAdminSession());
+        const res = roomManager.resetInvite(socket.id, hasValidHostSession());
         if (!res.ok) {
           ack({ ok: false, error: res.error, code: res.code });
           return;
@@ -992,7 +1289,7 @@ export async function createApp(options?: {
         const res = roomManager.kickPlayer(
           socket.id,
           parsed.data.targetPlayerId,
-          hasValidAdminSession()
+          hasValidHostSession()
         );
         if (!res.ok) {
           ack({ ok: false, error: res.error, code: res.code });
@@ -1012,7 +1309,7 @@ export async function createApp(options?: {
     });
 
     async function handleLaunchGame(socketId: string, isRestart: boolean, ack: SafeAck<void>) {
-      const adminOk = hasValidAdminSession();
+      const adminOk = hasValidHostSession();
       const check = roomManager.validateAdminCanStart(socketId, adminOk);
       if (!check.ok) {
         ack({ ok: false, error: check.error, code: check.code });
@@ -1066,8 +1363,8 @@ export async function createApp(options?: {
 
         const expected = { epoch: expectedEpoch, gameId: expectedGameId };
         const res = isRestart
-          ? roomManager.restartGame(socketId, seed, hasValidAdminSession(), expected)
-          : roomManager.startGame(socketId, seed, hasValidAdminSession(), expected);
+          ? roomManager.restartGame(socketId, seed, hasValidHostSession(), expected)
+          : roomManager.startGame(socketId, seed, hasValidHostSession(), expected);
 
         if (!res.ok) {
           ack({ ok: false, error: res.error, code: res.code });
@@ -1104,7 +1401,7 @@ export async function createApp(options?: {
       const rawAck = (args as unknown[])[(args as unknown[]).length - 1];
       runSafeSocketHandler(rawAck, (ack) => {
         if (rejectIfRateLimited(ack)) return;
-        const res = roomManager.returnToLobby(socket.id, hasValidAdminSession());
+        const res = roomManager.returnToLobby(socket.id, hasValidHostSession());
         if (!res.ok) {
           ack({ ok: false, error: res.error, code: res.code });
           return;
@@ -1318,7 +1615,7 @@ export async function createApp(options?: {
 
       const { room, player } = ctx;
       const todState = room.gameState as TruthOrDareServerState;
-      const isValidAdmin = player.isAdmin && hasValidAdminSession();
+      const isValidAdmin = player.isAdmin && hasValidHostSession();
 
       if (!isValidAdmin && player.id !== todState.selectedPlayerId) {
         ack({ ok: false, error: '只有被选中玩家或房主可以操作本轮', code: 'FORBIDDEN' });
@@ -1461,7 +1758,7 @@ export async function createApp(options?: {
             type: actionType,
             payload: parsed.data.payload
           },
-          hasValidAdminSession()
+          hasValidHostSession()
         );
         if (!res.ok) {
           ack({ ok: false, error: res.error, code: res.code });
@@ -1474,7 +1771,7 @@ export async function createApp(options?: {
     });
 
     socket.on('disconnect', () => {
-      socketAdminCheckers.delete(socket.id);
+      socketSessionCheckers.delete(socket.id);
       const count = socketConnectionsByIp.get(clientIp) ?? 0;
       if (count <= 1) {
         socketConnectionsByIp.delete(clientIp);
@@ -1574,6 +1871,7 @@ export async function createApp(options?: {
     fastify,
     io,
     roomManager,
+    userRepo,
     wordPairRepo,
     turtleSoupRepo,
     bluffQuestionRepo,

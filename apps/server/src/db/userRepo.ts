@@ -1,0 +1,398 @@
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { pickRandomAvatar, type AuthUserPublic, type UserRole, type UserStatus } from '@xigames/shared';
+import type { AppDatabase } from './database.js';
+import { generateUserId } from '../utils/id.js';
+
+export const ROOT_ADMIN_USER_ID = 'usr_root_admin';
+
+export interface UserRecord extends AuthUserPublic {
+  passwordHash: string;
+  tokenVersion: number;
+}
+
+interface UserRow {
+  id: string;
+  username: string;
+  display_name: string;
+  avatar: string;
+  password_hash: string;
+  role: string;
+  status: string;
+  token_version: number;
+  created_at: number;
+  updated_at: number;
+  last_login_at: number | null;
+}
+
+type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
+
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(password, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function verifyPasswordHash(password: string, storedHash: string): boolean {
+  const parts = storedHash.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') {
+    return false;
+  }
+  const salt = parts[1];
+  const expectedHex = parts[2];
+  if (!salt || !expectedHex) {
+    return false;
+  }
+  try {
+    const derived = scryptSync(password, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) {
+      return false;
+    }
+    return timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function rowToRecord(row: UserRow): UserRecord {
+  return {
+    id: row.id,
+    username: row.username,
+    displayName: row.display_name,
+    avatar: row.avatar,
+    passwordHash: row.password_hash,
+    role: row.role === 'admin' ? 'admin' : 'user',
+    status: row.status === 'disabled' ? 'disabled' : 'active',
+    tokenVersion: row.token_version,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    lastLoginAt: row.last_login_at ?? null
+  };
+}
+
+export function toPublicUser(user: UserRecord): AuthUserPublic {
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    avatar: user.avatar,
+    role: user.role,
+    status: user.status,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+    lastLoginAt: user.lastLoginAt
+  };
+}
+
+export class UserRepo {
+  private readonly findByIdStmt: PreparedStmt;
+  private readonly findByUsernameStmt: PreparedStmt;
+  private readonly listAllStmt: PreparedStmt;
+  private readonly insertStmt: PreparedStmt;
+  private readonly updateRootAdminStmt: PreparedStmt;
+  private readonly updateProfileStmt: PreparedStmt;
+  private readonly adminUpdateStmt: PreparedStmt;
+  private readonly updatePasswordStmt: PreparedStmt;
+  private readonly touchLoginStmt: PreparedStmt;
+  private readonly deleteByIdStmt: PreparedStmt;
+
+  constructor(private readonly database: AppDatabase) {
+    const db = database.db;
+    this.findByIdStmt = db.prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+    this.findByUsernameStmt = db.prepare('SELECT * FROM users WHERE username = ? LIMIT 1');
+    this.listAllStmt = db.prepare(
+      "SELECT * FROM users ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at ASC"
+    );
+    this.insertStmt = db.prepare(`
+      INSERT INTO users (
+        id, username, display_name, avatar, password_hash, role, status, token_version, created_at, updated_at, last_login_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    this.updateRootAdminStmt = db.prepare(`
+      UPDATE users
+      SET username = ?, password_hash = ?, role = 'admin', status = 'active', updated_at = ?
+      WHERE id = ?
+    `);
+    this.updateProfileStmt = db.prepare(`
+      UPDATE users
+      SET display_name = ?, avatar = ?, updated_at = ?
+      WHERE id = ?
+    `);
+    this.adminUpdateStmt = db.prepare(`
+      UPDATE users
+      SET display_name = ?, avatar = ?, role = ?, status = ?, token_version = ?, updated_at = ?
+      WHERE id = ?
+    `);
+    this.updatePasswordStmt = db.prepare(`
+      UPDATE users
+      SET password_hash = ?, token_version = token_version + 1, updated_at = ?
+      WHERE id = ?
+    `);
+    this.touchLoginStmt = db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?');
+    this.deleteByIdStmt = db.prepare('DELETE FROM users WHERE id = ?');
+  }
+
+  ensureRootAdmin(username: string, password: string): UserRecord {
+    const now = Date.now();
+    const cleanUsername = username.trim() || 'admin';
+    const existingById = this.findById(ROOT_ADMIN_USER_ID);
+    const passwordHash = hashPassword(password);
+
+    if (existingById) {
+      // 若环境变量管理员账号改名且与其它用户重名，先清理重名冲突避免 UNIQUE 失败
+      const collision = this.findByUsername(cleanUsername);
+      if (collision && collision.id !== ROOT_ADMIN_USER_ID) {
+        this.deleteByIdStmt.run(collision.id);
+      }
+      this.updateRootAdminStmt.run(cleanUsername, passwordHash, now, ROOT_ADMIN_USER_ID);
+      return this.findById(ROOT_ADMIN_USER_ID)!;
+    }
+
+    const existingByName = this.findByUsername(cleanUsername);
+    if (existingByName) {
+      this.adminUpdateStmt.run(
+        existingByName.displayName,
+        existingByName.avatar,
+        'admin',
+        'active',
+        existingByName.tokenVersion,
+        now,
+        existingByName.id
+      );
+      this.updatePasswordStmt.run(passwordHash, now, existingByName.id);
+      return this.findById(existingByName.id)!;
+    }
+
+    this.insertStmt.run(
+      ROOT_ADMIN_USER_ID,
+      cleanUsername,
+      cleanUsername,
+      '👑',
+      passwordHash,
+      'admin',
+      'active',
+      1,
+      now,
+      now,
+      null
+    );
+    return this.findById(ROOT_ADMIN_USER_ID)!;
+  }
+
+  findById(id: string): UserRecord | null {
+    const row = this.findByIdStmt.get(id) as UserRow | undefined;
+    return row ? rowToRecord(row) : null;
+  }
+
+  findByUsername(username: string): UserRecord | null {
+    const row = this.findByUsernameStmt.get(username.trim()) as UserRow | undefined;
+    return row ? rowToRecord(row) : null;
+  }
+
+  listUsers(): AuthUserPublic[] {
+    const rows = this.listAllStmt.all() as unknown as UserRow[];
+    return rows.map((r) => toPublicUser(rowToRecord(r)));
+  }
+
+  createUser(params: {
+    username: string;
+    password: string;
+    displayName?: string;
+    avatar?: string;
+    role?: UserRole;
+  }): { ok: true; user: AuthUserPublic } | { ok: false; error: string; code: string } {
+    const username = params.username.trim();
+    if (!/^[a-zA-Z0-9_.-]{2,32}$/.test(username)) {
+      return {
+        ok: false,
+        error: '账号需为 2~32 位字母、数字或 _ . - 字符',
+        code: 'INVALID_USERNAME'
+      };
+    }
+    if (this.findByUsername(username)) {
+      return {
+        ok: false,
+        error: '该账号名已存在',
+        code: 'USERNAME_EXISTS'
+      };
+    }
+    if (params.password.length < 6 || params.password.length > 128) {
+      return {
+        ok: false,
+        error: '密码长度需在 6~128 位之间',
+        code: 'INVALID_PASSWORD'
+      };
+    }
+
+    const now = Date.now();
+    const id = generateUserId();
+    const displayName = (params.displayName?.trim() || username).slice(0, 20);
+    const avatar = (params.avatar?.trim() || pickRandomAvatar()).slice(0, 8);
+    const role: UserRole = params.role === 'admin' ? 'admin' : 'user';
+    const passwordHash = hashPassword(params.password);
+
+    this.insertStmt.run(
+      id,
+      username,
+      displayName,
+      avatar,
+      passwordHash,
+      role,
+      'active',
+      1,
+      now,
+      now,
+      null
+    );
+
+    const created = this.findById(id);
+    if (!created) {
+      return { ok: false, error: '创建用户失败', code: 'CREATE_FAILED' };
+    }
+    return { ok: true, user: toPublicUser(created) };
+  }
+
+  updateSelfProfile(
+    userId: string,
+    patch: { displayName?: string; avatar?: string; currentPassword?: string; newPassword?: string }
+  ): { ok: true; user: UserRecord; passwordChanged: boolean } | { ok: false; error: string; code: string } {
+    const existing = this.findById(userId);
+    if (!existing) {
+      return { ok: false, error: '用户不存在', code: 'USER_NOT_FOUND' };
+    }
+
+    const nextDisplayName =
+      patch.displayName !== undefined
+        ? patch.displayName.trim().slice(0, 20)
+        : existing.displayName;
+    if (!nextDisplayName) {
+      return { ok: false, error: '昵称不能为空', code: 'INVALID_DISPLAY_NAME' };
+    }
+    const nextAvatar =
+      patch.avatar !== undefined && patch.avatar.trim()
+        ? patch.avatar.trim().slice(0, 8)
+        : existing.avatar;
+
+    let passwordChanged = false;
+    const now = Date.now();
+
+    if (patch.newPassword !== undefined && patch.newPassword.length > 0) {
+      if (existing.id === ROOT_ADMIN_USER_ID) {
+        return {
+          ok: false,
+          error: '内置超级管理员密码由服务端环境变量托管，不可在此修改',
+          code: 'ROOT_ADMIN_PASSWORD_LOCKED'
+        };
+      }
+      if (!patch.currentPassword || !verifyPasswordHash(patch.currentPassword, existing.passwordHash)) {
+        return { ok: false, error: '原密码校验失败', code: 'WRONG_PASSWORD' };
+      }
+      if (patch.newPassword.length < 6 || patch.newPassword.length > 128) {
+        return { ok: false, error: '新密码长度需在 6~128 位之间', code: 'INVALID_PASSWORD' };
+      }
+      this.updatePasswordStmt.run(hashPassword(patch.newPassword), now, userId);
+      passwordChanged = true;
+    }
+
+    this.updateProfileStmt.run(nextDisplayName, nextAvatar, now, userId);
+    return {
+      ok: true,
+      user: this.findById(userId)!,
+      passwordChanged
+    };
+  }
+
+  adminUpdateUser(
+    userId: string,
+    patch: {
+      displayName?: string;
+      avatar?: string;
+      role?: UserRole;
+      status?: UserStatus;
+      password?: string;
+    }
+  ): { ok: true; user: AuthUserPublic } | { ok: false; error: string; code: string } {
+    const existing = this.findById(userId);
+    if (!existing) {
+      return { ok: false, error: '用户不存在', code: 'USER_NOT_FOUND' };
+    }
+
+    if (existing.id === ROOT_ADMIN_USER_ID) {
+      if (patch.status === 'disabled' || patch.role === 'user') {
+        return {
+          ok: false,
+          error: '内置超级管理员不可降权或禁用',
+          code: 'ROOT_ADMIN_PROTECTED'
+        };
+      }
+      if (patch.password !== undefined && patch.password.length > 0) {
+        return {
+          ok: false,
+          error: '内置超级管理员密码由服务端环境变量托管',
+          code: 'ROOT_ADMIN_PASSWORD_LOCKED'
+        };
+      }
+    }
+
+    const nextDisplayName =
+      patch.displayName !== undefined
+        ? patch.displayName.trim().slice(0, 20)
+        : existing.displayName;
+    if (!nextDisplayName) {
+      return { ok: false, error: '昵称不能为空', code: 'INVALID_DISPLAY_NAME' };
+    }
+    const nextAvatar =
+      patch.avatar !== undefined && patch.avatar.trim()
+        ? patch.avatar.trim().slice(0, 8)
+        : existing.avatar;
+    const nextRole: UserRole = patch.role ?? existing.role;
+    const nextStatus: UserStatus = patch.status ?? existing.status;
+
+    const shouldBumpVersion =
+      (nextStatus === 'disabled' && existing.status !== 'disabled') ||
+      nextRole !== existing.role;
+    const nextTokenVersion = shouldBumpVersion ? existing.tokenVersion + 1 : existing.tokenVersion;
+    const now = Date.now();
+
+    this.adminUpdateStmt.run(
+      nextDisplayName,
+      nextAvatar,
+      nextRole,
+      nextStatus,
+      nextTokenVersion,
+      now,
+      userId
+    );
+
+    if (patch.password !== undefined && patch.password.length > 0) {
+      if (patch.password.length < 6 || patch.password.length > 128) {
+        return { ok: false, error: '重置密码长度需在 6~128 位之间', code: 'INVALID_PASSWORD' };
+      }
+      this.updatePasswordStmt.run(hashPassword(patch.password), now, userId);
+    }
+
+    return { ok: true, user: toPublicUser(this.findById(userId)!) };
+  }
+
+  deleteUser(
+    userId: string,
+    actorUserId: string
+  ): { ok: true } | { ok: false; error: string; code: string } {
+    if (userId === ROOT_ADMIN_USER_ID) {
+      return { ok: false, error: '内置超级管理员不可删除', code: 'ROOT_ADMIN_PROTECTED' };
+    }
+    if (userId === actorUserId) {
+      return { ok: false, error: '不能删除当前正在登录的账号', code: 'CANNOT_DELETE_SELF' };
+    }
+    const existing = this.findById(userId);
+    if (!existing) {
+      return { ok: false, error: '用户不存在', code: 'USER_NOT_FOUND' };
+    }
+    this.deleteByIdStmt.run(userId);
+    return { ok: true };
+  }
+
+  touchLastLogin(userId: string, now = Date.now()): void {
+    this.touchLoginStmt.run(now, userId);
+  }
+}

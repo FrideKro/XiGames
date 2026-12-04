@@ -1,7 +1,15 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { AuthUserPublic, UserRole } from '@xigames/shared';
 import type { FastifyRequest } from 'fastify';
 import type { ServerEnv } from '../config/env.js';
 import type { AppDatabase } from '../db/database.js';
+import {
+  ROOT_ADMIN_USER_ID,
+  toPublicUser,
+  verifyPasswordHash,
+  type UserRecord,
+  type UserRepo
+} from '../db/userRepo.js';
 
 export const ADMIN_COOKIE_NAME = 'xigames_admin';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -13,9 +21,20 @@ const MAX_ATTEMPT_ENTRIES = 10_000;
 const MAX_REVOKED_TOKENS = 1000;
 const COMPARE_KEY = randomBytes(32);
 
-interface AdminSessionPayload {
+interface SessionPayload {
   u: string;
+  uid?: string;
+  role?: UserRole;
+  tv?: number;
   exp: number;
+}
+
+export interface SessionVerifyResult {
+  valid: boolean;
+  username?: string;
+  userId?: string;
+  role?: UserRole;
+  user?: AuthUserPublic;
 }
 
 interface LoginAttemptRecord {
@@ -53,6 +72,7 @@ type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
 
 export class AdminAuthService {
   private readonly env: ServerEnv;
+  private readonly userRepo?: UserRepo;
   private readonly attempts = new Map<string, LoginAttemptRecord>();
   private globalAttempt: LoginAttemptRecord = { failures: 0, windowStart: 0, lockedUntil: 0 };
   private readonly revokedTokenHashes = new Map<string, number>();
@@ -60,8 +80,9 @@ export class AdminAuthService {
   private readonly selectRevokedStmt?: PreparedStmt;
   private readonly deleteExpiredRevokedStmt?: PreparedStmt;
 
-  constructor(env: ServerEnv, database?: AppDatabase) {
+  constructor(env: ServerEnv, database?: AppDatabase, userRepo?: UserRepo) {
     this.env = env;
+    this.userRepo = userRepo;
     if (database) {
       const db = database.db;
       this.insertRevokedStmt = db.prepare(
@@ -206,11 +227,69 @@ export class AdminAuthService {
     return uOk && pOk;
   }
 
-  issueSessionToken(username: string, now = Date.now()): string {
-    const payload: AdminSessionPayload = {
-      u: username,
-      exp: now + SESSION_TTL_MS
-    };
+  authenticate(
+    username: string,
+    password: string
+  ): { ok: true; user: UserRecord } | { ok: false; reason: 'invalid' | 'disabled' } {
+    if (!this.userRepo) {
+      if (!this.verifyCredentials(username, password)) {
+        return { ok: false, reason: 'invalid' };
+      }
+      const now = Date.now();
+      return {
+        ok: true,
+        user: {
+          id: ROOT_ADMIN_USER_ID,
+          username: this.env.adminUsername,
+          displayName: this.env.adminUsername,
+          avatar: '👑',
+          passwordHash: '',
+          role: 'admin',
+          status: 'active',
+          tokenVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+          lastLoginAt: now
+        }
+      };
+    }
+
+    const trimmed = username.trim();
+    if (this.verifyCredentials(trimmed, password)) {
+      const root = this.userRepo.ensureRootAdmin(this.env.adminUsername, this.env.adminPassword);
+      this.userRepo.touchLastLogin(root.id);
+      return { ok: true, user: this.userRepo.findById(root.id) ?? root };
+    }
+
+    const found = this.userRepo.findByUsername(trimmed);
+    if (!found) {
+      return { ok: false, reason: 'invalid' };
+    }
+    if (!verifyPasswordHash(password, found.passwordHash)) {
+      return { ok: false, reason: 'invalid' };
+    }
+    if (found.status !== 'active') {
+      return { ok: false, reason: 'disabled' };
+    }
+
+    this.userRepo.touchLastLogin(found.id);
+    return { ok: true, user: this.userRepo.findById(found.id) ?? found };
+  }
+
+  issueSessionToken(subject: string | UserRecord, now = Date.now()): string {
+    const payload: SessionPayload =
+      typeof subject === 'string'
+        ? {
+            u: subject,
+            exp: now + SESSION_TTL_MS
+          }
+        : {
+            u: subject.username,
+            uid: subject.id,
+            role: subject.role,
+            tv: subject.tokenVersion,
+            exp: now + SESSION_TTL_MS
+          };
     const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
     const sig = this.signPayload(encoded);
     return `${encoded}.${sig}`;
@@ -261,7 +340,7 @@ export class AdminAuthService {
     return false;
   }
 
-  verifySessionToken(token: string | undefined, now = Date.now()): { valid: boolean; username?: string } {
+  verifySessionToken(token: string | undefined, now = Date.now()): SessionVerifyResult {
     if (!token) {
       return { valid: false };
     }
@@ -283,7 +362,7 @@ export class AdminAuthService {
 
     try {
       const json = Buffer.from(encoded, 'base64url').toString('utf8');
-      const payload = JSON.parse(json) as Partial<AdminSessionPayload>;
+      const payload = JSON.parse(json) as Partial<SessionPayload>;
       if (
         typeof payload.u !== 'string' ||
         typeof payload.exp !== 'number' ||
@@ -291,21 +370,48 @@ export class AdminAuthService {
       ) {
         return { valid: false };
       }
-      if (!constantTimeEquals(payload.u, this.env.adminUsername)) {
+
+      if (!this.userRepo) {
+        if (!constantTimeEquals(payload.u, this.env.adminUsername)) {
+          return { valid: false };
+        }
+        return {
+          valid: true,
+          username: payload.u,
+          userId: ROOT_ADMIN_USER_ID,
+          role: 'admin'
+        };
+      }
+
+      const user = payload.uid
+        ? this.userRepo.findById(payload.uid)
+        : this.userRepo.findByUsername(payload.u);
+
+      if (!user || user.status !== 'active') {
         return { valid: false };
       }
-      return { valid: true, username: payload.u };
+      if (typeof payload.tv === 'number' && payload.tv !== user.tokenVersion) {
+        return { valid: false };
+      }
+
+      return {
+        valid: true,
+        username: user.username,
+        userId: user.id,
+        role: user.role,
+        user: toPublicUser(user)
+      };
     } catch {
       return { valid: false };
     }
   }
 
-  verifyRequest(req: FastifyRequest): { valid: boolean; username?: string } {
+  verifyRequest(req: FastifyRequest): SessionVerifyResult {
     const token = req.cookies[ADMIN_COOKIE_NAME];
     return this.verifySessionToken(token);
   }
 
-  verifyCookieHeader(cookieHeader: string | undefined): { valid: boolean; username?: string } {
+  verifyCookieHeader(cookieHeader: string | undefined): SessionVerifyResult {
     const cookies = parseCookieHeader(cookieHeader);
     return this.verifySessionToken(cookies[ADMIN_COOKIE_NAME]);
   }
