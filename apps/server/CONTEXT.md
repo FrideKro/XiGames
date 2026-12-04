@@ -24,35 +24,38 @@ apps/server/src/
 | 模块 | 路径 | 职责与说明 |
 | ---- | ---- | ---------- |
 | 应用装配 | [src/app.ts](src/app.ts) | `createApp()`、HTTP/Socket 注册（Zod 载荷校验与统一 `TRUST_PROXY` 匹配）、异步 AI 协调、零依赖 Brotli/Gzip 压缩、`WEB_DIST_DIR` 缓存托管 |
-| 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 房间生命周期（`ROOM_HARD_TTL_MS = 24h` 硬过期）、`sessionEpoch` 防异步 AI 竞态、有界去重 `Set`（上限 500）、`buildSnapshotForPlayer` |
-| 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL、SQLite 持久化登出吊销 `revoked_admin_tokens`）、IP（15 分钟 10 次）与全局（15 分钟 40 次）失败锁定 5 分钟 |
+| 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 房间生命周期（`ROOM_HARD_TTL_MS = 24h` 硬过期）、`ownerUserId` 房主隔离、`entryPolicy` 进房门槛（`guest` / `registered`）、`sessionEpoch` 防异步 AI 竞态、有界去重 `Set`（上限 500）、`buildSnapshotForPlayer` |
+| 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL、支持内置超管与 SQLite 多用户 `scrypt` 校验、`token_version` 即时吊销与 `revoked_admin_tokens` 登出吊销）、IP（15 分钟 10 次）与全局（15 分钟 40 次）失败锁定 5 分钟 |
 | 环境配置 | [src/config/env.ts](src/config/env.ts) | `loadServerEnv()`，含 `TRUST_PROXY` 解析与生产口令护栏，支持测试期 `envOverrides` |
 | AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 卧底出词、海龟汤出题/流式裁判/猜底评分、瞎掰王/真心话出题 |
-| 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0/O/1/I/l`）与高熵重连令牌 |
-| 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式建表迁移 |
-| 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | 分别对应 `wordPairRepo`、`turtleSoupRepo`、`bluffQuestionRepo`、`truthOrDareRepo`、`siteSettingsRepo` |
-| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`ai-service`、`security-hardening`、`site-settings` |
+| 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0/O/1/I/l`）、`roomId`/`playerId`/`userId`/`recordId` 与高熵重连令牌 |
+| 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式、`PRAGMA foreign_keys = ON` 与 `user_version` 迁移 |
+| 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `userRepo`、`gameRecordRepo`、`wordPairRepo`、`turtleSoupRepo`、`bluffQuestionRepo`、`truthOrDareRepo`、`siteSettingsRepo` |
+| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records` |
 
 ## HTTP 路由速查（`src/app.ts`）
 
 | 路由 | 鉴权 | 用途 |
 | ---- | ---- | ---- |
 | `GET /api/health` | 公开 | 健康检查（Docker `HEALTHCHECK` 使用） |
-| `GET /api/games` | 公开 | 返回 `GAME_LIST` 与每款游戏配置 Schema |
-| `GET /api/invite/:code` | 公开 | 校验 10 位邀请码状态（锁房/满员/房间标题） |
-| `GET /api/admin/me` | 读取 Cookie | 检查当前管理员登录态与默认密码提醒标志 |
-| `POST /api/admin/login` | 公开（IP 限流） | 校验账号口令并签发 `HttpOnly` Cookie |
-| `POST /api/admin/logout` | 公开 | 清除 `xigames_admin` Cookie |
-| `GET /api/admin/rooms` | 需管理员 Cookie | 列出管理员名下活跃房间摘要 |
-| `GET /api/admin/stats` | 需管理员 Cookie | 统计题库总量、内置/AI 占比与使用热度 |
-| `GET /api/admin/settings` | 需管理员 Cookie | 读取站点级设置（含 `hideSite` 开关） |
-| `PATCH /api/admin/settings` | 需管理员 Cookie | 更新站点级设置（实时切换隐藏站点模式） |
-| `POST /api/admin/rooms` | 需管理员 Cookie | 创建房间并分配初始游戏与邀请码 |
-| `DELETE /api/admin/rooms/:roomId` | 需管理员 Cookie | 解散房间并广播 `room:closed` |
+| `GET /api/games` | 公开（隐身模式需登录） | 返回 `GAME_LIST` 与每款游戏配置 Schema |
+| `GET /api/invite/:code` | 公开 | 校验 10 位邀请码状态（锁房/满员/房间标题/进房门槛/是否需登录） |
+| `GET /api/auth/me`（别名 `/api/admin/me`） | 读取 Cookie | 检查当前账号登录态、角色与个人公开信息 |
+| `POST /api/auth/login`（别名 `/api/admin/login`） | 公开（IP 限流） | 校验超管或注册玩家账号口令并签发 `HttpOnly` Cookie |
+| `POST /api/auth/logout`（别名 `/api/admin/logout`） | 公开 | 吊销并清除 `xigames_admin` Cookie |
+| `PATCH /api/auth/profile` | 需登录 | 修改个人昵称、头像或密码（改密自动轮换会话） |
+| `GET /api/admin/users`、`POST /api/admin/users`、`PATCH/DELETE /api/admin/users/:userId` | 需管理员角色 | 统一创建、搜索、角色调整、禁用/启用、重置密码与删除玩家账号 |
+| `GET /api/rooms`（别名 `/api/admin/rooms`） | 需登录 | 列出当前用户名下活跃房间（管理员传 `?scope=all` 可查看全站） |
+| `GET /api/admin/stats` | 需管理员角色 | 统计 AI 状态与题库总量、内置/AI 占比 |
+| `GET /api/admin/settings`、`PATCH /api/admin/settings` | 需管理员角色 | 读取与更新站点级设置（含 `hideSite` 开关） |
+| `POST /api/rooms`（别名 `/api/admin/rooms`） | 需登录 | 创建房间、指定进房门槛（`guest`/`registered`）并分配邀请码 |
+| `DELETE /api/rooms/:roomId`（别名 `/api/admin/rooms/:roomId`） | 房主或管理员 | 解散房间并广播 `room:closed` |
+| `GET /api/records`、`GET /api/records/:recordId` | 需登录 | 按权限分页查询自己创建或参与的对局汇总与详情（管理员 `scope=all` 查全站） |
+| `DELETE /api/records/:recordId` | 需管理员角色 | 永久删除指定游戏记录 |
 
 ## Socket.IO 事件与异步 AI 钩子
 
-- **客户端 → 服务端（12 个 + 断连）**：`room:join`、`room:update-profile`、`room:toggle-ready`、`room:update-config`、`room:switch-game`、`room:toggle-lock`、`room:reset-invite`、`room:kick`、`room:start`、`room:restart`、`room:return-lobby`、`game:action`、`disconnect`
+- **客户端 → 服务端（13 个 + 断连）**：`room:join`、`room:update-profile`、`room:toggle-ready`、`room:update-config`、`room:update-entry-policy`、`room:switch-game`、`room:toggle-lock`、`room:reset-invite`、`room:kick`、`room:start`、`room:restart`、`room:return-lobby`、`game:action`、`disconnect`
 - **服务端 → 客户端（5 个）**：`room:snapshot`、`room:kicked`、`room:closed`、`room:toast`、`game:stream`
 - **异步 AI 钩子（`src/app.ts`）**：`handleLaunchGame`（开局出题）、`handleTurtleSoupAsyncAction`（`ask-question` / `submit-guess` 流式裁判）、`handleTruthOrDareAsyncAction`（`pick-choice` / `reroll-prompt` 出题）
 
@@ -60,11 +63,14 @@ apps/server/src/
 
 | 表名 | 索引 | 对应 Repo / Seed / 服务 |
 | ---- | ---- | ---------------------- |
+| `users` | `idx_users_role_status` | `src/db/userRepo.ts`（用户账号、`scrypt` 口令哈希、角色状态与 `token_version`） |
+| `game_records` | `idx_game_records_owner_ended`、`idx_game_records_game_ended`、`idx_game_records_ended` | `src/db/gameRecordRepo.ts`（每局游戏汇总结果与题目/词条摘要） |
+| `game_record_players` | `idx_grp_record`、`idx_grp_user_record` | `src/db/gameRecordRepo.ts`（对局参与玩家席位、身份、胜负与得分明细） |
 | `word_pairs` | `idx_word_pairs_theme`、`idx_word_pairs_used` | `src/db/wordPairRepo.ts` / `src/db/seedUndercoverWords.ts` |
 | `turtle_soups` | `idx_turtle_soups_genre`、`idx_turtle_soups_genre_used`、`idx_turtle_soups_used` | `src/db/turtleSoupRepo.ts` / `src/db/seedTurtleSoups.ts` |
 | `bluff_questions` | `idx_bluff_questions_type`、`idx_bluff_questions_type_used`、`idx_bluff_questions_used` | `src/db/bluffQuestionRepo.ts` / `src/db/seedBluffQuestions.ts` |
 | `truth_or_dare_prompts` | `idx_tod_lookup`、`idx_tod_lookup_used`、`idx_tod_choice_used` | `src/db/truthOrDareRepo.ts` / `src/db/seedTruthOrDare.ts` |
-| `revoked_admin_tokens` | `idx_revoked_admin_tokens_exp` | `src/auth/adminAuth.ts`（持久化已登出吊销的管理员令牌哈希与过期时间） |
+| `revoked_admin_tokens` | `idx_revoked_admin_tokens_exp` | `src/auth/adminAuth.ts`（持久化已登出吊销的令牌哈希与过期时间） |
 | `site_settings` | 主键 `key` | `src/db/siteSettingsRepo.ts`（持久化隐藏站点等站点级配置） |
 
 ## 常见开发任务

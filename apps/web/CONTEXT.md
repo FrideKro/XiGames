@@ -23,13 +23,16 @@ apps/web/src/
 | 路由 | 页面组件 | 职责 |
 | ---- | -------- | ---- |
 | `/` | [src/pages/HomePage.tsx](src/pages/HomePage.tsx) | 欢迎引导与低调进入入口（不展示公开大厅） |
-| `/admin` | [src/pages/admin/AdminLayout.tsx](src/pages/admin/AdminLayout.tsx) | 房控台外壳、登录态守卫与 `AdminIndexRedirect` |
-| `/admin/rooms` | [src/pages/admin/AdminRoomsPage.tsx](src/pages/admin/AdminRoomsPage.tsx) | 房间列表、词库统计概览与房间解散/进入 |
+| `/admin` | [src/pages/admin/AdminLayout.tsx](src/pages/admin/AdminLayout.tsx) | 工作台外壳、登录态守卫、按角色分层的导航栏与 `AdminIndexRedirect` |
+| `/admin/rooms` | [src/pages/admin/AdminRoomsPage.tsx](src/pages/admin/AdminRoomsPage.tsx) | 我的活跃房间（管理员可切全站巡检）、词库统计概览与房间解散/进入 |
 | `/admin/create` | [src/pages/admin/CreateGameSelectPage.tsx](src/pages/admin/CreateGameSelectPage.tsx) | 建房第一步：选择游戏 |
-| `/admin/create/:gameId` | [src/pages/admin/CreateRoomConfigPage.tsx](src/pages/admin/CreateRoomConfigPage.tsx) | 建房第二步：房间参数配置与创建 |
-| `/admin/settings` | [src/pages/admin/AdminSettingsPage.tsx](src/pages/admin/AdminSettingsPage.tsx) | 站点设置（含隐藏站点开关） |
-| `/j/:code` | [src/pages/JoinPage.tsx](src/pages/JoinPage.tsx) | 校验 10 位邀请码、设置昵称/头像并入房 |
-| `/room/:roomId` | [src/pages/RoomPage.tsx](src/pages/RoomPage.tsx) | 大厅准备、房主控制面板、断线重连与游戏视图分发 |
+| `/admin/create/:gameId` | [src/pages/admin/CreateRoomConfigPage.tsx](src/pages/admin/CreateRoomConfigPage.tsx) | 建房第二步：房间标题、进房门槛、参数配置与创建 |
+| `/admin/records` | [src/pages/admin/GameRecordsPage.tsx](src/pages/admin/GameRecordsPage.tsx) | 游戏对局记录筛选、结果摘要列表与详情复盘弹窗 |
+| `/admin/profile` | [src/pages/admin/ProfilePage.tsx](src/pages/admin/ProfilePage.tsx) | 个人默认昵称/头像设置与自助修改密码 |
+| `/admin/users` | [src/pages/admin/AdminUsersPage.tsx](src/pages/admin/AdminUsersPage.tsx) | 管理员统一创建、搜索、启用/禁用与重置玩家密码 |
+| `/admin/settings` | [src/pages/admin/AdminSettingsPage.tsx](src/pages/admin/AdminSettingsPage.tsx) | 站点设置（含隐藏站点开关，仅管理员可见） |
+| `/j/:code` | [src/pages/JoinPage.tsx](src/pages/JoinPage.tsx) | 校验 10 位邀请码、按进房门槛校验登录/就地登录、设置昵称/头像并入房 |
+| `/room/:roomId` | [src/pages/RoomPage.tsx](src/pages/RoomPage.tsx) | 大厅准备、房主控制面板（含进房门槛切换）、断线重连与游戏视图分发 |
 
 ## 公共组件清单（`src/components/`）
 
