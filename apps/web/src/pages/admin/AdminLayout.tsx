@@ -4,6 +4,7 @@ import {
   History,
   LayoutGrid,
   LogOut,
+  MoreHorizontal,
   PlusCircle,
   Settings,
   Shield,
@@ -11,7 +12,7 @@ import {
   Users
 } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, NavLink, Outlet, useNavigate, useOutletContext } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router';
 import { StealthLoginView } from '../../components/StealthLoginView';
 import { ThemeSwitcher } from '../../components/ThemeSwitcher';
 import { type AdminStatsResponse, api, type GameCatalogItem } from '../../lib/api';
@@ -56,6 +57,7 @@ export function AdminIndexRedirect() {
 
 export function AdminLayout() {
   const navigate = useNavigate();
+  const location = useLocation();
   const initialized = useSiteStore((s) => s.initialized);
   const authenticated = useSiteStore((s) => s.authenticated);
   const adminUser = useSiteStore((s) => s.username);
@@ -76,6 +78,7 @@ export function AdminLayout() {
   const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const loadedOnceRef = useRef(false);
 
   const [configDrafts, setConfigDrafts] = useState<Partial<Record<GameId, Record<string, unknown>>>>({});
@@ -125,6 +128,23 @@ export function AdminLayout() {
     }
   }, [authenticated, refreshData]);
 
+  // 路由切换时自动收起「更多」菜单
+  useEffect(() => {
+    setMoreMenuOpen(false);
+  }, [location.pathname]);
+
+  // 按 Escape 收起「更多」菜单
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMoreMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [moreMenuOpen]);
+
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     setAuthError('');
@@ -144,6 +164,7 @@ export function AdminLayout() {
   };
 
   const handleLogout = async () => {
+    setMoreMenuOpen(false);
     await api.adminLogout();
     setAuthState(false, null, null, null);
     setRooms([]);
@@ -242,6 +263,25 @@ export function AdminLayout() {
     return items;
   }, [role, rooms.length]);
 
+  const mobileTabItems = useMemo(() => {
+    const base = [
+      { to: '/admin/rooms', label: '房间', icon: LayoutGrid, badge: rooms.length },
+      { to: '/admin/create', label: '开房', icon: PlusCircle },
+      { to: '/admin/records', label: '记录', icon: History }
+    ];
+    if (role === 'admin') {
+      base.push({ to: '/admin/users', label: '用户', icon: Users });
+    } else {
+      base.push({ to: '/admin/profile', label: '我的', icon: UserCircle });
+    }
+    return base;
+  }, [role, rooms.length]);
+
+  const isMoreActive =
+    moreMenuOpen ||
+    location.pathname.startsWith('/admin/profile') ||
+    location.pathname.startsWith('/admin/settings');
+
   if (!initialized) {
     if (hideSite) {
       return <div className="min-h-dvh" />;
@@ -258,153 +298,288 @@ export function AdminLayout() {
   }
 
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-2xl fold:max-w-4xl lg:max-w-6xl safe-x safe-pt safe-pb-lg">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        {hideSite ? (
-          <div />
-        ) : (
-          <Link
-            to="/"
-            className="inline-flex min-h-9 items-center gap-1.5 text-sm"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span>返回首页</span>
-          </Link>
-        )}
-        <div className="flex items-center gap-2">
-          <ThemeSwitcher compactOnNarrow />
-          {authenticated && (
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex min-h-9 max-w-44 xs:max-w-none items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+    <div className="min-h-dvh">
+      <header
+        className="sticky top-0 z-30 cyber-bar-glass border-b"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
+        <div className="mx-auto flex w-full max-w-2xl fold:max-w-4xl short-landscape:max-w-4xl lg:max-w-6xl items-center justify-between gap-2 safe-x pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 short-landscape:py-2">
+          {hideSite ? (
+            <div />
+          ) : (
+            <Link
+              to="/"
+              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 text-sm transition hover:opacity-85"
+              style={{ color: 'var(--text-muted)' }}
             >
-              {currentUser?.avatar && <span>{currentUser.avatar}</span>}
-              <LogOut className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">退出 ({currentUser?.displayName || adminUser})</span>
-            </button>
+              <ArrowLeft className="h-4 w-4 shrink-0" />
+              <span>返回首页</span>
+            </Link>
           )}
+          <div className="flex items-center gap-2">
+            <ThemeSwitcher compactOnNarrow />
+            {authenticated && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex min-h-10 short-landscape:min-h-9 max-w-40 xs:max-w-none items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition hover:opacity-90 active:scale-95"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                {currentUser?.avatar && <span>{currentUser.avatar}</span>}
+                <LogOut className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">退出 ({currentUser?.displayName || adminUser})</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
-      {!authenticated ? (
-        <div className="mx-auto mt-6 fold:mt-12 w-full max-w-md">
-          <form onSubmit={handleLogin} className="cyber-card-glow rounded-3xl p-5 xs:p-6">
-            <div className="mb-4 flex items-center gap-2.5">
-              <div
-                className="flex h-10 w-10 items-center justify-center rounded-xl border"
-                style={{
-                  borderColor: 'var(--border-glow)',
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--accent-primary)'
-                }}
-              >
-                <Shield className="h-5 w-5" />
-              </div>
-              <div>
-                <h1 className="text-lg">账号登录</h1>
-                <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                  登录后可自行开房并查看游戏记录
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
-                  账号
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
-                  密码
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-                />
-              </div>
-
-              {authError && (
+      <div
+        className={`mx-auto w-full max-w-2xl fold:max-w-4xl short-landscape:max-w-4xl lg:max-w-6xl safe-x pt-4 short-landscape:pt-3 ${
+          authenticated ? 'safe-pb-nav fold:pb-12 short-landscape:pb-6' : 'safe-pb short-landscape:pb-4'
+        }`}
+      >
+        {!authenticated ? (
+          <div className="mx-auto mt-4 fold:mt-10 short-landscape:mt-2 w-full max-w-md short-landscape:max-w-xl">
+            <form
+              onSubmit={handleLogin}
+              className="cyber-card-glow rounded-3xl p-5 xs:p-6 short-landscape:rounded-2xl short-landscape:p-4"
+            >
+              <div className="mb-4 short-landscape:mb-3 flex items-center gap-2.5">
                 <div
-                  className="rounded-xl border px-3 py-2 text-sm"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
                   style={{
-                    borderColor: 'var(--accent-danger)',
-                    color: 'var(--accent-danger)',
-                    background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)'
+                    borderColor: 'var(--border-glow)',
+                    background: 'var(--bg-elevated)',
+                    color: 'var(--accent-primary)'
                   }}
                 >
-                  {authError}
+                  <Shield className="h-5 w-5" />
                 </div>
-              )}
+                <div>
+                  <h1 className="text-lg">账号登录</h1>
+                  <p className="text-sm short-landscape:text-xs" style={{ color: 'var(--text-muted)' }}>
+                    登录后可自行开房并查看游戏记录
+                  </p>
+                </div>
+              </div>
 
-              <button
-                type="submit"
-                disabled={loggingIn}
-                className="mt-2 w-full rounded-xl py-2.5 text-base transition active:scale-98 disabled:opacity-60"
-                style={{
-                  background: 'var(--accent-primary)',
-                  color: 'var(--text-inverse)'
-                }}
-              >
-                {loggingIn ? '验证中...' : '登录工作台'}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : (
-        <div className="space-y-5">
+              <div className="space-y-3 short-landscape:space-y-2.5">
+                <div className="grid grid-cols-1 gap-3 short-landscape:grid-cols-2 short-landscape:gap-3">
+                  <div>
+                    <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
+                      账号
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      autoComplete="username"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
+                      密码
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
+                    />
+                  </div>
+                </div>
+
+                {authError && (
+                  <div
+                    className="rounded-xl border px-3 py-2 text-sm"
+                    style={{
+                      borderColor: 'var(--accent-danger)',
+                      color: 'var(--accent-danger)',
+                      background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)'
+                    }}
+                  >
+                    {authError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loggingIn}
+                  className="mt-1 min-h-11 short-landscape:min-h-10 w-full rounded-xl py-2.5 text-base transition active:scale-98 disabled:opacity-60"
+                  style={{
+                    background: 'var(--accent-primary)',
+                    color: 'var(--text-inverse)'
+                  }}
+                >
+                  {loggingIn ? '验证中...' : '登录工作台'}
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : (
+          <div className="space-y-4 sm:space-y-5 short-landscape:space-y-3">
+            {/* 横屏与大屏顶部横向导航条 */}
+            <nav
+              aria-label="工作台导航"
+              className="cyber-card hidden fold:flex short-landscape:flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar rounded-2xl p-1.5"
+            >
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className="inline-flex min-h-10 short-landscape:min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 short-landscape:py-1.5 text-sm sm:text-base short-landscape:text-sm transition"
+                    style={({ isActive }) => ({
+                      background: isActive
+                        ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
+                        : 'transparent',
+                      color: isActive ? 'var(--accent-primary)' : 'var(--text-muted)'
+                    })}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                    {item.badge !== undefined && (
+                      <span
+                        className="rounded-full px-2 py-0.5 font-mono text-xs"
+                        style={{
+                          background: 'var(--bg-elevated)',
+                          color: 'var(--text-primary)'
+                        }}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </nav>
+
+            <Outlet context={outletContext} />
+          </div>
+        )}
+      </div>
+
+      {/* 竖屏底部单手导航栏 */}
+      {authenticated && (
+        <>
+          {role === 'admin' && moreMenuOpen && (
+            <div
+              aria-hidden="true"
+              onClick={() => setMoreMenuOpen(false)}
+              className="fixed inset-0 z-30 bg-black/30 backdrop-blur-[1px] fold:hidden short-landscape:hidden"
+            />
+          )}
+
           <nav
-            aria-label="工作台导航"
-            className="cyber-card flex flex-nowrap items-center gap-1.5 overflow-x-auto thin-scrollbar rounded-2xl p-1.5"
+            aria-label="底部主导航"
+            className="fixed inset-x-0 bottom-0 z-40 cyber-tabbar border-t fold:hidden short-landscape:hidden"
+            style={{ borderColor: 'var(--border-subtle)' }}
           >
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
+            {role === 'admin' && moreMenuOpen && (
+              <div
+                role="menu"
+                aria-label="更多功能菜单"
+                className="cyber-card-glow absolute right-3 bottom-[calc(100%+0.5rem)] w-44 rounded-2xl p-1.5"
+              >
                 <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm sm:text-base transition"
+                  role="menuitem"
+                  to="/admin/profile"
+                  onClick={() => setMoreMenuOpen(false)}
+                  className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition"
                   style={({ isActive }) => ({
                     background: isActive
                       ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
                       : 'transparent',
-                    color: isActive ? 'var(--accent-primary)' : 'var(--text-muted)'
+                    color: isActive ? 'var(--accent-primary)' : 'var(--text-primary)'
                   })}
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
-                  {item.badge !== undefined && (
-                    <span
-                      className="rounded-full px-2 py-0.5 font-mono text-xs"
-                      style={{
-                        background: 'var(--bg-elevated)',
-                        color: 'var(--text-primary)'
-                      }}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
+                  <UserCircle className="h-4 w-4 shrink-0" />
+                  <span>个人资料</span>
                 </NavLink>
-              );
-            })}
-          </nav>
+                <NavLink
+                  role="menuitem"
+                  to="/admin/settings"
+                  onClick={() => setMoreMenuOpen(false)}
+                  className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition"
+                  style={({ isActive }) => ({
+                    background: isActive
+                      ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
+                      : 'transparent',
+                    color: isActive ? 'var(--accent-primary)' : 'var(--text-primary)'
+                  })}
+                >
+                  <Settings className="h-4 w-4 shrink-0" />
+                  <span>站点设置</span>
+                </NavLink>
+              </div>
+            )}
 
-          <Outlet context={outletContext} />
-        </div>
+            <div
+              className={`mx-auto grid max-w-md px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] ${
+                role === 'admin' ? 'grid-cols-5' : 'grid-cols-4'
+              }`}
+            >
+              {mobileTabItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className="relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-xs transition active:scale-95"
+                    style={({ isActive }) => ({
+                      background: isActive
+                        ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)'
+                        : 'transparent',
+                      color: isActive ? 'var(--accent-primary)' : 'var(--text-muted)'
+                    })}
+                  >
+                    <div className="relative">
+                      <Icon className="h-5 w-5 shrink-0" />
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span
+                          className="absolute -top-1.5 -right-3 flex min-w-4.5 items-center justify-center rounded-full px-1 font-mono text-xs leading-tight"
+                          style={{
+                            background: 'var(--accent-primary)',
+                            color: 'var(--text-inverse)'
+                          }}
+                        >
+                          {item.badge > 99 ? '99+' : item.badge}
+                        </span>
+                      )}
+                    </div>
+                    <span className="truncate">{item.label}</span>
+                  </NavLink>
+                );
+              })}
+
+              {role === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => setMoreMenuOpen((prev) => !prev)}
+                  aria-expanded={moreMenuOpen}
+                  aria-haspopup="menu"
+                  className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-xs transition active:scale-95"
+                  style={{
+                    background: isMoreActive
+                      ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)'
+                      : 'transparent',
+                    color: isMoreActive ? 'var(--accent-primary)' : 'var(--text-muted)'
+                  }}
+                >
+                  <MoreHorizontal className="h-5 w-5 shrink-0" />
+                  <span>更多</span>
+                </button>
+              )}
+            </div>
+          </nav>
+        </>
       )}
     </div>
   );

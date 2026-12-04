@@ -31,7 +31,7 @@
 | ---- | ---- | -------- | ---- |
 | 阶段 1 | 双主题 Token、全局样式、`themeStore`、`ModalSheet` | 建立暗/浅双主题层次、防误下拉刷新、触控基础样式与竖屏底部抽屉弹窗容器 | 已完成并核实 |
 | 阶段 2 | 7 个公共交互组件 | 修复长按防窥闪烁、升级语义开关与步进器、HTTP 复制兜底、转盘/抽签横屏适配 | 已完成并核实 |
-| 阶段 3 | `HomePage`、`JoinPage`、`AdminLayout` | 竖屏单手底栏导航、横屏一屏适配、进房实时形象预览条 | 待执行 |
+| 阶段 3 | `HomePage`、`JoinPage`、`AdminLayout` | 竖屏单手底栏导航、横屏一屏适配、进房实时形象预览条 | 已完成并核实 |
 | 阶段 4 | `RoomPage` | 吸顶顶栏、悬浮 Toast、横屏双栏独立滚动席位、踢人二次确认、切游戏抽屉弹窗 | 待执行 |
 | 阶段 5 | 控制台 7 个管理页面 | 防误触二次解散房间、横滑筛选芯片、详情/重置密码抽屉弹窗、横屏双列表单 | 待执行 |
 | 阶段 6A | `UndercoverView`、`TurtleSoupView`、`BluffView` | 横屏双栏布局、海龟汤吸底输入与自动滚底、瞎掰王字数计数与清理硬编码色 | 待执行 |
@@ -58,7 +58,7 @@
 - [apps/web/src/components/LuckyWheel.tsx](../apps/web/src/components/LuckyWheel.tsx)：转盘直径按 `dvh` 约束防横屏溢出、中心钮增加可点击光晕
 - [apps/web/src/components/FingerChooserPanel.tsx](../apps/web/src/components/FingerChooserPanel.tsx)：触控画板随横竖屏视口自适应高度、补充倒计时进度条与 `min-h-9` 工具按钮
 
-### 阶段 3：公开入口页与工作台外壳重构（待执行）
+### 阶段 3：公开入口页与工作台外壳重构（已完成）
 1. [apps/web/src/pages/HomePage.tsx](../apps/web/src/pages/HomePage.tsx)
    - `short-landscape:` 同步启用双栏网格与紧凑内边距，确保手机横屏一屏完整展示
    - 竖屏补齐内置桌游紧凑标签展示，底部「工作台 / 登录开房」按钮升级为 `min-h-10`（严禁展示公开房间或邀请码）

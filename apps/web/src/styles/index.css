@@ -150,46 +150,48 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
 }
 
-.safe-x {
-  padding-left: max(0.75rem, env(safe-area-inset-left));
-  padding-right: max(0.75rem, env(safe-area-inset-right));
-}
-
-@media (min-width: 24rem) {
+@layer components {
   .safe-x {
-    padding-left: max(1rem, env(safe-area-inset-left));
-    padding-right: max(1rem, env(safe-area-inset-right));
+    padding-left: max(0.75rem, env(safe-area-inset-left));
+    padding-right: max(0.75rem, env(safe-area-inset-right));
   }
-}
 
-@media (min-width: 42rem) {
-  .safe-x {
-    padding-left: max(1.5rem, env(safe-area-inset-left));
-    padding-right: max(1.5rem, env(safe-area-inset-right));
+  @media (min-width: 24rem) {
+    .safe-x {
+      padding-left: max(1rem, env(safe-area-inset-left));
+      padding-right: max(1rem, env(safe-area-inset-right));
+    }
   }
-}
 
-@media (min-width: 64rem) {
-  .safe-x {
-    padding-left: max(2rem, env(safe-area-inset-left));
-    padding-right: max(2rem, env(safe-area-inset-right));
+  @media (min-width: 42rem) {
+    .safe-x {
+      padding-left: max(1.5rem, env(safe-area-inset-left));
+      padding-right: max(1.5rem, env(safe-area-inset-right));
+    }
   }
-}
 
-.safe-pt {
-  padding-top: max(1rem, env(safe-area-inset-top));
-}
+  @media (min-width: 64rem) {
+    .safe-x {
+      padding-left: max(2rem, env(safe-area-inset-left));
+      padding-right: max(2rem, env(safe-area-inset-right));
+    }
+  }
 
-.safe-pb {
-  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
-}
+  .safe-pt {
+    padding-top: max(1rem, env(safe-area-inset-top));
+  }
 
-.safe-pb-lg {
-  padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
-}
+  .safe-pb {
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
 
-.safe-pb-nav {
-  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  .safe-pb-lg {
+    padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+
+  .safe-pb-nav {
+    padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  }
 }
 
 .thin-scrollbar {

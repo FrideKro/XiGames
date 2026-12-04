@@ -95,13 +95,18 @@ export function JoinPage() {
     navigate(`/room/${inviteInfo.roomId}?invite=${encodeURIComponent(code)}`);
   };
 
+  const displayName = name.trim() || '聚会玩家';
+  const identityLabel = authenticated
+    ? `已登录账号 (${authUser?.displayName})`
+    : '以游客身份入座';
+
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md fold:max-w-2xl lg:max-w-3xl flex-col safe-x safe-pt safe-pb">
-      <header className="mb-4 sm:mb-6 flex items-center justify-between gap-2">
+    <div className="mx-auto flex min-h-dvh w-full max-w-md fold:max-w-2xl short-landscape:max-w-3xl lg:max-w-3xl flex-col safe-x safe-pt safe-pb short-landscape:pt-2.5 short-landscape:pb-2.5">
+      <header className="mb-4 sm:mb-6 short-landscape:mb-2 flex items-center justify-between gap-2">
         {stealthActive ? (
           <div />
         ) : (
-          <Link to="/" className="inline-flex items-baseline gap-1.5 tracking-wide">
+          <Link to="/" className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 tracking-wide">
             <span className="text-base">嘻游宝盒</span>
             <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
               XiGames
@@ -111,9 +116,12 @@ export function JoinPage() {
         <ThemeSwitcher />
       </header>
 
-      <main className="my-auto py-2">
+      <main className="my-auto py-2 short-landscape:py-1">
         {checking ? (
-          <div className="cyber-card mx-auto w-full max-w-md rounded-3xl p-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+          <div
+            className="cyber-card mx-auto w-full max-w-md rounded-3xl p-8 text-center text-sm"
+            style={{ color: 'var(--text-muted)' }}
+          >
             正在校验聚会邀请链接...
           </div>
         ) : error || !inviteInfo?.valid ? (
@@ -126,7 +134,7 @@ export function JoinPage() {
             {!stealthActive && (
               <Link
                 to="/"
-                className="inline-block rounded-xl border px-4 py-2 text-sm"
+                className="inline-flex min-h-10 items-center justify-center rounded-xl border px-4 py-2 text-sm transition active:scale-98"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
                 返回首页
@@ -145,8 +153,11 @@ export function JoinPage() {
             </p>
           </div>
         ) : inviteInfo.requiresLogin ? (
-          <form onSubmit={handleInlineLogin} className="cyber-card-glow mx-auto w-full max-w-md rounded-3xl p-5 xs:p-6">
-            <div className="mb-4 flex items-center gap-3">
+          <form
+            onSubmit={handleInlineLogin}
+            className="cyber-card-glow mx-auto w-full max-w-md short-landscape:max-w-xl rounded-3xl p-5 xs:p-6 short-landscape:rounded-2xl short-landscape:p-4"
+          >
+            <div className="mb-4 short-landscape:mb-3 flex items-center gap-3">
               <div
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
                 style={{
@@ -165,33 +176,35 @@ export function JoinPage() {
               </div>
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
-                  账号
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoComplete="username"
-                  value={loginUsername}
-                  onChange={(e) => setLoginUsername(e.target.value)}
-                  className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-                />
-              </div>
+            <div className="space-y-3 short-landscape:space-y-2.5">
+              <div className="grid grid-cols-1 gap-3 short-landscape:grid-cols-2 short-landscape:gap-3">
+                <div>
+                  <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
+                    账号
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    autoComplete="username"
+                    value={loginUsername}
+                    onChange={(e) => setLoginUsername(e.target.value)}
+                    className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
+                  />
+                </div>
 
-              <div>
-                <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
-                  密码
-                </label>
-                <input
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-                />
+                <div>
+                  <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
+                    密码
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
+                  />
+                </div>
               </div>
 
               {loginError && (
@@ -210,7 +223,7 @@ export function JoinPage() {
               <button
                 type="submit"
                 disabled={loggingIn}
-                className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-base transition active:scale-98 disabled:opacity-60"
+                className="mt-1 flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3 short-landscape:py-2.5 text-base transition active:scale-98 disabled:opacity-60"
                 style={{
                   background: 'var(--accent-primary)',
                   color: 'var(--text-inverse)'
@@ -222,11 +235,17 @@ export function JoinPage() {
             </div>
           </form>
         ) : (
-          <form onSubmit={handleSubmit} className="cyber-card-glow rounded-3xl p-5 xs:p-6 fold:p-7">
-            <div className="grid grid-cols-1 gap-5 fold:grid-cols-[minmax(200px,0.82fr)_minmax(0,1.18fr)] fold:items-start fold:gap-7">
-              <div className="space-y-4">
+          <form
+            onSubmit={handleSubmit}
+            className="cyber-card-glow rounded-3xl p-5 xs:p-6 fold:p-7 short-landscape:rounded-2xl short-landscape:p-4"
+          >
+            <div className="grid grid-cols-1 gap-4 xs:gap-5 fold:grid-cols-[minmax(200px,0.82fr)_minmax(0,1.18fr)] fold:items-start fold:gap-7 short-landscape:grid-cols-[minmax(200px,0.85fr)_minmax(0,1.15fr)] short-landscape:items-start short-landscape:gap-5">
+              <div className="space-y-3 sm:space-y-4 short-landscape:space-y-2.5">
                 <div>
-                  <div className="mb-1 flex flex-wrap items-center gap-2 text-xs uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
+                  <div
+                    className="mb-1 flex flex-wrap items-center gap-2 text-xs uppercase tracking-wider"
+                    style={{ color: 'var(--accent-primary)' }}
+                  >
                     <span>受邀加入聚会房间</span>
                     {inviteInfo.entryPolicy === 'registered' && (
                       <span
@@ -238,8 +257,13 @@ export function JoinPage() {
                       </span>
                     )}
                   </div>
-                  <h1 className="text-xl fold:text-2xl break-words">{inviteInfo.roomTitle}</h1>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <h1 className="text-xl fold:text-2xl short-landscape:text-lg break-words">
+                    {inviteInfo.roomTitle}
+                  </h1>
+                  <div
+                    className="mt-1.5 short-landscape:mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     <span>当前游戏：《{inviteInfo.gameName}》</span>
                     {inviteInfo.ownerName && <span>房主：{inviteInfo.ownerName}</span>}
                     <span className="inline-flex items-center gap-1">
@@ -249,29 +273,57 @@ export function JoinPage() {
                   </div>
                 </div>
 
+                {/* 竖屏紧凑实时形象预览条 */}
                 <div
-                  className="hidden fold:flex flex-col items-center justify-center rounded-2xl border p-5 text-center"
+                  className="flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 fold:hidden short-landscape:hidden"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
                   <div
-                    className="mb-2 flex h-16 w-16 items-center justify-center rounded-2xl border text-4xl"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-2xl"
                     style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-input)' }}
                   >
                     {avatar}
                   </div>
-                  <div className="max-w-full truncate text-base">{name.trim() || '聚会玩家'}</div>
-                  <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {authenticated ? `已登录账号 (${authUser?.displayName})` : '以游客身份入座'}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm">{displayName}</div>
+                    <div className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {identityLabel}
+                    </div>
+                  </div>
+                  <span
+                    className="shrink-0 rounded-full border px-2.5 py-0.5 text-xs"
+                    style={{ borderColor: 'var(--border-glow)', color: 'var(--accent-primary)' }}
+                  >
+                    预览
+                  </span>
+                </div>
+
+                {/* 横屏与大屏实时形象预览卡 */}
+                <div
+                  className="hidden fold:flex short-landscape:flex flex-col items-center justify-center rounded-2xl border p-5 short-landscape:rounded-xl short-landscape:p-3 text-center"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  <div
+                    className="mb-2 short-landscape:mb-1.5 flex h-16 w-16 short-landscape:h-12 short-landscape:w-12 items-center justify-center rounded-2xl border text-4xl short-landscape:text-2xl"
+                    style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-input)' }}
+                  >
+                    {avatar}
+                  </div>
+                  <div className="max-w-full truncate text-base short-landscape:text-sm">
+                    {displayName}
+                  </div>
+                  <div className="mt-0.5 max-w-full truncate text-xs" style={{ color: 'var(--text-muted)' }}>
+                    {identityLabel}
                   </div>
                 </div>
               </div>
 
               <div>
-                <div className="mb-4">
-                  <div className="mb-2 text-sm" style={{ color: 'var(--text-muted)' }}>
+                <div className="mb-4 short-landscape:mb-2.5">
+                  <div className="mb-2 short-landscape:mb-1.5 text-sm short-landscape:text-xs" style={{ color: 'var(--text-muted)' }}>
                     选择你的头像
                   </div>
-                  <div className="grid grid-cols-4 xs:grid-cols-6 gap-2">
+                  <div className="grid grid-cols-4 xs:grid-cols-6 short-landscape:grid-cols-6 gap-2 short-landscape:gap-1.5">
                     {AVATAR_PRESETS.map((item) => {
                       const selected = avatar === item;
                       return (
@@ -279,7 +331,8 @@ export function JoinPage() {
                           key={item}
                           type="button"
                           onClick={() => setAvatar(item)}
-                          className="flex h-11 sm:h-12 items-center justify-center rounded-xl border text-xl transition"
+                          aria-pressed={selected}
+                          className="flex h-11 sm:h-12 short-landscape:h-10 items-center justify-center rounded-xl border text-xl short-landscape:text-lg transition active:scale-95"
                           style={{
                             borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
                             background: selected
@@ -294,8 +347,8 @@ export function JoinPage() {
                   </div>
                 </div>
 
-                <div className="mb-5">
-                  <label className="mb-1.5 block text-sm" style={{ color: 'var(--text-muted)' }}>
+                <div className="mb-5 short-landscape:mb-3">
+                  <label className="mb-1.5 short-landscape:mb-1 block text-sm short-landscape:text-xs" style={{ color: 'var(--text-muted)' }}>
                     聚会昵称
                   </label>
                   <div className="flex gap-2">
@@ -305,7 +358,7 @@ export function JoinPage() {
                       maxLength={16}
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      className="cyber-input min-w-0 flex-1 rounded-xl px-3.5 py-2.5 text-sm"
+                      className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
                       placeholder="输入大家认识你的名字"
                     />
                     <button
@@ -313,7 +366,7 @@ export function JoinPage() {
                       onClick={() => setName(generateRandomNickname())}
                       title="随机昵称"
                       aria-label="随机生成昵称"
-                      className="flex min-w-11 shrink-0 items-center justify-center rounded-xl border px-3"
+                      className="flex min-h-11 min-w-11 short-landscape:min-h-10 short-landscape:min-w-10 shrink-0 items-center justify-center rounded-xl border px-3 transition active:scale-95"
                       style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                     >
                       <Dices className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
@@ -323,7 +376,7 @@ export function JoinPage() {
 
                 <button
                   type="submit"
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base transition active:scale-98"
+                  className="flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3.5 short-landscape:py-2.5 text-base transition active:scale-98"
                   style={{
                     background: 'var(--accent-primary)',
                     color: 'var(--text-inverse)'
