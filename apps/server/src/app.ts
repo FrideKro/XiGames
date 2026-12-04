@@ -27,6 +27,7 @@ import type {
 } from '@xigames/shared';
 import {
   GAME_REGISTRY,
+  getGameModule,
   getGameWithSchema,
   isValidGameId,
   type BluffConfig,
@@ -45,6 +46,7 @@ import {
 import { loadServerEnv, type ServerEnv, type TrustProxyConfig } from './config/env.js';
 import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { AppDatabase } from './db/database.js';
+import { GameRecordRepo } from './db/gameRecordRepo.js';
 import { seedBluffQuestions } from './db/seedBluffQuestions.js';
 import { seedTruthOrDarePrompts } from './db/seedTruthOrDare.js';
 import { seedTurtleSoups } from './db/seedTurtleSoups.js';
@@ -354,6 +356,7 @@ export interface AppInstance {
   io: SocketIOServer<ClientToServerEvents, ServerToClientEvents>;
   roomManager: RoomManager;
   userRepo: UserRepo;
+  gameRecordRepo: GameRecordRepo;
   wordPairRepo: WordPairRepo;
   turtleSoupRepo: TurtleSoupRepo;
   bluffQuestionRepo: BluffQuestionRepo;
@@ -385,6 +388,7 @@ export async function createApp(options?: {
   const truthOrDareRepo = new TruthOrDareRepo(database);
   const siteSettingsRepo = new SiteSettingsRepo(database);
   const userRepo = new UserRepo(database);
+  const gameRecordRepo = new GameRecordRepo(database);
   userRepo.ensureRootAdmin(env.adminUsername, env.adminPassword);
 
   const aiService = new AiService(
@@ -447,7 +451,64 @@ export async function createApp(options?: {
     }
   });
 
+  function persistRoomMatchRecord(room: RoomRecord): void {
+    if (!room.gameState || !room.currentMatchId || room.currentMatchRecorded) {
+      return;
+    }
+    const mod = getGameModule(room.gameId);
+    if (!mod.extractRecordSummary) {
+      return;
+    }
+    const playersSeed = room.players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      avatar: p.avatar,
+      isAdmin: p.isAdmin
+    }));
+    const draft = mod.extractRecordSummary(room.gameState, playersSeed);
+    if (!draft) {
+      return;
+    }
+    room.currentMatchRecorded = true;
+    const endedAt = Date.now();
+    const startedAt = room.currentMatchStartedAt ?? room.updatedAt;
+    const durationSec = Math.max(0, Math.round((endedAt - startedAt) / 1000));
+    const playersMeta = new Map(
+      room.players.map((p) => [
+        p.id,
+        {
+          userId: p.userId,
+          nickname: p.name,
+          avatar: p.avatar,
+          isGuest: p.isGuest
+        }
+      ])
+    );
+    try {
+      gameRecordRepo.saveRecord({
+        id: room.currentMatchId,
+        roomId: room.roomId,
+        roomTitle: room.title,
+        ownerUserId: room.ownerUserId,
+        ownerName: room.ownerName,
+        gameId: room.gameId,
+        gameName: mod.meta.name,
+        entryPolicy: room.entryPolicy,
+        startedAt,
+        endedAt,
+        durationSec,
+        draft,
+        playersMeta
+      });
+    } catch (err) {
+      console.error('[XiGames] 保存对局记录失败:', err);
+    }
+  }
+
   const roomManager = new RoomManager({
+    onBeforeRoomReset: (room) => {
+      persistRoomMatchRecord(room);
+    },
     onRoomDeleted: (roomId, socketIds) => {
       aiService.clearRoomQuota(roomId);
       if (!adminClosingRooms.has(roomId) && socketIds.length > 0) {
@@ -1034,6 +1095,78 @@ export async function createApp(options?: {
   fastify.delete('/api/rooms/:roomId', handleDeleteRoom);
   fastify.delete('/api/admin/rooms/:roomId', handleDeleteRoom);
 
+  // -------------------- 游戏记录 --------------------
+
+  fastify.get('/api/records', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.role) return;
+
+    const query = req.query as {
+      gameId?: string;
+      scope?: string;
+      limit?: string;
+      offset?: string;
+    };
+
+    const gameId =
+      typeof query.gameId === 'string' && isValidGameId(query.gameId)
+        ? (query.gameId as GameId)
+        : undefined;
+    const scope = query.scope === 'all' ? 'all' : 'mine';
+    const limitRaw = Number.parseInt(query.limit ?? '20', 10);
+    const offsetRaw = Number.parseInt(query.offset ?? '0', 10);
+    const limit = Number.isFinite(limitRaw) ? Math.min(50, Math.max(1, limitRaw)) : 20;
+    const offset = Number.isFinite(offsetRaw) ? Math.max(0, offsetRaw) : 0;
+
+    const result = gameRecordRepo.listRecords({
+      viewerUserId: verified.userId,
+      viewerRole: verified.role,
+      scope,
+      gameId,
+      limit,
+      offset
+    });
+
+    return {
+      ok: true,
+      records: result.records,
+      total: result.total,
+      limit,
+      offset
+    };
+  });
+
+  fastify.get('/api/records/:recordId', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.role) return;
+    const { recordId } = req.params as { recordId: string };
+
+    const detail = gameRecordRepo.getRecordDetail(recordId, {
+      userId: verified.userId,
+      role: verified.role
+    });
+    if (detail.status === 'not_found') {
+      return reply.code(404).send({ ok: false, error: '游戏记录不存在' });
+    }
+    if (detail.status === 'forbidden') {
+      return reply.code(403).send({ ok: false, error: '无权查看他人对局记录' });
+    }
+    return {
+      ok: true,
+      record: detail.record
+    };
+  });
+
+  fastify.delete('/api/records/:recordId', async (req, reply) => {
+    if (!requireAdminRole(req, reply)) return;
+    const { recordId } = req.params as { recordId: string };
+    if (!gameRecordRepo.deleteRecord(recordId)) {
+      return reply.code(404).send({ ok: false, error: '游戏记录不存在' });
+    }
+    auditLog('info', 'admin_record_deleted', { ip: req.ip || 'unknown', recordId });
+    return { ok: true };
+  });
+
   fastify.get('/api/invite/:code', async (req, reply) => {
     const ip = req.ip || 'unknown';
     if (!consumeInviteQuota(ip)) {
@@ -1590,6 +1723,9 @@ export async function createApp(options?: {
           ack({ ok: false, error: applied.error, code: applied.code });
           return;
         }
+        if (applied.room.phase === 'ended') {
+          persistRoomMatchRecord(applied.room);
+        }
         ack({ ok: true, data: undefined });
         broadcastRoomSnapshots(applied.room);
         broadcastToast(applied.room, applied.toast);
@@ -1764,6 +1900,9 @@ export async function createApp(options?: {
           ack({ ok: false, error: res.error, code: res.code });
           return;
         }
+        if (res.room.phase === 'ended') {
+          persistRoomMatchRecord(res.room);
+        }
         ack({ ok: true, data: undefined });
         broadcastRoomSnapshots(res.room);
         broadcastToast(res.room, res.toast);
@@ -1872,6 +2011,7 @@ export async function createApp(options?: {
     io,
     roomManager,
     userRepo,
+    gameRecordRepo,
     wordPairRepo,
     turtleSoupRepo,
     bluffQuestionRepo,

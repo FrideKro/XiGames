@@ -1,0 +1,283 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { NumberBombClientState } from '@xigames/games';
+import type {
+  AuthUserPublic,
+  GameRecordDetail,
+  GameRecordSummary,
+  JoinRoomSuccess,
+  RoomPublicSnapshot
+} from '@xigames/shared';
+import { createApp } from '../app.js';
+import { createSocketPool, emitAck, waitFor } from './test-helpers.js';
+
+function createTestEnv() {
+  return {
+    NODE_ENV: 'test',
+    HOST: '127.0.0.1',
+    PORT: '0',
+    ADMIN_USERNAME: 'admin',
+    ADMIN_PASSWORD: 'admin-password-123',
+    ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+    DATABASE_PATH: ':memory:',
+    AI_API_KEY: ''
+  };
+}
+
+async function loginAs(baseUrl: string, username: string, password: string): Promise<string> {
+  const res = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  });
+  assert.equal(res.status, 200);
+  return (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+}
+
+describe('游戏对局记录自动落库与权限过滤测试', () => {
+  it('《数字炸弹》结算时应自动落库，参与者可见而无关用户无权查看，管理员可全局巡检与删除', async () => {
+    const app = await createApp({ envOverrides: createTestEnv() });
+    await app.start();
+    const pool = createSocketPool();
+
+    try {
+      const adminCookie = await loginAs(app.baseUrl, 'admin', 'admin-password-123');
+
+      for (const u of [
+        { username: 'alice', password: 'alice-pass-123', displayName: '爱丽丝' },
+        { username: 'bob', password: 'bob-pass-123', displayName: '鲍勃' },
+        { username: 'charlie', password: 'charlie-pass-123', displayName: '查理' }
+      ]) {
+        const res = await fetch(`${app.baseUrl}/api/admin/users`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie: adminCookie },
+          body: JSON.stringify(u)
+        });
+        assert.equal(res.status, 201);
+      }
+
+      const aliceCookie = await loginAs(app.baseUrl, 'alice', 'alice-pass-123');
+      const bobCookie = await loginAs(app.baseUrl, 'bob', 'bob-pass-123');
+      const charlieCookie = await loginAs(app.baseUrl, 'charlie', 'charlie-pass-123');
+
+      const aliceMe = (await (
+        await fetch(`${app.baseUrl}/api/auth/me`, { headers: { cookie: aliceCookie } })
+      ).json()) as { user: AuthUserPublic };
+
+      // alice 开数字炸弹房（区间 1~50，二分猜测最多 6 步必定引爆）
+      const roomRes = await fetch(`${app.baseUrl}/api/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: aliceCookie },
+        body: JSON.stringify({
+          title: '周五聚会局',
+          gameId: 'number-bomb',
+          config: { rangeMax: '50', strictTurnOrder: false, customPunishment: '喝一杯' }
+        })
+      });
+      assert.equal(roomRes.status, 201);
+      const { room } = (await roomRes.json()) as {
+        room: { roomId: string; inviteCode: string };
+      };
+
+      const sAlice = await pool.connect(app.baseUrl, aliceCookie);
+      const sBob = await pool.connect(app.baseUrl, bobCookie);
+      const sGuest = await pool.connect(app.baseUrl);
+
+      let latestSnap: RoomPublicSnapshot<NumberBombClientState> | null = null;
+      sAlice.on('room:snapshot', (s) => {
+        latestSnap = s as RoomPublicSnapshot<NumberBombClientState>;
+      });
+
+      const j1 = await emitAck<JoinRoomSuccess>((ack) =>
+        sAlice.emit('room:join', { roomId: room.roomId }, ack)
+      );
+      const j2 = await emitAck<JoinRoomSuccess>((ack) =>
+        sBob.emit('room:join', { inviteCode: room.inviteCode }, ack)
+      );
+      const j3 = await emitAck<JoinRoomSuccess>((ack) =>
+        sGuest.emit('room:join', { inviteCode: room.inviteCode, name: '路人游客' }, ack)
+      );
+      assert.equal(j1.ok && j2.ok && j3.ok, true);
+
+      assert.equal((await emitAck((ack) => sAlice.emit('room:start', ack))).ok, true);
+      await waitFor(() => latestSnap?.phase === 'playing');
+
+      // 二分猜数直到炸弹引爆
+      for (let step = 0; step < 10; step += 1) {
+        const snap = latestSnap as RoomPublicSnapshot<NumberBombClientState> | null;
+        if (!snap || snap.phase === 'ended' || !snap.gameState) break;
+        const prevLen = snap.gameState.history.length;
+        const guessNum = Math.floor((snap.gameState.minBound + snap.gameState.maxBound) / 2);
+        const actor = step % 2 === 0 ? sBob : sGuest;
+        const res = await emitAck((ack) =>
+          actor.emit('game:action', { type: 'guess', payload: { value: guessNum } }, ack)
+        );
+        assert.equal(res.ok, true);
+        await waitFor(
+          () =>
+            latestSnap?.phase === 'ended' ||
+            (latestSnap?.gameState?.history.length ?? 0) > prevLen
+        );
+      }
+
+      const endedSnap = await waitFor(() =>
+        latestSnap?.phase === 'ended' ? latestSnap : null
+      );
+      const revealedBomb = endedSnap.gameState?.revealedBomb;
+      assert.equal(typeof revealedBomb, 'number');
+
+      // 1. 房主 alice 与参与者 bob 均能查询到该条游戏记录
+      const aliceRecords = (await (
+        await fetch(`${app.baseUrl}/api/records`, { headers: { cookie: aliceCookie } })
+      ).json()) as { ok: true; records: GameRecordSummary[]; total: number };
+      assert.equal(aliceRecords.total, 1);
+      const rec = aliceRecords.records[0]!;
+      assert.equal(rec.gameId, 'number-bomb');
+      assert.equal(rec.roomTitle, '周五聚会局');
+      assert.equal(rec.ownerUserId, aliceMe.user.id);
+      assert.equal(rec.playerCount, 3);
+      assert.ok(rec.topicSummary.includes(`炸弹 ${revealedBomb}`));
+      assert.equal(rec.players.filter((p) => p.isGuest).length, 1);
+      assert.equal(rec.players.filter((p) => p.isWinner === false).length, 1);
+      assert.equal(rec.players.filter((p) => p.isWinner === true).length, 2);
+
+      const bobRecords = (await (
+        await fetch(`${app.baseUrl}/api/records`, { headers: { cookie: bobCookie } })
+      ).json()) as { ok: true; records: GameRecordSummary[]; total: number };
+      assert.equal(bobRecords.total, 1);
+
+      // 2. 无关用户 charlie 看不到且不能请求详情
+      const charlieRecords = (await (
+        await fetch(`${app.baseUrl}/api/records`, { headers: { cookie: charlieCookie } })
+      ).json()) as { ok: true; records: GameRecordSummary[]; total: number };
+      assert.equal(charlieRecords.total, 0);
+
+      const charlieDetail = await fetch(`${app.baseUrl}/api/records/${rec.id}`, {
+        headers: { cookie: charlieCookie }
+      });
+      assert.equal(charlieDetail.status, 403);
+
+      // 3. 参与者可查详情，普通用户无权删除，管理员可全局查看并删除
+      const bobDetailRes = await fetch(`${app.baseUrl}/api/records/${rec.id}`, {
+        headers: { cookie: bobCookie }
+      });
+      assert.equal(bobDetailRes.status, 200);
+      const bobDetail = (await bobDetailRes.json()) as { ok: true; record: GameRecordDetail };
+      assert.equal(bobDetail.record.result.secretBomb, revealedBomb);
+
+      const aliceDelete = await fetch(`${app.baseUrl}/api/records/${rec.id}`, {
+        method: 'DELETE',
+        headers: { cookie: aliceCookie }
+      });
+      assert.equal(aliceDelete.status, 403);
+
+      const adminAll = (await (
+        await fetch(`${app.baseUrl}/api/records?scope=all`, { headers: { cookie: adminCookie } })
+      ).json()) as { ok: true; total: number };
+      assert.equal(adminAll.total, 1);
+
+      const adminDelete = await fetch(`${app.baseUrl}/api/records/${rec.id}`, {
+        method: 'DELETE',
+        headers: { cookie: adminCookie }
+      });
+      assert.equal(adminDelete.status, 200);
+
+      const afterDelete = (await (
+        await fetch(`${app.baseUrl}/api/records?scope=all`, { headers: { cookie: adminCookie } })
+      ).json()) as { ok: true; total: number };
+      assert.equal(afterDelete.total, 0);
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
+
+  it('《真心话大冒险》零轮次返回大厅不写空记录，完成至少一轮后返回大厅应落库汇总', async () => {
+    const app = await createApp({ envOverrides: createTestEnv() });
+    await app.start();
+    const pool = createSocketPool();
+
+    try {
+      const adminCookie = await loginAs(app.baseUrl, 'admin', 'admin-password-123');
+      const roomRes = await fetch(`${app.baseUrl}/api/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          title: '暖场真心话',
+          gameId: 'truth-or-dare',
+          config: { source: 'builtin', allowAnySpin: true }
+        })
+      });
+      const { room } = (await roomRes.json()) as {
+        room: { roomId: string; inviteCode: string };
+      };
+
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
+      let snap: RoomPublicSnapshot | null = null;
+      s1.on('room:snapshot', (s) => {
+        snap = s;
+      });
+
+      const j1 = await emitAck<JoinRoomSuccess>((ack) =>
+        s1.emit('room:join', { roomId: room.roomId, name: '房主' }, ack)
+      );
+      const j2 = await emitAck<JoinRoomSuccess>((ack) =>
+        s2.emit('room:join', { inviteCode: room.inviteCode, name: '玩家二' }, ack)
+      );
+      assert.equal(j1.ok && j2.ok, true);
+      if (!j1.ok || !j2.ok) throw new Error('join failed');
+
+      // 第一次：开局后未抽选直接返回大厅 -> 不落库
+      assert.equal((await emitAck((ack) => s1.emit('room:start', ack))).ok, true);
+      await waitFor(() => snap?.phase === 'playing');
+      assert.equal((await emitAck((ack) => s1.emit('room:return-lobby', ack))).ok, true);
+      await waitFor(() => snap?.phase === 'lobby');
+
+      const emptyList = (await (
+        await fetch(`${app.baseUrl}/api/records`, { headers: { cookie: adminCookie } })
+      ).json()) as { total: number };
+      assert.equal(emptyList.total, 0);
+
+      // 第二次：完成 1 轮抽题后返回大厅 -> 落库 1 条
+      assert.equal((await emitAck((ack) => s1.emit('room:start', ack))).ok, true);
+      await waitFor(() => snap?.phase === 'playing');
+      assert.equal(
+        (
+          await emitAck((ack) =>
+            s1.emit('game:action', { type: 'spin', payload: { targetPlayerId: j2.data.playerId } }, ack)
+          )
+        ).ok,
+        true
+      );
+      assert.equal(
+        (
+          await emitAck((ack) =>
+            s2.emit('game:action', { type: 'pick-choice', payload: { choice: 'truth' } }, ack)
+          )
+        ).ok,
+        true
+      );
+      assert.equal(
+        (
+          await emitAck((ack) =>
+            s2.emit('game:action', { type: 'complete-round', payload: { status: 'completed' } }, ack)
+          )
+        ).ok,
+        true
+      );
+      assert.equal((await emitAck((ack) => s1.emit('room:return-lobby', ack))).ok, true);
+
+      const savedList = (await (
+        await fetch(`${app.baseUrl}/api/records?gameId=truth-or-dare`, {
+          headers: { cookie: adminCookie }
+        })
+      ).json()) as { total: number; records: GameRecordSummary[] };
+      assert.equal(savedList.total, 1);
+      assert.ok(savedList.records[0]?.winnerSummary.includes('完成 1 轮'));
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
+});
