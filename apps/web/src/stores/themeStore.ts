@@ -11,6 +11,10 @@ interface ThemeStore {
 function applyThemeToDom(theme: ThemeId): void {
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.theme = theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'warm-tabletop' ? '#f5efe6' : '#090d16');
+    }
   }
 }
 
