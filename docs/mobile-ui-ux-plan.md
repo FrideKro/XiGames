@@ -32,7 +32,7 @@
 | 阶段 1 | 双主题 Token、全局样式、`themeStore`、`ModalSheet` | 建立暗/浅双主题层次、防误下拉刷新、触控基础样式与竖屏底部抽屉弹窗容器 | 已完成并核实 |
 | 阶段 2 | 7 个公共交互组件 | 修复长按防窥闪烁、升级语义开关与步进器、HTTP 复制兜底、转盘/抽签横屏适配 | 已完成并核实 |
 | 阶段 3 | `HomePage`、`JoinPage`、`AdminLayout` | 竖屏单手底栏导航、横屏一屏适配、进房实时形象预览条 | 已完成并核实 |
-| 阶段 4 | `RoomPage` | 吸顶顶栏、悬浮 Toast、横屏双栏独立滚动席位、踢人二次确认、切游戏抽屉弹窗 | 待执行 |
+| 阶段 4 | `RoomPage` | 吸顶顶栏、悬浮 Toast、横屏双栏独立滚动席位、踢人二次确认、切游戏抽屉弹窗 | 已完成并核实 |
 | 阶段 5 | 控制台 7 个管理页面 | 防误触二次解散房间、横滑筛选芯片、详情/重置密码抽屉弹窗、横屏双列表单 | 待执行 |
 | 阶段 6A | `UndercoverView`、`TurtleSoupView`、`BluffView` | 横屏双栏布局、海龟汤吸底输入与自动滚底、瞎掰王字数计数与清理硬编码色 | 待执行 |
 | 阶段 6B | `NumberBombView`、`TruthOrDareView`、`PartyToolboxView` | 横屏双栏布局、数字炸弹 `±1` 步进与主题滑块、积分板双列与删成员二次确认 | 待执行 |
@@ -72,7 +72,7 @@
    - **横屏与大屏顶部导航**：保留顶部横向导航条并设为 `hidden fold:flex short-landscape:flex`，主容器使用 `safe-pb-nav fold:pb-12 short-landscape:pb-6`
 4. **阶段验证**：执行 `pnpm --filter @xigames/web typecheck && pnpm --filter @xigames/web build`
 
-### 阶段 4：对局房间主壳重构（待执行）
+### 阶段 4：对局房间主壳重构（已完成）
 1. [apps/web/src/pages/RoomPage.tsx](../apps/web/src/pages/RoomPage.tsx)
    - 顶栏改为吸顶毛玻璃条（`.cyber-bar-glass`），按钮升级至 `h-10 w-10` / `min-h-10`（横屏 `min-h-9`）
    - Toast 改为顶部居中固定悬浮条，消除推挤布局跳动
