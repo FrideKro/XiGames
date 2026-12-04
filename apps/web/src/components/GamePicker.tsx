@@ -104,18 +104,18 @@ export function GamePicker({
   };
 
   const gridClass = compact
-    ? 'grid grid-cols-1 gap-2.5 xs:grid-cols-2 md:grid-cols-3'
-    : 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3';
+    ? 'grid grid-cols-1 gap-2.5 xs:grid-cols-2 short-landscape:grid-cols-2 md:grid-cols-3'
+    : 'grid grid-cols-1 gap-3 sm:grid-cols-2 short-landscape:grid-cols-2 lg:grid-cols-3';
 
   return (
     <div className="space-y-4">
       <div className="space-y-2.5">
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto thin-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible">
+          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible">
             <button
               type="button"
               onClick={() => setCategory('all')}
-              className="shrink-0 rounded-full border px-3 py-1.5 text-xs transition"
+              className="min-h-9 shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition"
               style={{
                 borderColor: category === 'all' ? 'var(--accent-primary)' : 'var(--border-subtle)',
                 background:
@@ -134,7 +134,7 @@ export function GamePicker({
                   key={cat.id}
                   type="button"
                   onClick={() => setCategory(cat.id)}
-                  className="shrink-0 rounded-full border px-3 py-1.5 text-xs transition"
+                  className="min-h-9 shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition"
                   style={{
                     borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: active
@@ -160,28 +160,28 @@ export function GamePicker({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索游戏、玩法或标签"
               aria-label="搜索游戏"
-              className="cyber-input w-full rounded-xl py-2 pl-8 pr-8 text-sm sm:text-base"
+              className="cyber-input min-h-10 w-full rounded-xl py-2 pl-8 pr-10 text-sm sm:text-base"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="清空搜索"
-                className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md"
+                className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg"
                 style={{ color: 'var(--text-muted)' }}
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
               </button>
             )}
           </div>
         </div>
 
-        <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto thin-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible">
+        <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible">
           {playerCountContext !== undefined ? (
             <button
               type="button"
               onClick={() => setOnlyFitContext((v) => !v)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs transition"
               style={{
                 borderColor: onlyFitContext ? 'var(--accent-primary)' : 'var(--border-subtle)',
                 background: onlyFitContext
@@ -201,7 +201,7 @@ export function GamePicker({
                   key={opt.id}
                   type="button"
                   onClick={() => setPlayerRange(opt.id)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition"
+                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs transition"
                   style={{
                     borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: active
@@ -294,14 +294,17 @@ export function GamePicker({
                 key={item.meta.id}
                 type="button"
                 onClick={() => onSelect(item)}
-                className={`group flex h-full flex-col justify-between rounded-2xl border text-left transition active:scale-[0.99] ${
+                className={`group flex h-full flex-col justify-between rounded-2xl border text-left transition active:scale-[0.985] ${
                   compact ? 'p-3.5' : 'p-4'
                 }`}
                 style={{
                   borderColor: isSelected ? 'var(--accent-primary)' : 'var(--border-subtle)',
                   background: isSelected
                     ? 'color-mix(in srgb, var(--accent-primary) 11%, var(--bg-elevated))'
-                    : 'var(--bg-elevated)'
+                    : 'var(--bg-elevated)',
+                  boxShadow: isSelected
+                    ? '0 0 0 1px color-mix(in srgb, var(--accent-primary) 35%, transparent)'
+                    : 'none'
                 }}
               >
                 <div className="space-y-2">

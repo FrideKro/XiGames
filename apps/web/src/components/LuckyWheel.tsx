@@ -111,7 +111,7 @@ export function LuckyWheel({
   if (count < 2) {
     return (
       <div
-        className="mx-auto flex h-64 w-64 flex-col items-center justify-center rounded-full border border-dashed text-center text-xs px-6"
+        className="mx-auto flex h-56 w-56 xs:h-64 xs:w-64 short-landscape:h-48 short-landscape:w-48 flex-col items-center justify-center rounded-full border border-dashed text-center text-xs px-6"
         style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
       >
         至少需要 2 个可抽选项目才能转动转盘
@@ -120,7 +120,7 @@ export function LuckyWheel({
   }
 
   return (
-    <div className="relative mx-auto flex w-full max-w-[300px] xs:max-w-[320px] flex-col items-center select-none">
+    <div className="relative mx-auto flex w-full max-w-[min(300px,56dvh)] xs:max-w-[min(320px,58dvh)] short-landscape:max-w-[min(220px,58dvh)] flex-col items-center select-none">
       {/* 顶部固定指针 */}
       <div
         aria-hidden="true"
@@ -198,11 +198,15 @@ export function LuckyWheel({
           type="button"
           disabled={!canSpin || isSpinning}
           onClick={onSpin}
-          className="absolute left-1/2 top-1/2 z-10 flex h-[68px] w-[68px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-xs shadow-lg transition active:scale-95 disabled:cursor-default disabled:opacity-75"
+          className="absolute left-1/2 top-1/2 z-10 flex h-[64px] w-[64px] xs:h-[68px] xs:w-[68px] short-landscape:h-14 short-landscape:w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-xs shadow-lg transition active:scale-95 disabled:cursor-default disabled:opacity-75"
           style={{
             borderColor: 'var(--border-glow)',
             background: canSpin && !isSpinning ? 'var(--accent-primary)' : 'var(--bg-elevated)',
-            color: canSpin && !isSpinning ? 'var(--text-inverse)' : 'var(--text-primary)'
+            color: canSpin && !isSpinning ? 'var(--text-inverse)' : 'var(--text-primary)',
+            boxShadow:
+              canSpin && !isSpinning
+                ? '0 0 0 4px color-mix(in srgb, var(--accent-primary) 22%, transparent), 0 8px 20px rgba(0, 0, 0, 0.35)'
+                : undefined
           }}
         >
           {isSpinning ? '抽选中' : centerLabel}

@@ -163,7 +163,7 @@ export function FingerChooserPanel() {
                 setWinnerCount(cnt);
                 if (phase === 'locked') handleReset();
               }}
-              className="rounded-lg border px-2.5 py-1 transition"
+              className="min-h-9 rounded-lg border px-2.5 py-1 transition active:scale-95"
               style={{
                 borderColor: winnerCount === cnt ? 'var(--accent-primary)' : 'var(--border-subtle)',
                 background:
@@ -183,7 +183,7 @@ export function FingerChooserPanel() {
             type="button"
             disabled={phase === 'locked' || allPointers.length >= 10}
             onClick={handleAddSimFinger}
-            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs disabled:opacity-45"
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs transition active:scale-95 disabled:opacity-45"
             style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
           >
             <Plus className="h-3.5 w-3.5" />
@@ -192,7 +192,7 @@ export function FingerChooserPanel() {
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs"
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs transition active:scale-95"
             style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -208,7 +208,7 @@ export function FingerChooserPanel() {
         onPointerMove={handlePointerMove}
         onPointerUp={(e) => removeLivePointer(e.pointerId)}
         onPointerCancel={(e) => removeLivePointer(e.pointerId)}
-        className="relative h-64 xs:h-72 w-full overflow-hidden rounded-3xl border-2 select-none"
+        className="relative h-[min(52dvh,400px)] min-h-72 short-landscape:h-[max(12.5rem,calc(100dvh-11.5rem))] short-landscape:min-h-48 w-full overflow-hidden rounded-3xl border-2 select-none"
         style={{
           touchAction: 'none',
           borderColor:
@@ -239,26 +239,38 @@ export function FingerChooserPanel() {
           )}
 
           {phase === 'countdown' && (
-            <div className="rounded-2xl border px-4 py-2 backdrop-blur-sm" style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-surface)' }}>
+            <div
+              className="w-56 rounded-2xl border px-4 py-2.5 backdrop-blur-sm space-y-1.5"
+              style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-surface)' }}
+            >
               <div className="font-mono text-2xl" style={{ color: 'var(--accent-primary)' }}>
                 {(countdownMs / 1000).toFixed(1)}s
               </div>
               <div className="text-xs">
                 已锁定 {allPointers.length} 根手指，别松手…
               </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--bg-input)' }}>
+                <div
+                  className="h-full rounded-full transition-[width] duration-75"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, Math.round((1 - countdownMs / COUNTDOWN_DURATION_MS) * 100)))}%`,
+                    background: 'var(--accent-primary)'
+                  }}
+                />
+              </div>
             </div>
           )}
 
           {phase === 'locked' && (
-            <div className="pointer-events-auto z-20 rounded-2xl border px-4 py-2.5 text-center backdrop-blur-md" style={{ borderColor: 'var(--accent-gold)', background: 'var(--bg-surface)' }}>
+            <div className="pointer-events-auto z-20 rounded-2xl border px-4 py-3 text-center backdrop-blur-md" style={{ borderColor: 'var(--accent-gold)', background: 'var(--bg-surface)' }}>
               <div className="flex items-center justify-center gap-1.5 text-base" style={{ color: 'var(--accent-gold)' }}>
                 <Sparkles className="h-4 w-4" />
-                <span>金环幸运儿已选出！</span>
+                <span>金环幸运儿已选出</span>
               </div>
               <button
                 type="button"
                 onClick={handleReset}
-                className="mt-2 rounded-xl px-3.5 py-1.5 text-xs"
+                className="mt-2 min-h-9 rounded-xl px-4 py-1.5 text-xs transition active:scale-95"
                 style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
               >
                 再抽一次

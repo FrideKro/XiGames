@@ -1,5 +1,5 @@
 import type { GameConfigField } from '@xigames/shared';
-import { Minus, Plus } from 'lucide-react';
+import { ChevronDown, Minus, Plus } from 'lucide-react';
 
 interface DynamicConfigFormProps {
   fields: GameConfigField[];
@@ -11,14 +11,14 @@ interface DynamicConfigFormProps {
 
 const GRID_CLASS_MAP: Record<NonNullable<DynamicConfigFormProps['twoColumnAt']>, string> = {
   none: 'grid grid-cols-1 gap-3',
-  fold: 'grid grid-cols-1 gap-3 fold:grid-cols-2',
-  lg: 'grid grid-cols-1 gap-3 lg:grid-cols-2'
+  fold: 'grid grid-cols-1 gap-3 fold:grid-cols-2 short-landscape:grid-cols-2',
+  lg: 'grid grid-cols-1 gap-3 lg:grid-cols-2 short-landscape:grid-cols-2'
 };
 
 const TEXT_SPAN_CLASS_MAP: Record<NonNullable<DynamicConfigFormProps['twoColumnAt']>, string> = {
   none: '',
-  fold: 'fold:col-span-2',
-  lg: 'lg:col-span-2'
+  fold: 'fold:col-span-2 short-landscape:col-span-2',
+  lg: 'lg:col-span-2 short-landscape:col-span-2'
 };
 
 export function DynamicConfigForm({
@@ -60,22 +60,24 @@ export function DynamicConfigForm({
               <div className="flex shrink-0 items-center gap-2">
                 <button
                   type="button"
+                  aria-label={`减少 ${field.label}`}
                   disabled={disabled || num <= field.min}
                   onClick={() => updateKey(field.key, Math.max(field.min, num - step))}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border disabled:opacity-40"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border transition active:scale-95 disabled:opacity-40"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-input)' }}
                 >
-                  <Minus className="h-3.5 w-3.5" />
+                  <Minus className="h-4 w-4" />
                 </button>
                 <span className="w-8 text-center font-mono text-base">{num}</span>
                 <button
                   type="button"
+                  aria-label={`增加 ${field.label}`}
                   disabled={disabled || num >= field.max}
                   onClick={() => updateKey(field.key, Math.min(field.max, num + step))}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border disabled:opacity-40"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border transition active:scale-95 disabled:opacity-40"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-input)' }}
                 >
-                  <Plus className="h-3.5 w-3.5" />
+                  <Plus className="h-4 w-4" />
                 </button>
               </div>
             </div>
@@ -85,9 +87,9 @@ export function DynamicConfigForm({
         if (field.type === 'boolean') {
           const checked = Boolean(raw);
           return (
-            <label
+            <div
               key={field.key}
-              className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5"
+              className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <div className="min-w-0">
@@ -98,14 +100,28 @@ export function DynamicConfigForm({
                   </div>
                 )}
               </div>
-              <input
-                type="checkbox"
+              <button
+                type="button"
+                role="switch"
+                aria-checked={checked}
+                aria-label={field.label}
                 disabled={disabled}
-                checked={checked}
-                onChange={(e) => updateKey(field.key, e.target.checked)}
-                className="h-5 w-5 shrink-0 accent-cyan-400"
-              />
-            </label>
+                onClick={() => updateKey(field.key, !checked)}
+                className="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition disabled:opacity-50"
+                style={{
+                  borderColor: checked ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  background: checked ? 'var(--accent-primary)' : 'var(--bg-input)'
+                }}
+              >
+                <span
+                  className="inline-block h-5 w-5 rounded-full transition-transform"
+                  style={{
+                    background: checked ? 'var(--text-inverse)' : 'var(--text-primary)',
+                    transform: checked ? 'translateX(20px)' : 'translateX(0)'
+                  }}
+                />
+              </button>
+            </div>
           );
         }
 
@@ -118,18 +134,24 @@ export function DynamicConfigForm({
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <div className="mb-1.5 text-base">{field.label}</div>
-              <select
-                disabled={disabled}
-                value={selected}
-                onChange={(e) => updateKey(field.key, e.target.value)}
-                className="cyber-input w-full rounded-lg px-3 py-2 text-sm"
-              >
-                {field.options.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  disabled={disabled}
+                  value={selected}
+                  onChange={(e) => updateKey(field.key, e.target.value)}
+                  className="cyber-input min-h-11 w-full appearance-none rounded-lg pl-3 pr-9 py-2 text-sm"
+                >
+                  {field.options.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2"
+                  style={{ color: 'var(--text-muted)' }}
+                />
+              </div>
             </div>
           );
         }
@@ -154,7 +176,7 @@ export function DynamicConfigForm({
               maxLength={field.maxLength ?? 40}
               placeholder={field.placeholder}
               onChange={(e) => updateKey(field.key, e.target.value)}
-              className="cyber-input w-full rounded-lg px-3 py-2 text-sm"
+              className="cyber-input min-h-11 w-full rounded-lg px-3 py-2 text-sm"
             />
           </div>
         );
