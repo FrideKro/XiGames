@@ -1,4 +1,5 @@
 import type { ZodType, ZodTypeDef } from 'zod';
+import type { GameRecordSummaryDraft } from './record-types.js';
 
 export type GameId =
   | 'undercover'
@@ -118,4 +119,5 @@ export interface GameModule<
     context: GamePlayerSeed extends never ? never : GameActionContext
   ) => GameReduceResult<TState>;
   projectState: (state: TState, playerId: string) => TClientState;
+  extractRecordSummary?: (state: TState, players: GamePlayerSeed[]) => GameRecordSummaryDraft | null;
 }

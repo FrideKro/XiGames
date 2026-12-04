@@ -2,11 +2,28 @@ import type { GameId } from './game-types.js';
 
 export type RoomPhase = 'lobby' | 'playing' | 'ended';
 
+export type UserRole = 'admin' | 'user';
+export type UserStatus = 'active' | 'disabled';
+export type RoomEntryPolicy = 'guest' | 'registered';
+
+export interface AuthUserPublic {
+  id: string;
+  username: string;
+  displayName: string;
+  avatar: string;
+  role: UserRole;
+  status: UserStatus;
+  createdAt: number;
+  updatedAt: number;
+  lastLoginAt: number | null;
+}
+
 export interface PlayerPublic {
   id: string;
   name: string;
   avatar: string;
   isAdmin: boolean;
+  isGuest: boolean;
   ready: boolean;
   online: boolean;
   joinedAt: number;
@@ -17,6 +34,9 @@ export interface RoomPublicSnapshot<TClientGameState = unknown> {
   title: string;
   phase: RoomPhase;
   locked: boolean;
+  entryPolicy: RoomEntryPolicy;
+  ownerUserId: string;
+  ownerName: string;
   gameId: GameId;
   gameConfig: Record<string, unknown>;
   players: PlayerPublic[];
@@ -33,6 +53,9 @@ export interface InviteCheckResponse {
   reason?: string;
   roomId?: string;
   roomTitle?: string;
+  ownerName?: string;
+  entryPolicy?: RoomEntryPolicy;
+  requiresLogin?: boolean;
   gameId?: GameId;
   gameName?: string;
   playerCount?: number;
@@ -43,6 +66,9 @@ export interface InviteCheckResponse {
 export interface AdminRoomSummary {
   roomId: string;
   title: string;
+  ownerUserId: string;
+  ownerName: string;
+  entryPolicy: RoomEntryPolicy;
   gameId: GameId;
   gameName: string;
   phase: RoomPhase;

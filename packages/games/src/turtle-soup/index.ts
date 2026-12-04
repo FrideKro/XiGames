@@ -341,5 +341,57 @@ export const turtleSoupModule: GameModule<
     }
 
     return clientState;
+  },
+
+  extractRecordSummary(state, players) {
+    if (state.stage !== 'solved' && state.stage !== 'revealed') {
+      return null;
+    }
+
+    const solver = state.solvedByPlayerId
+      ? players.find((p) => p.id === state.solvedByPlayerId)
+      : undefined;
+
+    const winnerSummary =
+      state.stage === 'solved'
+        ? solver
+          ? `${solver.name} 破解汤底`
+          : '汤底已被破解'
+        : '房主揭晓汤底';
+
+    const playerRows = players.map((p) => {
+      const qaCount = state.qaLog.filter((q) => q.playerId === p.id).length;
+      const guessCount = state.guessLog.filter((g) => g.playerId === p.id).length;
+      const isSolver = state.solvedByPlayerId === p.id;
+      return {
+        playerSeatId: p.id,
+        roleLabel: isSolver ? '破案侦探' : qaCount > 0 || guessCount > 0 ? '参与侦探' : '旁听',
+        score: null,
+        isWinner: state.stage === 'solved' ? isSolver : false,
+        detail: {
+          qaCount,
+          guessCount
+        }
+      };
+    });
+
+    return {
+      winnerSummary,
+      topicSummary: `《${state.title}》`,
+      result: {
+        title: state.title,
+        genre: state.genre,
+        origin: state.origin,
+        surface: state.surface,
+        truth: state.truth,
+        stage: state.stage,
+        qaCount: state.qaLog.length,
+        guessCount: state.guessLog.length,
+        confirmedCluesCount: state.confirmedClues.length,
+        revealedHintsCount: state.revealedHints.length,
+        solvedByPlayerId: state.solvedByPlayerId
+      },
+      players: playerRows
+    };
   }
 };

@@ -1,5 +1,5 @@
 import type { GameId } from './game-types.js';
-import type { RoomPublicSnapshot } from './room-types.js';
+import type { RoomEntryPolicy, RoomPublicSnapshot } from './room-types.js';
 
 export type AckResult<T = void> =
   | { ok: true; data: T }
@@ -43,6 +43,10 @@ export interface ClientToServerEvents {
   ) => void;
   'room:toggle-lock': (
     payload: { locked: boolean },
+    ack: (res: AckResult) => void
+  ) => void;
+  'room:update-entry-policy': (
+    payload: { entryPolicy: RoomEntryPolicy },
     ack: (res: AckResult) => void
   ) => void;
   'room:reset-invite': (

@@ -391,5 +391,45 @@ export const numberBombModule: GameModule<
       startedAt: state.startedAt,
       ...(state.endedAt !== undefined ? { endedAt: state.endedAt } : {})
     };
+  },
+
+  extractRecordSummary(state, players) {
+    if (state.stage !== 'exploded') {
+      return null;
+    }
+
+    const loser = state.loserPlayerId
+      ? players.find((p) => p.id === state.loserPlayerId)
+      : undefined;
+
+    const winnerSummary = loser
+      ? `${loser.name} 踩中炸弹（${state.secretBomb}）`
+      : `炸弹 ${state.secretBomb} 引爆`;
+
+    const playerRows = players.map((p) => {
+      const isLoser = state.loserPlayerId === p.id;
+      const guessCount = state.history.filter((h) => h.playerId === p.id).length;
+      return {
+        playerSeatId: p.id,
+        roleLabel: isLoser ? '踩雷者' : '幸存者',
+        score: null,
+        isWinner: !isLoser,
+        detail: { guessCount }
+      };
+    });
+
+    return {
+      winnerSummary,
+      topicSummary: `区间 ${state.initialMin}~${state.initialMax} · 炸弹 ${state.secretBomb} · 共猜 ${state.history.length} 次`,
+      result: {
+        initialMin: state.initialMin,
+        initialMax: state.initialMax,
+        secretBomb: state.secretBomb,
+        guessCount: state.history.length,
+        loserPlayerId: state.loserPlayerId,
+        punishment: state.punishment
+      },
+      players: playerRows
+    };
   }
 };

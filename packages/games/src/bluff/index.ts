@@ -587,5 +587,55 @@ export const bluffModule: GameModule<
     }
 
     return clientState;
+  },
+
+  extractRecordSummary(state, players) {
+    if (state.stage !== 'finished') {
+      return null;
+    }
+
+    const bestNames = state.bestBlufferIds
+      .map((id) => players.find((p) => p.id === id)?.name)
+      .filter((n): n is string => Boolean(n));
+    const topScore = state.leaderboard[0]?.score ?? 0;
+
+    const winnerSummary =
+      bestNames.length > 0 ? `${bestNames.join('、')} 夺魁（${topScore} 分）` : '全员完赛';
+
+    const firstTitle = state.history[0]?.promptTitle;
+    const topicSummary = firstTitle
+      ? `共 ${state.history.length} 轮脑洞题（含《${firstTitle}》）`
+      : `共 ${state.history.length} 轮脑洞题`;
+
+    const playerRows = players.map((p) => {
+      const score = state.scores[p.id] ?? 0;
+      const fooledCount = state.fooledCounts[p.id] ?? 0;
+      const isWinner = state.bestBlufferIds.includes(p.id);
+      return {
+        playerSeatId: p.id,
+        roleLabel: isWinner ? '最佳瞎掰王' : '编剧玩家',
+        score,
+        isWinner,
+        detail: { fooledCount }
+      };
+    });
+
+    return {
+      winnerSummary,
+      topicSummary,
+      result: {
+        totalRounds: state.totalRounds,
+        origin: state.origin,
+        bestBlufferIds: state.bestBlufferIds,
+        questions: state.history.map((h) => ({
+          round: h.round,
+          promptTitle: h.promptTitle,
+          question: h.question,
+          realAnswer: h.realAnswer
+        })),
+        leaderboard: state.leaderboard
+      },
+      players: playerRows
+    };
   }
 };

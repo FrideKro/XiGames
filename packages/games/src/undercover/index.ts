@@ -775,5 +775,68 @@ export const undercoverModule: GameModule<
     }
 
     return clientState;
+  },
+
+  extractRecordSummary(state, players) {
+    if (state.stage !== 'finished' || !state.winner) {
+      return null;
+    }
+
+    const winnerLabels: Record<UndercoverWinner, string> = {
+      civilian: '平民阵营获胜',
+      undercover: '卧底阵营获胜',
+      blank: '白板猜词逆袭获胜',
+      undercover_and_blank: '卧底与白板联手获胜'
+    };
+
+    const roleLabels: Record<UndercoverRole, string> = {
+      civilian: '平民',
+      undercover: '卧底',
+      blank: '白板'
+    };
+
+    const playerRows = players.map((p) => {
+      const info = state.rolesByPlayer[p.id];
+      const role = info?.role;
+      const isWinner =
+        role === undefined
+          ? null
+          : state.winner === 'civilian'
+            ? role === 'civilian'
+            : state.winner === 'undercover'
+              ? role === 'undercover'
+              : state.winner === 'blank'
+                ? role === 'blank'
+                : role === 'undercover' || role === 'blank';
+
+      return {
+        playerSeatId: p.id,
+        roleLabel: role ? roleLabels[role] : null,
+        score: null,
+        isWinner,
+        detail: info
+          ? {
+              role: info.role,
+              word: info.word,
+              survived: state.alivePlayerIds.includes(p.id)
+            }
+          : null
+      };
+    });
+
+    return {
+      winnerSummary: winnerLabels[state.winner],
+      topicSummary: `词条：${state.civilianWord} / ${state.undercoverWord}（${state.category}）`,
+      result: {
+        winner: state.winner,
+        winReason: state.winReason,
+        category: state.category,
+        wordOrigin: state.wordOrigin,
+        civilianWord: state.civilianWord,
+        undercoverWord: state.undercoverWord,
+        rounds: state.round
+      },
+      players: playerRows
+    };
   }
 };

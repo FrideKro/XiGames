@@ -552,5 +552,45 @@ export const partyToolboxModule: GameModule<
       scoreTransactions: state.scoreTransactions,
       canEdit: state.allowAllEditScore
     };
+  },
+
+  extractRecordSummary(state, players) {
+    if (state.wheelHistory.length === 0 && state.scoreTransactions.length === 0) {
+      return null;
+    }
+
+    const sortedScores = [...state.scoreEntries].sort((a, b) => b.score - a.score);
+    const topEntry = sortedScores[0];
+    const winnerSummary =
+      state.scoreTransactions.length > 0 && topEntry
+        ? `记分领跑：${topEntry.name}（${topEntry.score} 分）`
+        : `转盘抽选 ${state.wheelHistory.length} 次`;
+
+    const playerRows = players.map((p) => {
+      const entry = state.scoreEntries.find((e) => e.playerId === p.id);
+      return {
+        playerSeatId: p.id,
+        roleLabel: entry ? '记分参与者' : '工具箱玩家',
+        score: entry ? entry.score : null,
+        isWinner: null,
+        detail: entry ? { score: entry.score } : null
+      };
+    });
+
+    return {
+      winnerSummary,
+      topicSummary: `转盘 ${state.wheelHistory.length} 次 · 记账 ${state.scoreTransactions.length} 笔`,
+      result: {
+        wheelCount: state.wheelHistory.length,
+        transactionCount: state.scoreTransactions.length,
+        wheelHistory: state.wheelHistory.slice(0, 20),
+        scoreEntries: sortedScores.map((e) => ({
+          name: e.name,
+          score: e.score,
+          playerId: e.playerId ?? null
+        }))
+      },
+      players: playerRows
+    };
   }
 };

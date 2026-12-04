@@ -406,5 +406,45 @@ export const truthOrDareModule: GameModule<
       canSpin: state.stage === 'idle' && state.config.allowAnySpin,
       canActCurrent: state.selectedPlayerId === playerId
     };
+  },
+
+  extractRecordSummary(state, players) {
+    if (state.history.length === 0) {
+      return null;
+    }
+
+    const completedCount = state.history.filter((h) => h.status === 'completed').length;
+    const skippedCount = state.history.length - completedCount;
+    const truthTotal = state.history.filter((h) => h.choice === 'truth').length;
+    const dareTotal = state.history.length - truthTotal;
+
+    const playerRows = players.map((p) => {
+      const stat = state.stats[p.id] ?? { truthCount: 0, dareCount: 0, skipCount: 0 };
+      return {
+        playerSeatId: p.id,
+        roleLabel: `真心话 ${stat.truthCount} / 大冒险 ${stat.dareCount}`,
+        score: stat.truthCount + stat.dareCount,
+        isWinner: null,
+        detail: { ...stat }
+      };
+    });
+
+    return {
+      winnerSummary: `共抽选 ${state.history.length} 轮（完成 ${completedCount} 轮）`,
+      topicSummary: `真心话 ${truthTotal} 次 · 大冒险 ${dareTotal} 次`,
+      result: {
+        totalRounds: state.history.length,
+        completedCount,
+        skippedCount,
+        items: state.history.slice(0, 30).map((h) => ({
+          round: h.round,
+          playerId: h.playerId,
+          choice: h.choice,
+          text: h.text,
+          status: h.status
+        }))
+      },
+      players: playerRows
+    };
   }
 };
