@@ -171,7 +171,7 @@ export function JoinPage() {
               <div className="min-w-0">
                 <h1 className="truncate text-lg">{inviteInfo.roomTitle}</h1>
                 <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  该房间已设为「仅注册玩家」可进，请先登录账号
+                  该房间仅限注册玩家加入，请先登录账号
                 </p>
               </div>
             </div>

@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Clock,
   RefreshCw,
-  ShieldCheck,
   Sparkles,
   Users
 } from 'lucide-react';
@@ -33,6 +32,7 @@ export function CreateRoomConfigPage() {
   } = useAdminContext();
 
   const [entryPolicy, setEntryPolicy] = useState<RoomEntryPolicy>('guest');
+  const allowGuest = entryPolicy === 'guest';
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
 
@@ -235,61 +235,44 @@ export function CreateRoomConfigPage() {
             />
           </div>
 
-          <div>
-            <div className="mb-2 text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              进房门槛
-            </div>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 short-landscape:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setEntryPolicy('guest')}
-                className="flex items-start gap-3 rounded-2xl border p-3.5 text-left transition"
-                style={{
-                  borderColor:
-                    entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                  background:
-                    entryPolicy === 'guest'
-                      ? 'color-mix(in srgb, var(--accent-primary) 12%, var(--bg-elevated))'
-                      : 'var(--bg-elevated)'
-                }}
-              >
+          <div
+            className="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 short-landscape:py-2.5"
+            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
                 <Users
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                  style={{ color: entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+                  className="h-4 w-4 shrink-0"
+                  style={{ color: allowGuest ? 'var(--accent-primary)' : 'var(--text-muted)' }}
                 />
-                <div className="min-w-0">
-                  <div className="text-sm">允许游客</div>
-                  <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    好友扫码填写昵称头像即可免登录直接进房
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setEntryPolicy('registered')}
-                className="flex items-start gap-3 rounded-2xl border p-3.5 text-left transition"
-                style={{
-                  borderColor:
-                    entryPolicy === 'registered' ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                  background:
-                    entryPolicy === 'registered'
-                      ? 'color-mix(in srgb, var(--accent-gold) 12%, var(--bg-elevated))'
-                      : 'var(--bg-elevated)'
-                }}
-              >
-                <ShieldCheck
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                  style={{ color: entryPolicy === 'registered' ? 'var(--accent-gold)' : 'var(--text-muted)' }}
-                />
-                <div className="min-w-0">
-                  <div className="text-sm">仅注册玩家</div>
-                  <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    需登录已分配的账号才可通过邀请链接进入房间
-                  </div>
-                </div>
-              </button>
+                <span className="text-sm">允许游客</span>
+              </div>
+              <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                {allowGuest
+                  ? '开启后好友扫码填写昵称头像即可免登录直接进房'
+                  : '关闭后仅已注册玩家登录后可通过邀请链接进房'}
+              </div>
             </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={allowGuest}
+              aria-label="允许游客"
+              onClick={() => setEntryPolicy(allowGuest ? 'registered' : 'guest')}
+              className="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition"
+              style={{
+                borderColor: allowGuest ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                background: allowGuest ? 'var(--accent-primary)' : 'var(--bg-input)'
+              }}
+            >
+              <span
+                className="inline-block h-5 w-5 rounded-full transition-transform"
+                style={{
+                  background: allowGuest ? 'var(--text-inverse)' : 'var(--text-primary)',
+                  transform: allowGuest ? 'translateX(20px)' : 'translateX(0)'
+                }}
+              />
+            </button>
           </div>
 
           <div>

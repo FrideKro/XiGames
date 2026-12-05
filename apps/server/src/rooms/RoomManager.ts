@@ -595,7 +595,7 @@ export class RoomManager {
     const ctx = this.requireAdmin(socketId, hasOwnerSession);
     if ('ok' in ctx) return ctx;
     if (ctx.room.phase !== 'lobby') {
-      return { ok: false, error: '请先返回大厅再调整进房门槛', code: 'INVALID_PHASE' };
+      return { ok: false, error: '请先返回大厅再调整游客权限', code: 'INVALID_PHASE' };
     }
     ctx.room.entryPolicy = entryPolicy === 'registered' ? 'registered' : 'guest';
     ctx.room.updatedAt = Date.now();
@@ -606,8 +606,8 @@ export class RoomManager {
         level: 'info',
         message:
           ctx.room.entryPolicy === 'registered'
-            ? '进房门槛已设为「仅注册玩家」'
-            : '进房门槛已设为「允许游客」'
+            ? '已关闭「允许游客」（仅注册玩家可进）'
+            : '已开启「允许游客」'
       }
     };
   }

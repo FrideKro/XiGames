@@ -677,6 +677,9 @@ export function RoomPage() {
                       </button>
                       <button
                         type="button"
+                        role="switch"
+                        aria-checked={snapshot.entryPolicy === 'guest'}
+                        aria-label="允许游客"
                         onClick={() =>
                           void runSocketCommand((s, ack) =>
                             s.emit(
@@ -689,26 +692,53 @@ export function RoomPage() {
                             )
                           )
                         }
-                        className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
+                        className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-2 rounded-xl border px-3 py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
                         style={{
                           borderColor:
-                            snapshot.entryPolicy === 'registered'
-                              ? 'var(--accent-gold)'
+                            snapshot.entryPolicy === 'guest'
+                              ? 'var(--accent-primary)'
                               : 'var(--border-subtle)',
                           background: 'var(--bg-elevated)',
-                          color:
-                            snapshot.entryPolicy === 'registered'
-                              ? 'var(--accent-gold)'
-                              : 'var(--text-primary)'
+                          color: 'var(--text-primary)'
                         }}
                       >
-                        {snapshot.entryPolicy === 'registered' ? (
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                        ) : (
-                          <Users className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
-                        )}
-                        <span>
-                          门槛：{snapshot.entryPolicy === 'registered' ? '仅注册玩家' : '允许游客'}
+                        <Users
+                          className="h-3.5 w-3.5"
+                          style={{
+                            color:
+                              snapshot.entryPolicy === 'guest'
+                                ? 'var(--accent-primary)'
+                                : 'var(--text-muted)'
+                          }}
+                        />
+                        <span>允许游客</span>
+                        <span
+                          aria-hidden="true"
+                          className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition"
+                          style={{
+                            borderColor:
+                              snapshot.entryPolicy === 'guest'
+                                ? 'var(--accent-primary)'
+                                : 'var(--border-subtle)',
+                            background:
+                              snapshot.entryPolicy === 'guest'
+                                ? 'var(--accent-primary)'
+                                : 'var(--bg-input)'
+                          }}
+                        >
+                          <span
+                            className="inline-block h-3.5 w-3.5 rounded-full transition-transform"
+                            style={{
+                              background:
+                                snapshot.entryPolicy === 'guest'
+                                  ? 'var(--text-inverse)'
+                                  : 'var(--text-primary)',
+                              transform:
+                                snapshot.entryPolicy === 'guest'
+                                  ? 'translateX(16px)'
+                                  : 'translateX(0)'
+                            }}
+                          />
                         </span>
                       </button>
                     </div>
