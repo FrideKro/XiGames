@@ -1,0 +1,1535 @@
+import { useEffect, useMemo, useState, type PointerEvent } from 'react';
+import {
+  ArrowRight,
+  Award,
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  Moon,
+  Play,
+  RefreshCw,
+  RotateCw,
+  Shield,
+  ShieldAlert,
+  Shuffle,
+  Skull,
+  Sparkles,
+  Sun,
+  Users,
+  Vote
+} from 'lucide-react';
+import { motion } from 'motion/react';
+import type { RoomPublicSnapshot } from '@xigames/shared';
+import {
+  ONUW_ROLE_META,
+  type OneNightWerewolfClientState,
+  type OnuwRole,
+  type OnuwTeam
+} from '@xigames/games';
+import { ModalSheet } from '../components/ModalSheet';
+import { SecretCard } from '../components/SecretCard';
+
+interface OneNightWerewolfViewProps {
+  state: OneNightWerewolfClientState;
+  players: RoomPublicSnapshot['players'];
+  selfPlayerId: string;
+  isAdmin: boolean;
+  onAction: (type: string, payload?: unknown) => void;
+  onRestart: () => void;
+}
+
+const CENTER_INDICES = [0, 1, 2] as const;
+
+function teamColor(team: OnuwTeam): string {
+  if (team === 'werewolf') return 'var(--accent-danger)';
+  if (team === 'tanner') return 'var(--accent-gold)';
+  return 'var(--accent-primary)';
+}
+
+function teamLabel(team: OnuwTeam): string {
+  if (team === 'werewolf') return '狼人阵营';
+  if (team === 'tanner') return '独立皮匠';
+  return '好人阵营';
+}
+
+function formatClockSeconds(totalSec: number): string {
+  const clamped = Math.max(0, Math.ceil(totalSec));
+  const m = Math.floor(clamped / 60);
+  const s = clamped % 60;
+  return m > 0 ? `${m}:${String(s).padStart(2, '0')}` : `${s} 秒`;
+}
+
+function RoleBadge({ role }: { role: OnuwRole }) {
+  const meta = ONUW_ROLE_META[role];
+  const color = teamColor(meta.team);
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs"
+      style={{
+        borderColor: `color-mix(in srgb, ${color} 42%, transparent)`,
+        background: `color-mix(in srgb, ${color} 13%, transparent)`,
+        color
+      }}
+    >
+      <span>{meta.name}</span>
+    </span>
+  );
+}
+
+export function OneNightWerewolfView({
+  state,
+  players,
+  selfPlayerId,
+  isAdmin,
+  onAction,
+  onRestart
+}: OneNightWerewolfViewProps) {
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [peekingInsights, setPeekingInsights] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [clockOffset, setClockOffset] = useState(() => state.serverNow - Date.now());
+
+  // 夜晚操作本地选择态
+  const [seerMode, setSeerMode] = useState<'player' | 'center'>('player');
+  const [selectedCenterIndices, setSelectedCenterIndices] = useState<number[]>([]);
+  const [selectedTroublemakerIds, setSelectedTroublemakerIds] = useState<string[]>([]);
+
+  // 投票两步确认态
+  const [voteDraftId, setVoteDraftId] = useState<string | null>(null);
+
+  // 复盘折叠态
+  const [showTimeline, setShowTimeline] = useState(false);
+
+  useEffect(() => {
+    setClockOffset(state.serverNow - Date.now());
+  }, [state.serverNow]);
+
+  useEffect(() => {
+    if (state.stage !== 'night' && state.stage !== 'discussion') return;
+    setNowTick(Date.now());
+    const id = window.setInterval(() => {
+      setNowTick(Date.now());
+    }, 150);
+    return () => window.clearInterval(id);
+  }, [state.stage]);
+
+  // 夜晚步骤切换时重置暂存选区
+  useEffect(() => {
+    setSelectedCenterIndices([]);
+    setSelectedTroublemakerIds([]);
+    setSeerMode('player');
+  }, [state.nightProgress.currentStepIndex, state.stage]);
+
+  // 进入投票阶段重置草稿
+  useEffect(() => {
+    if (state.stage !== 'voting') {
+      setVoteDraftId(null);
+    }
+  }, [state.stage]);
+
+  const playerMap = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
+  const otherPlayers = useMemo(
+    () => players.filter((p) => p.id !== selfPlayerId),
+    [players, selfPlayerId]
+  );
+
+  // 牌池聚合计数（用于公开展示 N+3 牌池）
+  const deckCounts = useMemo(() => {
+    const map = new Map<OnuwRole, number>();
+    for (const r of state.deckRoles) {
+      map.set(r, (map.get(r) ?? 0) + 1);
+    }
+    return Array.from(map.entries());
+  }, [state.deckRoles]);
+
+  const myInitialMeta = state.myInitialRole ? ONUW_ROLE_META[state.myInitialRole] : null;
+  const currentServerNow = nowTick + clockOffset;
+
+  // 夜晚步骤倒计时计算
+  const nightTotalMs = Math.max(1000, state.config.nightStepSeconds * 1000);
+  const nightRemainingMs =
+    state.stage === 'night' && state.nightProgress.stepEndsAt !== null
+      ? Math.max(0, state.nightProgress.stepEndsAt - currentServerNow)
+      : 0;
+  const nightProgressPct = Math.max(0, Math.min(100, (nightRemainingMs / nightTotalMs) * 100));
+
+  // 白天讨论倒计时计算
+  const discussionRemainingMs =
+    state.stage === 'discussion' && state.discussionEndsAt !== null
+      ? Math.max(0, state.discussionEndsAt - currentServerNow)
+      : 0;
+
+  const handleInsightPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setPeekingInsights(true);
+    try {
+      navigator.vibrate?.(10);
+    } catch {
+      // 忽略震动权限限制
+    }
+  };
+
+  const handleInsightPointerRelease = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+    }
+    setPeekingInsights(false);
+  };
+
+  const stageLabel =
+    state.stage === 'role-reveal'
+      ? '分发初始底牌'
+      : state.stage === 'night'
+        ? '夜晚行动阶段'
+        : state.stage === 'discussion'
+          ? '白天自由讨论'
+          : state.stage === 'voting'
+            ? '同步公投处决'
+            : '真相揭晓复盘';
+
+  const presetLabel =
+    state.config.preset === 'chaos'
+      ? '混乱博弈'
+      : state.config.preset === 'mindgame'
+        ? '高阶读心'
+        : '经典均衡';
+
+  const renderDeckChips = () => (
+    <div className="flex flex-wrap gap-1.5">
+      {deckCounts.map(([role, count]) => {
+        const meta = ONUW_ROLE_META[role];
+        const color = teamColor(meta.team);
+        return (
+          <span
+            key={role}
+            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
+            style={{
+              borderColor: `color-mix(in srgb, ${color} 35%, var(--border-subtle))`,
+              background: `color-mix(in srgb, ${color} 10%, var(--bg-elevated))`,
+              color: 'var(--text-primary)'
+            }}
+          >
+            <span style={{ color }}>{meta.name}</span>
+            {count > 1 && <span style={{ color: 'var(--text-muted)' }}>×{count}</span>}
+          </span>
+        );
+      })}
+    </div>
+  );
+
+  const renderPrivateInsightCard = () => (
+    <div
+      onPointerDown={handleInsightPointerDown}
+      onPointerUp={handleInsightPointerRelease}
+      onPointerCancel={handleInsightPointerRelease}
+      onLostPointerCapture={() => setPeekingInsights(false)}
+      onContextMenu={(e) => e.preventDefault()}
+      className="cyber-card relative select-none overflow-hidden rounded-2xl border p-4 transition touch-none cursor-pointer"
+      style={{
+        borderColor: peekingInsights ? 'var(--accent-primary)' : 'var(--border-subtle)'
+      }}
+    >
+      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+        <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--accent-primary)' }}>
+          {peekingInsights ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+          <span>{peekingInsights ? '正在查看夜晚情报（松手隐藏）' : '我的夜晚情报备忘'}</span>
+        </span>
+        <span style={{ color: 'var(--text-muted)' }}>
+          {state.myNightInsights.length > 0 ? `${state.myNightInsights.length} 条记录` : '整夜熟睡'}
+        </span>
+      </div>
+
+      {peekingInsights ? (
+        <div className="space-y-2 pt-1">
+          {state.myNightInsights.length === 0 ? (
+            <div
+              className="rounded-xl border border-dashed px-3 py-3 text-center text-sm"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+            >
+              你的初始身份整夜安睡，未触发主动或被动情报
+            </div>
+          ) : (
+            state.myNightInsights.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-xl border px-3 py-2.5 text-sm"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                <div className="text-xs" style={{ color: 'var(--accent-gold)' }}>
+                  {item.title}
+                </div>
+                <div className="mt-1 leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                  {item.detail}
+                </div>
+                {item.revealedRoles && item.revealedRoles.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {item.revealedRoles.map((rev, idx) => (
+                      <span
+                        key={idx}
+                        className="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-xs"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-surface)'
+                        }}
+                      >
+                        <span style={{ color: 'var(--text-muted)' }}>{rev.label}:</span>
+                        <span style={{ color: teamColor(ONUW_ROLE_META[rev.role].team) }}>
+                          {ONUW_ROLE_META[rev.role].name}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
+        <div
+          className="rounded-xl border border-dashed px-4 py-3 text-center text-sm"
+          style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+        >
+          [ 夜晚情报已加密遮罩 · 按住不放查看 ]
+        </div>
+      )}
+    </div>
+  );
+
+  const renderNightActionPanel = () => {
+    const { currentStepRole, isMyTurn, hasActedThisStep, canUseLoneWolfPeek } =
+      state.nightProgress;
+
+    if (!currentStepRole) return null;
+    const stepMeta = ONUW_ROLE_META[currentStepRole];
+
+    if (!isMyTurn) {
+      return (
+        <div
+          className="rounded-2xl border border-dashed p-5 text-center space-y-2.5"
+          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+        >
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full"
+            style={{
+              background: 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
+              color: 'var(--accent-primary)'
+            }}
+          >
+            <Moon className="h-5 w-5" />
+          </div>
+          <div className="text-base" style={{ color: 'var(--text-primary)' }}>
+            天黑请闭眼 · 当前正在唤醒【{stepMeta.name}】
+          </div>
+          <div className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            请保持手机屏幕自然放置，静候倒计时推进到下一步
+          </div>
+        </div>
+      );
+    }
+
+    if (hasActedThisStep) {
+      const latestInsight = state.myNightInsights[state.myNightInsights.length - 1];
+      return (
+        <div
+          className="rounded-2xl border p-4 space-y-3"
+          style={{
+            borderColor: 'var(--accent-success)',
+            background: 'color-mix(in srgb, var(--accent-success) 9%, var(--bg-elevated))'
+          }}
+        >
+          <div className="flex items-center gap-2 text-base" style={{ color: 'var(--accent-success)' }}>
+            <Check className="h-4 w-4" />
+            <span>你的夜晚行动已完成</span>
+          </div>
+          {latestInsight && (
+            <div
+              className="rounded-xl border p-3 text-sm"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+            >
+              <div className="text-xs" style={{ color: 'var(--accent-gold)' }}>
+                {latestInsight.title}
+              </div>
+              <div className="mt-1">{latestInsight.detail}</div>
+            </div>
+          )}
+          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            为防止通过操作耗时暴露身份，请等待本步倒计时统一结束
+          </div>
+        </div>
+      );
+    }
+
+    // 被动视野角色（多狼/爪牙/守夜人/失眠者）以及不允许独狼看牌的单狼
+    const isPassiveStep =
+      currentStepRole === 'minion' ||
+      currentStepRole === 'mason' ||
+      currentStepRole === 'insomniac' ||
+      (currentStepRole === 'werewolf' && !canUseLoneWolfPeek);
+
+    if (isPassiveStep) {
+      const latestInsight = state.myNightInsights[state.myNightInsights.length - 1];
+      return (
+        <div
+          className="rounded-2xl border p-4 space-y-3"
+          style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-base" style={{ color: 'var(--accent-gold)' }}>
+              【{stepMeta.name}】醒来确认情报
+            </span>
+            <RoleBadge role={currentStepRole} />
+          </div>
+          {latestInsight ? (
+            <div
+              className="rounded-xl border p-3.5 text-sm space-y-2"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+            >
+              <div className="text-xs" style={{ color: 'var(--accent-primary)' }}>
+                {latestInsight.title}
+              </div>
+              <div className="leading-relaxed">{latestInsight.detail}</div>
+              {latestInsight.revealedRoles && latestInsight.revealedRoles.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {latestInsight.revealedRoles.map((rev, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
+                      <span style={{ color: 'var(--text-muted)' }}>{rev.label}：</span>
+                      <span style={{ color: teamColor(ONUW_ROLE_META[rev.role].team) }}>
+                        {ONUW_ROLE_META[rev.role].name}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              {stepMeta.nightPrompt}
+            </div>
+          )}
+          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            记住情报后请静候倒计时结束，自动进入下一角色回合
+          </div>
+        </div>
+      );
+    }
+
+    // 独狼偷看 1 张中央底牌
+    if (currentStepRole === 'werewolf' && canUseLoneWolfPeek) {
+      return (
+        <div
+          className="rounded-2xl border p-4 space-y-3"
+          style={{ borderColor: 'var(--accent-danger)', background: 'var(--bg-elevated)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-base" style={{ color: 'var(--accent-danger)' }}>
+              独狼福利：偷看 1 张中央底牌
+            </span>
+            <RoleBadge role="werewolf" />
+          </div>
+          <div className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            场上没有其他初始狼人，你可以点击任意 1 张中央底牌确认不在场上的身份（便于天亮悍跳）
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {CENTER_INDICES.map((idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() =>
+                  onAction('night-action', {
+                    kind: 'werewolf-peek-center',
+                    centerIndex: idx
+                  })
+                }
+                className="flex min-h-14 flex-col items-center justify-center rounded-xl border p-2 text-sm transition active:scale-95"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  background: 'var(--bg-surface)'
+                }}
+              >
+                <Eye className="mb-1 h-4 w-4" style={{ color: 'var(--accent-danger)' }} />
+                <span>底牌 {idx + 1}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => onAction('night-action', { kind: 'skip' })}
+            className="w-full min-h-10 rounded-xl border text-xs transition active:scale-98"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+          >
+            放弃查看（跳过）
+          </button>
+        </div>
+      );
+    }
+
+    // 预言家：查 1 名玩家 或 查 2 张中央底牌
+    if (currentStepRole === 'seer') {
+      return (
+        <div
+          className="rounded-2xl border p-4 space-y-3"
+          style={{ borderColor: 'var(--accent-primary)', background: 'var(--bg-elevated)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-base" style={{ color: 'var(--accent-primary)' }}>
+              预言家醒来 · 选择查验目标
+            </span>
+            <RoleBadge role="seer" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSeerMode('player');
+                setSelectedCenterIndices([]);
+              }}
+              className="min-h-10 rounded-xl border px-3 text-xs transition"
+              style={{
+                borderColor:
+                  seerMode === 'player' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                background:
+                  seerMode === 'player'
+                    ? 'color-mix(in srgb, var(--accent-primary) 15%, var(--bg-surface))'
+                    : 'var(--bg-surface)',
+                color: seerMode === 'player' ? 'var(--accent-primary)' : 'var(--text-muted)'
+              }}
+            >
+              查验 1 名玩家
+            </button>
+            <button
+              type="button"
+              onClick={() => setSeerMode('center')}
+              className="min-h-10 rounded-xl border px-3 text-xs transition"
+              style={{
+                borderColor:
+                  seerMode === 'center' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                background:
+                  seerMode === 'center'
+                    ? 'color-mix(in srgb, var(--accent-primary) 15%, var(--bg-surface))'
+                    : 'var(--bg-surface)',
+                color: seerMode === 'center' ? 'var(--accent-primary)' : 'var(--text-muted)'
+              }}
+            >
+              查验 2 张中央底牌
+            </button>
+          </div>
+
+          {seerMode === 'player' ? (
+            <div className="grid grid-cols-2 gap-2">
+              {otherPlayers.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() =>
+                    onAction('night-action', {
+                      kind: 'seer-peek-player',
+                      targetPlayerId: p.id
+                    })
+                  }
+                  className="flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition active:scale-95"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                >
+                  <span>{p.avatar}</span>
+                  <span className="truncate">{p.name}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-3 gap-2">
+                {CENTER_INDICES.map((idx) => {
+                  const active = selectedCenterIndices.includes(idx);
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCenterIndices((prev) => {
+                          if (prev.includes(idx)) return prev.filter((x) => x !== idx);
+                          if (prev.length >= 2) return [prev[1]!, idx];
+                          return [...prev, idx];
+                        });
+                      }}
+                      className="flex min-h-14 flex-col items-center justify-center rounded-xl border p-2 text-sm transition active:scale-95"
+                      style={{
+                        borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                        background: active
+                          ? 'color-mix(in srgb, var(--accent-primary) 15%, var(--bg-surface))'
+                          : 'var(--bg-surface)'
+                      }}
+                    >
+                      <span>底牌 {idx + 1}</span>
+                      {active && (
+                        <span className="text-xs" style={{ color: 'var(--accent-primary)' }}>
+                          已选
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                disabled={selectedCenterIndices.length !== 2}
+                onClick={() => {
+                  if (selectedCenterIndices.length !== 2) return;
+                  onAction('night-action', {
+                    kind: 'seer-peek-center',
+                    centerIndices: [selectedCenterIndices[0]!, selectedCenterIndices[1]!]
+                  });
+                }}
+                className="w-full min-h-11 rounded-xl text-sm transition active:scale-98 disabled:opacity-40"
+                style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+              >
+                确认查验这 2 张底牌
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => onAction('night-action', { kind: 'skip' })}
+            className="w-full min-h-10 rounded-xl border text-xs transition active:scale-98"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+          >
+            跳过查验
+          </button>
+        </div>
+      );
+    }
+
+    // 强盗：选择 1 名其他玩家交换并查看新身份
+    if (currentStepRole === 'robber') {
+      return (
+        <div
+          className="rounded-2xl border p-4 space-y-3"
+          style={{ borderColor: 'var(--accent-primary)', background: 'var(--bg-elevated)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-base" style={{ color: 'var(--accent-primary)' }}>
+              强盗醒来 · 偷换身份牌
+            </span>
+            <RoleBadge role="robber" />
+          </div>
+          <div className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            点击 1 名玩家与其交换底牌，你会立刻看到换来的新身份（如果换到狼人或皮匠，天亮后按新身份结算）
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {otherPlayers.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() =>
+                  onAction('night-action', {
+                    kind: 'robber-swap',
+                    targetPlayerId: p.id
+                  })
+                }
+                className="flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition active:scale-95"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+              >
+                <span>{p.avatar}</span>
+                <span className="truncate">{p.name}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => onAction('night-action', { kind: 'skip' })}
+            className="w-full min-h-10 rounded-xl border text-xs transition active:scale-98"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+          >
+            不换牌（跳过）
+          </button>
+        </div>
+      );
+    }
+
+    // 捣蛋鬼：选择 2 名其他玩家互换底牌
+    if (currentStepRole === 'troublemaker') {
+      return (
+        <div
+          className="rounded-2xl border p-4 space-y-3"
+          style={{ borderColor: 'var(--accent-primary)', background: 'var(--bg-elevated)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-base" style={{ color: 'var(--accent-primary)' }}>
+              捣蛋鬼醒来 · 秘密互换两人
+            </span>
+            <RoleBadge role="troublemaker" />
+          </div>
+          <div className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            点选 2 名其他玩家秘密交换他们的底牌（已选 {selectedTroublemakerIds.length}/2）
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {otherPlayers.map((p) => {
+              const active = selectedTroublemakerIds.includes(p.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedTroublemakerIds((prev) => {
+                      if (prev.includes(p.id)) return prev.filter((id) => id !== p.id);
+                      if (prev.length >= 2) return [prev[1]!, p.id];
+                      return [...prev, p.id];
+                    });
+                  }}
+                  className="flex min-h-12 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm transition active:scale-95"
+                  style={{
+                    borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                    background: active
+                      ? 'color-mix(in srgb, var(--accent-primary) 15%, var(--bg-surface))'
+                      : 'var(--bg-surface)'
+                  }}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span>{p.avatar}</span>
+                    <span className="truncate">{p.name}</span>
+                  </span>
+                  {active && <Check className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            disabled={selectedTroublemakerIds.length !== 2}
+            onClick={() => {
+              if (selectedTroublemakerIds.length !== 2) return;
+              onAction('night-action', {
+                kind: 'troublemaker-swap',
+                targetPlayerIds: [selectedTroublemakerIds[0]!, selectedTroublemakerIds[1]!]
+              });
+            }}
+            className="w-full min-h-11 rounded-xl text-sm transition active:scale-98 disabled:opacity-40"
+            style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+          >
+            确认互换这 2 位玩家底牌
+          </button>
+          <button
+            type="button"
+            onClick={() => onAction('night-action', { kind: 'skip' })}
+            className="w-full min-h-10 rounded-xl border text-xs transition active:scale-98"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+          >
+            保持原样（跳过）
+          </button>
+        </div>
+      );
+    }
+
+    // 酒鬼：必须盲选 1 张中央底牌互换（不可跳过）
+    if (currentStepRole === 'drunk') {
+      return (
+        <div
+          className="rounded-2xl border p-4 space-y-3"
+          style={{ borderColor: 'var(--accent-gold)', background: 'var(--bg-elevated)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-base" style={{ color: 'var(--accent-gold)' }}>
+              酒鬼醒来 · 必须盲换中央底牌
+            </span>
+            <RoleBadge role="drunk" />
+          </div>
+          <div className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            你必须选择 1 张中央底牌与自己交换且不知新牌内容（若倒计时结束未选，系统将随机代你换 1 张）
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {CENTER_INDICES.map((idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() =>
+                  onAction('night-action', {
+                    kind: 'drunk-swap-center',
+                    centerIndex: idx
+                  })
+                }
+                className="flex min-h-14 flex-col items-center justify-center rounded-xl border p-2 text-sm transition active:scale-95"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  background: 'var(--bg-surface)'
+                }}
+              >
+                <Shuffle className="mb-1 h-4 w-4" style={{ color: 'var(--accent-gold)' }} />
+                <span>底牌 {idx + 1}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  const summary = state.revealedSummary;
+
+  return (
+    <div className="space-y-4 short-landscape:space-y-3">
+      {/* 顶部状态栏 */}
+      <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 short-landscape:py-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-0.5 text-xs"
+            style={{
+              background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
+              color: 'var(--accent-primary)'
+            }}
+          >
+            {state.stage === 'night' ? (
+              <Moon className="h-3.5 w-3.5" />
+            ) : state.stage === 'finished' ? (
+              <Award className="h-3.5 w-3.5" />
+            ) : (
+              <Sun className="h-3.5 w-3.5" />
+            )}
+            <span>{stageLabel}</span>
+          </span>
+          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            {presetLabel} · {players.length} 人 + 3 张中央底牌
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setGuideOpen(true)}
+          className="inline-flex min-h-8 items-center gap-1 rounded-full border px-3 py-1 text-xs transition active:scale-95"
+          style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+        >
+          <HelpCircle className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+          <span>角色与牌池速查</span>
+        </button>
+      </div>
+
+      {/* 非结束态布局：左侧防窥底牌 + 右侧阶段主交互 */}
+      {state.stage !== 'finished' && (
+        <div className="grid grid-cols-1 gap-4 short-landscape:grid-cols-[minmax(210px,0.85fr)_minmax(0,1.35fr)] short-landscape:gap-3 short-landscape:items-start xl:grid-cols-[minmax(270px,0.85fr)_minmax(0,1.35fr)] xl:items-start">
+          <div className="space-y-3">
+            <SecretCard
+              title="你的初始底牌（可能已被换走）"
+              secretText={myInitialMeta ? myInitialMeta.name : null}
+              emptyPlaceholder="等待发牌"
+              subtitle={
+                myInitialMeta
+                  ? `阵营：${teamLabel(myInitialMeta.team)} · 长按查看，松手隐藏`
+                  : '按住不放即可查看，松手自动加密遮盖'
+              }
+            />
+
+            {(state.stage === 'discussion' || state.stage === 'voting') && renderPrivateInsightCard()}
+          </div>
+
+          <div className="min-w-0 space-y-4">
+            {/* 阶段 1：确认初始身份 */}
+            {state.stage === 'role-reveal' && (
+              <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-base">
+                    <Shield className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+                    <span>请先长按左侧底牌记住初始身份</span>
+                  </div>
+                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    已就绪 {state.readyForNightIds.length}/{players.length}
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    本局公开牌池（其中随机 3 张面朝下置于桌面中央底牌区）
+                  </div>
+                  {renderDeckChips()}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {players.map((p) => {
+                    const ready = state.readyForNightIds.includes(p.id);
+                    return (
+                      <span
+                        key={p.id}
+                        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
+                        style={{
+                          borderColor: ready ? 'var(--accent-success)' : 'var(--border-subtle)',
+                          background: ready
+                            ? 'color-mix(in srgb, var(--accent-success) 13%, transparent)'
+                            : 'var(--bg-elevated)',
+                          color: ready ? 'var(--accent-success)' : 'var(--text-muted)'
+                        }}
+                      >
+                        <span>{p.avatar}</span>
+                        <span>{p.name}</span>
+                        {ready && <Check className="h-3 w-3" />}
+                      </span>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    disabled={state.readyForNightIds.includes(selfPlayerId)}
+                    onClick={() => onAction('confirm-ready-night')}
+                    className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-2xl py-2.5 text-sm transition active:scale-98 disabled:opacity-50"
+                    style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+                  >
+                    <Check className="h-4 w-4" />
+                    <span>
+                      {state.readyForNightIds.includes(selfPlayerId)
+                        ? '已确认，等待其他玩家...'
+                        : '我已记住底牌，准备入夜'}
+                    </span>
+                  </button>
+
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => onAction('start-night')}
+                      className="flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border px-4 py-2.5 text-sm transition active:scale-98"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
+                    >
+                      <Moon className="h-4 w-4" style={{ color: 'var(--accent-gold)' }} />
+                      <span>立即入夜</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 阶段 2：分步骤静默夜晚 */}
+            {state.stage === 'night' && (
+              <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-base">
+                      <Moon className="h-4 w-4" style={{ color: 'var(--accent-gold)' }} />
+                      <span>
+                        夜晚第 {state.nightProgress.currentStepIndex + 1}/
+                        {state.nightProgress.steps.length} 步：
+                        {state.nightProgress.currentStepRole
+                          ? ONUW_ROLE_META[state.nightProgress.currentStepRole].name
+                          : '唤醒'}
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1 font-mono text-sm" style={{ color: 'var(--accent-gold)' }}>
+                      <Clock className="h-3.5 w-3.5" />
+                      {formatClockSeconds(nightRemainingMs / 1000)}
+                    </span>
+                  </div>
+
+                  {/* 倒计时进度条 */}
+                  <div
+                    className="h-2 w-full overflow-hidden rounded-full"
+                    style={{ background: 'var(--bg-input)' }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-[width] duration-150 ease-linear"
+                      style={{
+                        width: `${nightProgressPct}%`,
+                        background: state.nightProgress.isMyTurn
+                          ? 'var(--accent-gold)'
+                          : 'var(--accent-primary)'
+                      }}
+                    />
+                  </div>
+
+                  {/* 夜晚唤醒顺序胶囊 */}
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {state.nightProgress.steps.map((role, idx) => {
+                      const active = idx === state.nightProgress.currentStepIndex;
+                      const done = idx < state.nightProgress.currentStepIndex;
+                      return (
+                        <span
+                          key={role}
+                          className="rounded-full border px-2.5 py-0.5 text-xs"
+                          style={{
+                            borderColor: active
+                              ? 'var(--accent-gold)'
+                              : done
+                                ? 'var(--accent-success)'
+                                : 'var(--border-subtle)',
+                            background: active
+                              ? 'color-mix(in srgb, var(--accent-gold) 16%, transparent)'
+                              : 'var(--bg-elevated)',
+                            color: active
+                              ? 'var(--accent-gold)'
+                              : done
+                                ? 'var(--accent-success)'
+                                : 'var(--text-muted)'
+                          }}
+                        >
+                          {idx + 1}. {ONUW_ROLE_META[role].name}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {renderNightActionPanel()}
+              </div>
+            )}
+
+            {/* 阶段 3：白天讨论 */}
+            {state.stage === 'discussion' && (
+              <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-base">
+                    <Sun className="h-4 w-4" style={{ color: 'var(--accent-gold)' }} />
+                    <span>天亮了 · 自由讨论推理</span>
+                  </div>
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full border px-3 py-1 font-mono text-xs"
+                    style={{ borderColor: 'var(--border-glow)', color: 'var(--accent-gold)' }}
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    <span>剩余 {formatClockSeconds(discussionRemainingMs / 1000)}</span>
+                  </span>
+                </div>
+
+                {/* 桌面 3 张中央底牌区 */}
+                <div
+                  className="rounded-2xl border p-3.5 space-y-2"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <span>桌面中央底牌区（3 张未知身份）</span>
+                    <span>全员无出局，仅投一轮</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {CENTER_INDICES.map((idx) => (
+                      <div
+                        key={idx}
+                        className="flex min-h-14 flex-col items-center justify-center rounded-xl border border-dashed p-2 text-xs"
+                        style={{
+                          borderColor: 'var(--border-strong)',
+                          background: 'var(--bg-surface)',
+                          color: 'var(--text-muted)'
+                        }}
+                      >
+                        <ShieldAlert className="mb-1 h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+                        <span>中央底牌 {idx + 1}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    本局公开牌池
+                  </div>
+                  {renderDeckChips()}
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <span>准备投票进度</span>
+                    <span>
+                      {state.voteReadyPlayerIds.length}/{players.length} 人已准备好
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {players.map((p) => {
+                      const ready = state.voteReadyPlayerIds.includes(p.id);
+                      return (
+                        <span
+                          key={p.id}
+                          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
+                          style={{
+                            borderColor: ready ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                            color: ready ? 'var(--accent-primary)' : 'var(--text-muted)'
+                          }}
+                        >
+                          <span>{p.avatar}</span>
+                          <span>{p.name}</span>
+                          {ready && <Check className="h-3 w-3" />}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => onAction('toggle-vote-ready')}
+                    className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-2xl py-2.5 text-sm transition active:scale-98"
+                    style={{
+                      background: state.voteReadyPlayerIds.includes(selfPlayerId)
+                        ? 'var(--bg-elevated)'
+                        : 'var(--accent-primary)',
+                      color: state.voteReadyPlayerIds.includes(selfPlayerId)
+                        ? 'var(--text-primary)'
+                        : 'var(--text-inverse)',
+                      border: state.voteReadyPlayerIds.includes(selfPlayerId)
+                        ? '1px solid var(--accent-primary)'
+                        : 'none'
+                    }}
+                  >
+                    <Vote className="h-4 w-4" />
+                    <span>
+                      {state.voteReadyPlayerIds.includes(selfPlayerId)
+                        ? '已准备好投票（点击取消）'
+                        : '讨论充分，我已准备好投票'}
+                    </span>
+                  </button>
+
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => onAction('start-voting')}
+                      className="flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border px-4 py-2.5 text-sm transition active:scale-98"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
+                    >
+                      <Play className="h-4 w-4" style={{ color: 'var(--accent-gold)' }} />
+                      <span>立即开始投票</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 阶段 4：同步投票 */}
+            {state.stage === 'voting' && (
+              <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-base">
+                    <Vote className="h-4 w-4" style={{ color: 'var(--accent-danger)' }} />
+                    <span>终极一票 · 选出嫌疑人</span>
+                  </div>
+                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    已投票 {state.votedPlayerIds.length}/{players.length}
+                  </span>
+                </div>
+
+                <div
+                  className="rounded-xl border px-3 py-2 text-xs leading-relaxed"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    background: 'var(--bg-elevated)',
+                    color: 'var(--text-muted)'
+                  }}
+                >
+                  规则提示：每人仅 1 票且不能投自己；最高票（≥2 票）玩家出局（平票同出局）；若每人各得 1 票则平安无人出局
+                </div>
+
+                {state.myVoteTargetId ? (
+                  <div
+                    className="rounded-2xl border p-4 text-center space-y-1"
+                    style={{
+                      borderColor: 'var(--accent-success)',
+                      background: 'color-mix(in srgb, var(--accent-success) 10%, var(--bg-elevated))'
+                    }}
+                  >
+                    <div className="text-sm" style={{ color: 'var(--accent-success)' }}>
+                      你已投票给：{playerMap.get(state.myVoteTargetId)?.name ?? state.myVoteTargetId}
+                    </div>
+                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      等待其余玩家完成投票后自动揭晓真相
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      {otherPlayers.map((p) => {
+                        const selected = voteDraftId === p.id;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => setVoteDraftId(p.id)}
+                            className="flex min-h-12 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm transition active:scale-95"
+                            style={{
+                              borderColor: selected ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                              background: selected
+                                ? 'color-mix(in srgb, var(--accent-danger) 14%, var(--bg-elevated))'
+                                : 'var(--bg-elevated)'
+                            }}
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span>{p.avatar}</span>
+                              <span className="truncate">{p.name}</span>
+                            </span>
+                            {selected && (
+                              <Check className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-danger)' }} />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!voteDraftId}
+                      onClick={() => {
+                        if (!voteDraftId) return;
+                        onAction('submit-vote', { targetPlayerId: voteDraftId });
+                      }}
+                      className="w-full min-h-11 rounded-2xl text-sm transition active:scale-98 disabled:opacity-40"
+                      style={{ background: 'var(--accent-danger)', color: 'var(--text-on-danger)' }}
+                    >
+                      {voteDraftId
+                        ? `确认投给 ${playerMap.get(voteDraftId)?.name ?? ''}`
+                        : '请先点选 1 名玩家'}
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  {players.map((p) => {
+                    const voted = state.votedPlayerIds.includes(p.id);
+                    return (
+                      <span
+                        key={p.id}
+                        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
+                        style={{
+                          borderColor: voted ? 'var(--accent-success)' : 'var(--border-subtle)',
+                          color: voted ? 'var(--accent-success)' : 'var(--text-muted)'
+                        }}
+                      >
+                        <span>{p.avatar}</span>
+                        <span>{p.name}</span>
+                        {voted && <Check className="h-3 w-3" />}
+                      </span>
+                    );
+                  })}
+                </div>
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    disabled={state.votedPlayerIds.length === 0}
+                    onClick={() => onAction('finalize-voting')}
+                    className="w-full min-h-11 rounded-2xl border text-sm transition active:scale-98 disabled:opacity-40"
+                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                  >
+                    房主提前结束并立即结算
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 阶段 5：真相揭晓与 AI 复盘 */}
+      {state.stage === 'finished' && summary && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="space-y-4"
+        >
+          {/* 胜负横幅 */}
+          <div
+            className="cyber-card-glow rounded-3xl p-5 text-center space-y-2"
+            style={{
+              borderColor:
+                summary.winningTeams.length > 0
+                  ? teamColor(summary.winningTeams[0]!)
+                  : 'var(--border-strong)'
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {summary.winningTeams.length === 0 ? (
+                <span className="text-xl" style={{ color: 'var(--accent-danger)' }}>
+                  全员皆输
+                </span>
+              ) : (
+                summary.winningTeams.map((team) => (
+                  <span
+                    key={team}
+                    className="rounded-full px-3.5 py-1 text-base"
+                    style={{
+                      background: `color-mix(in srgb, ${teamColor(team)} 18%, transparent)`,
+                      color: teamColor(team)
+                    }}
+                  >
+                    {teamLabel(team)}获胜
+                  </span>
+                ))
+              )}
+            </div>
+            <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+              {summary.winReason}
+            </p>
+          </div>
+
+          {/* AI 夜晚复盘战报 */}
+          {(summary.aiRecap.status !== 'idle' || summary.aiRecap.text) && (
+            <div className="cyber-card rounded-3xl p-4 xs:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-base" style={{ color: 'var(--accent-gold)' }}>
+                  <Sparkles className="h-4 w-4" />
+                  <span>AI 夜晚复盘战报</span>
+                  {summary.aiRecap.origin && (
+                    <span
+                      className="rounded-full border px-2 py-0.5 text-xs"
+                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                    >
+                      {summary.aiRecap.origin === 'ai' ? 'AI 说书人' : '本地战报'}
+                    </span>
+                  )}
+                </div>
+
+                {isAdmin && summary.aiRecap.status !== 'generating' && (
+                  <button
+                    type="button"
+                    onClick={() => onAction('regenerate-recap')}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-xl border px-3 py-1 text-xs transition active:scale-95"
+                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>重新生成</span>
+                  </button>
+                )}
+              </div>
+
+              {summary.aiRecap.status === 'generating' ? (
+                <div
+                  className="flex items-center gap-2 rounded-2xl border border-dashed p-3.5 text-sm"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                >
+                  <RotateCw className="h-4 w-4 animate-spin" style={{ color: 'var(--accent-gold)' }} />
+                  <span>说书人正在梳理今晚的换牌因果链...</span>
+                </div>
+              ) : (
+                <div
+                  className="whitespace-pre-line rounded-2xl border p-3.5 text-sm leading-relaxed"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  {summary.aiRecap.text}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 中央底牌对比 */}
+          <div className="cyber-card rounded-3xl p-4 xs:p-5 space-y-3">
+            <div className="flex items-center gap-2 text-base">
+              <Shuffle className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+              <span>桌面 3 张中央底牌揭晓</span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {CENTER_INDICES.map((idx) => {
+                const initRole = summary.initialCenterRoles[idx]!;
+                const finalRole = summary.currentCenterRoles[idx]!;
+                const changed = initRole !== finalRole;
+                return (
+                  <div
+                    key={idx}
+                    className="rounded-2xl border p-3 space-y-1.5"
+                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                  >
+                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      中央底牌 {idx + 1}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <RoleBadge role={initRole} />
+                      {changed && (
+                        <>
+                          <ArrowRight className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+                          <RoleBadge role={finalRole} />
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 全员身份变化与投票结算明细 */}
+          <div className="cyber-card rounded-3xl p-4 xs:p-5 space-y-3">
+            <div className="flex items-center gap-2 text-base">
+              <Users className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+              <span>全员身份变化与得票明细</span>
+            </div>
+            <div className="space-y-2">
+              {players.map((p) => {
+                const initRole = summary.initialRoles[p.id];
+                const finalRole = summary.currentRoles[p.id];
+                const isWinner = summary.winnerPlayerIds.includes(p.id);
+                const isEliminated = summary.eliminatedPlayerIds.includes(p.id);
+                const isCollateral = summary.hunterCollateralIds.includes(p.id);
+                const voteTargetId = summary.votes[p.id];
+                const tally = summary.tallies[p.id] ?? 0;
+
+                return (
+                  <div
+                    key={p.id}
+                    className="flex flex-col gap-2 rounded-2xl border p-3 sm:flex-row sm:items-center sm:justify-between"
+                    style={{
+                      borderColor: isEliminated
+                        ? 'var(--accent-danger)'
+                        : isWinner
+                          ? 'var(--accent-success)'
+                          : 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>{p.avatar}</span>
+                        <span className="text-sm">{p.name}</span>
+                        {isWinner && (
+                          <span
+                            className="rounded-full px-2 py-0.5 text-xs"
+                            style={{
+                              background: 'color-mix(in srgb, var(--accent-success) 16%, transparent)',
+                              color: 'var(--accent-success)'
+                            }}
+                          >
+                            胜出
+                          </span>
+                        )}
+                        {isEliminated && (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
+                            style={{
+                              background: 'color-mix(in srgb, var(--accent-danger) 16%, transparent)',
+                              color: 'var(--accent-danger)'
+                            }}
+                          >
+                            <Skull className="h-3 w-3" />
+                            <span>{isCollateral ? '猎人带走' : '被投出局'}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {initRole && finalRole && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <span style={{ color: 'var(--text-muted)' }}>初始</span>
+                          <RoleBadge role={initRole} />
+                          <ArrowRight className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+                          <span style={{ color: 'var(--text-muted)' }}>最终</span>
+                          <RoleBadge role={finalRole} />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      <span>
+                        投给：{voteTargetId ? (playerMap.get(voteTargetId)?.name ?? voteTargetId) : '未投票'}
+                      </span>
+                      <span
+                        className="rounded-lg border px-2 py-0.5"
+                        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                      >
+                        获 {tally} 票
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 完整夜晚行动时间线 */}
+          <div className="cyber-card rounded-3xl p-4 xs:p-5 space-y-3">
+            <button
+              type="button"
+              onClick={() => setShowTimeline((v) => !v)}
+              className="flex w-full items-center justify-between text-left text-base"
+            >
+              <span className="inline-flex items-center gap-2">
+                <BookOpen className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+                <span>夜晚真实行动时间线（{summary.nightEvents.length} 条）</span>
+              </span>
+              {showTimeline ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
+
+            {showTimeline && (
+              <div className="space-y-1.5 pt-1">
+                {summary.nightEvents.map((ev) => (
+                  <div
+                    key={ev.seq}
+                    className="rounded-xl border px-3 py-2 text-xs leading-relaxed"
+                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                  >
+                    <span className="mr-1.5 font-mono" style={{ color: 'var(--accent-primary)' }}>
+                      #{ev.seq}
+                    </span>
+                    <span>{ev.summary}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onRestart}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl py-3 text-base transition active:scale-98"
+              style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+            >
+              <RotateCw className="h-4 w-4" />
+              <span>再来一局</span>
+            </button>
+          )}
+        </motion.div>
+      )}
+
+      {/* 本局牌池与角色技能速查弹窗 */}
+      <ModalSheet
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        title="本局牌池与角色速查"
+        subtitle="按夜晚唤醒先后顺序排列，所有技能仅对初始拿到该身份的玩家生效"
+        maxWidthClass="sm:max-w-xl"
+        closeLabel="关闭角色速查"
+      >
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              当前 {players.length} 人局公开牌池（共 {state.deckRoles.length} 张）
+            </div>
+            {renderDeckChips()}
+          </div>
+
+          <div className="space-y-2">
+            {deckCounts.map(([role]) => {
+              const meta = ONUW_ROLE_META[role];
+              return (
+                <div
+                  key={role}
+                  className="rounded-xl border p-3 space-y-1"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <RoleBadge role={role} />
+                      <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                        {teamLabel(meta.team)}
+                      </span>
+                    </div>
+                    <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {meta.wakeOrder ? `夜晚第 ${meta.wakeOrder} 顺位唤醒` : '夜晚不醒来'}
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                    {meta.summary}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </ModalSheet>
+    </div>
+  );
+}

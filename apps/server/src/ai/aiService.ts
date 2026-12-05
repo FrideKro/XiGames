@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import {
+  ONUW_ROLE_META,
   parseTurtleSoupGenrePreference,
   parseUndercoverThemes,
+  type OnuwNightEvent,
+  type OnuwRole,
+  type OnuwTeam,
   type TruthOrDareChoice,
   type TruthOrDareIntensity,
   type TruthOrDareRelation
@@ -64,6 +68,11 @@ export interface ResolvedTruthOrDarePrompt {
   intensity: TruthOrDareIntensity;
   text: string;
   origin: ContentOrigin;
+}
+
+export interface ResolvedOnuwRecap {
+  text: string;
+  origin: 'ai' | 'local';
 }
 
 const aiWordPairSchema = z.object({
@@ -1200,6 +1209,142 @@ export class AiService {
         text: picked.content,
         origin: 'ai-fallback'
       };
+    }
+  }
+
+  // -------------------- 《一夜终极狼人杀》夜晚复盘战报 --------------------
+
+  private buildLocalOnuwRecap(params: {
+    players: Array<{ id: string; name: string }>;
+    initialRoles: Record<string, OnuwRole>;
+    currentRoles: Record<string, OnuwRole>;
+    initialCenterRoles: [OnuwRole, OnuwRole, OnuwRole];
+    currentCenterRoles: [OnuwRole, OnuwRole, OnuwRole];
+    nightEvents: OnuwNightEvent[];
+    eliminatedPlayerIds: string[];
+    winningTeams: OnuwTeam[];
+    winReason: string;
+  }): string {
+    const names = new Map(params.players.map((p) => [p.id, p.name]));
+    const swaps = params.nightEvents.filter((ev) => Boolean(ev.swapDetail));
+    const changedPlayers = params.players.filter(
+      (p) => params.initialRoles[p.id] !== params.currentRoles[p.id]
+    );
+
+    const intro =
+      swaps.length === 0
+        ? '这一夜异常风平浪静，所有底牌都原封不动地留在了原点。'
+        : `这一夜暗流涌动，桌面上悄然发生了 ${swaps.length} 次神不知鬼不觉的底牌乾坤大挪移！`;
+
+    const swapLines = swaps.slice(0, 4).map((ev) => `• ${ev.summary}`);
+    const twistLine =
+      changedPlayers.length > 0
+        ? `天亮时已有 ${changedPlayers
+            .map((p) => {
+              const fromName = ONUW_ROLE_META[params.initialRoles[p.id]!].name;
+              const toName = ONUW_ROLE_META[params.currentRoles[p.id]!].name;
+              return `${p.name}（${fromName}→${toName}）`;
+            })
+            .join('、')} 悄悄易主。`
+        : '所有玩家天亮时的最终身份均与初始底牌一致。';
+
+    const centerSummary = `桌面中央底牌最终停留在【${params.currentCenterRoles
+      .map((r) => ONUW_ROLE_META[r].name)
+      .join(' / ')}】。`;
+
+    const eliminatedSummary =
+      params.eliminatedPlayerIds.length > 0
+        ? `最终票型锁定 ${params.eliminatedPlayerIds
+            .map((id) => `${names.get(id) ?? id}（${ONUW_ROLE_META[params.currentRoles[id]!].name}）`)
+            .join('、')} 出局。`
+        : '全员投票分散，无人达到出局门槛。';
+
+    return [intro, ...swapLines, twistLine, centerSummary, eliminatedSummary, params.winReason]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  async generateOnuwNightRecap(params: {
+    roomId: string;
+    players: Array<{ id: string; name: string }>;
+    initialRoles: Record<string, OnuwRole>;
+    currentRoles: Record<string, OnuwRole>;
+    initialCenterRoles: [OnuwRole, OnuwRole, OnuwRole];
+    currentCenterRoles: [OnuwRole, OnuwRole, OnuwRole];
+    nightEvents: OnuwNightEvent[];
+    votes: Record<string, string>;
+    eliminatedPlayerIds: string[];
+    winningTeams: OnuwTeam[];
+    winReason: string;
+  }): Promise<ResolvedOnuwRecap> {
+    const localFallback = () => ({
+      text: this.buildLocalOnuwRecap(params),
+      origin: 'local' as const
+    });
+
+    if (!this.getStatus().configured) {
+      return localFallback();
+    }
+
+    if (!this.consumeAiQuota(`judge:${params.roomId}`, MAX_JUDGE_PER_WINDOW)) {
+      return localFallback();
+    }
+
+    const safeNames = new Map(
+      params.players.map((p) => [p.id, sanitizePromptInput(p.name, 20) || '玩家'])
+    );
+
+    const playerSummary = params.players
+      .map((p) => {
+        const name = safeNames.get(p.id) ?? '玩家';
+        const initRole = ONUW_ROLE_META[params.initialRoles[p.id]!].name;
+        const finalRole = ONUW_ROLE_META[params.currentRoles[p.id]!].name;
+        const voteTarget = params.votes[p.id] ? (safeNames.get(params.votes[p.id]!) ?? '未投') : '未投票';
+        const outTag = params.eliminatedPlayerIds.includes(p.id) ? '【出局】' : '';
+        return `- ${name}：初始=${initRole}，最终=${finalRole}，投票给=${voteTarget}${outTag}`;
+      })
+      .join('\n');
+
+    const eventLines = params.nightEvents
+      .map((ev) => `${ev.seq}. ${ev.summary}`)
+      .join('\n');
+
+    const centerInit = params.initialCenterRoles.map((r) => ONUW_ROLE_META[r].name).join('、');
+    const centerFinal = params.currentCenterRoles.map((r) => ONUW_ROLE_META[r].name).join('、');
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: 420,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是线下聚会《一夜终极狼人杀》的金牌毒舌说书人。请根据提供的真实夜晚行动轨迹、身份互换链路与最终投票结果，撰写一段 120-240 字的中文趣味「夜晚复盘战报」。要求：1. 忠实还原真实换牌因果与谁在蒙在鼓里；2. 语气生动幽默、适合聚会现场念出来逗乐；3. 不要编造未发生的技能或角色；4. 直接输出战报正文，不要输出 JSON 或 Markdown 标题。'
+          },
+          {
+            role: 'user',
+            content: [
+              `玩家身份与投票：\n${playerSummary}`,
+              `中央底牌：初始[${centerInit}] -> 最终[${centerFinal}]`,
+              `夜晚完整时间线：\n${eventLines || '（无主动换牌）'}`,
+              `结算结果：${params.winReason}`
+            ].join('\n\n')
+          }
+        ]
+      });
+
+      const cleaned = content.trim();
+      if (!cleaned) {
+        return localFallback();
+      }
+      return { text: cleaned, origin: 'ai' };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 一夜狼复盘战报生成失败，已降级本地战报:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return localFallback();
     }
   }
 }

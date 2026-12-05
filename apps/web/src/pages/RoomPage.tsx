@@ -24,6 +24,7 @@ import type { GameId, JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/share
 import type {
   BluffClientState,
   NumberBombClientState,
+  OneNightWerewolfClientState,
   PartyToolboxClientState,
   TruthOrDareClientState,
   TurtleSoupClientState,
@@ -64,6 +65,9 @@ const TurtleSoupView = lazy(() =>
 );
 const UndercoverView = lazy(() =>
   import('../games/UndercoverView').then((m) => ({ default: m.UndercoverView }))
+);
+const OneNightWerewolfView = lazy(() =>
+  import('../games/OneNightWerewolfView').then((m) => ({ default: m.OneNightWerewolfView }))
 );
 
 export function RoomPage() {
@@ -809,6 +813,24 @@ export function RoomPage() {
                     }
                   />
                 )}
+
+                {Boolean(snapshot.gameState) &&
+                  (snapshot.gameState as { kind?: string }).kind === 'one-night-werewolf' && (
+                    <OneNightWerewolfView
+                      state={snapshot.gameState as OneNightWerewolfClientState}
+                      players={snapshot.players}
+                      selfPlayerId={snapshot.selfPlayerId}
+                      isAdmin={isAdmin}
+                      onAction={(type, payload) =>
+                        void runSocketCommand((s, ack) =>
+                          s.emit('game:action', { type, payload }, ack)
+                        )
+                      }
+                      onRestart={() =>
+                        void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                      }
+                    />
+                  )}
 
                 {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'turtle-soup' && (
                   <TurtleSoupView

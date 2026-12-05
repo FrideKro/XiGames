@@ -525,6 +525,35 @@ function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'one-night-werewolf') {
+    const eliminated = Array.isArray(r.eliminatedNames)
+      ? (r.eliminatedNames as unknown[]).map(String)
+      : [];
+    const highlights = Array.isArray(r.nightHighlights)
+      ? (r.nightHighlights as unknown[]).map(String)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {typeof r.winReason === 'string' && <div>结算说明：{r.winReason}</div>}
+        <div>
+          换牌次数：{String(r.swapCount ?? 0)} 次 · 出局：
+          <span style={{ color: 'var(--text-primary)' }}>
+            {eliminated.length > 0 ? eliminated.join('、') : '无人出局'}
+          </span>
+        </div>
+        {highlights.length > 0 && (
+          <div className="space-y-0.5 pt-0.5">
+            {highlights.slice(0, 4).map((line, idx) => (
+              <div key={idx} className="truncate">
+                • {line}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (detail.gameId === 'turtle-soup') {
     return (
       <div className="space-y-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>

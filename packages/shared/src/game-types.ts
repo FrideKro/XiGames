@@ -3,6 +3,7 @@ import type { GameRecordSummaryDraft } from './record-types.js';
 
 export type GameId =
   | 'undercover'
+  | 'one-night-werewolf'
   | 'turtle-soup'
   | 'bluff'
   | 'number-bomb'

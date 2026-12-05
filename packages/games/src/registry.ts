@@ -1,5 +1,6 @@
 import type { GameId, GameMeta, GameModule } from '@xigames/shared';
 import { undercoverModule } from './undercover/index.js';
+import { oneNightWerewolfModule } from './one-night-werewolf/index.js';
 import { turtleSoupModule } from './turtle-soup/index.js';
 import { bluffModule } from './bluff/index.js';
 import { numberBombModule } from './number-bomb/index.js';
@@ -9,6 +10,7 @@ import { partyToolboxModule } from './party-toolbox/index.js';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
   undercover: undercoverModule,
+  'one-night-werewolf': oneNightWerewolfModule,
   'turtle-soup': turtleSoupModule,
   bluff: bluffModule,
   'number-bomb': numberBombModule,

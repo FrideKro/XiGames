@@ -31,6 +31,7 @@ import {
   getGameWithSchema,
   isValidGameId,
   type BluffConfig,
+  type OneNightWerewolfServerState,
   type TruthOrDareChoice,
   type TruthOrDareServerState,
   type TurtleSoupConfig,
@@ -411,6 +412,7 @@ export async function createApp(options?: {
   const socketSessionCheckers = new Map<string, () => SessionVerifyResult>();
   const launchingRooms = new Set<string>();
   const aiBusyRooms = new Set<string>();
+  const roomTimers = new Map<string, NodeJS.Timeout>();
   const socketConnectionsByIp = new Map<string, number>();
   const inviteAttempts = new Map<string, number[]>();
 
@@ -505,11 +507,21 @@ export async function createApp(options?: {
     }
   }
 
+  function clearRoomTimer(roomId: string): void {
+    const existing = roomTimers.get(roomId);
+    if (existing) {
+      clearTimeout(existing);
+      roomTimers.delete(roomId);
+    }
+  }
+
   const roomManager = new RoomManager({
     onBeforeRoomReset: (room) => {
+      clearRoomTimer(room.roomId);
       persistRoomMatchRecord(room);
     },
     onRoomDeleted: (roomId, socketIds) => {
+      clearRoomTimer(roomId);
       aiService.clearRoomQuota(roomId);
       if (!adminClosingRooms.has(roomId) && socketIds.length > 0) {
         io.to(roomId).emit('room:closed', { reason: '房间长时间无活动已自动关闭' });
@@ -656,6 +668,165 @@ export async function createApp(options?: {
   ): void {
     if (!toast) return;
     io.to(room.roomId).emit('room:toast', toast);
+  }
+
+  function syncRoomTimer(room: RoomRecord): void {
+    clearRoomTimer(room.roomId);
+    if (room.phase !== 'playing' || room.gameId !== 'one-night-werewolf' || !room.gameState) {
+      return;
+    }
+
+    const onuw = room.gameState as OneNightWerewolfServerState;
+    const expectedEpoch = room.sessionEpoch;
+    const roomId = room.roomId;
+
+    if (onuw.stage === 'night' && typeof onuw.stepEndsAt === 'number') {
+      const expectedStepIndex = onuw.nightStepIndex;
+      const delayMs = Math.max(20, onuw.stepEndsAt - Date.now());
+      const timer = setTimeout(() => {
+        if (roomTimers.get(roomId) !== timer) return;
+        roomTimers.delete(roomId);
+
+        const latestRoom = roomManager.getRoom(roomId);
+        if (
+          !latestRoom ||
+          latestRoom.phase !== 'playing' ||
+          latestRoom.gameId !== 'one-night-werewolf' ||
+          latestRoom.sessionEpoch !== expectedEpoch
+        ) {
+          return;
+        }
+        const latestState = latestRoom.gameState as OneNightWerewolfServerState | null;
+        if (!latestState || latestState.stage !== 'night' || latestState.nightStepIndex !== expectedStepIndex) {
+          return;
+        }
+
+        const actorId = latestRoom.players[0]?.id ?? '';
+        const applied = roomManager.applyInternalGameAction(
+          roomId,
+          actorId,
+          { type: 'advance-night-step', payload: { expectedStepIndex } },
+          { expectedEpoch }
+        );
+        if (applied.ok) {
+          broadcastRoomSnapshots(applied.room);
+          broadcastToast(applied.room, applied.toast);
+          syncRoomTimer(applied.room);
+        }
+      }, delayMs);
+      timer.unref();
+      roomTimers.set(roomId, timer);
+      return;
+    }
+
+    if (onuw.stage === 'discussion' && typeof onuw.discussionEndsAt === 'number') {
+      const delayMs = Math.max(20, onuw.discussionEndsAt - Date.now());
+      const timer = setTimeout(() => {
+        if (roomTimers.get(roomId) !== timer) return;
+        roomTimers.delete(roomId);
+
+        const latestRoom = roomManager.getRoom(roomId);
+        if (
+          !latestRoom ||
+          latestRoom.phase !== 'playing' ||
+          latestRoom.gameId !== 'one-night-werewolf' ||
+          latestRoom.sessionEpoch !== expectedEpoch
+        ) {
+          return;
+        }
+        const latestState = latestRoom.gameState as OneNightWerewolfServerState | null;
+        if (!latestState || latestState.stage !== 'discussion') {
+          return;
+        }
+
+        const actorId = latestRoom.players[0]?.id ?? '';
+        const applied = roomManager.applyInternalGameAction(
+          roomId,
+          actorId,
+          { type: 'start-voting', payload: { auto: true } },
+          { expectedEpoch }
+        );
+        if (applied.ok) {
+          broadcastRoomSnapshots(applied.room);
+          broadcastToast(applied.room, applied.toast);
+          syncRoomTimer(applied.room);
+        }
+      }, delayMs);
+      timer.unref();
+      roomTimers.set(roomId, timer);
+    }
+  }
+
+  async function triggerOnuwAiRecap(roomId: string, expectedEpoch: number): Promise<void> {
+    if (aiBusyRooms.has(roomId)) return;
+    const room = roomManager.getRoom(roomId);
+    if (
+      !room ||
+      room.phase !== 'ended' ||
+      room.gameId !== 'one-night-werewolf' ||
+      room.sessionEpoch !== expectedEpoch ||
+      !room.gameState
+    ) {
+      return;
+    }
+
+    const onuw = room.gameState as OneNightWerewolfServerState;
+    if (onuw.stage !== 'finished' || !onuw.winReason) return;
+
+    aiBusyRooms.add(roomId);
+    try {
+      const actorId = room.players[0]?.id ?? '';
+      const markGen = roomManager.applyInternalGameAction(
+        roomId,
+        actorId,
+        { type: 'set-ai-recap', payload: { status: 'generating' } },
+        { expectedEpoch, allowEnded: true }
+      );
+      if (markGen.ok) {
+        broadcastRoomSnapshots(markGen.room);
+      }
+
+      const recap = await aiService.generateOnuwNightRecap({
+        roomId,
+        players: room.players.map((p) => ({ id: p.id, name: p.name })),
+        initialRoles: onuw.initialRoles,
+        currentRoles: onuw.currentRoles,
+        initialCenterRoles: onuw.initialCenterRoles,
+        currentCenterRoles: onuw.currentCenterRoles,
+        nightEvents: onuw.nightEvents,
+        votes: onuw.votes,
+        eliminatedPlayerIds: onuw.eliminatedPlayerIds,
+        winningTeams: onuw.winningTeams,
+        winReason: onuw.winReason
+      });
+
+      const latestRoom = roomManager.getRoom(roomId);
+      if (
+        !latestRoom ||
+        latestRoom.phase !== 'ended' ||
+        latestRoom.gameId !== 'one-night-werewolf' ||
+        latestRoom.sessionEpoch !== expectedEpoch
+      ) {
+        return;
+      }
+
+      const applied = roomManager.applyInternalGameAction(
+        roomId,
+        actorId,
+        {
+          type: 'set-ai-recap',
+          payload: { status: 'ready', text: recap.text, origin: recap.origin }
+        },
+        { expectedEpoch, allowEnded: true }
+      );
+      if (applied.ok) {
+        broadcastRoomSnapshots(applied.room);
+      }
+    } catch (err) {
+      console.error('[XiGames] 一夜狼复盘战报生成异常:', err);
+    } finally {
+      aiBusyRooms.delete(roomId);
+    }
   }
 
   // -------------------- REST API --------------------
@@ -1503,6 +1674,7 @@ export async function createApp(options?: {
         ack({ ok: true, data: undefined });
         broadcastRoomSnapshots(res.room);
         broadcastToast(res.room, res.toast);
+        syncRoomTimer(res.room);
       } catch (err) {
         console.error('[XiGames] 开局初始化异常:', err);
         ack({ ok: false, error: '开局初始化失败，请重试', code: 'LAUNCH_FAILED' });
@@ -1863,9 +2035,47 @@ export async function createApp(options?: {
         if (
           (ctxCheck?.room.gameId === 'turtle-soup' &&
             (actionType === 'record-qa' || actionType === 'record-guess')) ||
-          (ctxCheck?.room.gameId === 'truth-or-dare' && actionType === 'set-prompt')
+          (ctxCheck?.room.gameId === 'truth-or-dare' && actionType === 'set-prompt') ||
+          (ctxCheck?.room.gameId === 'one-night-werewolf' &&
+            (actionType === 'advance-night-step' || actionType === 'set-ai-recap'))
         ) {
           ack({ ok: false, error: '不允许执行该内部操作', code: 'FORBIDDEN_ACTION' });
+          return;
+        }
+
+        if (
+          ctxCheck?.room.gameId === 'one-night-werewolf' &&
+          actionType === 'regenerate-recap'
+        ) {
+          const room = ctxCheck.room;
+          if (room.phase !== 'ended') {
+            ack({ ok: false, error: '对局结束后才能重新生成战报', code: 'INVALID_STAGE' });
+            return;
+          }
+          if (aiBusyRooms.has(room.roomId)) {
+            ack({ ok: false, error: '正在生成复盘战报，请稍候', code: 'AI_BUSY' });
+            return;
+          }
+          const applied = roomManager.applyInternalGameAction(
+            room.roomId,
+            ctxCheck.player.id,
+            { type: 'regenerate-recap' },
+            {
+              expectedEpoch: room.sessionEpoch,
+              hasAdminSession: hasValidHostSession(),
+              allowEnded: true
+            }
+          );
+          if (!applied.ok) {
+            ack({ ok: false, error: applied.error, code: applied.code });
+            return;
+          }
+          ack({ ok: true, data: undefined });
+          broadcastRoomSnapshots(applied.room);
+          broadcastToast(applied.room, applied.toast);
+          if (!applied.toast) {
+            void triggerOnuwAiRecap(applied.room.roomId, applied.room.sessionEpoch);
+          }
           return;
         }
 
@@ -1898,7 +2108,16 @@ export async function createApp(options?: {
           return;
         }
         if (res.room.phase === 'ended') {
+          clearRoomTimer(res.room.roomId);
           persistRoomMatchRecord(res.room);
+          if (
+            res.room.gameId === 'one-night-werewolf' &&
+            (res.room.gameState as OneNightWerewolfServerState | null)?.config.enableAiRecap
+          ) {
+            void triggerOnuwAiRecap(res.room.roomId, res.room.sessionEpoch);
+          }
+        } else {
+          syncRoomTimer(res.room);
         }
         ack({ ok: true, data: undefined });
         broadcastRoomSnapshots(res.room);
@@ -2031,6 +2250,10 @@ export async function createApp(options?: {
       actualBaseUrl = `http://${displayHost}:${actualPort}`;
     },
     async close() {
+      for (const timer of roomTimers.values()) {
+        clearTimeout(timer);
+      }
+      roomTimers.clear();
       roomManager.dispose();
       await io.close();
       await fastify.close();

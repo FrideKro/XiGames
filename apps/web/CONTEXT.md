@@ -11,7 +11,7 @@ apps/web/src/
 ├── main.tsx          # React 19 挂载入口
 ├── App.tsx           # BrowserRouter 路由表（含 /admin 嵌套路由）
 ├── pages/            # 首页、邀请入房、对局房与 admin/ 控制台页面
-├── games/            # 6 款内置游戏交互视图（*View.tsx）
+├── games/            # 7 款内置游戏交互视图（*View.tsx）
 ├── components/       # 跨页面/跨游戏复用的 UI 与防窥组件
 ├── lib/              # HTTP 客户端、Socket.IO 封装、localStorage 读写
 ├── stores/           # Zustand 全局状态（themeStore.ts）
@@ -53,6 +53,7 @@ apps/web/src/
 | `GameId` | 前端视图 | 领域状态机（`packages/games`） |
 | -------- | -------- | ------------------------------ |
 | `undercover` | [src/games/UndercoverView.tsx](src/games/UndercoverView.tsx) | `packages/games/src/undercover/index.ts` |
+| `one-night-werewolf` | [src/games/OneNightWerewolfView.tsx](src/games/OneNightWerewolfView.tsx) | `packages/games/src/one-night-werewolf/index.ts` |
 | `turtle-soup` | [src/games/TurtleSoupView.tsx](src/games/TurtleSoupView.tsx) | `packages/games/src/turtle-soup/index.ts` |
 | `bluff` | [src/games/BluffView.tsx](src/games/BluffView.tsx) | `packages/games/src/bluff/index.ts` |
 | `number-bomb` | [src/games/NumberBombView.tsx](src/games/NumberBombView.tsx) | `packages/games/src/number-bomb/index.ts` |

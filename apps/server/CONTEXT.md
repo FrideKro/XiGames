@@ -23,15 +23,15 @@ apps/server/src/
 
 | 模块 | 路径 | 职责与说明 |
 | ---- | ---- | ---------- |
-| 应用装配 | [src/app.ts](src/app.ts) | `createApp()`、HTTP/Socket 注册（Zod 载荷校验与统一 `TRUST_PROXY` 匹配）、异步 AI 协调、零依赖 Brotli/Gzip 压缩、`WEB_DIST_DIR` 缓存托管 |
+| 应用装配 | [src/app.ts](src/app.ts) | `createApp()`、HTTP/Socket 注册（Zod 载荷校验与统一 `TRUST_PROXY` 匹配）、异步 AI 协调、一夜狼房间定时器调度、零依赖 Brotli/Gzip 压缩、`WEB_DIST_DIR` 缓存托管 |
 | 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 房间生命周期（`ROOM_HARD_TTL_MS = 24h` 硬过期）、`ownerUserId` 房主隔离、`entryPolicy` 进房门槛（`guest` / `registered`）、`sessionEpoch` 防异步 AI 竞态、有界去重 `Set`（上限 500）、`buildSnapshotForPlayer` |
 | 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL、支持内置超管与 SQLite 多用户 `scrypt` 校验、`token_version` 即时吊销与 `revoked_admin_tokens` 登出吊销）、IP（15 分钟 10 次）与全局（15 分钟 40 次）失败锁定 5 分钟 |
 | 环境配置 | [src/config/env.ts](src/config/env.ts) | `loadServerEnv()`，含 `TRUST_PROXY` 解析与生产口令护栏，支持测试期 `envOverrides` |
-| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 卧底出词、海龟汤出题/流式裁判/猜底评分、瞎掰王/真心话出题 |
+| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 卧底出词、一夜狼夜晚复盘战报、海龟汤出题/流式裁判/猜底评分、瞎掰王/真心话出题 |
 | 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0/O/1/I/l`）、`roomId`/`playerId`/`userId`/`recordId` 与高熵重连令牌 |
 | 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式、`PRAGMA foreign_keys = ON` 与 `user_version` 迁移 |
 | 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `userRepo`、`gameRecordRepo`、`wordPairRepo`、`turtleSoupRepo`、`bluffQuestionRepo`、`truthOrDareRepo`、`siteSettingsRepo` |
-| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records` |
+| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`one-night-werewolf-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records` |
 
 ## HTTP 路由速查（`src/app.ts`）
 
@@ -57,7 +57,7 @@ apps/server/src/
 
 - **客户端 → 服务端（13 个 + 断连）**：`room:join`、`room:update-profile`、`room:toggle-ready`、`room:update-config`、`room:update-entry-policy`、`room:switch-game`、`room:toggle-lock`、`room:reset-invite`、`room:kick`、`room:start`、`room:restart`、`room:return-lobby`、`game:action`、`disconnect`
 - **服务端 → 客户端（5 个）**：`room:snapshot`、`room:kicked`、`room:closed`、`room:toast`、`game:stream`
-- **异步 AI 钩子（`src/app.ts`）**：`handleLaunchGame`（开局出题）、`handleTurtleSoupAsyncAction`（`ask-question` / `submit-guess` 流式裁判）、`handleTruthOrDareAsyncAction`（`pick-choice` / `reroll-prompt` 出题）
+- **异步 AI 钩子与定时调度（`src/app.ts`）**：`handleLaunchGame`（开局出题）、`syncRoomTimer`（一夜狼夜晚/讨论定时推进）、`triggerOnuwAiRecap`（一夜狼赛后复盘战报）、`handleTurtleSoupAsyncAction`（`ask-question` / `submit-guess` 流式裁判）、`handleTruthOrDareAsyncAction`（`pick-choice` / `reroll-prompt` 出题）
 
 ## SQLite 表清单（`src/db/database.ts`）
 

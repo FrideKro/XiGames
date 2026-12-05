@@ -102,7 +102,8 @@ export function addToBoundedSet<T>(set: Set<T>, value: T, maxSize = 500): void {
 
 const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>> = {
   'turtle-soup': new Set(['record-qa', 'record-guess']),
-  'truth-or-dare': new Set(['set-prompt'])
+  'truth-or-dare': new Set(['set-prompt']),
+  'one-night-werewolf': new Set(['advance-night-step', 'set-ai-recap'])
 };
 
 export class RoomManager {
@@ -877,10 +878,13 @@ export class RoomManager {
     roomId: string,
     playerId: string,
     action: { type: string; payload?: unknown },
-    options?: { expectedEpoch?: number; hasAdminSession?: boolean }
+    options?: { expectedEpoch?: number; hasAdminSession?: boolean; allowEnded?: boolean }
   ): RoomActionOutcome {
     const room = this.rooms.get(roomId);
-    if (!room || room.phase !== 'playing' || !room.gameState) {
+    const phaseAllowed =
+      room &&
+      (room.phase === 'playing' || (options?.allowEnded && room.phase === 'ended'));
+    if (!room || !phaseAllowed || !room.gameState) {
       return { ok: false, error: '对局已结束或房间不存在', code: 'NOT_PLAYING' };
     }
     if (
