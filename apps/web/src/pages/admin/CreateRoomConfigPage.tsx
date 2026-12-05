@@ -73,11 +73,11 @@ export function CreateRoomConfigPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 short-landscape:space-y-3">
       <div className="flex items-center gap-2 text-xs">
         <Link
           to="/admin/create"
-          className="inline-flex items-center gap-1 rounded-full border px-3 py-1 transition hover:opacity-90"
+          className="inline-flex min-h-9 items-center gap-1 rounded-full border px-3 py-1 transition hover:opacity-90"
           style={{
             borderColor: 'var(--border-subtle)',
             background: 'var(--bg-elevated)',
@@ -89,7 +89,7 @@ export function CreateRoomConfigPage() {
         </Link>
         <ChevronRight className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
         <span
-          className="inline-flex items-center rounded-full border px-3 py-1"
+          className="inline-flex min-h-9 items-center rounded-full border px-3 py-1"
           style={{
             borderColor: 'var(--accent-primary)',
             background: 'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-elevated))',
@@ -100,9 +100,9 @@ export function CreateRoomConfigPage() {
         </span>
       </div>
 
-      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6">
+      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
         <div
-          className="mb-5 flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-start sm:justify-between"
+          className="mb-5 short-landscape:mb-3.5 flex flex-col gap-3 rounded-2xl border p-4 short-landscape:p-3.5 sm:flex-row short-landscape:flex-row sm:items-start short-landscape:items-start sm:justify-between short-landscape:justify-between"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
         >
           <div className="min-w-0 space-y-1.5">
@@ -142,7 +142,7 @@ export function CreateRoomConfigPage() {
 
           <Link
             to="/admin/create"
-            className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition hover:opacity-90"
+            className="inline-flex min-h-10 short-landscape:min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition hover:opacity-90"
             style={{
               borderColor: 'var(--border-subtle)',
               background: 'var(--bg-surface)',
@@ -154,7 +154,7 @@ export function CreateRoomConfigPage() {
           </Link>
         </div>
 
-        <form onSubmit={handleCreateRoom} className="space-y-5">
+        <form onSubmit={handleCreateRoom} className="space-y-5 short-landscape:space-y-3.5">
           <div>
             <label
               htmlFor="room-title-input"
@@ -170,7 +170,7 @@ export function CreateRoomConfigPage() {
               value={roomTitle}
               onChange={(e) => setTitleDraft(currentGameId, e.target.value)}
               placeholder={`${selectedGame.meta.name} · 聚会房`}
-              className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+              className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
             />
           </div>
 
@@ -178,7 +178,7 @@ export function CreateRoomConfigPage() {
             <div className="mb-2 text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               进房门槛
             </div>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 short-landscape:grid-cols-2">
               <button
                 type="button"
                 onClick={() => setEntryPolicy('guest')}
@@ -269,10 +269,10 @@ export function CreateRoomConfigPage() {
             </div>
           )}
 
-          <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center">
+          <div className="flex flex-col-reverse gap-2.5 sm:flex-row short-landscape:flex-row sm:items-center short-landscape:items-center">
             <Link
               to="/admin/create"
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border px-4 py-3 text-sm transition hover:opacity-90 sm:w-auto"
+              className="inline-flex min-h-11 short-landscape:min-h-10 items-center justify-center gap-1.5 rounded-2xl border px-4 py-3 short-landscape:py-2 text-sm transition hover:opacity-90 sm:w-auto short-landscape:w-auto"
               style={{
                 borderColor: 'var(--border-subtle)',
                 background: 'var(--bg-elevated)',
@@ -286,7 +286,7 @@ export function CreateRoomConfigPage() {
             <button
               type="submit"
               disabled={creating}
-              className="flex flex-1 items-center justify-center gap-2 rounded-2xl py-3.5 text-base transition active:scale-98 disabled:opacity-60"
+              className="flex min-h-12 short-landscape:min-h-11 flex-1 items-center justify-center gap-2 rounded-2xl py-3.5 short-landscape:py-2.5 text-base transition active:scale-98 disabled:opacity-60"
               style={{
                 background: 'var(--accent-primary)',
                 color: 'var(--text-inverse)'

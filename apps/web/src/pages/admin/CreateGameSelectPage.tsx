@@ -11,10 +11,10 @@ export function CreateGameSelectPage() {
   const recentGameIds = useMemo(() => getRecentGameIds(), []);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 short-landscape:space-y-3">
       <div className="flex items-center gap-2 text-xs">
         <span
-          className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1"
           style={{
             borderColor: 'var(--accent-primary)',
             background: 'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-elevated))',
@@ -25,7 +25,7 @@ export function CreateGameSelectPage() {
         </span>
         <ChevronRight className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
         <span
-          className="inline-flex items-center rounded-full border px-3 py-1"
+          className="inline-flex min-h-9 items-center rounded-full border px-3 py-1"
           style={{
             borderColor: 'var(--border-subtle)',
             background: 'var(--bg-elevated)',
@@ -36,7 +36,7 @@ export function CreateGameSelectPage() {
         </span>
       </div>
 
-      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6">
+      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-lg">选择聚会游戏</h1>

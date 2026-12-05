@@ -57,8 +57,8 @@ export function AdminSettingsPage() {
   };
 
   return (
-    <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6">
-      <div className="mb-4">
+    <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
+      <div className="mb-4 short-landscape:mb-3">
         <h1 className="text-lg">站点设置</h1>
         <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
           控制站点对外可见性与访问入口行为，保存后立即生效
@@ -66,7 +66,7 @@ export function AdminSettingsPage() {
       </div>
 
       <div
-        className="flex flex-col gap-4 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between"
+        className="flex flex-col gap-4 rounded-2xl border p-4 short-landscape:p-3.5 sm:flex-row short-landscape:flex-row sm:items-center short-landscape:items-center sm:justify-between short-landscape:justify-between"
         style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
       >
         <div className="min-w-0 space-y-1.5">
@@ -98,7 +98,7 @@ export function AdminSettingsPage() {
           aria-label="隐藏站点"
           disabled={loading || saving}
           onClick={() => void handleToggleHideSite()}
-          className="relative inline-flex h-8 w-14 shrink-0 items-center self-end rounded-full border p-1 transition disabled:opacity-60 sm:self-center"
+          className="relative inline-flex h-9 w-16 shrink-0 items-center self-end rounded-full border p-1 transition active:scale-95 disabled:opacity-60 sm:self-center short-landscape:self-center"
           style={{
             borderColor: hideSite ? 'var(--accent-primary)' : 'var(--border-subtle)',
             background: hideSite
@@ -107,10 +107,10 @@ export function AdminSettingsPage() {
           }}
         >
           <span
-            className="inline-block h-6 w-6 rounded-full transition-transform"
+            className="inline-block h-7 w-7 rounded-full transition-transform"
             style={{
               background: hideSite ? 'var(--text-inverse)' : 'var(--text-primary)',
-              transform: hideSite ? 'translateX(24px)' : 'translateX(0)'
+              transform: hideSite ? 'translateX(28px)' : 'translateX(0)'
             }}
           />
         </button>

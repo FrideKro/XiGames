@@ -1,5 +1,5 @@
 import { Lock, PlusCircle, RefreshCw, ShieldCheck, Sparkles, Trash2, Users } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAdminContext } from './AdminLayout';
 
@@ -16,15 +16,24 @@ export function AdminRoomsPage() {
     refreshData,
     deleteRoom
   } = useAdminContext();
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     void refreshData();
   }, [refreshData]);
 
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const timer = window.setTimeout(() => {
+      setConfirmDeleteId(null);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [confirmDeleteId]);
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 short-landscape:space-y-3">
       {stats && (
-        <section className="cyber-card flex flex-col gap-2 fold:flex-row fold:items-center fold:justify-between rounded-2xl px-4 py-3 text-sm">
+        <section className="cyber-card flex flex-col gap-2 fold:flex-row short-landscape:flex-row fold:items-center short-landscape:items-center fold:justify-between short-landscape:justify-between rounded-2xl px-4 py-3 short-landscape:py-2.5 text-sm short-landscape:text-xs">
           <div className="flex items-center gap-2">
             <Sparkles
               className="h-4 w-4 shrink-0"
@@ -46,8 +55,8 @@ export function AdminRoomsPage() {
         </section>
       )}
 
-      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
+        <div className="mb-4 short-landscape:mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg">
               {roomScope === 'all' && role === 'admin' ? '全站活跃房间' : '我的活跃房间'} ({rooms.length})
@@ -66,7 +75,7 @@ export function AdminRoomsPage() {
                 <button
                   type="button"
                   onClick={() => setRoomScope('mine')}
-                  className="rounded-lg px-2.5 py-1 transition"
+                  className="min-h-9 rounded-lg px-3 py-1 transition"
                   style={{
                     background:
                       roomScope === 'mine'
@@ -80,7 +89,7 @@ export function AdminRoomsPage() {
                 <button
                   type="button"
                   onClick={() => setRoomScope('all')}
-                  className="rounded-lg px-2.5 py-1 transition"
+                  className="min-h-9 rounded-lg px-3 py-1 transition"
                   style={{
                     background:
                       roomScope === 'all'
@@ -97,7 +106,7 @@ export function AdminRoomsPage() {
             <button
               type="button"
               onClick={() => void refreshData()}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm"
+              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition active:scale-98"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <RefreshCw className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
@@ -106,7 +115,7 @@ export function AdminRoomsPage() {
 
             <Link
               to="/admin/create"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm transition active:scale-98"
+              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm transition active:scale-98"
               style={{
                 background: 'var(--accent-primary)',
                 color: 'var(--text-inverse)'
@@ -132,7 +141,7 @@ export function AdminRoomsPage() {
             </div>
             <Link
               to="/admin/create"
-              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 py-2 text-sm transition active:scale-98"
               style={{
                 background: 'var(--accent-primary)',
                 color: 'var(--text-inverse)'
@@ -143,9 +152,10 @@ export function AdminRoomsPage() {
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 fold:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 fold:grid-cols-2 short-landscape:grid-cols-2">
             {rooms.map((rm) => {
               const isOwn = rm.ownerUserId === user?.id;
+              const isConfirming = confirmDeleteId === rm.roomId;
               return (
                 <div
                   key={rm.roomId}
@@ -188,7 +198,7 @@ export function AdminRoomsPage() {
                     <button
                       type="button"
                       onClick={() => navigate(`/room/${rm.roomId}`)}
-                      className="min-h-9 rounded-xl px-3.5 py-1.5 text-xs"
+                      className="min-h-10 short-landscape:min-h-9 rounded-xl px-4 py-1.5 text-xs transition active:scale-95"
                       style={{
                         background: 'var(--accent-primary)',
                         color: 'var(--text-inverse)'
@@ -198,16 +208,28 @@ export function AdminRoomsPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void deleteRoom(rm.roomId)}
-                      title="解散房间"
-                      aria-label={`解散房间 ${rm.title}`}
-                      className="flex h-9 w-9 items-center justify-center rounded-xl border"
+                      title={isConfirming ? '再次点击确认解散' : '解散房间'}
+                      aria-label={isConfirming ? `确认解散 ${rm.title}` : `解散房间 ${rm.title}`}
+                      onClick={() => {
+                        if (!isConfirming) {
+                          setConfirmDeleteId(rm.roomId);
+                          return;
+                        }
+                        setConfirmDeleteId(null);
+                        void deleteRoom(rm.roomId);
+                      }}
+                      className={`inline-flex items-center justify-center rounded-xl transition active:scale-95 ${
+                        isConfirming
+                          ? 'min-h-10 short-landscape:min-h-9 px-3 text-xs'
+                          : 'h-10 w-10 short-landscape:h-9 short-landscape:w-9 border'
+                      }`}
                       style={{
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--accent-danger)'
+                        borderColor: isConfirming ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                        background: isConfirming ? 'var(--accent-danger)' : 'transparent',
+                        color: isConfirming ? 'var(--text-on-danger)' : 'var(--accent-danger)'
                       }}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      {isConfirming ? <span>确认解散</span> : <Trash2 className="h-4 w-4" />}
                     </button>
                   </div>
                 </div>

@@ -1,7 +1,8 @@
 import { AVATAR_PRESETS, type AuthUserPublic, type UserRole } from '@xigames/shared';
-import { KeyRound, Plus, Search, Shield, Trash2, UserCheck, UserX, X } from 'lucide-react';
+import { KeyRound, Plus, Search, Shield, Trash2, UserCheck, UserX } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router';
+import { ModalSheet } from '../../components/ModalSheet';
 import { api } from '../../lib/api';
 import { useAdminContext } from './AdminLayout';
 
@@ -51,6 +52,14 @@ export function AdminUsersPage() {
       void loadUsers();
     }
   }, [loadUsers, role]);
+
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const timer = window.setTimeout(() => {
+      setConfirmDeleteId(null);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [confirmDeleteId]);
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -153,9 +162,9 @@ export function AdminUsersPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4 short-landscape:space-y-3">
+      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
+        <div className="mb-4 short-landscape:mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg">用户管理 ({users.length})</h1>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -166,7 +175,7 @@ export function AdminUsersPage() {
           <button
             type="button"
             onClick={() => setCreateOpen((v) => !v)}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm transition active:scale-98"
+            className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm transition active:scale-98"
             style={{
               background: 'var(--accent-primary)',
               color: 'var(--text-inverse)'
@@ -180,11 +189,11 @@ export function AdminUsersPage() {
         {createOpen && (
           <form
             onSubmit={handleCreateUser}
-            className="mb-5 rounded-2xl border p-4 space-y-4"
+            className="mb-5 short-landscape:mb-3.5 rounded-2xl border p-4 short-landscape:p-3.5 space-y-4 short-landscape:space-y-3"
             style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
           >
             <div className="text-sm">创建新账号</div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 short-landscape:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
                   登录账号（2~32位字母/数字/_.-）
@@ -194,7 +203,7 @@ export function AdminUsersPage() {
                   required
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
-                  className="cyber-input w-full rounded-xl px-3 py-2 text-sm"
+                  className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
                   placeholder="例如：xiaoming"
                 />
               </div>
@@ -209,7 +218,7 @@ export function AdminUsersPage() {
                   minLength={6}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="cyber-input w-full rounded-xl px-3 py-2 text-sm"
+                  className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
                   placeholder="输入初始登录密码"
                 />
               </div>
@@ -223,7 +232,7 @@ export function AdminUsersPage() {
                   maxLength={20}
                   value={newDisplayName}
                   onChange={(e) => setNewDisplayName(e.target.value)}
-                  className="cyber-input w-full rounded-xl px-3 py-2 text-sm"
+                  className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
                   placeholder="例如：小明"
                 />
               </div>
@@ -236,7 +245,7 @@ export function AdminUsersPage() {
                   <button
                     type="button"
                     onClick={() => setNewRole('user')}
-                    className="flex-1 rounded-xl border py-2 text-xs transition"
+                    className="min-h-11 short-landscape:min-h-10 flex-1 rounded-xl border py-2 text-xs transition active:scale-95"
                     style={{
                       borderColor:
                         newRole === 'user' ? 'var(--accent-primary)' : 'var(--border-subtle)',
@@ -252,7 +261,7 @@ export function AdminUsersPage() {
                   <button
                     type="button"
                     onClick={() => setNewRole('admin')}
-                    className="flex-1 rounded-xl border py-2 text-xs transition"
+                    className="min-h-11 short-landscape:min-h-10 flex-1 rounded-xl border py-2 text-xs transition active:scale-95"
                     style={{
                       borderColor:
                         newRole === 'admin' ? 'var(--accent-gold)' : 'var(--border-subtle)',
@@ -279,7 +288,7 @@ export function AdminUsersPage() {
                     key={av}
                     type="button"
                     onClick={() => setNewAvatar(av)}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border text-lg"
+                    className="flex h-10 w-10 short-landscape:h-9 short-landscape:w-9 items-center justify-center rounded-xl border text-lg transition active:scale-95"
                     style={{
                       borderColor: newAvatar === av ? 'var(--accent-primary)' : 'var(--border-subtle)',
                       background:
@@ -298,7 +307,7 @@ export function AdminUsersPage() {
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="rounded-xl border px-4 py-2 text-xs"
+                className="min-h-10 short-landscape:min-h-9 rounded-xl border px-4 py-2 text-xs transition active:scale-95"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
               >
                 取消
@@ -306,7 +315,7 @@ export function AdminUsersPage() {
               <button
                 type="submit"
                 disabled={creating}
-                className="rounded-xl px-4 py-2 text-xs disabled:opacity-60"
+                className="min-h-10 short-landscape:min-h-9 rounded-xl px-4 py-2 text-xs transition active:scale-95 disabled:opacity-60"
                 style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
               >
                 {creating ? '创建中...' : '确认创建'}
@@ -326,7 +335,7 @@ export function AdminUsersPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="按账号或昵称搜索..."
-              className="cyber-input w-full rounded-xl pl-9 pr-3 py-2 text-sm"
+              className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl pl-9 pr-3 py-2 text-sm"
             />
           </div>
         </div>
@@ -433,7 +442,7 @@ export function AdminUsersPage() {
                           setResetTarget(u);
                           setResetPassword('');
                         }}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-xl border px-2.5 py-1 text-xs"
+                        className="inline-flex min-h-9 items-center gap-1 rounded-xl border px-3 py-1 text-xs transition active:scale-95"
                         style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
                       >
                         <KeyRound className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
@@ -445,7 +454,7 @@ export function AdminUsersPage() {
                           <button
                             type="button"
                             onClick={() => void handleToggleRole(u)}
-                            className="inline-flex min-h-8 items-center gap-1 rounded-xl border px-2.5 py-1 text-xs"
+                            className="inline-flex min-h-9 items-center gap-1 rounded-xl border px-3 py-1 text-xs transition active:scale-95"
                             style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
                           >
                             <Shield className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
@@ -455,7 +464,7 @@ export function AdminUsersPage() {
                           <button
                             type="button"
                             onClick={() => void handleToggleStatus(u)}
-                            className="inline-flex min-h-8 items-center gap-1 rounded-xl border px-2.5 py-1 text-xs"
+                            className="inline-flex min-h-9 items-center gap-1 rounded-xl border px-3 py-1 text-xs transition active:scale-95"
                             style={{
                               borderColor: 'var(--border-subtle)',
                               background: 'var(--bg-surface)',
@@ -483,20 +492,20 @@ export function AdminUsersPage() {
                               type="button"
                               onClick={() => setConfirmDeleteId(u.id)}
                               aria-label={`删除 ${u.username}`}
-                              className="flex h-8 w-8 items-center justify-center rounded-xl border"
+                              className="flex h-9 w-9 items-center justify-center rounded-xl border transition active:scale-95"
                               style={{
                                 borderColor: 'var(--border-subtle)',
                                 color: 'var(--accent-danger)'
                               }}
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4" />
                             </button>
                           ) : (
                             <button
                               type="button"
                               onClick={() => void handleDeleteUser(u)}
-                              className="inline-flex min-h-8 items-center gap-1 rounded-xl px-2.5 py-1 text-xs"
-                              style={{ background: 'var(--accent-danger)', color: '#fff' }}
+                              className="inline-flex min-h-9 items-center gap-1 rounded-xl px-3 py-1 text-xs transition active:scale-95"
+                              style={{ background: 'var(--accent-danger)', color: 'var(--text-on-danger)' }}
                             >
                               确认删除
                             </button>
@@ -512,27 +521,19 @@ export function AdminUsersPage() {
         )}
       </section>
 
-      {resetTarget && (
-        <div
-          onClick={() => setResetTarget(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-        >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleResetPassword}
-            className="cyber-card-glow w-full max-w-sm rounded-3xl p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base">重置密码：{resetTarget.displayName}</h2>
-              <button
-                type="button"
-                onClick={() => setResetTarget(null)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg"
-                style={{ background: 'var(--bg-elevated)' }}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      <ModalSheet
+        open={Boolean(resetTarget)}
+        onClose={() => {
+          if (!resetting) setResetTarget(null);
+        }}
+        disableBackdropClose={resetting}
+        maxWidthClass="sm:max-w-sm short-landscape:max-w-md"
+        title={resetTarget ? `重置密码：${resetTarget.displayName}` : undefined}
+        subtitle={resetTarget ? `@${resetTarget.username}` : undefined}
+        closeLabel="关闭重置密码弹窗"
+      >
+        {resetTarget && (
+          <form onSubmit={handleResetPassword} className="space-y-4">
             <div>
               <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
                 新密码（至少 6 位，重置后将强制旧登录失效）
@@ -543,15 +544,16 @@ export function AdminUsersPage() {
                 minLength={6}
                 value={resetPassword}
                 onChange={(e) => setResetPassword(e.target.value)}
-                className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2.5 text-sm"
                 placeholder="输入新密码"
               />
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
+                disabled={resetting}
                 onClick={() => setResetTarget(null)}
-                className="rounded-xl border px-3.5 py-2 text-xs"
+                className="min-h-10 rounded-xl border px-4 py-2 text-xs transition active:scale-95 disabled:opacity-50"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
                 取消
@@ -559,15 +561,15 @@ export function AdminUsersPage() {
               <button
                 type="submit"
                 disabled={resetting}
-                className="rounded-xl px-4 py-2 text-xs disabled:opacity-60"
+                className="min-h-10 rounded-xl px-4 py-2 text-xs transition active:scale-95 disabled:opacity-60"
                 style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
               >
                 {resetting ? '提交中...' : '确认重置'}
               </button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </ModalSheet>
     </div>
   );
 }

@@ -7,10 +7,10 @@ import {
   RefreshCw,
   Trash2,
   Trophy,
-  Users,
-  X
+  Users
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { ModalSheet } from '../../components/ModalSheet';
 import { useAdminContext } from './AdminLayout';
 import { api } from '../../lib/api';
 
@@ -75,6 +75,14 @@ export function GameRecordsPage() {
     void loadRecords();
   }, [loadRecords]);
 
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const timer = window.setTimeout(() => {
+      setConfirmDeleteId(null);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [confirmDeleteId]);
+
   const openDetail = async (recordId: string) => {
     setDetailLoading(true);
     setConfirmDeleteId(null);
@@ -106,9 +114,9 @@ export function GameRecordsPage() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="space-y-4">
-      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4 short-landscape:space-y-3">
+      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
+        <div className="mb-4 short-landscape:mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg">游戏记录 ({total})</h1>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -130,7 +138,7 @@ export function GameRecordsPage() {
                     setScope('mine');
                     setPage(0);
                   }}
-                  className="rounded-lg px-2.5 py-1 transition"
+                  className="min-h-9 rounded-lg px-3 py-1 transition"
                   style={{
                     background:
                       scope === 'mine'
@@ -147,7 +155,7 @@ export function GameRecordsPage() {
                     setScope('all');
                     setPage(0);
                   }}
-                  className="rounded-lg px-2.5 py-1 transition"
+                  className="min-h-9 rounded-lg px-3 py-1 transition"
                   style={{
                     background:
                       scope === 'all'
@@ -164,7 +172,7 @@ export function GameRecordsPage() {
             <button
               type="button"
               onClick={() => void loadRecords()}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm"
+              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition active:scale-98"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <RefreshCw className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
@@ -174,14 +182,14 @@ export function GameRecordsPage() {
         </div>
 
         {/* 游戏类型筛选 */}
-        <div className="mb-4 flex flex-wrap gap-1.5">
+        <div className="mb-4 short-landscape:mb-3 flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible">
           <button
             type="button"
             onClick={() => {
               setGameFilter('all');
               setPage(0);
             }}
-            className="rounded-full border px-3 py-1 text-xs transition"
+            className="inline-flex min-h-9 shrink-0 items-center rounded-full border px-3.5 py-1 text-xs transition active:scale-95"
             style={{
               borderColor: gameFilter === 'all' ? 'var(--accent-primary)' : 'var(--border-subtle)',
               background:
@@ -203,7 +211,7 @@ export function GameRecordsPage() {
                   setGameFilter(g.meta.id);
                   setPage(0);
                 }}
-                className="rounded-full border px-3 py-1 text-xs transition"
+                className="inline-flex min-h-9 shrink-0 items-center rounded-full border px-3.5 py-1 text-xs transition active:scale-95"
                 style={{
                   borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                   background: active
@@ -331,7 +339,7 @@ export function GameRecordsPage() {
                 type="button"
                 disabled={page === 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 disabled:opacity-40"
+                className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1 rounded-xl border px-3 py-1.5 transition active:scale-95 disabled:opacity-40"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -341,7 +349,7 @@ export function GameRecordsPage() {
                 type="button"
                 disabled={page + 1 >= totalPages}
                 onClick={() => setPage((p) => p + 1)}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 disabled:opacity-40"
+                className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1 rounded-xl border px-3 py-1.5 transition active:scale-95 disabled:opacity-40"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
                 <span>下一页</span>
@@ -353,161 +361,150 @@ export function GameRecordsPage() {
       </section>
 
       {/* 对局详情弹窗 */}
-      {(detail || detailLoading) && (
-        <div
-          onClick={() => {
-            if (!detailLoading) {
-              setDetail(null);
-              setConfirmDeleteId(null);
-            }
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 xs:p-4 backdrop-blur-sm"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="cyber-card-glow w-full max-w-lg sm:max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto thin-scrollbar rounded-3xl p-4 xs:p-5 sm:p-6"
-          >
-            {detailLoading || !detail ? (
-              <div className="py-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-                正在读取对局详情...
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className="rounded-full px-2.5 py-0.5 text-xs"
-                        style={{
-                          background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
-                          color: 'var(--accent-primary)'
-                        }}
-                      >
-                        {detail.gameName}
-                      </span>
-                      <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        房主：{detail.ownerName}
-                      </span>
-                    </div>
-                    <h2 className="mt-1 text-lg">{detail.roomTitle}</h2>
-                    <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                      {formatTime(detail.startedAt)} ~ {formatTime(detail.endedAt)} · 用时{' '}
-                      {formatDuration(detail.durationSec)}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setDetail(null)}
-                    aria-label="关闭详情"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-                    style={{ background: 'var(--bg-elevated)' }}
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div
-                  className="rounded-2xl border p-3.5 space-y-2"
-                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+      <ModalSheet
+        open={Boolean(detail || detailLoading)}
+        onClose={() => {
+          if (!detailLoading && !deleting) {
+            setDetail(null);
+            setConfirmDeleteId(null);
+          }
+        }}
+        disableBackdropClose={detailLoading || deleting}
+        maxWidthClass="sm:max-w-2xl short-landscape:max-w-2xl"
+        title={detailLoading || !detail ? '对局详情' : undefined}
+        closeLabel="关闭详情"
+        headerSlot={
+          detail && !detailLoading ? (
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className="rounded-full px-2.5 py-0.5 text-xs"
+                  style={{
+                    background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
+                    color: 'var(--accent-primary)'
+                  }}
                 >
-                  <div className="flex items-center gap-1.5 text-base" style={{ color: 'var(--accent-gold)' }}>
-                    <Trophy className="h-4 w-4 shrink-0" />
-                    <span>{detail.winnerSummary}</span>
-                  </div>
-                  <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                    {detail.topicSummary}
-                  </div>
-                  <RecordResultSnippet detail={detail} />
-                </div>
+                  {detail.gameName}
+                </span>
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  房主：{detail.ownerName}
+                </span>
+              </div>
+              <h2 className="mt-1 truncate text-lg">{detail.roomTitle}</h2>
+              <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                {formatTime(detail.startedAt)} ~ {formatTime(detail.endedAt)} · 用时{' '}
+                {formatDuration(detail.durationSec)}
+              </div>
+            </div>
+          ) : undefined
+        }
+      >
+        {detailLoading || !detail ? (
+          <div className="py-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+            正在读取对局详情...
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div
+              className="rounded-2xl border p-3.5 space-y-2"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+            >
+              <div className="flex items-center gap-1.5 text-base" style={{ color: 'var(--accent-gold)' }}>
+                <Trophy className="h-4 w-4 shrink-0" />
+                <span>{detail.winnerSummary}</span>
+              </div>
+              <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                {detail.topicSummary}
+              </div>
+              <RecordResultSnippet detail={detail} />
+            </div>
 
-                <div>
-                  <div className="mb-2 text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                    参与玩家明细 ({detail.players.length})
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {detail.players.map((p) => (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5"
-                        style={{
-                          borderColor:
-                            p.isWinner === true ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                          background: 'var(--bg-elevated)'
-                        }}
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="text-xl">{p.avatar}</span>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 text-sm">
-                              <span className="truncate">{p.nickname}</span>
-                              {p.isGuest && (
-                                <span
-                                  className="rounded px-1.5 py-0.5 text-xs"
-                                  style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}
-                                >
-                                  游客
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                              {p.roleLabel || '参与者'}
-                            </div>
-                          </div>
+            <div>
+              <div className="mb-2 text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                参与玩家明细 ({detail.players.length})
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 short-landscape:grid-cols-2">
+                {detail.players.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5"
+                    style={{
+                      borderColor:
+                        p.isWinner === true ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="text-xl">{p.avatar}</span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-sm">
+                          <span className="truncate">{p.nickname}</span>
+                          {p.isGuest && (
+                            <span
+                              className="rounded px-1.5 py-0.5 text-xs"
+                              style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}
+                            >
+                              游客
+                            </span>
+                          )}
                         </div>
-
-                        <div className="shrink-0 text-right text-xs">
-                          {p.score !== null && (
-                            <div style={{ color: 'var(--accent-primary)' }}>{p.score} 分</div>
-                          )}
-                          {p.isWinner === true && (
-                            <div style={{ color: 'var(--accent-gold)' }}>胜出</div>
-                          )}
-                          {p.isWinner === false && (
-                            <div style={{ color: 'var(--text-muted)' }}>败北</div>
-                          )}
+                        <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                          {p.roleLabel || '参与者'}
                         </div>
                       </div>
-                    ))}
-                  </div>
-                </div>
+                    </div>
 
-                {role === 'admin' && (
-                  <div className="flex justify-end border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
-                    {confirmDeleteId !== detail.id ? (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(detail.id)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs"
-                        style={{
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--accent-danger)'
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>删除该条记录</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={deleting}
-                        onClick={() => void handleDeleteRecord(detail.id)}
-                        className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs disabled:opacity-60"
-                        style={{
-                          background: 'var(--accent-danger)',
-                          color: '#fff'
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>{deleting ? '删除中...' : '确认永久删除'}</span>
-                      </button>
-                    )}
+                    <div className="shrink-0 text-right text-xs">
+                      {p.score !== null && (
+                        <div style={{ color: 'var(--accent-primary)' }}>{p.score} 分</div>
+                      )}
+                      {p.isWinner === true && (
+                        <div style={{ color: 'var(--accent-gold)' }}>胜出</div>
+                      )}
+                      {p.isWinner === false && (
+                        <div style={{ color: 'var(--text-muted)' }}>败北</div>
+                      )}
+                    </div>
                   </div>
+                ))}
+              </div>
+            </div>
+
+            {role === 'admin' && (
+              <div className="flex justify-end border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
+                {confirmDeleteId !== detail.id ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(detail.id)}
+                    className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs transition active:scale-95"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--accent-danger)'
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>删除该条记录</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => void handleDeleteRecord(detail.id)}
+                    className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs transition active:scale-95 disabled:opacity-60"
+                    style={{
+                      background: 'var(--accent-danger)',
+                      color: 'var(--text-on-danger)'
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{deleting ? '删除中...' : '确认永久删除'}</span>
+                  </button>
                 )}
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </ModalSheet>
     </div>
   );
 }

@@ -59,8 +59,8 @@ export function ProfilePage() {
   };
 
   return (
-    <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6">
-      <div className="mb-5 flex items-center gap-3">
+    <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
+      <div className="mb-5 short-landscape:mb-3.5 flex items-center gap-3">
         <div
           className="flex h-12 w-12 items-center justify-center rounded-2xl border text-2xl"
           style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
@@ -76,12 +76,12 @@ export function ProfilePage() {
         </div>
       </div>
 
-      <form onSubmit={handleSaveProfile} className="space-y-5">
+      <form onSubmit={handleSaveProfile} className="space-y-5 short-landscape:space-y-3.5">
         <div>
           <label className="mb-1.5 block text-sm" style={{ color: 'var(--text-muted)' }}>
             默认头像（入房时自动带入）
           </label>
-          <div className="grid grid-cols-6 sm:grid-cols-12 gap-2">
+          <div className="grid grid-cols-4 xs:grid-cols-6 sm:grid-cols-12 short-landscape:grid-cols-6 gap-2">
             {AVATAR_PRESETS.map((av) => {
               const selected = avatar === av;
               return (
@@ -89,7 +89,7 @@ export function ProfilePage() {
                   key={av}
                   type="button"
                   onClick={() => setAvatar(av)}
-                  className="flex h-11 items-center justify-center rounded-xl border text-xl transition"
+                  className="flex min-h-11 h-11 items-center justify-center rounded-xl border text-xl transition active:scale-95"
                   style={{
                     borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: selected
@@ -114,12 +114,12 @@ export function ProfilePage() {
             maxLength={20}
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            className="cyber-input w-full max-w-md rounded-xl px-3.5 py-2.5 text-sm"
+            className="cyber-input min-h-11 short-landscape:min-h-10 w-full max-w-md rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
           />
         </div>
 
         <div
-          className="rounded-2xl border p-4 space-y-3"
+          className="rounded-2xl border p-4 short-landscape:p-3.5 space-y-3"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
         >
           <div className="flex items-center gap-2 text-sm">
@@ -132,7 +132,7 @@ export function ProfilePage() {
               内置超级管理员口令由服务端环境变量配置托管，不支持在页面中修改
             </p>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 short-landscape:grid-cols-3">
               <div>
                 <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
                   当前密码
@@ -141,7 +141,7 @@ export function ProfilePage() {
                   type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="cyber-input w-full rounded-xl px-3 py-2 text-sm"
+                  className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
                 />
               </div>
               <div>
@@ -153,7 +153,7 @@ export function ProfilePage() {
                   minLength={6}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="cyber-input w-full rounded-xl px-3 py-2 text-sm"
+                  className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
                 />
               </div>
               <div>
@@ -165,7 +165,7 @@ export function ProfilePage() {
                   minLength={6}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="cyber-input w-full rounded-xl px-3 py-2 text-sm"
+                  className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
                 />
               </div>
             </div>
@@ -201,7 +201,7 @@ export function ProfilePage() {
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex min-h-11 items-center gap-2 rounded-2xl px-6 py-2.5 text-sm transition active:scale-98 disabled:opacity-60"
+          className="inline-flex w-full sm:w-auto min-h-12 short-landscape:min-h-11 items-center justify-center gap-2 rounded-2xl px-6 py-2.5 text-sm transition active:scale-98 disabled:opacity-60"
           style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
         >
           <Check className="h-4 w-4" />
