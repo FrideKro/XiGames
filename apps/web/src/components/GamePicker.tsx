@@ -342,7 +342,7 @@ export function GamePicker({
                     )}
                   </div>
 
-                  <p className="line-clamp-2 text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  <p className="line-clamp-2 h-12 text-sm leading-6" style={{ color: 'var(--text-muted)' }}>
                     {meta.tagline}
                   </p>
 
