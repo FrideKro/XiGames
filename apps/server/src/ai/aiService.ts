@@ -1,11 +1,18 @@
 import { z } from 'zod';
 import {
   ONUW_ROLE_META,
+  parseTabooDisplayTokens,
+  parseTabooScenePreference,
   parseTurtleSoupGenrePreference,
   parseUndercoverThemes,
+  TABOO_SCENE_LABELS,
   type OnuwNightEvent,
   type OnuwRole,
   type OnuwTeam,
+  type TabooCard,
+  type TabooCardKind,
+  type TabooHeadConfig,
+  type TabooInitSeed,
   type TruthOrDareChoice,
   type TruthOrDareIntensity,
   type TruthOrDareRelation
@@ -14,6 +21,7 @@ import type { ServerEnv } from '../config/env.js';
 import type { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
 import type { BluffQuestionCategory } from '../db/seedBluffQuestions.js';
 import type { SoupGenre } from '../db/seedTurtleSoups.js';
+import type { TabooCardRepo } from '../db/tabooCardRepo.js';
 import type { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
 import type { TurtleSoupRepo } from '../db/turtleSoupRepo.js';
 import { makePairKey, type WordPairRepo } from '../db/wordPairRepo.js';
@@ -108,6 +116,17 @@ const aiBluffListSchema = z.object({
 
 const aiTruthOrDareSchema = z.object({
   content: z.string().trim().min(6).max(120)
+});
+
+const aiTabooCardItemSchema = z.object({
+  content: z.string().trim().min(2).max(24),
+  kind: z.enum(['word', 'action']).default('word'),
+  scene: z.string().trim().min(1).max(20).optional(),
+  hint: z.string().trim().max(40).optional()
+});
+
+const aiTabooListSchema = z.object({
+  cards: z.array(aiTabooCardItemSchema).min(1).max(24)
 });
 
 const TOD_RELATION_DESC: Record<TruthOrDareRelation, string> = {
@@ -256,6 +275,7 @@ export class AiService {
   private readonly turtleSoups: TurtleSoupRepo;
   private readonly bluffQuestions: BluffQuestionRepo;
   private readonly truthOrDarePrompts: TruthOrDareRepo;
+  private readonly tabooCards: TabooCardRepo;
   private readonly fetcher: typeof fetch;
   private readonly timeoutMs: number;
   private readonly rateBuckets = new Map<string, number[]>();
@@ -267,6 +287,7 @@ export class AiService {
       turtleSoups: TurtleSoupRepo;
       bluffQuestions: BluffQuestionRepo;
       truthOrDarePrompts: TruthOrDareRepo;
+      tabooCards: TabooCardRepo;
     },
     options?: { fetcher?: typeof fetch; timeoutMs?: number }
   ) {
@@ -275,6 +296,7 @@ export class AiService {
     this.turtleSoups = repos.turtleSoups;
     this.bluffQuestions = repos.bluffQuestions;
     this.truthOrDarePrompts = repos.truthOrDarePrompts;
+    this.tabooCards = repos.tabooCards;
     this.fetcher = options?.fetcher ?? fetch;
     this.timeoutMs = options?.timeoutMs ?? env.aiTimeoutMs;
   }
@@ -1345,6 +1367,152 @@ export class AiService {
         err instanceof Error ? err.message : String(err)
       );
       return localFallback();
+    }
+  }
+
+  // -------------------- 《害你在心口难开》批量出词 --------------------
+
+  async resolveTabooCards(params: {
+    roomId: string;
+    count: number;
+    source: 'ai' | 'builtin';
+    sceneRaw: string;
+    cardMode: TabooHeadConfig['cardMode'];
+    excludeContents?: Set<string>;
+  }): Promise<TabooInitSeed> {
+    const needed = Math.max(3, Math.min(28, params.count));
+    const excludeContents = params.excludeContents ?? new Set<string>();
+
+    if (params.source === 'builtin' || !this.getStatus().configured) {
+      const cards = this.tabooCards.pickCards({
+        count: needed,
+        sceneRaw: params.sceneRaw,
+        cardMode: params.cardMode,
+        excludeContents
+      });
+      return {
+        cards,
+        origin: params.source === 'builtin' ? 'builtin' : 'ai-fallback'
+      };
+    }
+
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      const cards = this.tabooCards.pickCards({
+        count: needed,
+        sceneRaw: params.sceneRaw,
+        cardMode: params.cardMode,
+        excludeContents
+      });
+      return { cards, origin: 'ai-fallback' };
+    }
+
+    const pref = parseTabooScenePreference(params.sceneRaw);
+    const displayScenes = parseTabooDisplayTokens(params.sceneRaw);
+    const sceneDesc =
+      displayScenes.length > 0
+        ? `聚焦场景：${displayScenes.map((s) => sanitizePromptInput(s, 20)).join('、')}`
+        : '适用场景：日常聚会、饭局或朋友聊天均可自然触发';
+    const modeDesc =
+      params.cardMode === 'word'
+        ? '全部为禁忌词/口头禅（例如：说“我”字、说“真的吗”）'
+        : params.cardMode === 'action'
+          ? '全部为禁忌动作（例如：摸头发、喝水、跷二郎腿）'
+          : '禁忌词与禁忌动作大致各半混合';
+    const defaultSceneKey = pref.scenes[0] ?? pref.customScenes[0] ?? 'icebreaker';
+    const avoidList = Array.from(excludeContents).slice(-12);
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.95,
+        maxTokens: 1100,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是线下聚会游戏《害你在心口难开》的出题导演。请批量生成高触发率、好玩不冷场的中文禁忌卡。严格遵守 JSON 输出格式：{"cards":[{"content":"...","kind":"word"|"action","scene":"...","hint":"..."}]}。要求：1. content 简短好记（2-14 字），禁忌词以「说“...”」开头，禁忌动作描述具体可见肢体动作；2. 绝对避免生僻、无法在聚会中自然诱导的条目；3. hint 为 6-20 字的“如何诱导对方踩雷”小贴士；4. 所有条目互不重复，直接输出纯 JSON，不要代码块或额外解释。'
+          },
+          {
+            role: 'user',
+            content: [
+              `请一次性生成 ${needed} 条不同的禁忌卡。`,
+              sceneDesc,
+              `类型要求：${modeDesc}`,
+              avoidList.length > 0 ? `避开以下最近用过的条目：${avoidList.join('、')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = aiTabooListSchema.parse(extractJsonValue(content));
+      const seen = new Set<string>(excludeContents);
+      const accepted: TabooCard[] = [];
+      const toSave: Array<{
+        content: string;
+        kind: TabooCardKind;
+        scene: string;
+        hint?: string;
+      }> = [];
+
+      for (const item of parsed.cards) {
+        const cleanContent = item.content.trim();
+        if (!cleanContent || seen.has(cleanContent)) continue;
+        seen.add(cleanContent);
+        const kind: TabooCardKind =
+          params.cardMode === 'word' || params.cardMode === 'action'
+            ? params.cardMode
+            : item.kind;
+        const sceneVal =
+          item.scene && item.scene in TABOO_SCENE_LABELS ? item.scene : defaultSceneKey;
+        const card: TabooCard = {
+          id: `ai-${Date.now()}-${accepted.length + 1}`,
+          content: cleanContent,
+          kind,
+          scene: sceneVal,
+          hint: item.hint?.trim() || undefined,
+          origin: 'ai'
+        };
+        accepted.push(card);
+        toSave.push({
+          content: cleanContent,
+          kind,
+          scene: sceneVal,
+          hint: card.hint
+        });
+        if (accepted.length >= needed) break;
+      }
+
+      if (toSave.length > 0) {
+        this.tabooCards.saveAiCards(toSave);
+      }
+
+      if (accepted.length >= needed) {
+        return { cards: accepted, origin: 'ai' };
+      }
+
+      const supplement = this.tabooCards.pickCards({
+        count: needed - accepted.length,
+        sceneRaw: params.sceneRaw,
+        cardMode: params.cardMode,
+        excludeContents: seen
+      });
+      return {
+        cards: [...accepted, ...supplement],
+        origin: accepted.length > 0 ? 'ai' : 'ai-fallback'
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 害你在心口难开出词失败，已降级本地精选题库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      const cards = this.tabooCards.pickCards({
+        count: needed,
+        sceneRaw: params.sceneRaw,
+        cardMode: params.cardMode,
+        excludeContents
+      });
+      return { cards, origin: 'ai-fallback' };
     }
   }
 }

@@ -32,6 +32,7 @@ import {
   isValidGameId,
   type BluffConfig,
   type OneNightWerewolfServerState,
+  type TabooHeadConfig,
   type TruthOrDareChoice,
   type TruthOrDareServerState,
   type TurtleSoupConfig,
@@ -49,10 +50,12 @@ import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { AppDatabase } from './db/database.js';
 import { GameRecordRepo } from './db/gameRecordRepo.js';
 import { seedBluffQuestions } from './db/seedBluffQuestions.js';
+import { seedTabooCards } from './db/seedTabooCards.js';
 import { seedTruthOrDarePrompts } from './db/seedTruthOrDare.js';
 import { seedTurtleSoups } from './db/seedTurtleSoups.js';
 import { seedUndercoverWords } from './db/seedUndercoverWords.js';
 import { SiteSettingsRepo } from './db/siteSettingsRepo.js';
+import { TabooCardRepo } from './db/tabooCardRepo.js';
 import { TruthOrDareRepo } from './db/truthOrDareRepo.js';
 import { TurtleSoupRepo } from './db/turtleSoupRepo.js';
 import { UserRepo } from './db/userRepo.js';
@@ -362,6 +365,7 @@ export interface AppInstance {
   turtleSoupRepo: TurtleSoupRepo;
   bluffQuestionRepo: BluffQuestionRepo;
   truthOrDareRepo: TruthOrDareRepo;
+  tabooCardRepo: TabooCardRepo;
   siteSettingsRepo: SiteSettingsRepo;
   aiService: AiService;
   port: number;
@@ -383,10 +387,12 @@ export async function createApp(options?: {
   seedTurtleSoups(database);
   seedBluffQuestions(database);
   seedTruthOrDarePrompts(database);
+  seedTabooCards(database);
   const wordPairRepo = new WordPairRepo(database);
   const turtleSoupRepo = new TurtleSoupRepo(database);
   const bluffQuestionRepo = new BluffQuestionRepo(database);
   const truthOrDareRepo = new TruthOrDareRepo(database);
+  const tabooCardRepo = new TabooCardRepo(database);
   const siteSettingsRepo = new SiteSettingsRepo(database);
   const userRepo = new UserRepo(database);
   const gameRecordRepo = new GameRecordRepo(database);
@@ -398,7 +404,8 @@ export async function createApp(options?: {
       wordPairs: wordPairRepo,
       turtleSoups: turtleSoupRepo,
       bluffQuestions: bluffQuestionRepo,
-      truthOrDarePrompts: truthOrDareRepo
+      truthOrDarePrompts: truthOrDareRepo,
+      tabooCards: tabooCardRepo
     },
     {
       fetcher: options?.aiFetcher,
@@ -1161,7 +1168,8 @@ export async function createApp(options?: {
       wordPairs: wordPairRepo.getStats(),
       turtleSoups: turtleSoupRepo.getStats(),
       bluffQuestions: bluffQuestionRepo.getStats(),
-      truthOrDarePrompts: truthOrDareRepo.getStats()
+      truthOrDarePrompts: truthOrDareRepo.getStats(),
+      tabooCards: tabooCardRepo.getStats()
     };
   });
 
@@ -1659,6 +1667,18 @@ export async function createApp(options?: {
                 ? cfg.questionType
                 : 'mixed',
             excludeQuestions: check.room.usedBluffQuestions
+          });
+        } else if (expectedGameId === 'taboo-head') {
+          const cfg = check.room.gameConfig as Partial<TabooHeadConfig>;
+          const lives = typeof cfg.lives === 'number' ? cfg.lives : 1;
+          seed = await aiService.resolveTabooCards({
+            roomId,
+            count: check.room.players.length * lives + 4,
+            source: cfg.source === 'builtin' ? 'builtin' : 'ai',
+            sceneRaw: typeof cfg.scene === 'string' ? cfg.scene : '',
+            cardMode:
+              cfg.cardMode === 'word' || cfg.cardMode === 'action' ? cfg.cardMode : 'mixed',
+            excludeContents: check.room.usedTabooCards
           });
         }
 
@@ -2232,6 +2252,7 @@ export async function createApp(options?: {
     turtleSoupRepo,
     bluffQuestionRepo,
     truthOrDareRepo,
+    tabooCardRepo,
     siteSettingsRepo,
     aiService,
     get port() {

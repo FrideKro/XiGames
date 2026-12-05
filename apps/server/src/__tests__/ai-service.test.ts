@@ -9,6 +9,7 @@ import { makePairKey, WordPairRepo } from '../db/wordPairRepo.js';
 import { TurtleSoupRepo } from '../db/turtleSoupRepo.js';
 import { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
 import { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
+import { TabooCardRepo } from '../db/tabooCardRepo.js';
 import { AiService } from '../ai/aiService.js';
 
 function createTestRepos(db: AppDatabase) {
@@ -16,7 +17,8 @@ function createTestRepos(db: AppDatabase) {
     wordPairs: new WordPairRepo(db),
     turtleSoups: new TurtleSoupRepo(db),
     bluffQuestions: new BluffQuestionRepo(db),
-    truthOrDarePrompts: new TruthOrDareRepo(db)
+    truthOrDarePrompts: new TruthOrDareRepo(db),
+    tabooCards: new TabooCardRepo(db)
   };
 }
 

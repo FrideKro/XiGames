@@ -26,6 +26,7 @@ import type {
   NumberBombClientState,
   OneNightWerewolfClientState,
   PartyToolboxClientState,
+  TabooHeadClientState,
   TruthOrDareClientState,
   TurtleSoupClientState,
   UndercoverClientState
@@ -68,6 +69,9 @@ const UndercoverView = lazy(() =>
 );
 const OneNightWerewolfView = lazy(() =>
   import('../games/OneNightWerewolfView').then((m) => ({ default: m.OneNightWerewolfView }))
+);
+const TabooHeadView = lazy(() =>
+  import('../games/TabooHeadView').then((m) => ({ default: m.TabooHeadView }))
 );
 
 export function RoomPage() {
@@ -895,6 +899,21 @@ export function RoomPage() {
                     isAdmin={isAdmin}
                     onAction={(type, payload) =>
                       runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+                    }
+                  />
+                )}
+
+                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'taboo-head' && (
+                  <TabooHeadView
+                    state={snapshot.gameState as TabooHeadClientState}
+                    players={snapshot.players}
+                    selfPlayerId={snapshot.selfPlayerId}
+                    isAdmin={isAdmin}
+                    onAction={(type, payload) =>
+                      void runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
+                    }
+                    onRestart={() =>
+                      void runSocketCommand((s, ack) => s.emit('room:restart', ack))
                     }
                   />
                 )}

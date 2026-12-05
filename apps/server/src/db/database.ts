@@ -81,6 +81,20 @@ export class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_tod_lookup_used ON truth_or_dare_prompts(choice, relation, intensity, used_count, id);
       CREATE INDEX IF NOT EXISTS idx_tod_choice_used ON truth_or_dare_prompts(choice, used_count, id);
 
+      CREATE TABLE IF NOT EXISTS taboo_cards (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        content TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL,
+        scene TEXT NOT NULL,
+        hint TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT 'builtin',
+        used_count INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_taboo_cards_lookup ON taboo_cards(scene, kind);
+      CREATE INDEX IF NOT EXISTS idx_taboo_cards_lookup_used ON taboo_cards(scene, kind, used_count, id);
+      CREATE INDEX IF NOT EXISTS idx_taboo_cards_used ON taboo_cards(used_count, id);
+
       CREATE TABLE IF NOT EXISTS revoked_admin_tokens (
         token_hash TEXT PRIMARY KEY,
         expires_at INTEGER NOT NULL

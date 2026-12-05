@@ -618,5 +618,22 @@ function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'taboo-head') {
+    const cardsSummary = Array.isArray(r.cardsSummary)
+      ? (r.cardsSummary as Array<{ playerName?: string; cards?: string[]; score?: number }>)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {typeof r.winReason === 'string' && <div>结算说明：{r.winReason}</div>}
+        {cardsSummary.slice(0, 6).map((item, idx) => (
+          <div key={idx} className="truncate">
+            {item.playerName}（{String(item.score ?? 0)}分）：
+            {(item.cards ?? []).join(' / ') || '无'}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return null;
 }

@@ -50,7 +50,8 @@ export function AdminRoomsPage() {
             题库沉淀：卧底 <span style={{ color: 'var(--text-primary)' }}>{stats.wordPairs.total}</span> · 海龟汤{' '}
             <span style={{ color: 'var(--text-primary)' }}>{stats.turtleSoups.total}</span> · 瞎掰王{' '}
             <span style={{ color: 'var(--text-primary)' }}>{stats.bluffQuestions.total}</span> · 真心话{' '}
-            <span style={{ color: 'var(--text-primary)' }}>{stats.truthOrDarePrompts.total}</span>
+            <span style={{ color: 'var(--text-primary)' }}>{stats.truthOrDarePrompts.total}</span> · 禁忌词{' '}
+            <span style={{ color: 'var(--text-primary)' }}>{stats.tabooCards.total}</span>
           </div>
         </section>
       )}

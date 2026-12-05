@@ -58,6 +58,7 @@ export interface RoomRecord {
   usedTurtleSoupTitles: Set<string>;
   usedBluffQuestions: Set<string>;
   usedTruthOrDarePrompts: Set<string>;
+  usedTabooCards: Set<string>;
   createdAt: number;
   updatedAt: number;
 }
@@ -244,6 +245,7 @@ export class RoomManager {
       usedTurtleSoupTitles: new Set<string>(),
       usedBluffQuestions: new Set<string>(),
       usedTruthOrDarePrompts: new Set<string>(),
+      usedTabooCards: new Set<string>(),
       createdAt: now,
       updatedAt: now
     };
@@ -772,6 +774,15 @@ export class RoomManager {
           for (const q of s.questions) {
             if (typeof q?.question === 'string' && q.question.trim()) {
               addToBoundedSet(room.usedBluffQuestions, q.question.trim());
+            }
+          }
+        }
+      } else if (room.gameId === 'taboo-head') {
+        const s = seed as { cards?: Array<{ content?: unknown }> };
+        if (Array.isArray(s.cards)) {
+          for (const card of s.cards) {
+            if (typeof card?.content === 'string' && card.content.trim()) {
+              addToBoundedSet(room.usedTabooCards, card.content.trim());
             }
           }
         }

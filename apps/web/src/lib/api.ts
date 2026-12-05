@@ -64,6 +64,11 @@ export interface AdminStatsResponse {
     builtinCount: number;
     aiCount: number;
   };
+  tabooCards: {
+    total: number;
+    builtinCount: number;
+    aiCount: number;
+  };
 }
 
 export interface CreateRoomResponse {
