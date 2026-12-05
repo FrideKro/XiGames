@@ -1,3 +1,4 @@
+import { parseUndercoverThemes } from '@xigames/games';
 import type { AppDatabase } from './database.js';
 
 export interface WordPairRecord {
@@ -105,21 +106,30 @@ export class WordPairRepo {
     excludeKeys?: Set<string>;
   }): WordPairRecord | null {
     const excludeKeys = params.excludeKeys ?? new Set<string>();
-    const themeQuery = params.theme?.trim() ?? '';
+    const themes = parseUndercoverThemes(params.theme ?? '');
     const limit = Math.min(300, Math.max(48, excludeKeys.size + 32));
 
     const notUsedInRoom = (row: WordPairRow) =>
       !excludeKeys.has(makePairKey(row.civilian_word, row.undercover_word));
 
     let chosen: WordPairRow | null = null;
-    if (themeQuery) {
-      const themeRows = this.selectByThemeStmt.all(
-        themeQuery,
-        themeQuery,
-        themeQuery,
-        limit
-      ) as unknown as WordPairRow[];
-      chosen = pickFromMinUsedTier(themeRows.filter(notUsedInRoom));
+    if (themes.length > 0) {
+      const matchedById = new Map<number, WordPairRow>();
+      for (const themeItem of themes) {
+        const themeRows = this.selectByThemeStmt.all(
+          themeItem,
+          themeItem,
+          themeItem,
+          limit
+        ) as unknown as WordPairRow[];
+        for (const row of themeRows) {
+          matchedById.set(row.id, row);
+        }
+      }
+      const mergedRows = Array.from(matchedById.values()).sort(
+        (a, b) => a.used_count - b.used_count || a.id - b.id
+      );
+      chosen = pickFromMinUsedTier(mergedRows.filter(notUsedInRoom));
     }
 
     if (!chosen) {

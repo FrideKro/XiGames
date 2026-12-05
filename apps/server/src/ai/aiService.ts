@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import type {
-  TruthOrDareChoice,
-  TruthOrDareIntensity,
-  TruthOrDareRelation
+import {
+  parseUndercoverThemes,
+  type TruthOrDareChoice,
+  type TruthOrDareIntensity,
+  type TruthOrDareRelation
 } from '@xigames/games';
 import type { ServerEnv } from '../config/env.js';
 import type { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
@@ -505,8 +506,16 @@ export class AiService {
     }
 
     try {
-      const safeTheme = sanitizePromptInput(theme, 30);
-      const themeLabel = safeTheme || '日常聚会热门';
+      const safeTheme = sanitizePromptInput(theme, 80);
+      const parsedThemes = parseUndercoverThemes(safeTheme);
+      const chosenTheme =
+        parsedThemes.length > 0
+          ? parsedThemes[Math.floor(Math.random() * parsedThemes.length)]!
+          : '';
+      const themeLabel =
+        parsedThemes.length > 1
+          ? `${chosenTheme}（从房主指定的多主题「${parsedThemes.join('、')}」中随机抽取，请严格围绕「${chosenTheme}」出词）`
+          : chosenTheme || '任意类型（日常聚会热门，题材不限）';
       const recentExclude = excludeWords
         .slice(-20)
         .map((w) => sanitizePromptInput(w, 20))
@@ -554,7 +563,7 @@ export class AiService {
         civilianWord: w1,
         undercoverWord: w2,
         category: parsed.category,
-        theme: safeTheme
+        theme: chosenTheme || parsed.category
       });
 
       return {

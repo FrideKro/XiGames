@@ -1,11 +1,46 @@
 import type { GameConfigField, GameMeta, GameModule } from '@xigames/shared';
 import { z } from 'zod';
 
+export const UNDERCOVER_THEME_PRESETS = [
+  '日常美食',
+  '休闲饮品',
+  '生活日常',
+  '娱乐影音',
+  '职场校园',
+  '二次元动漫',
+  '旅行出行'
+] as const;
+
+const UNDERCOVER_ANY_THEME_TOKENS = new Set([
+  '任意',
+  '任意类型',
+  '任意主题',
+  '不限',
+  '不限类型',
+  '不限主题',
+  '全部',
+  '全部类型',
+  '全部主题',
+  '随机',
+  '随机主题'
+]);
+
+/** 将主题输入拆分为去重后的有效主题列表；空数组表示任意类型 */
+export function parseUndercoverThemes(raw: string): string[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  const tokens = trimmed
+    .split(/[、,，/|+;\s]+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0 && !UNDERCOVER_ANY_THEME_TOKENS.has(part));
+  return Array.from(new Set(tokens));
+}
+
 export const undercoverConfigSchema = z.object({
   undercoverCount: z.number().int().min(1).max(3).default(1),
   blankCount: z.number().int().min(0).max(2).default(0),
   wordSource: z.enum(['ai', 'builtin']).default('ai'),
-  theme: z.string().trim().max(30).default('日常美食'),
+  theme: z.string().trim().max(80).default(''),
   allowBlankGuess: z.boolean().default(true)
 });
 
@@ -391,10 +426,10 @@ export const undercoverConfigFields: GameConfigField[] = [
   {
     key: 'theme',
     label: 'AI / 词库主题',
-    description: '例如：日常美食、休闲饮品、生活日常、职场校园、二次元动漫',
+    description: '留空为任意类型随机出词；可点选多个内置主题或输入自定义主题（逗号/顿号/空格分隔）',
     type: 'text',
-    placeholder: '日常美食',
-    maxLength: 30
+    placeholder: '任意类型（或输入如：日常美食、二次元动漫）',
+    maxLength: 80
   },
   {
     key: 'allowBlankGuess',

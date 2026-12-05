@@ -292,6 +292,7 @@ export function CreateRoomConfigPage() {
               </div>
             ) : (
               <DynamicConfigForm
+                gameId={currentGameId}
                 fields={selectedGame.configFields}
                 value={gameConfig}
                 onChange={(next) => setConfigDraft(currentGameId, next)}

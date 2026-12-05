@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { parseUndercoverThemes } from '@xigames/games';
 import { loadServerEnv } from '../config/env.js';
 import { AppDatabase } from '../db/database.js';
-import { WordPairRepo } from '../db/wordPairRepo.js';
+import { seedUndercoverWords } from '../db/seedUndercoverWords.js';
+import { makePairKey, WordPairRepo } from '../db/wordPairRepo.js';
 import { TurtleSoupRepo } from '../db/turtleSoupRepo.js';
 import { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
 import { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
@@ -295,6 +297,119 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
       assert.equal(aborted, true);
       assert.equal(words.wordOrigin, 'ai-fallback');
       assert.ok(elapsedMs >= 900 && elapsedMs < 4000, `实际耗时 ${elapsedMs}ms 超出预期窗口`);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('《谁是卧底》多主题与任意类型出词', () => {
+  it('parseUndercoverThemes 应正确拆分多种分隔符、去重并识别任意类型关键字', () => {
+    assert.deepEqual(parseUndercoverThemes(''), []);
+    assert.deepEqual(parseUndercoverThemes('  任意类型  '), []);
+    assert.deepEqual(parseUndercoverThemes('不限'), []);
+    assert.deepEqual(parseUndercoverThemes('随机主题'), []);
+    assert.deepEqual(
+      parseUndercoverThemes('日常美食、休闲饮品, 二次元动漫/职场校园 美食 美食'),
+      ['日常美食', '休闲饮品', '二次元动漫', '职场校园', '美食']
+    );
+  });
+
+  it('WordPairRepo 应支持多主题联合筛选与任意类型全库抽取', () => {
+    const db = new AppDatabase(':memory:');
+    try {
+      seedUndercoverWords(db);
+      const repo = new WordPairRepo(db);
+      const excludeKeys = new Set<string>();
+      const pickedThemes = new Set<string>();
+
+      for (let i = 0; i < 10; i += 1) {
+        const picked = repo.pickWordPair({
+          theme: '休闲饮品、二次元动漫',
+          excludeKeys
+        });
+        assert.ok(picked);
+        assert.ok(
+          picked.theme === '休闲饮品' || picked.theme === '二次元动漫',
+          `意外命中非指定主题: ${picked.theme}`
+        );
+        pickedThemes.add(picked.theme);
+        excludeKeys.add(makePairKey(picked.civilianWord, picked.undercoverWord));
+      }
+      assert.equal(pickedThemes.size, 2, '多主题连续抽取应均衡覆盖所选主题');
+
+      const anyPicked = repo.pickWordPair({ theme: '任意类型' });
+      assert.ok(anyPicked);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('AiService 多主题出词应从备选列表中选定单主题入库且不污染其他主题检索', async () => {
+    const db = new AppDatabase(':memory:');
+    const userPrompts: string[] = [];
+
+    try {
+      const env = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: 'sk-mock-key',
+        AI_MODEL: 'mock-model'
+      });
+
+      const ai = new AiService(env, createTestRepos(db), {
+        fetcher: async (_input, init) => {
+          const body = JSON.parse(String(init?.body ?? '{}')) as {
+            messages?: Array<{ role: string; content: string }>;
+          };
+          const userMsg = body.messages?.find((m) => m.role === 'user')?.content ?? '';
+          userPrompts.push(userMsg);
+
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      civilianWord: '火影忍者',
+                      undercoverWord: '海贼王',
+                      category: '热血动漫'
+                    })
+                  }
+                }
+              ]
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          );
+        }
+      });
+
+      const words = await ai.resolveUndercoverWordPair({
+        roomId: 'multi-theme-room',
+        wordSource: 'ai',
+        theme: '日常美食、二次元动漫',
+        excludeWords: [],
+        excludeKeys: new Set()
+      });
+
+      assert.equal(words.wordOrigin, 'ai');
+      assert.match(userPrompts[0] ?? '', /从房主指定的多主题「日常美食、二次元动漫」中随机抽取/);
+
+      const saved = db.db
+        .prepare('SELECT theme FROM word_pairs WHERE civilian_word = ?')
+        .get('火影忍者') as { theme: string } | undefined;
+      assert.ok(saved);
+      assert.ok(saved.theme === '日常美食' || saved.theme === '二次元动漫');
+      assert.equal(saved.theme.includes('、'), false);
+
+      await ai.resolveUndercoverWordPair({
+        roomId: 'any-theme-room',
+        wordSource: 'ai',
+        theme: '',
+        excludeWords: ['火影忍者'],
+        excludeKeys: new Set()
+      });
+      assert.match(userPrompts[1] ?? '', /任意类型（日常聚会热门，题材不限）/);
     } finally {
       db.close();
     }

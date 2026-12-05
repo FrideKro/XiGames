@@ -1,7 +1,25 @@
-import type { GameConfigField } from '@xigames/shared';
+import type { GameConfigField, GameId } from '@xigames/shared';
+import { UNDERCOVER_THEME_PRESETS, parseUndercoverThemes } from '@xigames/games';
 import { Minus, Plus } from 'lucide-react';
 
+interface TextPresetConfig {
+  anyLabel: string;
+  options: readonly string[];
+  parse: (raw: string) => string[];
+}
+
+const TEXT_FIELD_PRESETS: Partial<Record<GameId, Record<string, TextPresetConfig>>> = {
+  undercover: {
+    theme: {
+      anyLabel: '任意类型',
+      options: UNDERCOVER_THEME_PRESETS,
+      parse: parseUndercoverThemes
+    }
+  }
+};
+
 interface DynamicConfigFormProps {
+  gameId?: GameId;
   fields: GameConfigField[];
   value: Record<string, unknown>;
   onChange: (next: Record<string, unknown>) => void;
@@ -22,6 +40,7 @@ const TEXT_SPAN_CLASS_MAP: Record<NonNullable<DynamicConfigFormProps['twoColumnA
 };
 
 export function DynamicConfigForm({
+  gameId,
   fields,
   value,
   onChange,
@@ -151,6 +170,25 @@ export function DynamicConfigForm({
         }
 
         const textVal = typeof raw === 'string' ? raw : '';
+        const maxLength = field.maxLength ?? 40;
+        const presetConfig = gameId ? TEXT_FIELD_PRESETS[gameId]?.[field.key] : undefined;
+        const selectedTokens = presetConfig ? presetConfig.parse(textVal) : [];
+        const isAnySelected = selectedTokens.length === 0;
+
+        const handleTogglePreset = (option: string) => {
+          if (selectedTokens.includes(option)) {
+            updateKey(
+              field.key,
+              selectedTokens.filter((item) => item !== option).join('、')
+            );
+            return;
+          }
+          const nextValue = [...selectedTokens, option].join('、');
+          if (nextValue.length <= maxLength) {
+            updateKey(field.key, nextValue);
+          }
+        };
+
         return (
           <div
             key={field.key}
@@ -159,15 +197,59 @@ export function DynamicConfigForm({
           >
             <div className="mb-1 text-base">{field.label}</div>
             {field.description && (
-              <div className="mb-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div className="mb-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                 {field.description}
+              </div>
+            )}
+            {presetConfig && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={isAnySelected}
+                  onClick={() => updateKey(field.key, '')}
+                  className="min-h-8 rounded-full border px-3 py-1 text-xs transition active:scale-95 disabled:opacity-40"
+                  style={{
+                    borderColor: isAnySelected ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                    background: isAnySelected
+                      ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
+                      : 'var(--bg-input)',
+                    color: isAnySelected ? 'var(--accent-primary)' : 'var(--text-muted)'
+                  }}
+                >
+                  {presetConfig.anyLabel}
+                </button>
+                {presetConfig.options.map((opt) => {
+                  const active = selectedTokens.includes(opt);
+                  const wouldExceed =
+                    !active && [...selectedTokens, opt].join('、').length > maxLength;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      disabled={disabled || wouldExceed}
+                      aria-pressed={active}
+                      onClick={() => handleTogglePreset(opt)}
+                      className="min-h-8 rounded-full border px-3 py-1 text-xs transition active:scale-95 disabled:opacity-40"
+                      style={{
+                        borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                        background: active
+                          ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
+                          : 'var(--bg-input)',
+                        color: active ? 'var(--accent-primary)' : 'var(--text-muted)'
+                      }}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
               </div>
             )}
             <input
               type="text"
               disabled={disabled}
               value={textVal}
-              maxLength={field.maxLength ?? 40}
+              maxLength={maxLength}
               placeholder={field.placeholder}
               onChange={(e) => updateKey(field.key, e.target.value)}
               className="cyber-input min-h-11 w-full rounded-lg px-3 py-2 text-sm"

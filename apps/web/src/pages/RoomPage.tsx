@@ -746,6 +746,7 @@ export function RoomPage() {
                     {configOpen && (
                       <div className="rounded-2xl border p-3.5 short-landscape:p-3" style={{ borderColor: 'var(--border-subtle)' }}>
                         <DynamicConfigForm
+                          gameId={snapshot.gameId}
                           fields={currentGameCatalog.configFields}
                           value={snapshot.gameConfig}
                           twoColumnAt="lg"
