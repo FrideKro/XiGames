@@ -1,3 +1,4 @@
+import { parseTurtleSoupGenrePreference } from '@xigames/games';
 import type { AppDatabase } from './database.js';
 import type { SoupGenre } from './seedTurtleSoups.js';
 
@@ -117,17 +118,30 @@ export class TurtleSoupRepo {
   }
 
   pickSoup(params: {
-    genre?: SoupGenre;
+    genre?: string;
     excludeTitles?: Set<string>;
   }): TurtleSoupRecord | null {
     const excludeTitles = params.excludeTitles ?? new Set<string>();
     const limit = Math.min(300, Math.max(48, excludeTitles.size + 32));
     const notUsed = (r: TurtleSoupRow) => !excludeTitles.has(r.title);
+    const pref = parseTurtleSoupGenrePreference(params.genre ?? '');
 
     let chosen: TurtleSoupRow | null = null;
-    if (params.genre) {
-      const genreRows = this.selectByGenreStmt.all(params.genre, limit) as unknown as TurtleSoupRow[];
-      chosen = pickFromMinUsedTier(genreRows.filter(notUsed));
+    if (pref.genres.length > 0) {
+      const matchedById = new Map<number, TurtleSoupRow>();
+      for (const genreItem of pref.genres) {
+        const genreRows = this.selectByGenreStmt.all(
+          genreItem,
+          limit
+        ) as unknown as TurtleSoupRow[];
+        for (const row of genreRows) {
+          matchedById.set(row.id, row);
+        }
+      }
+      const mergedRows = Array.from(matchedById.values()).sort(
+        (a, b) => a.used_count - b.used_count || a.id - b.id
+      );
+      chosen = pickFromMinUsedTier(mergedRows.filter(notUsed));
     }
 
     if (!chosen) {

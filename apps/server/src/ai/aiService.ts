@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  parseTurtleSoupGenrePreference,
   parseUndercoverThemes,
   type TruthOrDareChoice,
   type TruthOrDareIntensity,
@@ -75,7 +76,8 @@ const aiTurtleSoupSchema = z.object({
   title: z.string().trim().min(2).max(24),
   surface: z.string().trim().min(12).max(260),
   truth: z.string().trim().min(12).max(400),
-  keyClues: z.array(z.string().trim().min(2).max(80)).min(2).max(5)
+  keyClues: z.array(z.string().trim().min(2).max(80)).min(2).max(5),
+  genre: z.enum(['classic', 'urban', 'thriller', 'comedy']).optional()
 });
 
 const aiSoupGuessSchema = z.object({
@@ -608,7 +610,7 @@ export class AiService {
   async resolveTurtleSoup(params: {
     roomId: string;
     source: 'ai' | 'builtin';
-    genre: SoupGenre;
+    genre: string;
     excludeTitles: Set<string>;
   }): Promise<ResolvedTurtleSoup> {
     const { roomId, source, genre, excludeTitles } = params;
@@ -628,6 +630,34 @@ export class AiService {
       comedy: '搞笑反转（意外沙雕结局）'
     };
 
+    const pref = parseTurtleSoupGenrePreference(sanitizePromptInput(genre, 80));
+    const allGenres: readonly SoupGenre[] = ['classic', 'urban', 'thriller', 'comedy'];
+    type SoupTarget =
+      | { kind: 'genre'; genre: SoupGenre }
+      | { kind: 'custom'; customTheme: string };
+
+    const targets: SoupTarget[] = [
+      ...pref.genres.map((g): SoupTarget => ({ kind: 'genre', genre: g })),
+      ...pref.customThemes.map((t): SoupTarget => ({ kind: 'custom', customTheme: t }))
+    ];
+    const chosenTarget: SoupTarget =
+      targets.length > 0
+        ? targets[Math.floor(Math.random() * targets.length)]!
+        : {
+            kind: 'genre',
+            genre: allGenres[Math.floor(Math.random() * allGenres.length)]!
+          };
+    const fallbackGenre: SoupGenre =
+      chosenTarget.kind === 'genre' ? chosenTarget.genre : pref.genres[0] ?? 'classic';
+    const promptGenreLine =
+      chosenTarget.kind === 'custom'
+        ? `请围绕自定义题材【${chosenTarget.customTheme}】创作一道海龟汤。`
+        : targets.length > 1
+          ? `请创作题材为【${genreLabels[chosenTarget.genre]}】的海龟汤（从房主指定的多选偏好中随机抽取）。`
+          : targets.length === 0
+            ? `请从任意常见题材中随机创作一道海龟汤（本次推荐方向：【${genreLabels[chosenTarget.genre]}】）。`
+            : `请创作题材为【${genreLabels[chosenTarget.genre]}】的海龟汤。`;
+
     try {
       const content = await this.requestChatCompletion({
         temperature: 0.9,
@@ -639,13 +669,13 @@ export class AiService {
               '你是中文情境猜谜游戏《海龟汤》的出题官。',
               '请创作一道逻辑严密、适合朋友聚会用“是/否/无关”逐步推理出的原创海龟汤。',
               '严格输出合法 JSON：',
-              '{"title":"汤名","surface":"40-150字悬念汤面","truth":"60-220字完整逻辑自洽汤底","keyClues":["关键线索1","关键线索2","关键线索3"]}'
+              '{"title":"汤名","surface":"40-150字悬念汤面","truth":"60-220字完整逻辑自洽汤底","keyClues":["关键线索1","关键线索2","关键线索3"],"genre":"classic|urban|thriller|comedy"}'
             ].join('\n')
           },
           {
             role: 'user',
             content: [
-              `请创作题材为【${genreLabels[genre]}】的海龟汤。`,
+              promptGenreLine,
               excludeTitles.size > 0
                 ? `请避开以下已用汤名或高度雷同的经典故事：${[...excludeTitles].slice(-12).join('、')}`
                 : ''
@@ -661,12 +691,14 @@ export class AiService {
         throw new Error('AI 生成汤名重复');
       }
 
+      const resolvedGenre: SoupGenre = parsed.genre ?? fallbackGenre;
+
       this.turtleSoups.saveAiSoup({
         title: parsed.title,
         surface: parsed.surface,
         truth: parsed.truth,
         keyClues: parsed.keyClues,
-        genre
+        genre: resolvedGenre
       });
 
       return {
@@ -674,7 +706,7 @@ export class AiService {
         surface: parsed.surface,
         truth: parsed.truth,
         keyClues: parsed.keyClues,
-        genre,
+        genre: resolvedGenre,
         origin: 'ai'
       };
     } catch (err) {
@@ -687,7 +719,7 @@ export class AiService {
   }
 
   private pickSoupFromRepo(
-    genre: SoupGenre,
+    genre: string,
     excludeTitles: Set<string>,
     origin: ContentOrigin
   ): ResolvedTurtleSoup {
@@ -709,7 +741,7 @@ export class AiService {
       truth:
         '门外是一名男子正搬运一具假装醉酒的尸体准备进电梯，程序员发现女子双脚悬空且地上有拖拽血迹，紧急关门躲过灭口。',
       keyClues: ['门外不止一个人', '其中一人已经死亡', '程序员看出了尸体异常特征'],
-      genre,
+      genre: 'urban',
       origin
     };
   }

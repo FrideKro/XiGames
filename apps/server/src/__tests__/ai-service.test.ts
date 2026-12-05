@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseUndercoverThemes } from '@xigames/games';
+import { parseTurtleSoupGenrePreference, parseUndercoverThemes } from '@xigames/games';
 import { loadServerEnv } from '../config/env.js';
 import { AppDatabase } from '../db/database.js';
+import { seedTurtleSoups } from '../db/seedTurtleSoups.js';
 import { seedUndercoverWords } from '../db/seedUndercoverWords.js';
 import { makePairKey, WordPairRepo } from '../db/wordPairRepo.js';
 import { TurtleSoupRepo } from '../db/turtleSoupRepo.js';
@@ -410,6 +411,129 @@ describe('《谁是卧底》多主题与任意类型出词', () => {
         excludeKeys: new Set()
       });
       assert.match(userPrompts[1] ?? '', /任意类型（日常聚会热门，题材不限）/);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('《海龟汤》多题材与任意题材出题', () => {
+  it('parseTurtleSoupGenrePreference 应支持中英文题材别名、多选去重、自定义题材与任意题材', () => {
+    assert.deepEqual(parseTurtleSoupGenrePreference(''), { genres: [], customThemes: [] });
+    assert.deepEqual(parseTurtleSoupGenrePreference('  任意题材 '), { genres: [], customThemes: [] });
+    assert.deepEqual(parseTurtleSoupGenrePreference('不限'), { genres: [], customThemes: [] });
+    assert.deepEqual(parseTurtleSoupGenrePreference('urban'), {
+      genres: ['urban'],
+      customThemes: []
+    });
+    assert.deepEqual(
+      parseTurtleSoupGenrePreference('本格推理、微恐脑洞, classic 古风悬疑 古风悬疑'),
+      {
+        genres: ['classic', 'thriller'],
+        customThemes: ['古风悬疑']
+      }
+    );
+  });
+
+  it('TurtleSoupRepo 应支持多题材联合筛选与任意题材全库抽取', () => {
+    const db = new AppDatabase(':memory:');
+    try {
+      seedTurtleSoups(db);
+      const repo = new TurtleSoupRepo(db);
+      const excludeTitles = new Set<string>();
+      const pickedGenres = new Set<string>();
+
+      for (let i = 0; i < 6; i += 1) {
+        const picked = repo.pickSoup({
+          genre: '都市日常、搞笑反转',
+          excludeTitles
+        });
+        assert.ok(picked);
+        assert.ok(
+          picked.genre === 'urban' || picked.genre === 'comedy',
+          `意外命中非指定题材: ${picked.genre}`
+        );
+        pickedGenres.add(picked.genre);
+        excludeTitles.add(picked.title);
+      }
+      assert.equal(pickedGenres.size, 2, '多题材连续抽取应覆盖所选内置题材');
+
+      const anyPicked = repo.pickSoup({ genre: '任意题材' });
+      assert.ok(anyPicked);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('AiService 应正确处理海龟汤多选题材、任意题材与自定义题材提示词', async () => {
+    const db = new AppDatabase(':memory:');
+    const userPrompts: string[] = [];
+    let callIdx = 0;
+
+    try {
+      const env = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: 'sk-mock-key',
+        AI_MODEL: 'mock-model'
+      });
+
+      const ai = new AiService(env, createTestRepos(db), {
+        fetcher: async (_input, init) => {
+          callIdx += 1;
+          const body = JSON.parse(String(init?.body ?? '{}')) as {
+            messages?: Array<{ role: string; content: string }>;
+          };
+          const userMsg = body.messages?.find((m) => m.role === 'user')?.content ?? '';
+          userPrompts.push(userMsg);
+
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      title: `测试汤${callIdx}`,
+                      surface: '这是一段用于测试多题材与任意题材的悬念汤面描述文字。',
+                      truth: '这是一段完整且逻辑自洽的汤底解析，用于验证题材归属与存储。',
+                      keyClues: ['关键线索一', '关键线索二']
+                    })
+                  }
+                }
+              ]
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          );
+        }
+      });
+
+      const multiSoup = await ai.resolveTurtleSoup({
+        roomId: 'soup-multi',
+        source: 'ai',
+        genre: '本格推理、微恐脑洞',
+        excludeTitles: new Set()
+      });
+      assert.equal(multiSoup.origin, 'ai');
+      assert.ok(multiSoup.genre === 'classic' || multiSoup.genre === 'thriller');
+      assert.match(userPrompts[0] ?? '', /从房主指定的多选偏好中随机抽取/);
+
+      const anySoup = await ai.resolveTurtleSoup({
+        roomId: 'soup-any',
+        source: 'ai',
+        genre: '',
+        excludeTitles: new Set()
+      });
+      assert.equal(anySoup.origin, 'ai');
+      assert.match(userPrompts[1] ?? '', /任意常见题材中随机创作/);
+
+      const customSoup = await ai.resolveTurtleSoup({
+        roomId: 'soup-custom',
+        source: 'ai',
+        genre: '古风悬疑',
+        excludeTitles: new Set()
+      });
+      assert.equal(customSoup.origin, 'ai');
+      assert.match(userPrompts[2] ?? '', /自定义题材【古风悬疑】/);
     } finally {
       db.close();
     }

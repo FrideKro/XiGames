@@ -1,5 +1,11 @@
 import type { GameConfigField, GameId } from '@xigames/shared';
-import { UNDERCOVER_THEME_PRESETS, parseUndercoverThemes } from '@xigames/games';
+import {
+  TURTLE_SOUP_GENRE_LABELS,
+  TURTLE_SOUP_GENRE_PRESETS,
+  UNDERCOVER_THEME_PRESETS,
+  parseTurtleSoupGenrePreference,
+  parseUndercoverThemes
+} from '@xigames/games';
 import { Minus, Plus } from 'lucide-react';
 
 interface TextPresetConfig {
@@ -8,12 +14,24 @@ interface TextPresetConfig {
   parse: (raw: string) => string[];
 }
 
+function parseTurtleSoupDisplayTokens(raw: string): string[] {
+  const pref = parseTurtleSoupGenrePreference(raw);
+  return [...pref.genres.map((g) => TURTLE_SOUP_GENRE_LABELS[g]), ...pref.customThemes];
+}
+
 const TEXT_FIELD_PRESETS: Partial<Record<GameId, Record<string, TextPresetConfig>>> = {
   undercover: {
     theme: {
       anyLabel: '任意类型',
       options: UNDERCOVER_THEME_PRESETS,
       parse: parseUndercoverThemes
+    }
+  },
+  'turtle-soup': {
+    genre: {
+      anyLabel: '任意题材',
+      options: TURTLE_SOUP_GENRE_PRESETS,
+      parse: parseTurtleSoupDisplayTokens
     }
   }
 };

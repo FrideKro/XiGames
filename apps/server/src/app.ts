@@ -1474,10 +1474,7 @@ export async function createApp(options?: {
           seed = await aiService.resolveTurtleSoup({
             roomId,
             source: cfg.source === 'builtin' ? 'builtin' : 'ai',
-            genre:
-              cfg.genre === 'urban' || cfg.genre === 'thriller' || cfg.genre === 'comedy'
-                ? cfg.genre
-                : 'classic',
+            genre: typeof cfg.genre === 'string' ? cfg.genre : '',
             excludeTitles: check.room.usedTurtleSoupTitles
           });
         } else if (expectedGameId === 'bluff') {

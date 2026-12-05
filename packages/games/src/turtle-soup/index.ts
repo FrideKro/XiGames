@@ -1,14 +1,103 @@
 import { z } from 'zod';
 import type { GameConfigField, GameMeta, GameModule } from '@xigames/shared';
 
+export type TurtleSoupGenre = 'classic' | 'urban' | 'thriller' | 'comedy';
+
+export const TURTLE_SOUP_GENRE_OPTIONS: ReadonlyArray<{
+  value: TurtleSoupGenre;
+  label: string;
+}> = [
+  { value: 'classic', label: '本格推理' },
+  { value: 'urban', label: '都市日常' },
+  { value: 'thriller', label: '微恐脑洞' },
+  { value: 'comedy', label: '搞笑反转' }
+];
+
+export const TURTLE_SOUP_GENRE_LABELS: Record<TurtleSoupGenre, string> = {
+  classic: '本格推理',
+  urban: '都市日常',
+  thriller: '微恐脑洞',
+  comedy: '搞笑反转'
+};
+
+export const TURTLE_SOUP_GENRE_PRESETS: readonly string[] = TURTLE_SOUP_GENRE_OPTIONS.map(
+  (item) => item.label
+);
+
+const TURTLE_SOUP_ANY_GENRE_TOKENS = new Set([
+  '任意',
+  '任意题材',
+  '任意类型',
+  '不限',
+  '不限题材',
+  '不限类型',
+  '全部',
+  '全部题材',
+  '全部类型',
+  '随机',
+  '随机题材'
+]);
+
+const TURTLE_SOUP_GENRE_ALIAS_MAP: Record<string, TurtleSoupGenre> = {
+  classic: 'classic',
+  本格推理: 'classic',
+  本格: 'classic',
+  urban: 'urban',
+  都市日常: 'urban',
+  都市: 'urban',
+  thriller: 'thriller',
+  微恐脑洞: 'thriller',
+  微恐: 'thriller',
+  comedy: 'comedy',
+  搞笑反转: 'comedy',
+  搞笑: 'comedy'
+};
+
+export interface TurtleSoupGenrePreference {
+  genres: TurtleSoupGenre[];
+  customThemes: string[];
+}
+
+/** 解析海龟汤题材偏好，支持多选内置题材、自定义题材及任意题材关键词 */
+export function parseTurtleSoupGenrePreference(raw: string): TurtleSoupGenrePreference {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { genres: [], customThemes: [] };
+  }
+
+  const tokens = trimmed
+    .split(/[、,，/|+;\s]+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0 && !TURTLE_SOUP_ANY_GENRE_TOKENS.has(part));
+
+  const genres: TurtleSoupGenre[] = [];
+  const seenGenres = new Set<TurtleSoupGenre>();
+  const customThemes: string[] = [];
+  const seenCustom = new Set<string>();
+
+  for (const token of tokens) {
+    const mapped = TURTLE_SOUP_GENRE_ALIAS_MAP[token.toLowerCase()] ?? TURTLE_SOUP_GENRE_ALIAS_MAP[token];
+    if (mapped) {
+      if (!seenGenres.has(mapped)) {
+        seenGenres.add(mapped);
+        genres.push(mapped);
+      }
+    } else if (!seenCustom.has(token)) {
+      seenCustom.add(token);
+      customThemes.push(token);
+    }
+  }
+
+  return { genres, customThemes };
+}
+
 export const turtleSoupConfigSchema = z.object({
   source: z.enum(['builtin', 'ai']).default('ai'),
-  genre: z.enum(['classic', 'urban', 'thriller', 'comedy']).default('classic'),
+  genre: z.string().trim().max(80).default(''),
   maxHints: z.number().int().min(0).max(5).default(2)
 });
 
 export type TurtleSoupConfig = z.infer<typeof turtleSoupConfigSchema>;
-export type TurtleSoupGenre = TurtleSoupConfig['genre'];
 export type TurtleSoupVerdict = 'yes' | 'no' | 'irrelevant' | 'partial';
 export type TurtleSoupOrigin = 'ai' | 'builtin' | 'ai-fallback';
 export type TurtleSoupStage = 'investigating' | 'solved' | 'revealed';
@@ -162,13 +251,10 @@ export const turtleSoupConfigFields: GameConfigField[] = [
   {
     key: 'genre',
     label: '题材偏好',
-    type: 'select',
-    options: [
-      { label: '本格推理', value: 'classic' },
-      { label: '都市日常', value: 'urban' },
-      { label: '微恐脑洞', value: 'thriller' },
-      { label: '搞笑反转', value: 'comedy' }
-    ]
+    description: '留空为任意题材随机出题；可点选多个内置题材或输入自定义方向（逗号/顿号/空格分隔）',
+    type: 'text',
+    placeholder: '任意题材（或输入如：本格推理、微恐脑洞）',
+    maxLength: 80
   },
   {
     key: 'maxHints',
@@ -193,7 +279,9 @@ export const turtleSoupModule: GameModule<
   configFields: turtleSoupConfigFields,
 
   createInitialState({ config, now, seed }) {
-    const soup = parseSeed(seed, config.genre);
+    const pref = parseTurtleSoupGenrePreference(config.genre);
+    const fallbackGenre: TurtleSoupGenre = pref.genres[0] ?? FALLBACK_SOUP.genre;
+    const soup = parseSeed(seed, fallbackGenre);
     return {
       stage: 'investigating',
       title: soup.title,
