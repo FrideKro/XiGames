@@ -1,5 +1,5 @@
 import { GAME_CATEGORIES, type GameCategory, type GameId } from '@xigames/shared';
-import { ArrowRight, Clock, History, RotateCcw, Search, Sparkles, Users, X } from 'lucide-react';
+import { ArrowRight, Clock, History, RotateCcw, Search, Users, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { GameCatalogItem } from '../lib/api';
 
@@ -313,18 +313,6 @@ export function GamePicker({
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <span className="text-base">{meta.name}</span>
-                      {meta.aiPowered && (
-                        <span
-                          className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs"
-                          style={{
-                            background: 'color-mix(in srgb, var(--accent-gold) 16%, transparent)',
-                            color: 'var(--accent-gold)'
-                          }}
-                        >
-                          <Sparkles className="h-3 w-3" />
-                          AI
-                        </span>
-                      )}
                     </div>
 
                     {isSelected ? (

@@ -39,7 +39,7 @@ async function loginAndCreateSoupRoom(
   };
 }
 
-describe('《AI 海龟汤》流式裁判与完整流程', () => {
+describe('《海龟汤》流式裁判与完整流程', () => {
   it('内置 12 道汤入库 + SSE 流式裁判判定 + 提示消耗 + AI 通关判定 + restart 换汤', async () => {
     let aiMode: 'ask' | 'guess' = 'ask';
 

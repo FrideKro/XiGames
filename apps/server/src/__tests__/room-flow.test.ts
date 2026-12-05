@@ -192,7 +192,7 @@ describe('XiGames 房间安全底座与端到端流程', () => {
       // 3人局1卧底2平民：正好有2个相同平民词和1个不同卧底词
       assert.equal(new Set(words).size, 2);
 
-      // 5. 原班人马切换游戏（切到 AI 海龟汤 -> 再切到瞎掰王）
+      // 5. 原班人马切换游戏（切到海龟汤 -> 再切到瞎掰王）
       const switchRes = await emitAck((ack) =>
         adminSocket.emit('room:switch-game', { gameId: 'turtle-soup' }, ack)
       );

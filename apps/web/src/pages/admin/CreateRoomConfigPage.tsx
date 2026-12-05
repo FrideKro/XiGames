@@ -2,6 +2,7 @@ import type { RoomEntryPolicy } from '@xigames/shared';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Check,
   ChevronRight,
   Clock,
@@ -14,6 +15,7 @@ import { type FormEvent, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { DynamicConfigForm } from '../../components/DynamicConfigForm';
 import { api } from '../../lib/api';
+import { GAME_PLAY_GUIDES } from '../../lib/gameGuides';
 import { recordRecentGameId } from '../../lib/storage';
 import { useAdminContext } from './AdminLayout';
 
@@ -48,6 +50,7 @@ export function CreateRoomConfigPage() {
   }
 
   const currentGameId = selectedGame.meta.id;
+  const playGuide = GAME_PLAY_GUIDES[currentGameId];
   const roomTitle = titleDrafts[currentGameId] ?? '';
   const gameConfig = configDrafts[currentGameId] ?? selectedGame.defaultConfig;
 
@@ -102,7 +105,7 @@ export function CreateRoomConfigPage() {
 
       <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
         <div
-          className="mb-5 short-landscape:mb-3.5 flex flex-col gap-3 rounded-2xl border p-4 short-landscape:p-3.5 sm:flex-row short-landscape:flex-row sm:items-start short-landscape:items-start sm:justify-between short-landscape:justify-between"
+          className="mb-4 short-landscape:mb-3 flex flex-col gap-3 rounded-2xl border p-4 short-landscape:p-3.5 sm:flex-row short-landscape:flex-row sm:items-start short-landscape:items-start sm:justify-between short-landscape:justify-between"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
         >
           <div className="min-w-0 space-y-1.5">
@@ -152,6 +155,64 @@ export function CreateRoomConfigPage() {
             <RefreshCw className="h-3.5 w-3.5" />
             <span>更换游戏</span>
           </Link>
+        </div>
+
+        <div
+          className="mb-5 short-landscape:mb-3.5 space-y-3 rounded-2xl border p-4 short-landscape:p-3.5"
+          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+        >
+          <div
+            className="flex items-center gap-1.5 text-xs uppercase tracking-wider"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <BookOpen className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+            <span>玩法说明</span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 short-landscape:grid-cols-3">
+            {playGuide.steps.map((step, idx) => (
+              <div
+                key={step.title}
+                className="rounded-xl border p-3 short-landscape:p-2.5"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+              >
+                <div className="mb-1 flex items-center gap-2">
+                  <span
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs"
+                    style={{
+                      background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
+                      color: 'var(--accent-primary)'
+                    }}
+                  >
+                    {idx + 1}
+                  </span>
+                  <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                    {step.title}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  {step.detail}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {playGuide.rules.length > 0 && (
+            <div
+              className="space-y-1 border-t pt-2.5 text-xs leading-relaxed"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+            >
+              {playGuide.rules.map((rule) => (
+                <div key={rule} className="flex items-start gap-2">
+                  <span
+                    className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{ background: 'var(--accent-gold)' }}
+                  />
+                  <span>{rule}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <form onSubmit={handleCreateRoom} className="space-y-5 short-landscape:space-y-3.5">

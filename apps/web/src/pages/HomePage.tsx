@@ -5,7 +5,7 @@ import { ThemeSwitcher } from '../components/ThemeSwitcher';
 
 const BUILTIN_GAMES = [
   '谁是卧底',
-  'AI 海龟汤',
+  '海龟汤',
   '瞎掰王',
   '数字炸弹',
   '真心话大冒险',

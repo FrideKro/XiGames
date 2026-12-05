@@ -349,13 +349,13 @@ export const undercoverMeta: GameMeta = {
   id: 'undercover',
   name: '谁是卧底',
   category: 'reasoning',
-  tagline: '玩家轮流描述手中词卡并投票淘汰卧底，白板无词全靠现场编',
+  tagline: '平民与卧底隐藏身份，轮流描述手中词卡互相试探，投票揪出潜伏者',
   description:
     '平民拿到相同词语，卧底拿到相似词，白板无词全靠现场编。支持 AI 实时出词与本地词库兜底、长按防窥、同步投票、平票 PK 与白板猜词翻盘',
   minPlayers: 3,
   maxPlayers: 12,
   estimatedMinutes: '10-15 分钟',
-  tags: ['推理博弈', 'AI发词', '防偷看'],
+  tags: ['推理博弈', '身份隐藏', '防偷看'],
   aiPowered: true,
   status: 'ready'
 };

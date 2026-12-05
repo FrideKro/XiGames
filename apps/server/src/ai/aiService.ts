@@ -594,7 +594,7 @@ export class AiService {
     };
   }
 
-  // -------------------- 2. AI 海龟汤 --------------------
+  // -------------------- 2. 海龟汤 --------------------
 
   async resolveTurtleSoup(params: {
     roomId: string;

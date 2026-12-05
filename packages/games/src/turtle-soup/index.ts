@@ -136,15 +136,15 @@ function parseSeed(seed: unknown, fallbackGenre: TurtleSoupGenre): TurtleSoupIni
 
 export const turtleSoupMeta: GameMeta = {
   id: 'turtle-soup',
-  name: 'AI 海龟汤',
+  name: '海龟汤',
   category: 'reasoning',
-  tagline: '全员看汤面自由提问，AI 裁判即时判定线索并揭晓汤底',
+  tagline: '全员共看离奇汤面，自由提出是非问题抽丝剥茧，逐步还原背后真相',
   description:
     '无需牺牲朋友当主持人！全员一起看汤面自由提问，AI 裁判实时流式判定“是/否/无关/部分正确”并自动归档关键线索，支持猜汤底自动评分通关',
   minPlayers: 1,
   maxPlayers: 10,
   estimatedMinutes: '10-20 分钟',
-  tags: ['AI裁判', '合作推理', '流式回复'],
+  tags: ['合作推理', '情境猜谜', '线索还原'],
   aiPowered: true,
   status: 'ready'
 };
