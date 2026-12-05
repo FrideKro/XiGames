@@ -82,7 +82,9 @@ export class BluffQuestionRepo {
        ORDER BY used_count ASC, id ASC
        LIMIT ?`
     );
-    this.incUsedStmt = db.prepare('UPDATE bluff_questions SET used_count = used_count + 1 WHERE id = ?');
+    this.incUsedStmt = db.prepare(
+      'UPDATE bluff_questions SET used_count = used_count + 1 WHERE id = ?'
+    );
     this.insertAiStmt = db.prepare(
       `INSERT OR IGNORE INTO bluff_questions (
         prompt_title,
@@ -127,7 +129,10 @@ export class BluffQuestionRepo {
     const pickedRows: BluffQuestionRow[] = [];
     const pickedQuestions = new Set<string>();
 
-    const tryCollect = (source: BluffQuestionRow[], predicate: (r: BluffQuestionRow) => boolean) => {
+    const tryCollect = (
+      source: BluffQuestionRow[],
+      predicate: (r: BluffQuestionRow) => boolean
+    ) => {
       for (const row of source) {
         if (pickedRows.length >= params.count) break;
         if (pickedQuestions.has(row.question)) continue;

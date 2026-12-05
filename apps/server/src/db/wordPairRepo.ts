@@ -101,10 +101,7 @@ export class WordPairRepo {
     );
   }
 
-  pickWordPair(params: {
-    theme?: string;
-    excludeKeys?: Set<string>;
-  }): WordPairRecord | null {
+  pickWordPair(params: { theme?: string; excludeKeys?: Set<string> }): WordPairRecord | null {
     const excludeKeys = params.excludeKeys ?? new Set<string>();
     const themes = parseUndercoverThemes(params.theme ?? '');
     const limit = Math.min(300, Math.max(48, excludeKeys.size + 32));
@@ -137,8 +134,7 @@ export class WordPairRepo {
       if (allRows.length === 0) {
         return null;
       }
-      chosen =
-        pickFromMinUsedTier(allRows.filter(notUsedInRoom)) ?? pickFromMinUsedTier(allRows);
+      chosen = pickFromMinUsedTier(allRows.filter(notUsedInRoom)) ?? pickFromMinUsedTier(allRows);
     }
 
     if (!chosen) {

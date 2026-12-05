@@ -75,7 +75,9 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
                 controller.enqueue(
                   encoder.encode(
                     `data: ${JSON.stringify({
-                      choices: [{ delta: { content: 'VERDICT: yes\nCLUE: NONE\nREPLY: 是的，方向正确。' } }]
+                      choices: [
+                        { delta: { content: 'VERDICT: yes\nCLUE: NONE\nREPLY: 是的，方向正确。' } }
+                      ]
                     })}\n\n`
                   )
                 );
@@ -162,7 +164,9 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
                 controller.enqueue(
                   encoder.encode(
                     `data: ${JSON.stringify({
-                      choices: [{ delta: { content: 'VERDICT: yes\nCLUE: 关键线索\nREPLY: 是的！' } }]
+                      choices: [
+                        { delta: { content: 'VERDICT: yes\nCLUE: 关键线索\nREPLY: 是的！' } }
+                      ]
                     })}\n\n`
                   )
                 );
@@ -241,16 +245,10 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
     }
 
     for (const empty of ['', '   ']) {
-      assert.equal(
-        loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: empty }).aiTimeoutMs,
-        15_000
-      );
+      assert.equal(loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: empty }).aiTimeoutMs, 15_000);
     }
 
-    assert.equal(
-      loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: '25000' }).aiTimeoutMs,
-      25_000
-    );
+    assert.equal(loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: '25000' }).aiTimeoutMs, 25_000);
 
     for (const invalid of ['500', '200000', 'abc']) {
       assert.throws(() => loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: invalid }));
@@ -315,10 +313,13 @@ describe('《谁是卧底》多主题与任意类型出词', () => {
     assert.deepEqual(parseUndercoverThemes('  任意类型  '), []);
     assert.deepEqual(parseUndercoverThemes('不限'), []);
     assert.deepEqual(parseUndercoverThemes('随机主题'), []);
-    assert.deepEqual(
-      parseUndercoverThemes('日常美食、休闲饮品, 二次元动漫/职场校园 美食 美食'),
-      ['日常美食', '休闲饮品', '二次元动漫', '职场校园', '美食']
-    );
+    assert.deepEqual(parseUndercoverThemes('日常美食、休闲饮品, 二次元动漫/职场校园 美食 美食'), [
+      '日常美食',
+      '休闲饮品',
+      '二次元动漫',
+      '职场校园',
+      '美食'
+    ]);
   });
 
   it('WordPairRepo 应支持多主题联合筛选与任意类型全库抽取', () => {
@@ -425,7 +426,10 @@ describe('《谁是卧底》多主题与任意类型出词', () => {
 describe('《海龟汤》多题材与任意题材出题', () => {
   it('parseTurtleSoupGenrePreference 应支持中英文题材别名、多选去重、自定义题材与任意题材', () => {
     assert.deepEqual(parseTurtleSoupGenrePreference(''), { genres: [], customThemes: [] });
-    assert.deepEqual(parseTurtleSoupGenrePreference('  任意题材 '), { genres: [], customThemes: [] });
+    assert.deepEqual(parseTurtleSoupGenrePreference('  任意题材 '), {
+      genres: [],
+      customThemes: []
+    });
     assert.deepEqual(parseTurtleSoupGenrePreference('不限'), { genres: [], customThemes: [] });
     assert.deepEqual(parseTurtleSoupGenrePreference('urban'), {
       genres: ['urban'],

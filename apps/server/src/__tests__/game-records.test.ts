@@ -115,14 +115,11 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
         assert.equal(res.ok, true);
         await waitFor(
           () =>
-            latestSnap?.phase === 'ended' ||
-            (latestSnap?.gameState?.history.length ?? 0) > prevLen
+            latestSnap?.phase === 'ended' || (latestSnap?.gameState?.history.length ?? 0) > prevLen
         );
       }
 
-      const endedSnap = await waitFor(() =>
-        latestSnap?.phase === 'ended' ? latestSnap : null
-      );
+      const endedSnap = await waitFor(() => (latestSnap?.phase === 'ended' ? latestSnap : null));
       const revealedBomb = endedSnap.gameState?.revealedBomb;
       assert.equal(typeof revealedBomb, 'number');
 
@@ -245,7 +242,11 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
       assert.equal(
         (
           await emitAck((ack) =>
-            s1.emit('game:action', { type: 'spin', payload: { targetPlayerId: j2.data.playerId } }, ack)
+            s1.emit(
+              'game:action',
+              { type: 'spin', payload: { targetPlayerId: j2.data.playerId } },
+              ack
+            )
           )
         ).ok,
         true
@@ -261,7 +262,11 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
       assert.equal(
         (
           await emitAck((ack) =>
-            s2.emit('game:action', { type: 'complete-round', payload: { status: 'completed' } }, ack)
+            s2.emit(
+              'game:action',
+              { type: 'complete-round', payload: { status: 'completed' } },
+              ack
+            )
           )
         ).ok,
         true

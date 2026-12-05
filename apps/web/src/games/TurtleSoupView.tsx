@@ -165,156 +165,170 @@ export function TurtleSoupView({
       <div className="space-y-4 short-landscape:space-y-3 lg:sticky lg:top-4">
         {/* 汤面主卡 */}
         <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span
+                className="rounded-lg px-2 py-0.5 text-xs"
+                style={{
+                  background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
+                  color: 'var(--accent-primary)'
+                }}
+              >
+                {GENRE_LABELS[state.genre]}
+              </span>
+              <h2 className="text-base">{state.title}</h2>
+            </div>
+
             <span
-              className="rounded-lg px-2 py-0.5 text-xs"
-              style={{
-                background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
-                color: 'var(--accent-primary)'
-              }}
+              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-gold)' }}
             >
-              {GENRE_LABELS[state.genre]}
+              <Lightbulb className="h-3 w-3" />
+              <span>剩余提示：{state.remainingHints}</span>
             </span>
-            <h2 className="text-base">{state.title}</h2>
           </div>
 
-          <span
-            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs"
-            style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-gold)' }}
+          <p
+            className="rounded-2xl border p-4 text-sm leading-relaxed"
+            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
           >
-            <Lightbulb className="h-3 w-3" />
-            <span>剩余提示：{state.remainingHints}</span>
-          </span>
-        </div>
+            {state.surface}
+          </p>
 
-        <p
-          className="rounded-2xl border p-4 text-sm leading-relaxed"
-          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-        >
-          {state.surface}
-        </p>
-
-        {isAdmin && isInvestigating && (
-          <div className="flex flex-wrap gap-2 pt-1">
-            <button
-              type="button"
-              disabled={state.remainingHints <= 0}
-              onClick={() => void onAction('use-hint')}
-              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95 disabled:opacity-45"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-            >
-              <Lightbulb className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
-              <span>释放 AI 提示 ({state.remainingHints})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void onAction('reveal-truth')}
-              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-            >
-              <Eye className="h-3.5 w-3.5" style={{ color: 'var(--accent-secondary)' }} />
-              <span>放弃并揭晓汤底</span>
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* 关键线索板 */}
-      {(state.confirmedClues.length > 0 || state.revealedHints.length > 0) && (
-        <div className="cyber-card rounded-3xl p-4 space-y-2.5">
-          <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider" style={{ color: 'var(--accent-gold)' }}>
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>关键线索板</span>
-          </div>
-          <div className="space-y-1.5">
-            {state.confirmedClues.map((clue, idx) => (
-              <div
-                key={`clue-${idx}`}
-                className="flex items-start gap-2 rounded-xl border px-3 py-2 text-sm"
+          {isAdmin && isInvestigating && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                disabled={state.remainingHints <= 0}
+                onClick={() => void onAction('use-hint')}
+                className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95 disabled:opacity-45"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-success)' }} />
-                <span>{clue}</span>
-              </div>
-            ))}
-            {state.revealedHints.map((hint, idx) => (
-              <div
-                key={`hint-${idx}`}
-                className="flex items-start gap-2 rounded-xl border px-3 py-2 text-sm"
-                style={{ borderColor: 'var(--accent-gold)', background: 'var(--bg-elevated)' }}
+                <Lightbulb className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
+                <span>释放 AI 提示 ({state.remainingHints})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void onAction('reveal-truth')}
+                className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
-                <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
-                <span>[提示] {hint}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 汤底揭晓区 */}
-      {state.revealedTruth && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="cyber-card-glow rounded-3xl p-5 space-y-4"
-        >
-          <div className="flex items-center gap-2">
-            <Award className="h-5 w-5" style={{ color: 'var(--accent-gold)' }} />
-            <div>
-              <div className="text-xs uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
-                {state.stage === 'solved' ? '成功还原汤底！' : '真相已揭晓'}
-              </div>
-              {solver && (
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  由 {solver.avatar} {solver.name} 破解核心真相
-                </div>
-              )}
+                <Eye className="h-3.5 w-3.5" style={{ color: 'var(--accent-secondary)' }} />
+                <span>放弃并揭晓汤底</span>
+              </button>
             </div>
-          </div>
+          )}
+        </div>
 
-          <div
-            className="rounded-2xl border p-4 text-sm leading-relaxed"
-            style={{ borderColor: 'var(--accent-gold)', background: 'var(--bg-elevated)' }}
-          >
-            {state.revealedTruth.truth}
-          </div>
-
-          {state.revealedTruth.keyClues.length > 0 && (
+        {/* 关键线索板 */}
+        {(state.confirmedClues.length > 0 || state.revealedHints.length > 0) && (
+          <div className="cyber-card rounded-3xl p-4 space-y-2.5">
+            <div
+              className="flex items-center gap-1.5 text-xs uppercase tracking-wider"
+              style={{ color: 'var(--accent-gold)' }}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>关键线索板</span>
+            </div>
             <div className="space-y-1.5">
-              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                完整关键推理链
-              </div>
-              {state.revealedTruth.keyClues.map((c, idx) => (
-                <div key={idx} className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                  {idx + 1}. {c}
+              {state.confirmedClues.map((clue, idx) => (
+                <div
+                  key={`clue-${idx}`}
+                  className="flex items-start gap-2 rounded-xl border px-3 py-2 text-sm"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  <CheckCircle2
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                    style={{ color: 'var(--accent-success)' }}
+                  />
+                  <span>{clue}</span>
+                </div>
+              ))}
+              {state.revealedHints.map((hint, idx) => (
+                <div
+                  key={`hint-${idx}`}
+                  className="flex items-start gap-2 rounded-xl border px-3 py-2 text-sm"
+                  style={{ borderColor: 'var(--accent-gold)', background: 'var(--bg-elevated)' }}
+                >
+                  <Lightbulb
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                    style={{ color: 'var(--accent-gold)' }}
+                  />
+                  <span>[提示] {hint}</span>
                 </div>
               ))}
             </div>
-          )}
+          </div>
+        )}
 
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={onRestart}
-              className="flex min-h-12 short-landscape:min-h-10 w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm transition active:scale-98"
-              style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+        {/* 汤底揭晓区 */}
+        {state.revealedTruth && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="cyber-card-glow rounded-3xl p-5 space-y-4"
+          >
+            <div className="flex items-center gap-2">
+              <Award className="h-5 w-5" style={{ color: 'var(--accent-gold)' }} />
+              <div>
+                <div
+                  className="text-xs uppercase tracking-wider"
+                  style={{ color: 'var(--accent-primary)' }}
+                >
+                  {state.stage === 'solved' ? '成功还原汤底！' : '真相已揭晓'}
+                </div>
+                {solver && (
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    由 {solver.avatar} {solver.name} 破解核心真相
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div
+              className="rounded-2xl border p-4 text-sm leading-relaxed"
+              style={{ borderColor: 'var(--accent-gold)', background: 'var(--bg-elevated)' }}
             >
-              <RotateCw className="h-4 w-4" />
-              <span>换一碗新汤（再来一局）</span>
-            </button>
-          )}
-        </motion.div>
-      )}
+              {state.revealedTruth.truth}
+            </div>
 
+            {state.revealedTruth.keyClues.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  完整关键推理链
+                </div>
+                {state.revealedTruth.keyClues.map((c, idx) => (
+                  <div key={idx} className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                    {idx + 1}. {c}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onRestart}
+                className="flex min-h-12 short-landscape:min-h-10 w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm transition active:scale-98"
+                style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+              >
+                <RotateCw className="h-4 w-4" />
+                <span>换一碗新汤（再来一局）</span>
+              </button>
+            )}
+          </motion.div>
+        )}
       </div>
 
       <div className="space-y-4 short-landscape:space-y-3">
         {/* 问答记录与实时流式输出 */}
         <div className="cyber-card rounded-3xl p-4 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-3">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <div
+              className="flex items-center gap-1.5 text-xs uppercase tracking-wider"
+              style={{ color: 'var(--text-muted)' }}
+            >
               <MessageSquare className="h-3.5 w-3.5" />
               <span>推理问答记录 ({state.qaLog.length})</span>
             </div>
@@ -338,7 +352,10 @@ export function TurtleSoupView({
                   <div
                     key={item.id}
                     className="rounded-2xl border p-3 text-sm space-y-1.5"
-                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span>
@@ -367,102 +384,108 @@ export function TurtleSoupView({
             </div>
           )}
 
-        {state.guessLog.length > 0 && (
-          <div className="border-t pt-3 space-y-2" style={{ borderColor: 'var(--border-subtle)' }}>
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              汤底尝试记录
+          {state.guessLog.length > 0 && (
+            <div
+              className="border-t pt-3 space-y-2"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                汤底尝试记录
+              </div>
+              {state.guessLog.map((g) => {
+                const p = playerMap.get(g.playerId);
+                return (
+                  <div
+                    key={g.id}
+                    className="rounded-xl border p-2.5 text-xs"
+                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-input)' }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span>
+                        {p?.avatar} {p?.name} 尝试还原
+                      </span>
+                      <span
+                        style={{ color: g.solved ? 'var(--accent-success)' : 'var(--accent-gold)' }}
+                      >
+                        匹配度 {g.score}%
+                      </span>
+                    </div>
+                    <div className="mt-1" style={{ color: 'var(--text-muted)' }}>
+                      {g.feedback}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-            {state.guessLog.map((g) => {
-              const p = playerMap.get(g.playerId);
-              return (
-                <div
-                  key={g.id}
-                  className="rounded-xl border p-2.5 text-xs"
-                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-input)' }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span>
-                      {p?.avatar} {p?.name} 尝试还原
-                    </span>
-                    <span
-                      style={{ color: g.solved ? 'var(--accent-success)' : 'var(--accent-gold)' }}
-                    >
-                      匹配度 {g.score}%
-                    </span>
-                  </div>
-                  <div className="mt-1" style={{ color: 'var(--text-muted)' }}>
-                    {g.feedback}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          )}
+        </div>
+
+        {/* 提问 / 还原汤底输入框 */}
+        {isInvestigating && (
+          <form
+            onSubmit={handleSubmit}
+            className="sticky bottom-2 z-20 short-landscape:static lg:static cyber-card rounded-3xl p-4 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-3"
+          >
+            <div
+              className="grid grid-cols-2 gap-2 rounded-xl p-1"
+              style={{ background: 'var(--bg-input)' }}
+            >
+              <button
+                type="button"
+                onClick={() => setTab('ask')}
+                className="flex min-h-10 short-landscape:min-h-9 items-center justify-center gap-1.5 rounded-lg py-2 text-sm transition"
+                style={{
+                  background: tab === 'ask' ? 'var(--bg-elevated)' : 'transparent',
+                  color: tab === 'ask' ? 'var(--accent-primary)' : 'var(--text-muted)'
+                }}
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+                <span>问是非题</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('guess')}
+                className="flex min-h-10 short-landscape:min-h-9 items-center justify-center gap-1.5 rounded-lg py-2 text-sm transition"
+                style={{
+                  background: tab === 'guess' ? 'var(--bg-elevated)' : 'transparent',
+                  color: tab === 'guess' ? 'var(--accent-gold)' : 'var(--text-muted)'
+                }}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>尝试还原汤底</span>
+              </button>
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                required
+                maxLength={tab === 'ask' ? 120 : 300}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                disabled={submitting}
+                placeholder={
+                  tab === 'ask'
+                    ? '输入只能用是/否/无关回答的问题...'
+                    : '用几句话完整描述事件前因后果...'
+                }
+                className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2.5 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={submitting || !inputText.trim()}
+                className="inline-flex min-h-11 short-landscape:min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 xs:px-4 py-2.5 text-sm transition active:scale-95 disabled:opacity-50"
+                style={{
+                  background: tab === 'ask' ? 'var(--accent-primary)' : 'var(--accent-gold)',
+                  color: tab === 'ask' ? 'var(--text-inverse)' : 'var(--text-on-gold)'
+                }}
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>{submitting ? '判定中' : '发送'}</span>
+              </button>
+            </div>
+          </form>
         )}
-      </div>
-
-      {/* 提问 / 还原汤底输入框 */}
-      {isInvestigating && (
-        <form
-          onSubmit={handleSubmit}
-          className="sticky bottom-2 z-20 short-landscape:static lg:static cyber-card rounded-3xl p-4 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-3"
-        >
-          <div className="grid grid-cols-2 gap-2 rounded-xl p-1" style={{ background: 'var(--bg-input)' }}>
-            <button
-              type="button"
-              onClick={() => setTab('ask')}
-              className="flex min-h-10 short-landscape:min-h-9 items-center justify-center gap-1.5 rounded-lg py-2 text-sm transition"
-              style={{
-                background: tab === 'ask' ? 'var(--bg-elevated)' : 'transparent',
-                color: tab === 'ask' ? 'var(--accent-primary)' : 'var(--text-muted)'
-              }}
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-              <span>问是非题</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('guess')}
-              className="flex min-h-10 short-landscape:min-h-9 items-center justify-center gap-1.5 rounded-lg py-2 text-sm transition"
-              style={{
-                background: tab === 'guess' ? 'var(--bg-elevated)' : 'transparent',
-                color: tab === 'guess' ? 'var(--accent-gold)' : 'var(--text-muted)'
-              }}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>尝试还原汤底</span>
-            </button>
-          </div>
-
-          <div className="flex gap-2">
-            <input
-              type="text"
-              required
-              maxLength={tab === 'ask' ? 120 : 300}
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              disabled={submitting}
-              placeholder={
-                tab === 'ask'
-                  ? '输入只能用是/否/无关回答的问题...'
-                  : '用几句话完整描述事件前因后果...'
-              }
-              className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2.5 text-sm"
-            />
-            <button
-              type="submit"
-              disabled={submitting || !inputText.trim()}
-              className="inline-flex min-h-11 short-landscape:min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 xs:px-4 py-2.5 text-sm transition active:scale-95 disabled:opacity-50"
-              style={{
-                background: tab === 'ask' ? 'var(--accent-primary)' : 'var(--accent-gold)',
-                color: tab === 'ask' ? 'var(--text-inverse)' : 'var(--text-on-gold)'
-              }}
-            >
-              <Send className="h-3.5 w-3.5" />
-              <span>{submitting ? '判定中' : '发送'}</span>
-            </button>
-          </div>
-        </form>
-      )}
       </div>
     </div>
   );

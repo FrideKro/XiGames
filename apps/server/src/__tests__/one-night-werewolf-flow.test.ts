@@ -123,7 +123,11 @@ describe('《一夜终极狼人杀》纯函数规则与状态机边界', () => {
     assert.ok(state.privateInsights.p1?.some((i) => i.detail.includes('玩家2')));
     assert.ok(state.privateInsights.p2?.some((i) => i.detail.includes('玩家1')));
     // p3 爪牙得知 p1、p2 是狼人
-    assert.ok(state.privateInsights.p3?.some((i) => i.detail.includes('玩家1') && i.detail.includes('玩家2')));
+    assert.ok(
+      state.privateInsights.p3?.some(
+        (i) => i.detail.includes('玩家1') && i.detail.includes('玩家2')
+      )
+    );
     // p4 单守夜人得知另一张在中央底牌
     assert.ok(state.privateInsights.p4?.some((i) => i.detail.includes('中央底牌')));
     // p5 强盗换成失眠者
@@ -180,7 +184,10 @@ describe('《一夜终极狼人杀》纯函数规则与状态机边界', () => {
       if (stepRole === 'troublemaker') {
         return oneNightWerewolfModule.reduce(
           cur,
-          { type: 'night-action', payload: { kind: 'troublemaker-swap', targetPlayerIds: ['p1', 'p5'] } },
+          {
+            type: 'night-action',
+            payload: { kind: 'troublemaker-swap', targetPlayerIds: ['p1', 'p5'] }
+          },
           { playerId: 'p3', isAdmin: false, players, now: 4000 }
         ).state;
       }
@@ -189,7 +196,9 @@ describe('《一夜终极狼人杀》纯函数规则与状态机边界', () => {
 
     assert.equal(state.stage, 'discussion');
     assert.ok(state.privateInsights.p1?.some((i) => i.detail.includes('猎人')));
-    assert.ok(state.privateInsights.p2?.some((i) => i.detail.includes('狼人') && i.detail.includes('皮匠')));
+    assert.ok(
+      state.privateInsights.p2?.some((i) => i.detail.includes('狼人') && i.detail.includes('皮匠'))
+    );
     // 捣蛋鬼把 p1(狼人) 与 p5(村民) 互换
     assert.equal(state.currentRoles.p1, 'villager');
     assert.equal(state.currentRoles.p5, 'werewolf');
@@ -402,13 +411,21 @@ describe('《一夜终极狼人杀》真实服务端定时编排、视角防泄�
 
       // 禁止客户端伪造内部动作
       const forgedAdvance = await emitAck((ack) =>
-        s2.emit('game:action', { type: 'advance-night-step', payload: { expectedStepIndex: 0 } }, ack)
+        s2.emit(
+          'game:action',
+          { type: 'advance-night-step', payload: { expectedStepIndex: 0 } },
+          ack
+        )
       );
       assert.equal(forgedAdvance.ok, false);
       if (!forgedAdvance.ok) assert.equal(forgedAdvance.code, 'FORBIDDEN_ACTION');
 
       const forgedRecap = await emitAck((ack) =>
-        s2.emit('game:action', { type: 'set-ai-recap', payload: { status: 'ready', text: 'fake' } }, ack)
+        s2.emit(
+          'game:action',
+          { type: 'set-ai-recap', payload: { status: 'ready', text: 'fake' } },
+          ack
+        )
       );
       assert.equal(forgedRecap.ok, false);
       if (!forgedRecap.ok) assert.equal(forgedRecap.code, 'FORBIDDEN_ACTION');
@@ -445,19 +462,50 @@ describe('《一夜终极狼人杀》真实服务端定时编排、视角防泄�
             assert.equal(g.nightProgress.hasActedThisStep, false);
           }
         }
-        if (turnHolders.length > 0 && (stepRole === 'seer' || stepRole === 'robber' || stepRole === 'troublemaker' || stepRole === 'drunk')) {
+        if (
+          turnHolders.length > 0 &&
+          (stepRole === 'seer' ||
+            stepRole === 'robber' ||
+            stepRole === 'troublemaker' ||
+            stepRole === 'drunk')
+        ) {
           const actorId = turnHolders[0]!;
           const sock = seatToSock.get(actorId)!;
           const others = [p1.id, p2.id, p3.id, p4.id].filter((x) => x !== actorId);
           actedDuringNight = true;
           if (stepRole === 'seer') {
-            sock.emit('game:action', { type: 'night-action', payload: { kind: 'seer-peek-player', targetPlayerId: others[0]! } }, () => {});
+            sock.emit(
+              'game:action',
+              {
+                type: 'night-action',
+                payload: { kind: 'seer-peek-player', targetPlayerId: others[0]! }
+              },
+              () => {}
+            );
           } else if (stepRole === 'robber') {
-            sock.emit('game:action', { type: 'night-action', payload: { kind: 'robber-swap', targetPlayerId: others[0]! } }, () => {});
+            sock.emit(
+              'game:action',
+              {
+                type: 'night-action',
+                payload: { kind: 'robber-swap', targetPlayerId: others[0]! }
+              },
+              () => {}
+            );
           } else if (stepRole === 'troublemaker') {
-            sock.emit('game:action', { type: 'night-action', payload: { kind: 'troublemaker-swap', targetPlayerIds: [others[0]!, others[1]!] } }, () => {});
+            sock.emit(
+              'game:action',
+              {
+                type: 'night-action',
+                payload: { kind: 'troublemaker-swap', targetPlayerIds: [others[0]!, others[1]!] }
+              },
+              () => {}
+            );
           } else if (stepRole === 'drunk') {
-            sock.emit('game:action', { type: 'night-action', payload: { kind: 'drunk-swap-center', centerIndex: 0 } }, () => {});
+            sock.emit(
+              'game:action',
+              { type: 'night-action', payload: { kind: 'drunk-swap-center', centerIndex: 0 } },
+              () => {}
+            );
           }
         }
       };
@@ -469,7 +517,11 @@ describe('《一夜终极狼人杀》真实服务端定时编排、视角防泄�
             [p1.id, p2.id, p3.id, p4.id].every(
               (pid) => snaps.get(pid)?.gameState?.stage === 'discussion'
             ),
-          { timeoutMs: 12_000, intervalMs: 50, message: '等待服务端定时器自动完成夜晚步骤并进入白天讨论' }
+          {
+            timeoutMs: 12_000,
+            intervalMs: 50,
+            message: '等待服务端定时器自动完成夜晚步骤并进入白天讨论'
+          }
         );
       } finally {
         clearInterval(checkTimer);
@@ -511,10 +563,22 @@ describe('《一夜终极狼人杀》真实服务端定时编排、视角防泄�
       assert.equal(snaps.get(p1.id)!.gameState!.myVoteTargetId, null);
 
       // 全员投票：p1->p2, p2->p3, p3->p2, p4->p2 (p2 获得 3 票出局)
-      await emitAck((ack) => s1.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: p2.id } }, ack));
-      await emitAck((ack) => s2Rejoined.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: p3.id } }, ack));
-      await emitAck((ack) => s3.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: p2.id } }, ack));
-      await emitAck((ack) => s4.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: p2.id } }, ack));
+      await emitAck((ack) =>
+        s1.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: p2.id } }, ack)
+      );
+      await emitAck((ack) =>
+        s2Rejoined.emit(
+          'game:action',
+          { type: 'submit-vote', payload: { targetPlayerId: p3.id } },
+          ack
+        )
+      );
+      await emitAck((ack) =>
+        s3.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: p2.id } }, ack)
+      );
+      await emitAck((ack) =>
+        s4.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: p2.id } }, ack)
+      );
 
       // 等待结算和 AI 复盘战报完成
       await waitFor(() => {

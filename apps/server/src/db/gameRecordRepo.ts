@@ -284,14 +284,14 @@ export class GameRecordRepo {
     recordId: string,
     viewer: { userId: string; role: UserRole }
   ):
-    | { status: 'ok'; record: GameRecordDetail }
-    | { status: 'not_found' }
-    | { status: 'forbidden' } {
+    { status: 'ok'; record: GameRecordDetail } | { status: 'not_found' } | { status: 'forbidden' } {
     const row = this.findRecordByIdStmt.get(recordId) as GameRecordRow | undefined;
     if (!row) {
       return { status: 'not_found' };
     }
-    const playerRows = this.findPlayersByRecordIdStmt.all(recordId) as unknown as GameRecordPlayerRow[];
+    const playerRows = this.findPlayersByRecordIdStmt.all(
+      recordId
+    ) as unknown as GameRecordPlayerRow[];
     const players = playerRows.map(mapPlayerRow);
 
     if (viewer.role !== 'admin') {

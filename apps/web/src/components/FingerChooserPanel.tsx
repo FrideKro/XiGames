@@ -35,10 +35,7 @@ export function FingerChooserPanel() {
   const [lockedSnapshot, setLockedSnapshot] = useState<TouchPoint[]>([]);
   const [winnerIds, setWinnerIds] = useState<number[]>([]);
 
-  const allPointers = useMemo(
-    () => [...livePointers, ...simPointers],
-    [livePointers, simPointers]
-  );
+  const allPointers = useMemo(() => [...livePointers, ...simPointers], [livePointers, simPointers]);
   const minRequired = Math.max(2, winnerCount + 1);
 
   const allPointersRef = useRef(allPointers);
@@ -111,9 +108,7 @@ export function FingerChooserPanel() {
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (phase === 'locked') return;
     const { x, y } = toLocalCoords(e.clientX, e.clientY);
-    setLivePointers((prev) =>
-      prev.map((p) => (p.id === e.pointerId ? { ...p, x, y } : p))
-    );
+    setLivePointers((prev) => prev.map((p) => (p.id === e.pointerId ? { ...p, x, y } : p)));
   };
 
   const removeLivePointer = (pointerId: number) => {
@@ -133,10 +128,7 @@ export function FingerChooserPanel() {
     const y = Math.max(36, Math.min(h - 36, h / 2 + Math.sin(angle) * radius));
     const color = FINGER_COLORS[index % FINGER_COLORS.length]!;
 
-    setSimPointers((prev) => [
-      ...prev,
-      { id, x, y, color, isSim: true, label: `${index + 1}` }
-    ]);
+    setSimPointers((prev) => [...prev, { id, x, y, color, isSim: true, label: `${index + 1}` }]);
   };
 
   const handleReset = () => {
@@ -229,9 +221,7 @@ export function FingerChooserPanel() {
                 className="mb-2 h-10 w-10 opacity-75"
                 style={{ color: 'var(--accent-primary)' }}
               />
-              <div className="text-base">
-                大家把手指同时按在屏幕上（至少 {minRequired} 根手指）
-              </div>
+              <div className="text-base">大家把手指同时按在屏幕上（至少 {minRequired} 根手指）</div>
               <div className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                 稳住 2 秒自动抽出 {winnerCount} 位幸运先手；单机也可点上方「模拟手指」体验
               </div>
@@ -246,10 +236,11 @@ export function FingerChooserPanel() {
               <div className="font-mono text-2xl" style={{ color: 'var(--accent-primary)' }}>
                 {(countdownMs / 1000).toFixed(1)}s
               </div>
-              <div className="text-xs">
-                已锁定 {allPointers.length} 根手指，别松手…
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--bg-input)' }}>
+              <div className="text-xs">已锁定 {allPointers.length} 根手指，别松手…</div>
+              <div
+                className="h-1.5 w-full overflow-hidden rounded-full"
+                style={{ background: 'var(--bg-input)' }}
+              >
                 <div
                   className="h-full rounded-full transition-[width] duration-75"
                   style={{
@@ -262,8 +253,14 @@ export function FingerChooserPanel() {
           )}
 
           {phase === 'locked' && (
-            <div className="pointer-events-auto z-20 rounded-2xl border px-4 py-3 text-center backdrop-blur-md" style={{ borderColor: 'var(--accent-gold)', background: 'var(--bg-surface)' }}>
-              <div className="flex items-center justify-center gap-1.5 text-base" style={{ color: 'var(--accent-gold)' }}>
+            <div
+              className="pointer-events-auto z-20 rounded-2xl border px-4 py-3 text-center backdrop-blur-md"
+              style={{ borderColor: 'var(--accent-gold)', background: 'var(--bg-surface)' }}
+            >
+              <div
+                className="flex items-center justify-center gap-1.5 text-base"
+                style={{ color: 'var(--accent-gold)' }}
+              >
                 <Sparkles className="h-4 w-4" />
                 <span>金环幸运儿已选出</span>
               </div>
@@ -310,7 +307,7 @@ export function FingerChooserPanel() {
                   color: 'var(--text-primary)'
                 }}
               >
-                {isWinner ? 'WIN' : pt.label ?? index + 1}
+                {isWinner ? 'WIN' : (pt.label ?? index + 1)}
               </div>
             </div>
           );

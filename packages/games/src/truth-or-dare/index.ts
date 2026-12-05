@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { GameConfigField, GameMeta, GameModule } from '@xigames/shared';
+import type { GameConfigField, GameModule } from '@xigames/shared';
 
 export const truthOrDareConfigSchema = z.object({
   relation: z.enum(['friends', 'besties', 'couple', 'drinking']).default('friends'),
@@ -229,8 +229,7 @@ export const truthOrDareModule: GameModule<
         }
 
         const selectedIndex = wheelPlayerIds.indexOf(chosenId);
-        const chosenName =
-          context.players.find((p) => p.id === chosenId)?.name ?? '幸运玩家';
+        const chosenName = context.players.find((p) => p.id === chosenId)?.name ?? '幸运玩家';
 
         return {
           state: {
@@ -282,9 +281,7 @@ export const truthOrDareModule: GameModule<
             },
             rerollCount: isReroll ? state.rerollCount + 1 : 0
           },
-          toast: isReroll
-            ? { level: 'info', message: '已为你换了一道新题目' }
-            : undefined
+          toast: isReroll ? { level: 'info', message: '已为你换了一道新题目' } : undefined
         };
       }
 

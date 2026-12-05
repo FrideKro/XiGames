@@ -103,8 +103,12 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       });
 
       await emitAck<JoinRoomSuccess>((ack) => s1.emit('room:join', { roomId, name: 'P1' }, ack));
-      await emitAck<JoinRoomSuccess>((ack) => s2.emit('room:join', { inviteCode, name: 'P2' }, ack));
-      await emitAck<JoinRoomSuccess>((ack) => s3.emit('room:join', { inviteCode, name: 'P3' }, ack));
+      await emitAck<JoinRoomSuccess>((ack) =>
+        s2.emit('room:join', { inviteCode, name: 'P2' }, ack)
+      );
+      await emitAck<JoinRoomSuccess>((ack) =>
+        s3.emit('room:join', { inviteCode, name: 'P3' }, ack)
+      );
 
       const startRes = await emitAck((ack) => s1.emit('room:start', ack));
       assert.equal(startRes.ok, true);
@@ -172,8 +176,12 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       });
 
       await emitAck<JoinRoomSuccess>((ack) => s1.emit('room:join', { roomId, name: 'P1' }, ack));
-      await emitAck<JoinRoomSuccess>((ack) => s2.emit('room:join', { inviteCode, name: 'P2' }, ack));
-      await emitAck<JoinRoomSuccess>((ack) => s3.emit('room:join', { inviteCode, name: 'P3' }, ack));
+      await emitAck<JoinRoomSuccess>((ack) =>
+        s2.emit('room:join', { inviteCode, name: 'P2' }, ack)
+      );
+      await emitAck<JoinRoomSuccess>((ack) =>
+        s3.emit('room:join', { inviteCode, name: 'P3' }, ack)
+      );
 
       const startRes = await emitAck((ack) => s1.emit('room:start', ack));
       assert.equal(startRes.ok, true);
@@ -246,9 +254,7 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       assert.equal((await emitAck((ack) => adminSock.emit('room:start', ack))).ok, true);
       await waitFor(() =>
         playerIds.every(
-          (pid) =>
-            snaps.get(pid)?.phase === 'playing' &&
-            Boolean(snaps.get(pid)?.gameState?.myWord)
+          (pid) => snaps.get(pid)?.phase === 'playing' && Boolean(snaps.get(pid)?.gameState?.myWord)
         )
       );
 
@@ -258,7 +264,8 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
         const word = snaps.get(pid)?.gameState?.myWord ?? '';
         wordCounts.set(word, [...(wordCounts.get(word) ?? []), pid]);
       }
-      const undercoverId = [...wordCounts.values()].find((list) => list.length === 1)?.[0]!;
+      const undercoverId = [...wordCounts.values()].find((list) => list.length === 1)?.[0];
+      assert.ok(undercoverId);
       const civilianIds = playerIds.filter((id) => id !== undercoverId);
       assert.equal(civilianIds.length, 3);
 
@@ -273,16 +280,40 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       const sockMap = new Map(playerIds.map((id, idx) => [id, sockets[idx]!]));
 
       await emitAck((ack) =>
-        sockMap.get(civilianIds[0]!)!.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: undercoverId } }, ack)
+        sockMap
+          .get(civilianIds[0]!)!
+          .emit(
+            'game:action',
+            { type: 'submit-vote', payload: { targetPlayerId: undercoverId } },
+            ack
+          )
       );
       await emitAck((ack) =>
-        sockMap.get(civilianIds[1]!)!.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: undercoverId } }, ack)
+        sockMap
+          .get(civilianIds[1]!)!
+          .emit(
+            'game:action',
+            { type: 'submit-vote', payload: { targetPlayerId: undercoverId } },
+            ack
+          )
       );
       await emitAck((ack) =>
-        sockMap.get(undercoverId)!.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: candidateB } }, ack)
+        sockMap
+          .get(undercoverId)!
+          .emit(
+            'game:action',
+            { type: 'submit-vote', payload: { targetPlayerId: candidateB } },
+            ack
+          )
       );
       await emitAck((ack) =>
-        sockMap.get(civilianIds[2]!)!.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: candidateB } }, ack)
+        sockMap
+          .get(civilianIds[2]!)!
+          .emit(
+            'game:action',
+            { type: 'submit-vote', payload: { targetPlayerId: candidateB } },
+            ack
+          )
       );
 
       await waitFor(() => snaps.get(playerIds[0]!)?.gameState?.stage === 'vote-result');
@@ -293,18 +324,31 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
 
       // 房主开启 PK 投票
       assert.equal(
-        (await emitAck((ack) => adminSock.emit('game:action', { type: 'start-pk-voting' }, ack))).ok,
+        (await emitAck((ack) => adminSock.emit('game:action', { type: 'start-pk-voting' }, ack)))
+          .ok,
         true
       );
 
       // PK 轮：3 位平民全部投 undercoverId，卧底投 candidateB
       for (const cid of civilianIds) {
         await emitAck((ack) =>
-          sockMap.get(cid)!.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: undercoverId } }, ack)
+          sockMap
+            .get(cid)!
+            .emit(
+              'game:action',
+              { type: 'submit-vote', payload: { targetPlayerId: undercoverId } },
+              ack
+            )
         );
       }
       await emitAck((ack) =>
-        sockMap.get(undercoverId)!.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: candidateB } }, ack)
+        sockMap
+          .get(undercoverId)!
+          .emit(
+            'game:action',
+            { type: 'submit-vote', payload: { targetPlayerId: candidateB } },
+            ack
+          )
       );
 
       await waitFor(
@@ -382,8 +426,7 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       await waitFor(() =>
         playerIds.every(
           (pid) =>
-            snaps.get(pid)?.phase === 'playing' &&
-            snaps.get(pid)?.gameState?.stage === 'speaking'
+            snaps.get(pid)?.phase === 'playing' && snaps.get(pid)?.gameState?.stage === 'speaking'
         )
       );
 
@@ -399,7 +442,8 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
         }
       }
       assert.ok(blankId);
-      const civilianWord = [...wordCounts.entries()].find(([, count]) => count === 2)?.[0]!;
+      const civilianWord = [...wordCounts.entries()].find(([, count]) => count === 2)?.[0];
+      assert.ok(civilianWord);
       assert.ok(civilianWord);
 
       const sockMap = new Map(playerIds.map((id, idx) => [id, sockets[idx]!]));
@@ -409,11 +453,19 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
 
       for (const nid of nonBlankIds) {
         await emitAck((ack) =>
-          sockMap.get(nid)!.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: blankId } }, ack)
+          sockMap
+            .get(nid)!
+            .emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: blankId } }, ack)
         );
       }
       await emitAck((ack) =>
-        sockMap.get(blankId)!.emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: nonBlankIds[0]! } }, ack)
+        sockMap
+          .get(blankId)!
+          .emit(
+            'game:action',
+            { type: 'submit-vote', payload: { targetPlayerId: nonBlankIds[0]! } },
+            ack
+          )
       );
 
       await waitFor(() => snaps.get(blankId)?.gameState?.stage === 'blank-guess');
@@ -425,7 +477,11 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       const guessRes = await emitAck((ack) =>
         sockMap
           .get(blankId)!
-          .emit('game:action', { type: 'submit-blank-guess', payload: { guess: civilianWord } }, ack)
+          .emit(
+            'game:action',
+            { type: 'submit-blank-guess', payload: { guess: civilianWord } },
+            ack
+          )
       );
       assert.equal(guessRes.ok, true);
 

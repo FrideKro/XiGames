@@ -76,7 +76,8 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
 
       // 2. 普通用户不能访问管理员专属接口（用户管理/站点设置/题库统计）
       assert.equal(
-        (await fetch(`${app.baseUrl}/api/admin/users`, { headers: { cookie: aliceCookie } })).status,
+        (await fetch(`${app.baseUrl}/api/admin/users`, { headers: { cookie: aliceCookie } }))
+          .status,
         403
       );
       assert.equal(
@@ -85,7 +86,8 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
         403
       );
       assert.equal(
-        (await fetch(`${app.baseUrl}/api/admin/stats`, { headers: { cookie: aliceCookie } })).status,
+        (await fetch(`${app.baseUrl}/api/admin/stats`, { headers: { cookie: aliceCookie } }))
+          .status,
         403
       );
 
@@ -336,6 +338,96 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       await waitFor(() => latestSnap !== null);
     } finally {
       pool.disconnectAll();
+      await app.close();
+    }
+  });
+
+  it('自定义图片头像支持增量版本同步、批量拉取与非法数据拦截', async () => {
+    const app = await createApp({
+      envOverrides: {
+        NODE_ENV: 'test',
+        HOST: '127.0.0.1',
+        PORT: '0',
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'admin-password-123',
+        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
+      }
+    });
+    await app.start();
+
+    try {
+      const adminCookie = await loginAs(app.baseUrl, 'admin', 'admin-password-123');
+      const createRes = await fetch(`${app.baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          username: 'dave',
+          password: 'dave-password-123',
+          displayName: '戴夫',
+          role: 'user'
+        })
+      });
+      assert.equal(createRes.status, 201);
+      const { user: dave } = (await createRes.json()) as { user: AuthUserPublic };
+      assert.equal(dave.avatarVersion, 0);
+
+      const daveCookie = await loginAs(app.baseUrl, 'dave', 'dave-password-123');
+
+      // 非法协议/格式头像拒绝 400
+      const invalidAvatar = await fetch(`${app.baseUrl}/api/auth/profile`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: daveCookie },
+        body: JSON.stringify({ avatarData: 'data:image/svg+xml;base64,PHN2Zz4=' })
+      });
+      assert.equal(invalidAvatar.status, 400);
+
+      // 上传合法 JPEG base64 头像，avatarVersion 递增为 1
+      const sampleJpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/';
+      const uploadRes = await fetch(`${app.baseUrl}/api/auth/profile`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: daveCookie },
+        body: JSON.stringify({ avatarData: sampleJpeg })
+      });
+      assert.equal(uploadRes.status, 200);
+      const uploadBody = (await uploadRes.json()) as { user: AuthUserPublic };
+      assert.equal(uploadBody.user.avatarVersion, 1);
+
+      // GET /api/users/avatars 未登录返回 401
+      const unauthAvatars = await fetch(`${app.baseUrl}/api/users/avatars?ids=${dave.id}`);
+      assert.equal(unauthAvatars.status, 401);
+
+      // 登录后批量拉取头像命中 version=1 与 data
+      const batchRes = await fetch(`${app.baseUrl}/api/users/avatars?ids=${dave.id}`, {
+        headers: { cookie: daveCookie }
+      });
+      assert.equal(batchRes.status, 200);
+      const batchBody = (await batchRes.json()) as {
+        ok: boolean;
+        avatars: Record<string, { version: number; data: string | null }>;
+      };
+      assert.equal(batchBody.avatars[dave.id]?.version, 1);
+      assert.equal(batchBody.avatars[dave.id]?.data, sampleJpeg);
+
+      // 传 null 清空图片头像，version 递增为 2，data 为 null
+      const clearRes = await fetch(`${app.baseUrl}/api/auth/profile`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: daveCookie },
+        body: JSON.stringify({ avatarData: null })
+      });
+      assert.equal(clearRes.status, 200);
+      const clearBody = (await clearRes.json()) as { user: AuthUserPublic };
+      assert.equal(clearBody.user.avatarVersion, 2);
+
+      const batchAfterClear = (await (
+        await fetch(`${app.baseUrl}/api/users/avatars?ids=${dave.id}`, {
+          headers: { cookie: daveCookie }
+        })
+      ).json()) as { avatars: Record<string, { version: number; data: string | null }> };
+      assert.equal(batchAfterClear.avatars[dave.id]?.version, 2);
+      assert.equal(batchAfterClear.avatars[dave.id]?.data, null);
+    } finally {
       await app.close();
     }
   });

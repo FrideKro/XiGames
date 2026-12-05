@@ -143,13 +143,16 @@ describe('《海龟汤》流式裁判与完整流程', () => {
       // 1. 玩家提问（触发 SSE 流式裁判）
       aiMode = 'ask';
       const askRes = await emitAck((ack) =>
-        s2.emit('game:action', { type: 'ask-question', payload: { question: '门外有两个人吗？' } }, ack)
+        s2.emit(
+          'game:action',
+          { type: 'ask-question', payload: { question: '门外有两个人吗？' } },
+          ack
+        )
       );
       assert.equal(askRes.ok, true);
       await waitFor(
         () =>
-          streamEvents.some((e) => e.status === 'done') &&
-          latestSnap?.gameState?.qaLog.length === 1
+          streamEvents.some((e) => e.status === 'done') && latestSnap?.gameState?.qaLog.length === 1
       );
 
       assert.ok(streamEvents.some((e) => e.status === 'start'));

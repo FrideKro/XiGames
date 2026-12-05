@@ -235,7 +235,10 @@ export function OneNightWerewolfView({
       }}
     >
       <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-        <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--accent-primary)' }}>
+        <span
+          className="inline-flex items-center gap-1.5"
+          style={{ color: 'var(--accent-primary)' }}
+        >
           {peekingInsights ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
           <span>{peekingInsights ? '正在查看夜晚情报（松手隐藏）' : '我的夜晚情报备忘'}</span>
         </span>
@@ -301,8 +304,7 @@ export function OneNightWerewolfView({
   );
 
   const renderNightActionPanel = () => {
-    const { currentStepRole, isMyTurn, hasActedThisStep, canUseLoneWolfPeek } =
-      state.nightProgress;
+    const { currentStepRole, isMyTurn, hasActedThisStep, canUseLoneWolfPeek } = state.nightProgress;
 
     if (!currentStepRole) return null;
     const stepMeta = ONUW_ROLE_META[currentStepRole];
@@ -313,7 +315,8 @@ export function OneNightWerewolfView({
           className="rounded-2xl border border-dashed p-5 text-center space-y-2.5"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
         >
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full"
+          <div
+            className="mx-auto flex h-11 w-11 items-center justify-center rounded-full"
             style={{
               background: 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
               color: 'var(--accent-primary)'
@@ -341,7 +344,10 @@ export function OneNightWerewolfView({
             background: 'color-mix(in srgb, var(--accent-success) 9%, var(--bg-elevated))'
           }}
         >
-          <div className="flex items-center gap-2 text-base" style={{ color: 'var(--accent-success)' }}>
+          <div
+            className="flex items-center gap-2 text-base"
+            style={{ color: 'var(--accent-success)' }}
+          >
             <Check className="h-4 w-4" />
             <span>你的夜晚行动已完成</span>
           </div>
@@ -621,7 +627,8 @@ export function OneNightWerewolfView({
             <RoleBadge role="robber" />
           </div>
           <div className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            点击 1 名玩家与其交换底牌，你会立刻看到换来的新身份（如果换到狼人或皮匠，天亮后按新身份结算）
+            点击 1
+            名玩家与其交换底牌，你会立刻看到换来的新身份（如果换到狼人或皮匠，天亮后按新身份结算）
           </div>
           <div className="grid grid-cols-2 gap-2">
             {otherPlayers.map((p) => (
@@ -696,7 +703,12 @@ export function OneNightWerewolfView({
                     <span>{p.avatar}</span>
                     <span className="truncate">{p.name}</span>
                   </span>
-                  {active && <Check className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />}
+                  {active && (
+                    <Check
+                      className="h-4 w-4 shrink-0"
+                      style={{ color: 'var(--accent-primary)' }}
+                    />
+                  )}
                 </button>
               );
             })}
@@ -742,7 +754,8 @@ export function OneNightWerewolfView({
             <RoleBadge role="drunk" />
           </div>
           <div className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            你必须选择 1 张中央底牌与自己交换且不知新牌内容（若倒计时结束未选，系统将随机代你换 1 张）
+            你必须选择 1 张中央底牌与自己交换且不知新牌内容（若倒计时结束未选，系统将随机代你换 1
+            张）
           </div>
           <div className="grid grid-cols-3 gap-2">
             {CENTER_INDICES.map((idx) => (
@@ -827,7 +840,8 @@ export function OneNightWerewolfView({
               }
             />
 
-            {(state.stage === 'discussion' || state.stage === 'voting') && renderPrivateInsightCard()}
+            {(state.stage === 'discussion' || state.stage === 'voting') &&
+              renderPrivateInsightCard()}
           </div>
 
           <div className="min-w-0 space-y-4">
@@ -923,7 +937,10 @@ export function OneNightWerewolfView({
                           : '唤醒'}
                       </span>
                     </div>
-                    <span className="inline-flex items-center gap-1 font-mono text-sm" style={{ color: 'var(--accent-gold)' }}>
+                    <span
+                      className="inline-flex items-center gap-1 font-mono text-sm"
+                      style={{ color: 'var(--accent-gold)' }}
+                    >
                       <Clock className="h-3.5 w-3.5" />
                       {formatClockSeconds(nightRemainingMs / 1000)}
                     </span>
@@ -1003,7 +1020,10 @@ export function OneNightWerewolfView({
                   className="rounded-2xl border p-3.5 space-y-2"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
-                  <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div
+                    className="flex items-center justify-between text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     <span>桌面中央底牌区（3 张未知身份）</span>
                     <span>全员无出局，仅投一轮</span>
                   </div>
@@ -1018,7 +1038,10 @@ export function OneNightWerewolfView({
                           color: 'var(--text-muted)'
                         }}
                       >
-                        <ShieldAlert className="mb-1 h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+                        <ShieldAlert
+                          className="mb-1 h-4 w-4"
+                          style={{ color: 'var(--accent-primary)' }}
+                        />
                         <span>中央底牌 {idx + 1}</span>
                       </div>
                     ))}
@@ -1033,7 +1056,10 @@ export function OneNightWerewolfView({
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div
+                    className="flex items-center justify-between text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     <span>准备投票进度</span>
                     <span>
                       {state.voteReadyPlayerIds.length}/{players.length} 人已准备好
@@ -1124,7 +1150,8 @@ export function OneNightWerewolfView({
                     color: 'var(--text-muted)'
                   }}
                 >
-                  规则提示：每人仅 1 票且不能投自己；最高票（≥2 票）玩家出局（平票同出局）；若每人各得 1 票则平安无人出局
+                  规则提示：每人仅 1 票且不能投自己；最高票（≥2
+                  票）玩家出局（平票同出局）；若每人各得 1 票则平安无人出局
                 </div>
 
                 {state.myVoteTargetId ? (
@@ -1132,11 +1159,13 @@ export function OneNightWerewolfView({
                     className="rounded-2xl border p-4 text-center space-y-1"
                     style={{
                       borderColor: 'var(--accent-success)',
-                      background: 'color-mix(in srgb, var(--accent-success) 10%, var(--bg-elevated))'
+                      background:
+                        'color-mix(in srgb, var(--accent-success) 10%, var(--bg-elevated))'
                     }}
                   >
                     <div className="text-sm" style={{ color: 'var(--accent-success)' }}>
-                      你已投票给：{playerMap.get(state.myVoteTargetId)?.name ?? state.myVoteTargetId}
+                      你已投票给：
+                      {playerMap.get(state.myVoteTargetId)?.name ?? state.myVoteTargetId}
                     </div>
                     <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
                       等待其余玩家完成投票后自动揭晓真相
@@ -1154,7 +1183,9 @@ export function OneNightWerewolfView({
                             onClick={() => setVoteDraftId(p.id)}
                             className="flex min-h-12 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm transition active:scale-95"
                             style={{
-                              borderColor: selected ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                              borderColor: selected
+                                ? 'var(--accent-danger)'
+                                : 'var(--border-subtle)',
                               background: selected
                                 ? 'color-mix(in srgb, var(--accent-danger) 14%, var(--bg-elevated))'
                                 : 'var(--bg-elevated)'
@@ -1165,7 +1196,10 @@ export function OneNightWerewolfView({
                               <span className="truncate">{p.name}</span>
                             </span>
                             {selected && (
-                              <Check className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-danger)' }} />
+                              <Check
+                                className="h-4 w-4 shrink-0"
+                                style={{ color: 'var(--accent-danger)' }}
+                              />
                             )}
                           </button>
                         );
@@ -1215,7 +1249,10 @@ export function OneNightWerewolfView({
                     disabled={state.votedPlayerIds.length === 0}
                     onClick={() => onAction('finalize-voting')}
                     className="w-full min-h-11 rounded-2xl border text-sm transition active:scale-98 disabled:opacity-40"
-                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
                   >
                     房主提前结束并立即结算
                   </button>
@@ -1272,7 +1309,10 @@ export function OneNightWerewolfView({
           {(summary.aiRecap.status !== 'idle' || summary.aiRecap.text) && (
             <div className="cyber-card rounded-3xl p-4 xs:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-base" style={{ color: 'var(--accent-gold)' }}>
+                <div
+                  className="flex items-center gap-2 text-base"
+                  style={{ color: 'var(--accent-gold)' }}
+                >
                   <Sparkles className="h-4 w-4" />
                   <span>AI 夜晚复盘战报</span>
                   {summary.aiRecap.origin && (
@@ -1290,7 +1330,10 @@ export function OneNightWerewolfView({
                     type="button"
                     onClick={() => onAction('regenerate-recap')}
                     className="inline-flex min-h-8 items-center gap-1 rounded-xl border px-3 py-1 text-xs transition active:scale-95"
-                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                     <span>重新生成</span>
@@ -1303,7 +1346,10 @@ export function OneNightWerewolfView({
                   className="flex items-center gap-2 rounded-2xl border border-dashed p-3.5 text-sm"
                   style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
                 >
-                  <RotateCw className="h-4 w-4 animate-spin" style={{ color: 'var(--accent-gold)' }} />
+                  <RotateCw
+                    className="h-4 w-4 animate-spin"
+                    style={{ color: 'var(--accent-gold)' }}
+                  />
                   <span>说书人正在梳理今晚的换牌因果链...</span>
                 </div>
               ) : (
@@ -1332,7 +1378,10 @@ export function OneNightWerewolfView({
                   <div
                     key={idx}
                     className="rounded-2xl border p-3 space-y-1.5"
-                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
                   >
                     <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
                       中央底牌 {idx + 1}
@@ -1341,7 +1390,10 @@ export function OneNightWerewolfView({
                       <RoleBadge role={initRole} />
                       {changed && (
                         <>
-                          <ArrowRight className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+                          <ArrowRight
+                            className="h-3.5 w-3.5"
+                            style={{ color: 'var(--text-muted)' }}
+                          />
                           <RoleBadge role={finalRole} />
                         </>
                       )}
@@ -1389,7 +1441,8 @@ export function OneNightWerewolfView({
                           <span
                             className="rounded-full px-2 py-0.5 text-xs"
                             style={{
-                              background: 'color-mix(in srgb, var(--accent-success) 16%, transparent)',
+                              background:
+                                'color-mix(in srgb, var(--accent-success) 16%, transparent)',
                               color: 'var(--accent-success)'
                             }}
                           >
@@ -1400,7 +1453,8 @@ export function OneNightWerewolfView({
                           <span
                             className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
                             style={{
-                              background: 'color-mix(in srgb, var(--accent-danger) 16%, transparent)',
+                              background:
+                                'color-mix(in srgb, var(--accent-danger) 16%, transparent)',
                               color: 'var(--accent-danger)'
                             }}
                           >
@@ -1414,20 +1468,32 @@ export function OneNightWerewolfView({
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
                           <span style={{ color: 'var(--text-muted)' }}>初始</span>
                           <RoleBadge role={initRole} />
-                          <ArrowRight className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+                          <ArrowRight
+                            className="h-3.5 w-3.5"
+                            style={{ color: 'var(--text-muted)' }}
+                          />
                           <span style={{ color: 'var(--text-muted)' }}>最终</span>
                           <RoleBadge role={finalRole} />
                         </div>
                       )}
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <div
+                      className="flex shrink-0 flex-wrap items-center gap-2 text-xs"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
                       <span>
-                        投给：{voteTargetId ? (playerMap.get(voteTargetId)?.name ?? voteTargetId) : '未投票'}
+                        投给：
+                        {voteTargetId
+                          ? (playerMap.get(voteTargetId)?.name ?? voteTargetId)
+                          : '未投票'}
                       </span>
                       <span
                         className="rounded-lg border px-2 py-0.5"
-                        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)'
+                        }}
                       >
                         获 {tally} 票
                       </span>
@@ -1449,7 +1515,11 @@ export function OneNightWerewolfView({
                 <BookOpen className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
                 <span>夜晚真实行动时间线（{summary.nightEvents.length} 条）</span>
               </span>
-              {showTimeline ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              {showTimeline ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
             </button>
 
             {showTimeline && (
@@ -1458,7 +1528,10 @@ export function OneNightWerewolfView({
                   <div
                     key={ev.seq}
                     className="rounded-xl border px-3 py-2 text-xs leading-relaxed"
-                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
                   >
                     <span className="mr-1.5 font-mono" style={{ color: 'var(--accent-primary)' }}>
                       #{ev.seq}

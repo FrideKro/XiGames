@@ -96,9 +96,7 @@ export function JoinPage() {
   };
 
   const displayName = name.trim() || '聚会玩家';
-  const identityLabel = authenticated
-    ? `已登录账号 (${authUser?.displayName})`
-    : '以游客身份入座';
+  const identityLabel = authenticated ? `已登录账号 (${authUser?.displayName})` : '以游客身份入座';
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md fold:max-w-2xl short-landscape:max-w-3xl lg:max-w-3xl flex-col safe-x safe-pt safe-pb short-landscape:pt-2.5 short-landscape:pb-2.5">
@@ -106,7 +104,10 @@ export function JoinPage() {
         {stealthActive ? (
           <div />
         ) : (
-          <Link to="/" className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 tracking-wide">
+          <Link
+            to="/"
+            className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 tracking-wide"
+          >
             <span className="text-base">嘻游宝盒</span>
             <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
               XiGames
@@ -126,7 +127,10 @@ export function JoinPage() {
           </div>
         ) : error || !inviteInfo?.valid ? (
           <div className="cyber-card mx-auto w-full max-w-md rounded-3xl p-6 text-center">
-            <ShieldAlert className="mx-auto mb-3 h-10 w-10" style={{ color: 'var(--accent-danger)' }} />
+            <ShieldAlert
+              className="mx-auto mb-3 h-10 w-10"
+              style={{ color: 'var(--accent-danger)' }}
+            />
             <h1 className="mb-2 text-lg">无法加入房间</h1>
             <p className="mb-5 text-sm" style={{ color: 'var(--text-muted)' }}>
               {error || inviteInfo?.reason || '邀请链接无效或已作废'}
@@ -312,7 +316,10 @@ export function JoinPage() {
                   <div className="max-w-full truncate text-base short-landscape:text-sm">
                     {displayName}
                   </div>
-                  <div className="mt-0.5 max-w-full truncate text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div
+                    className="mt-0.5 max-w-full truncate text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     {identityLabel}
                   </div>
                 </div>
@@ -320,7 +327,10 @@ export function JoinPage() {
 
               <div>
                 <div className="mb-4 short-landscape:mb-2.5">
-                  <div className="mb-2 short-landscape:mb-1.5 text-sm short-landscape:text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div
+                    className="mb-2 short-landscape:mb-1.5 text-sm short-landscape:text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     选择你的头像
                   </div>
                   <div className="grid grid-cols-4 xs:grid-cols-6 short-landscape:grid-cols-6 gap-2 short-landscape:gap-1.5">
@@ -334,7 +344,9 @@ export function JoinPage() {
                           aria-pressed={selected}
                           className="flex h-11 sm:h-12 short-landscape:h-10 items-center justify-center rounded-xl border text-xl short-landscape:text-lg transition active:scale-95"
                           style={{
-                            borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                            borderColor: selected
+                              ? 'var(--accent-primary)'
+                              : 'var(--border-subtle)',
                             background: selected
                               ? 'color-mix(in srgb, var(--accent-primary) 15%, var(--bg-elevated))'
                               : 'var(--bg-elevated)'
@@ -348,7 +360,10 @@ export function JoinPage() {
                 </div>
 
                 <div className="mb-5 short-landscape:mb-3">
-                  <label className="mb-1.5 short-landscape:mb-1 block text-sm short-landscape:text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <label
+                    className="mb-1.5 short-landscape:mb-1 block text-sm short-landscape:text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     聚会昵称
                   </label>
                   <div className="flex gap-2">
@@ -367,7 +382,10 @@ export function JoinPage() {
                       title="随机昵称"
                       aria-label="随机生成昵称"
                       className="flex min-h-11 min-w-11 short-landscape:min-h-10 short-landscape:min-w-10 shrink-0 items-center justify-center rounded-xl border px-3 transition active:scale-95"
-                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
                     >
                       <Dices className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
                     </button>

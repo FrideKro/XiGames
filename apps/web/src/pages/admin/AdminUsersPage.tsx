@@ -124,7 +124,9 @@ export function AdminUsersPage() {
     try {
       const res = await api.updateUser(target.id, { role: nextRole });
       setUsers((prev) => prev.map((u) => (u.id === target.id ? res.user : u)));
-      setNotice(`已将「${target.displayName}」权限调整为${nextRole === 'admin' ? '管理员' : '普通玩家'}`);
+      setNotice(
+        `已将「${target.displayName}」权限调整为${nextRole === 'admin' ? '管理员' : '普通玩家'}`
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : '修改角色失败');
     }
@@ -290,7 +292,8 @@ export function AdminUsersPage() {
                     onClick={() => setNewAvatar(av)}
                     className="flex h-10 w-10 short-landscape:h-9 short-landscape:w-9 items-center justify-center rounded-xl border text-lg transition active:scale-95"
                     style={{
-                      borderColor: newAvatar === av ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      borderColor:
+                        newAvatar === av ? 'var(--accent-primary)' : 'var(--border-subtle)',
                       background:
                         newAvatar === av
                           ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
@@ -392,7 +395,10 @@ export function AdminUsersPage() {
                   <div className="flex min-w-0 items-center gap-3">
                     <div
                       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-2xl"
-                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-surface)'
+                      }}
                     >
                       {u.avatar}
                     </div>
@@ -409,7 +415,8 @@ export function AdminUsersPage() {
                               u.role === 'admin'
                                 ? 'color-mix(in srgb, var(--accent-gold) 18%, transparent)'
                                 : 'color-mix(in srgb, var(--accent-primary) 14%, transparent)',
-                            color: u.role === 'admin' ? 'var(--accent-gold)' : 'var(--accent-primary)'
+                            color:
+                              u.role === 'admin' ? 'var(--accent-gold)' : 'var(--accent-primary)'
                           }}
                         >
                           {isRoot ? '内置超管' : u.role === 'admin' ? '管理员' : '玩家'}
@@ -418,7 +425,8 @@ export function AdminUsersPage() {
                           <span
                             className="rounded-full px-2 py-0.5 text-xs"
                             style={{
-                              background: 'color-mix(in srgb, var(--accent-danger) 16%, transparent)',
+                              background:
+                                'color-mix(in srgb, var(--accent-danger) 16%, transparent)',
                               color: 'var(--accent-danger)'
                             }}
                           >
@@ -443,9 +451,15 @@ export function AdminUsersPage() {
                           setResetPassword('');
                         }}
                         className="inline-flex min-h-9 items-center gap-1 rounded-xl border px-3 py-1 text-xs transition active:scale-95"
-                        style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-surface)'
+                        }}
                       >
-                        <KeyRound className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+                        <KeyRound
+                          className="h-3.5 w-3.5"
+                          style={{ color: 'var(--accent-primary)' }}
+                        />
                         <span>重置密码</span>
                       </button>
 
@@ -455,9 +469,15 @@ export function AdminUsersPage() {
                             type="button"
                             onClick={() => void handleToggleRole(u)}
                             className="inline-flex min-h-9 items-center gap-1 rounded-xl border px-3 py-1 text-xs transition active:scale-95"
-                            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                            style={{
+                              borderColor: 'var(--border-subtle)',
+                              background: 'var(--bg-surface)'
+                            }}
                           >
-                            <Shield className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
+                            <Shield
+                              className="h-3.5 w-3.5"
+                              style={{ color: 'var(--accent-gold)' }}
+                            />
                             <span>{u.role === 'admin' ? '设回玩家' : '设为管理员'}</span>
                           </button>
 
@@ -505,7 +525,10 @@ export function AdminUsersPage() {
                               type="button"
                               onClick={() => void handleDeleteUser(u)}
                               className="inline-flex min-h-9 items-center gap-1 rounded-xl px-3 py-1 text-xs transition active:scale-95"
-                              style={{ background: 'var(--accent-danger)', color: 'var(--text-on-danger)' }}
+                              style={{
+                                background: 'var(--accent-danger)',
+                                color: 'var(--text-on-danger)'
+                              }}
                             >
                               确认删除
                             </button>

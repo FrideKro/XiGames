@@ -143,9 +143,7 @@ export function CodenamesView({
     state.stage !== 'ended' &&
     state.spymasters[state.currentTeam] === selfPlayerId;
   const isCurrentOperative =
-    state.stage === 'guess' &&
-    state.selfTeam === state.currentTeam &&
-    !isCurrentSpymaster;
+    state.stage === 'guess' && state.selfTeam === state.currentTeam && !isCurrentSpymaster;
 
   useEffect(() => {
     if (!state.turnEndsAt || (state.stage !== 'clue' && state.stage !== 'guess')) {
@@ -289,7 +287,10 @@ export function CodenamesView({
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-base" style={{ color: palette.text }}>
+                    <div
+                      className="flex items-center gap-1.5 text-base"
+                      style={{ color: palette.text }}
+                    >
                       {renderRoleBadgeIcon(team)}
                       <span>{getTeamName(team)}</span>
                       <span className="text-xs">({members.length} 人)</span>
@@ -310,7 +311,10 @@ export function CodenamesView({
 
                   <div className="mt-2.5 space-y-1.5">
                     {members.length === 0 ? (
-                      <div className="rounded-xl px-3 py-2 text-xs" style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}>
+                      <div
+                        className="rounded-xl px-3 py-2 text-xs"
+                        style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}
+                      >
                         暂无成员，点击下方加入
                       </div>
                     ) : (
@@ -331,7 +335,10 @@ export function CodenamesView({
                               {member.id === selfPlayerId && (
                                 <span
                                   className="rounded px-1.5 py-0.5 text-xs"
-                                  style={{ background: 'var(--surface-highlight)', color: 'var(--text-muted)' }}
+                                  style={{
+                                    background: 'var(--surface-highlight)',
+                                    color: 'var(--text-muted)'
+                                  }}
                                 >
                                   我
                                 </span>
@@ -417,7 +424,10 @@ export function CodenamesView({
 
           {isAdmin ? (
             <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="text-xs" style={{ color: canLockTeams ? 'var(--accent-success)' : 'var(--accent-gold)' }}>
+              <div
+                className="text-xs"
+                style={{ color: canLockTeams ? 'var(--accent-success)' : 'var(--accent-gold)' }}
+              >
                 {canLockTeams
                   ? '阵容满足条件（每队至少 2 人且各有 1 名队长），可以开局'
                   : '请确保红蓝两队每队至少 2 人且各有 1 名队长'}
@@ -469,7 +479,10 @@ export function CodenamesView({
             <div
               className="flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm"
               style={{
-                borderColor: state.currentTeam === 'red' && state.stage !== 'ended' ? redPalette.border : 'var(--border-subtle)',
+                borderColor:
+                  state.currentTeam === 'red' && state.stage !== 'ended'
+                    ? redPalette.border
+                    : 'var(--border-subtle)',
                 background: redPalette.bg,
                 color: redPalette.text
               }}
@@ -480,7 +493,10 @@ export function CodenamesView({
             <div
               className="flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm"
               style={{
-                borderColor: state.currentTeam === 'blue' && state.stage !== 'ended' ? bluePalette.border : 'var(--border-subtle)',
+                borderColor:
+                  state.currentTeam === 'blue' && state.stage !== 'ended'
+                    ? bluePalette.border
+                    : 'var(--border-subtle)',
                 background: bluePalette.bg,
                 color: bluePalette.text
               }}
@@ -532,7 +548,10 @@ export function CodenamesView({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="flex items-center gap-2 text-base" style={{ color: getRolePalette(state.winner).text }}>
+                <div
+                  className="flex items-center gap-2 text-base"
+                  style={{ color: getRolePalette(state.winner).text }}
+                >
                   {renderRoleBadgeIcon(state.winner)}
                   <span>{getTeamName(state.winner)}获胜</span>
                 </div>
@@ -568,8 +587,8 @@ export function CodenamesView({
                 className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs"
                 style={{ background: activeTurnPalette.bg, color: activeTurnPalette.text }}
               >
-                {renderRoleBadgeIcon(state.currentTeam)}
-                第 {state.turnNumber} 轮 · {getTeamName(state.currentTeam)}
+                {renderRoleBadgeIcon(state.currentTeam)}第 {state.turnNumber} 轮 ·{' '}
+                {getTeamName(state.currentTeam)}
               </span>
               {state.stage === 'clue' ? (
                 <span>
@@ -625,7 +644,10 @@ export function CodenamesView({
                 {state.activeClue.unlimited ? '∞' : state.activeClue.count}
               </span>
             </div>
-            <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-primary)' }}>
+            <div
+              className="flex items-center gap-2 text-xs"
+              style={{ color: 'var(--text-primary)' }}
+            >
               <span>
                 已猜 {state.activeClue.guessesMade} 次 ·{' '}
                 {state.activeClue.guessesRemaining === null
@@ -752,7 +774,9 @@ export function CodenamesView({
               <div className="flex items-start gap-2" style={{ color: 'var(--accent-danger)' }}>
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
-                  <div>线索「{rejectedClue.word}」未通过检验：{rejectedClue.reason}</div>
+                  <div>
+                    线索「{rejectedClue.word}」未通过检验：{rejectedClue.reason}
+                  </div>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -913,7 +937,10 @@ export function CodenamesView({
 
         {/* 图例说明 */}
         {(state.canSeeKey || state.stage === 'ended') && (
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+          <div
+            className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-1 text-xs"
+            style={{ color: 'var(--text-muted)' }}
+          >
             <div className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1" style={{ color: redPalette.text }}>
                 {renderRoleBadgeIcon('red')} 红队
@@ -921,10 +948,16 @@ export function CodenamesView({
               <span className="inline-flex items-center gap-1" style={{ color: bluePalette.text }}>
                 {renderRoleBadgeIcon('blue')} 蓝队
               </span>
-              <span className="inline-flex items-center gap-1" style={{ color: getRolePalette('neutral').text }}>
+              <span
+                className="inline-flex items-center gap-1"
+                style={{ color: getRolePalette('neutral').text }}
+              >
                 {renderRoleBadgeIcon('neutral')} 中立
               </span>
-              <span className="inline-flex items-center gap-1" style={{ color: 'var(--accent-gold)' }}>
+              <span
+                className="inline-flex items-center gap-1"
+                style={{ color: 'var(--accent-gold)' }}
+              >
                 {renderRoleBadgeIcon('assassin')} 杀手
               </span>
             </div>
@@ -963,7 +996,10 @@ export function CodenamesView({
                     <div
                       key={item.id}
                       className="rounded-2xl border px-3 py-2 text-xs"
-                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
@@ -989,7 +1025,11 @@ export function CodenamesView({
                               <span
                                 key={`${item.id}-${idx}`}
                                 className="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5"
-                                style={{ borderColor: gp.border, background: gp.bg, color: gp.text }}
+                                style={{
+                                  borderColor: gp.border,
+                                  background: gp.bg,
+                                  color: gp.text
+                                }}
                               >
                                 {g.word}（{getRoleLabel(g.role)}）
                               </span>
@@ -1020,7 +1060,10 @@ export function CodenamesView({
                   className="rounded-2xl border p-2.5"
                   style={{ borderColor: tp.border, background: tp.bg }}
                 >
-                  <div className="mb-1.5 flex items-center gap-1 text-xs" style={{ color: tp.text }}>
+                  <div
+                    className="mb-1.5 flex items-center gap-1 text-xs"
+                    style={{ color: tp.text }}
+                  >
                     {renderRoleBadgeIcon(team)}
                     <span>{getTeamName(team)}</span>
                   </div>
@@ -1037,7 +1080,10 @@ export function CodenamesView({
                             {m.avatar} {m.name}
                           </span>
                           {isLeader && (
-                            <Crown className="h-3 w-3 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+                            <Crown
+                              className="h-3 w-3 shrink-0"
+                              style={{ color: 'var(--accent-gold)' }}
+                            />
                           )}
                         </div>
                       );

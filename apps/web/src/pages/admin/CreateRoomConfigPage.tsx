@@ -38,7 +38,10 @@ export function CreateRoomConfigPage() {
 
   if (!dataLoaded) {
     return (
-      <div className="flex min-h-48 items-center justify-center text-sm" style={{ color: 'var(--text-muted)' }}>
+      <div
+        className="flex min-h-48 items-center justify-center text-sm"
+        style={{ color: 'var(--text-muted)' }}
+      >
         正在加载游戏配置...
       </div>
     );
@@ -135,7 +138,9 @@ export function CreateRoomConfigPage() {
                 style={{ color: 'var(--text-muted)' }}
               >
                 <Clock className="h-3.5 w-3.5" />
-                {selectedGame.meta.status === 'ready' ? selectedGame.meta.estimatedMinutes : '预览中'}
+                {selectedGame.meta.status === 'ready'
+                  ? selectedGame.meta.estimatedMinutes
+                  : '预览中'}
               </span>
             </div>
             <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
@@ -276,7 +281,10 @@ export function CreateRoomConfigPage() {
           </div>
 
           <div>
-            <div className="mb-2 text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <div
+              className="mb-2 text-xs uppercase tracking-wider"
+              style={{ color: 'var(--text-muted)' }}
+            >
               本局参数设置
             </div>
             {selectedGame.configFields.length === 0 ? (

@@ -67,9 +67,13 @@ jobs:
         run: |
           pnpm --filter @xigames/shared build
           pnpm --filter @xigames/games build
+      - name: 格式与 Lint 检查
+        run: |
+          pnpm format:check
+          pnpm lint
       - name: 类型检查
         run: pnpm typecheck
-      - name: 服务端测试
+      - name: 单元测试与服务端集成测试
         run: pnpm test
       - name: 生产构建
         run: pnpm build

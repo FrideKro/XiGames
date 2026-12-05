@@ -1,11 +1,5 @@
 import { z } from 'zod';
-import type {
-  GameConfigField,
-  GameMeta,
-  GameModule,
-  GamePlayerSeed,
-  GameRecordSummaryDraft
-} from '@xigames/shared';
+import type { GameModule, GamePlayerSeed, GameRecordSummaryDraft } from '@xigames/shared';
 
 export const TABOO_SCENE_PRESETS = [
   '饭局聚餐',
@@ -264,7 +258,12 @@ const FALLBACK_BUILTIN_CARDS: readonly Omit<TabooCard, 'id' | 'origin'>[] = [
   { content: '说“不是吧”', kind: 'word', scene: 'drinking', hint: '编一个离奇的反转故事' },
   { content: '叹气或深呼吸', kind: 'action', scene: 'workplace', hint: '聊加班、账单或周一早起' },
   { content: '说“等一下”', kind: 'word', scene: 'dinner', hint: '快速推进话题或假装抢菜' },
-  { content: '点头超过三次', kind: 'action', scene: 'icebreaker', hint: '连续输出大家都赞同的废话' },
+  {
+    content: '点头超过三次',
+    kind: 'action',
+    scene: 'icebreaker',
+    hint: '连续输出大家都赞同的废话'
+  },
   { content: '说“哈哈”', kind: 'word', scene: 'banter', hint: '制造冷场或突然讲段子' },
   { content: '托腮或撑下巴', kind: 'action', scene: 'dinner', hint: '聊发呆或让对方认真听你讲' }
 ];
@@ -289,19 +288,14 @@ function buildFallbackDeck(needed: number, cardMode: TabooHeadConfig['cardMode']
   return result;
 }
 
-function getRequiredApprovals(
-  confirmRule: TabooConfirmRule,
-  totalVoters: number
-): number {
+function getRequiredApprovals(confirmRule: TabooConfirmRule, totalVoters: number): number {
   if (totalVoters <= 0) return 1;
   if (confirmRule === 'host') return totalVoters + 1; // 仅通过房主裁定或自首生效
   if (confirmRule === 'two') return Math.min(2, totalVoters);
   return Math.floor(totalVoters / 2) + 1;
 }
 
-function computeTitles(
-  state: TabooHeadServerState
-): TabooTitleAward[] {
+function computeTitles(state: TabooHeadServerState): TabooTitleAward[] {
   if (state.stage !== 'finished') return [];
   const slots = state.playerOrder
     .map((id) => state.players[id])
@@ -730,7 +724,10 @@ export const tabooHeadModule: GameModule<
         return { state, toast: { level: 'warn', message: '当前没有进行中的抓现行判定' } };
       }
       if (context.playerId === acc.targetPlayerId) {
-        return { state, toast: { level: 'warn', message: '被指认人无法参与投票，可点击「我认了」自首' } };
+        return {
+          state,
+          toast: { level: 'warn', message: '被指认人无法参与投票，可点击「我认了」自首' }
+        };
       }
       const vote = action.payload?.vote;
       if (vote !== 'approve' && vote !== 'reject') {
@@ -765,10 +762,7 @@ export const tabooHeadModule: GameModule<
         };
       }
 
-      if (
-        state.config.confirmRule !== 'host' &&
-        nextRejects.length > totalVoters - required
-      ) {
+      if (state.config.confirmRule !== 'host' && nextRejects.length > totalVoters - required) {
         const dismissEvt: TabooEvent = {
           id: `evt-${context.now}-${state.events.length + 1}`,
           type: 'dismiss',
@@ -1045,8 +1039,7 @@ export const tabooHeadModule: GameModule<
 
     const nameMap = new Map(players.map((p) => [p.id, p.name]));
     const winnerNames = state.winnerIds.map((id) => nameMap.get(id) ?? '玩家');
-    const winnerSummary =
-      winnerNames.length > 0 ? `${winnerNames.join('、')} 胜出` : '对局已结算';
+    const winnerSummary = winnerNames.length > 0 ? `${winnerNames.join('、')} 胜出` : '对局已结算';
 
     const sceneLabel = parseTabooDisplayTokens(state.config.scene).join('、') || '任意场景';
     const topicSummary = `${sceneLabel} · ${state.config.lives} 命局`;

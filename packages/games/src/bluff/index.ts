@@ -200,9 +200,7 @@ function buildVotingOptions(
   }));
 }
 
-function settleRound(
-  state: BluffServerState
-): {
+function settleRound(state: BluffServerState): {
   nextState: BluffServerState;
   toast: { level: 'info' | 'warn' | 'error' | 'success'; message: string };
 } {
@@ -312,330 +310,329 @@ export const bluffConfigFields: GameConfigField[] = [
   }
 ];
 
-export const bluffModule: GameModule<
-  BluffConfig,
-  BluffServerState,
-  BluffClientState,
-  BluffAction
-> = {
-  meta: bluffMeta,
-  configSchema: bluffConfigSchema,
-  defaultConfig: bluffConfigSchema.parse({}),
-  configFields: bluffConfigFields,
+export const bluffModule: GameModule<BluffConfig, BluffServerState, BluffClientState, BluffAction> =
+  {
+    meta: bluffMeta,
+    configSchema: bluffConfigSchema,
+    defaultConfig: bluffConfigSchema.parse({}),
+    configFields: bluffConfigFields,
 
-  createInitialState({ players, config, now, seed }) {
-    const parsedSeed = parseSeed(seed, config.rounds);
-    const totalRounds = Math.max(1, Math.min(config.rounds, parsedSeed.questions.length));
-    const scores: Record<string, number> = {};
-    const fooledCounts: Record<string, number> = {};
-    for (const p of players) {
-      scores[p.id] = 0;
-      fooledCounts[p.id] = 0;
-    }
+    createInitialState({ players, config, now, seed }) {
+      const parsedSeed = parseSeed(seed, config.rounds);
+      const totalRounds = Math.max(1, Math.min(config.rounds, parsedSeed.questions.length));
+      const scores: Record<string, number> = {};
+      const fooledCounts: Record<string, number> = {};
+      for (const p of players) {
+        scores[p.id] = 0;
+        fooledCounts[p.id] = 0;
+      }
 
-    return {
-      stage: 'writing',
-      origin: parsedSeed.origin,
-      currentRound: 1,
-      totalRounds,
-      writeSeconds: config.writeSeconds,
-      phaseEndsAt: now + config.writeSeconds * 1000,
-      questions: parsedSeed.questions.slice(0, totalRounds),
-      submissions: {},
-      options: [],
-      votes: {},
-      scores,
-      fooledCounts,
-      lastRoundSummary: null,
-      history: [],
-      leaderboard: [],
-      bestBlufferIds: [],
-      startedAt: now
-    };
-  },
+      return {
+        stage: 'writing',
+        origin: parsedSeed.origin,
+        currentRound: 1,
+        totalRounds,
+        writeSeconds: config.writeSeconds,
+        phaseEndsAt: now + config.writeSeconds * 1000,
+        questions: parsedSeed.questions.slice(0, totalRounds),
+        submissions: {},
+        options: [],
+        votes: {},
+        scores,
+        fooledCounts,
+        lastRoundSummary: null,
+        history: [],
+        leaderboard: [],
+        bestBlufferIds: [],
+        startedAt: now
+      };
+    },
 
-  reduce(state, action, context) {
-    if (state.stage === 'finished') {
-      return { state };
-    }
+    reduce(state, action, context) {
+      if (state.stage === 'finished') {
+        return { state };
+      }
 
-    const currentQ = state.questions[state.currentRound - 1] ?? FALLBACK_QUESTIONS[0]!;
+      const currentQ = state.questions[state.currentRound - 1] ?? FALLBACK_QUESTIONS[0]!;
 
-    switch (action.type) {
-      case 'submit-bluff': {
-        if (state.stage !== 'writing') {
-          return { state, toast: { level: 'warn', message: '当前不在编造阶段' } };
-        }
-        const rawText =
-          action.payload && typeof action.payload === 'object'
-            ? String((action.payload as { text?: unknown }).text ?? '').trim()
-            : '';
-        if (!rawText) {
-          return { state, toast: { level: 'warn', message: '请填写你的胡编答案' } };
-        }
-        const clipped = rawText.slice(0, 80);
-        if (normalizeText(clipped) === normalizeText(currentQ.realAnswer)) {
+      switch (action.type) {
+        case 'submit-bluff': {
+          if (state.stage !== 'writing') {
+            return { state, toast: { level: 'warn', message: '当前不在编造阶段' } };
+          }
+          const rawText =
+            action.payload && typeof action.payload === 'object'
+              ? String((action.payload as { text?: unknown }).text ?? '').trim()
+              : '';
+          if (!rawText) {
+            return { state, toast: { level: 'warn', message: '请填写你的胡编答案' } };
+          }
+          const clipped = rawText.slice(0, 80);
+          if (normalizeText(clipped) === normalizeText(currentQ.realAnswer)) {
+            return {
+              state,
+              toast: {
+                level: 'warn',
+                message: '你的答案竟然与真实答案几乎一模一样！请换一种编法'
+              }
+            };
+          }
+
+          const nextSubmissions = {
+            ...state.submissions,
+            [context.playerId]: clipped
+          };
+
+          const allSubmitted = context.players.every((p) => Boolean(nextSubmissions[p.id]));
+          if (allSubmitted) {
+            const options = buildVotingOptions(nextSubmissions, currentQ.realAnswer);
+            return {
+              state: {
+                ...state,
+                stage: 'voting',
+                submissions: nextSubmissions,
+                options,
+                votes: {}
+              },
+              toast: { level: 'info', message: '全员提交完成！真假答案已混洗，请投票选出真答案' }
+            };
+          }
+
           return {
-            state,
-            toast: {
-              level: 'warn',
-              message: '你的答案竟然与真实答案几乎一模一样！请换一种编法'
+            state: {
+              ...state,
+              submissions: nextSubmissions
             }
           };
         }
 
-        const nextSubmissions = {
-          ...state.submissions,
-          [context.playerId]: clipped
-        };
-
-        const allSubmitted = context.players.every((p) => Boolean(nextSubmissions[p.id]));
-        if (allSubmitted) {
-          const options = buildVotingOptions(nextSubmissions, currentQ.realAnswer);
+        case 'lock-writing': {
+          if (!context.isAdmin) {
+            return { state, toast: { level: 'warn', message: '仅房主可结束编造阶段' } };
+          }
+          if (state.stage !== 'writing') {
+            return { state };
+          }
+          if (Object.keys(state.submissions).length === 0) {
+            return {
+              state,
+              toast: { level: 'warn', message: '至少需要 1 名玩家提交答案后再开启投票' }
+            };
+          }
+          const options = buildVotingOptions(state.submissions, currentQ.realAnswer);
           return {
             state: {
               ...state,
               stage: 'voting',
-              submissions: nextSubmissions,
               options,
               votes: {}
             },
-            toast: { level: 'info', message: '全员提交完成！真假答案已混洗，请投票选出真答案' }
+            toast: { level: 'info', message: '编造已结束，请投票猜猜哪个是真答案！' }
           };
         }
 
-        return {
-          state: {
-            ...state,
-            submissions: nextSubmissions
+        case 'submit-vote': {
+          if (state.stage !== 'voting') {
+            return { state, toast: { level: 'warn', message: '当前不在投票阶段' } };
           }
-        };
-      }
+          const optionId =
+            action.payload && typeof action.payload === 'object'
+              ? String((action.payload as { optionId?: unknown }).optionId ?? '')
+              : '';
 
-      case 'lock-writing': {
-        if (!context.isAdmin) {
-          return { state, toast: { level: 'warn', message: '仅房主可结束编造阶段' } };
-        }
-        if (state.stage !== 'writing') {
-          return { state };
-        }
-        if (Object.keys(state.submissions).length === 0) {
-          return { state, toast: { level: 'warn', message: '至少需要 1 名玩家提交答案后再开启投票' } };
-        }
-        const options = buildVotingOptions(state.submissions, currentQ.realAnswer);
-        return {
-          state: {
+          const targetOption = state.options.find((o) => o.optionId === optionId);
+          if (!targetOption) {
+            return { state, toast: { level: 'warn', message: '无效的选项' } };
+          }
+          if (targetOption.authorIds.includes(context.playerId)) {
+            return { state, toast: { level: 'warn', message: '不能投票给自己写的答案！' } };
+          }
+
+          const nextVotes = {
+            ...state.votes,
+            [context.playerId]: optionId
+          };
+
+          const updatedState: BluffServerState = {
             ...state,
-            stage: 'voting',
-            options,
-            votes: {}
-          },
-          toast: { level: 'info', message: '编造已结束，请投票猜猜哪个是真答案！' }
-        };
-      }
+            votes: nextVotes
+          };
 
-      case 'submit-vote': {
-        if (state.stage !== 'voting') {
-          return { state, toast: { level: 'warn', message: '当前不在投票阶段' } };
-        }
-        const optionId =
-          action.payload && typeof action.payload === 'object'
-            ? String((action.payload as { optionId?: unknown }).optionId ?? '')
-            : '';
+          const eligibleVoters = context.players.filter((p) =>
+            state.options.some((opt) => !opt.authorIds.includes(p.id))
+          );
+          const allVoted = eligibleVoters.every((p) => Boolean(nextVotes[p.id]));
+          if (allVoted) {
+            const settled = settleRound(updatedState);
+            return {
+              state: settled.nextState,
+              toast: settled.toast
+            };
+          }
 
-        const targetOption = state.options.find((o) => o.optionId === optionId);
-        if (!targetOption) {
-          return { state, toast: { level: 'warn', message: '无效的选项' } };
-        }
-        if (targetOption.authorIds.includes(context.playerId)) {
-          return { state, toast: { level: 'warn', message: '不能投票给自己写的答案！' } };
+          return { state: updatedState };
         }
 
-        const nextVotes = {
-          ...state.votes,
-          [context.playerId]: optionId
-        };
-
-        const updatedState: BluffServerState = {
-          ...state,
-          votes: nextVotes
-        };
-
-        const eligibleVoters = context.players.filter((p) =>
-          state.options.some((opt) => !opt.authorIds.includes(p.id))
-        );
-        const allVoted = eligibleVoters.every((p) => Boolean(nextVotes[p.id]));
-        if (allVoted) {
-          const settled = settleRound(updatedState);
+        case 'finalize-voting': {
+          if (!context.isAdmin) {
+            return { state, toast: { level: 'warn', message: '仅房主可提前结算投票' } };
+          }
+          if (state.stage !== 'voting') {
+            return { state };
+          }
+          const settled = settleRound(state);
           return {
             state: settled.nextState,
             toast: settled.toast
           };
         }
 
-        return { state: updatedState };
-      }
-
-      case 'finalize-voting': {
-        if (!context.isAdmin) {
-          return { state, toast: { level: 'warn', message: '仅房主可提前结算投票' } };
-        }
-        if (state.stage !== 'voting') {
-          return { state };
-        }
-        const settled = settleRound(state);
-        return {
-          state: settled.nextState,
-          toast: settled.toast
-        };
-      }
-
-      case 'next-round': {
-        if (!context.isAdmin) {
-          return { state, toast: { level: 'warn', message: '仅房主可进入下一轮' } };
-        }
-        if (state.stage !== 'round-result') {
-          return { state };
-        }
-
-        if (state.currentRound >= state.totalRounds) {
-          const leaderboard: BluffLeaderboardItem[] = Object.keys(state.scores)
-            .map((pid) => ({
-              playerId: pid,
-              score: state.scores[pid] ?? 0,
-              fooledCount: state.fooledCounts[pid] ?? 0
-            }))
-            .sort((a, b) => b.score - a.score || b.fooledCount - a.fooledCount);
-
-          let maxFooled = 0;
-          for (const item of leaderboard) {
-            if (item.fooledCount > maxFooled) maxFooled = item.fooledCount;
+        case 'next-round': {
+          if (!context.isAdmin) {
+            return { state, toast: { level: 'warn', message: '仅房主可进入下一轮' } };
           }
-          const bestBlufferIds =
-            maxFooled > 0
-              ? leaderboard.filter((x) => x.fooledCount === maxFooled).map((x) => x.playerId)
-              : [];
+          if (state.stage !== 'round-result') {
+            return { state };
+          }
 
+          if (state.currentRound >= state.totalRounds) {
+            const leaderboard: BluffLeaderboardItem[] = Object.keys(state.scores)
+              .map((pid) => ({
+                playerId: pid,
+                score: state.scores[pid] ?? 0,
+                fooledCount: state.fooledCounts[pid] ?? 0
+              }))
+              .sort((a, b) => b.score - a.score || b.fooledCount - a.fooledCount);
+
+            let maxFooled = 0;
+            for (const item of leaderboard) {
+              if (item.fooledCount > maxFooled) maxFooled = item.fooledCount;
+            }
+            const bestBlufferIds =
+              maxFooled > 0
+                ? leaderboard.filter((x) => x.fooledCount === maxFooled).map((x) => x.playerId)
+                : [];
+
+            return {
+              state: {
+                ...state,
+                stage: 'finished',
+                leaderboard,
+                bestBlufferIds
+              },
+              ended: true,
+              toast: { level: 'success', message: '所有轮次结束，最终排行榜已揭晓！' }
+            };
+          }
+
+          const nextRound = state.currentRound + 1;
           return {
             state: {
               ...state,
-              stage: 'finished',
-              leaderboard,
-              bestBlufferIds
+              stage: 'writing',
+              currentRound: nextRound,
+              phaseEndsAt: context.now + state.writeSeconds * 1000,
+              submissions: {},
+              options: [],
+              votes: {}
             },
-            ended: true,
-            toast: { level: 'success', message: '所有轮次结束，最终排行榜已揭晓！' }
+            toast: { level: 'info', message: `第 ${nextRound} 轮开始，请看新题开始编造！` }
           };
         }
 
-        const nextRound = state.currentRound + 1;
-        return {
-          state: {
-            ...state,
-            stage: 'writing',
-            currentRound: nextRound,
-            phaseEndsAt: context.now + state.writeSeconds * 1000,
-            submissions: {},
-            options: [],
-            votes: {}
-          },
-          toast: { level: 'info', message: `第 ${nextRound} 轮开始，请看新题开始编造！` }
-        };
+        default:
+          return { state };
+      }
+    },
+
+    projectState(state, playerId) {
+      const currentQ = state.questions[state.currentRound - 1] ?? FALLBACK_QUESTIONS[0]!;
+
+      const clientState: BluffClientState = {
+        kind: 'bluff',
+        stage: state.stage,
+        origin: state.origin,
+        currentRound: state.currentRound,
+        totalRounds: state.totalRounds,
+        writeSeconds: state.writeSeconds,
+        phaseEndsAt: state.phaseEndsAt,
+        promptTitle: currentQ.promptTitle,
+        promptQuestion: currentQ.question,
+        submittedPlayerIds: Object.keys(state.submissions),
+        mySubmission: state.submissions[playerId] ?? null,
+        votingOptions:
+          state.stage === 'voting'
+            ? state.options.map((o) => ({
+                optionId: o.optionId,
+                text: o.text,
+                isMine: o.authorIds.includes(playerId)
+              }))
+            : [],
+        votedPlayerIds: Object.keys(state.votes),
+        myVoteOptionId: state.votes[playerId] ?? null,
+        scores: state.scores,
+        lastRoundSummary:
+          state.stage === 'round-result' || state.stage === 'finished'
+            ? state.lastRoundSummary
+            : null,
+        history: state.history
+      };
+
+      if (state.stage === 'finished') {
+        clientState.leaderboard = state.leaderboard;
+        clientState.bestBlufferIds = state.bestBlufferIds;
       }
 
-      default:
-        return { state };
-    }
-  },
+      return clientState;
+    },
 
-  projectState(state, playerId) {
-    const currentQ = state.questions[state.currentRound - 1] ?? FALLBACK_QUESTIONS[0]!;
+    extractRecordSummary(state, players) {
+      if (state.stage !== 'finished') {
+        return null;
+      }
 
-    const clientState: BluffClientState = {
-      kind: 'bluff',
-      stage: state.stage,
-      origin: state.origin,
-      currentRound: state.currentRound,
-      totalRounds: state.totalRounds,
-      writeSeconds: state.writeSeconds,
-      phaseEndsAt: state.phaseEndsAt,
-      promptTitle: currentQ.promptTitle,
-      promptQuestion: currentQ.question,
-      submittedPlayerIds: Object.keys(state.submissions),
-      mySubmission: state.submissions[playerId] ?? null,
-      votingOptions:
-        state.stage === 'voting'
-          ? state.options.map((o) => ({
-              optionId: o.optionId,
-              text: o.text,
-              isMine: o.authorIds.includes(playerId)
-            }))
-          : [],
-      votedPlayerIds: Object.keys(state.votes),
-      myVoteOptionId: state.votes[playerId] ?? null,
-      scores: state.scores,
-      lastRoundSummary:
-        state.stage === 'round-result' || state.stage === 'finished'
-          ? state.lastRoundSummary
-          : null,
-      history: state.history
-    };
+      const bestNames = state.bestBlufferIds
+        .map((id) => players.find((p) => p.id === id)?.name)
+        .filter((n): n is string => Boolean(n));
+      const topScore = state.leaderboard[0]?.score ?? 0;
 
-    if (state.stage === 'finished') {
-      clientState.leaderboard = state.leaderboard;
-      clientState.bestBlufferIds = state.bestBlufferIds;
-    }
+      const winnerSummary =
+        bestNames.length > 0 ? `${bestNames.join('、')} 夺魁（${topScore} 分）` : '全员完赛';
 
-    return clientState;
-  },
+      const firstTitle = state.history[0]?.promptTitle;
+      const topicSummary = firstTitle
+        ? `共 ${state.history.length} 轮脑洞题（含《${firstTitle}》）`
+        : `共 ${state.history.length} 轮脑洞题`;
 
-  extractRecordSummary(state, players) {
-    if (state.stage !== 'finished') {
-      return null;
-    }
+      const playerRows = players.map((p) => {
+        const score = state.scores[p.id] ?? 0;
+        const fooledCount = state.fooledCounts[p.id] ?? 0;
+        const isWinner = state.bestBlufferIds.includes(p.id);
+        return {
+          playerSeatId: p.id,
+          roleLabel: isWinner ? '最佳瞎掰王' : '编剧玩家',
+          score,
+          isWinner,
+          detail: { fooledCount }
+        };
+      });
 
-    const bestNames = state.bestBlufferIds
-      .map((id) => players.find((p) => p.id === id)?.name)
-      .filter((n): n is string => Boolean(n));
-    const topScore = state.leaderboard[0]?.score ?? 0;
-
-    const winnerSummary =
-      bestNames.length > 0 ? `${bestNames.join('、')} 夺魁（${topScore} 分）` : '全员完赛';
-
-    const firstTitle = state.history[0]?.promptTitle;
-    const topicSummary = firstTitle
-      ? `共 ${state.history.length} 轮脑洞题（含《${firstTitle}》）`
-      : `共 ${state.history.length} 轮脑洞题`;
-
-    const playerRows = players.map((p) => {
-      const score = state.scores[p.id] ?? 0;
-      const fooledCount = state.fooledCounts[p.id] ?? 0;
-      const isWinner = state.bestBlufferIds.includes(p.id);
       return {
-        playerSeatId: p.id,
-        roleLabel: isWinner ? '最佳瞎掰王' : '编剧玩家',
-        score,
-        isWinner,
-        detail: { fooledCount }
+        winnerSummary,
+        topicSummary,
+        result: {
+          totalRounds: state.totalRounds,
+          origin: state.origin,
+          bestBlufferIds: state.bestBlufferIds,
+          questions: state.history.map((h) => ({
+            round: h.round,
+            promptTitle: h.promptTitle,
+            question: h.question,
+            realAnswer: h.realAnswer
+          })),
+          leaderboard: state.leaderboard
+        },
+        players: playerRows
       };
-    });
-
-    return {
-      winnerSummary,
-      topicSummary,
-      result: {
-        totalRounds: state.totalRounds,
-        origin: state.origin,
-        bestBlufferIds: state.bestBlufferIds,
-        questions: state.history.map((h) => ({
-          round: h.round,
-          promptTitle: h.promptTitle,
-          question: h.question,
-          realAnswer: h.realAnswer
-        })),
-        leaderboard: state.leaderboard
-      },
-      players: playerRows
-    };
-  }
-};
+    }
+  };

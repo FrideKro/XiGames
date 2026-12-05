@@ -278,7 +278,10 @@ export function GameRecordsPage() {
                       <span className="truncate text-base">{rec.roomTitle}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                      <span className="inline-flex items-center gap-1" style={{ color: 'var(--accent-gold)' }}>
+                      <span
+                        className="inline-flex items-center gap-1"
+                        style={{ color: 'var(--accent-gold)' }}
+                      >
                         <Trophy className="h-3.5 w-3.5 shrink-0" />
                         {rec.winnerSummary}
                       </span>
@@ -288,7 +291,10 @@ export function GameRecordsPage() {
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div
+                    className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     <span className="inline-flex items-center gap-1">
                       <Users className="h-3.5 w-3.5" />
                       {rec.playerCount}人
@@ -330,7 +336,10 @@ export function GameRecordsPage() {
         )}
 
         {total > PAGE_SIZE && (
-          <div className="mt-4 flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
+          <div
+            className="mt-4 flex items-center justify-between text-xs"
+            style={{ color: 'var(--text-muted)' }}
+          >
             <span>
               第 {page + 1} / {totalPages} 页 · 共 {total} 条
             </span>
@@ -409,7 +418,10 @@ export function GameRecordsPage() {
               className="rounded-2xl border p-3.5 space-y-2"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
-              <div className="flex items-center gap-1.5 text-base" style={{ color: 'var(--accent-gold)' }}>
+              <div
+                className="flex items-center gap-1.5 text-base"
+                style={{ color: 'var(--accent-gold)' }}
+              >
                 <Trophy className="h-4 w-4 shrink-0" />
                 <span>{detail.winnerSummary}</span>
               </div>
@@ -420,7 +432,10 @@ export function GameRecordsPage() {
             </div>
 
             <div>
-              <div className="mb-2 text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              <div
+                className="mb-2 text-xs uppercase tracking-wider"
+                style={{ color: 'var(--text-muted)' }}
+              >
                 参与玩家明细 ({detail.players.length})
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 short-landscape:grid-cols-2">
@@ -442,7 +457,10 @@ export function GameRecordsPage() {
                           {p.isGuest && (
                             <span
                               className="rounded px-1.5 py-0.5 text-xs"
-                              style={{ background: 'var(--bg-surface)', color: 'var(--text-muted)' }}
+                              style={{
+                                background: 'var(--bg-surface)',
+                                color: 'var(--text-muted)'
+                              }}
                             >
                               游客
                             </span>
@@ -471,7 +489,10 @@ export function GameRecordsPage() {
             </div>
 
             {role === 'admin' && (
-              <div className="flex justify-end border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div
+                className="flex justify-end border-t pt-3"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
                 {confirmDeleteId !== detail.id ? (
                   <button
                     type="button"
@@ -517,8 +538,10 @@ function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
       <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
         {typeof r.winReason === 'string' && <div>结算说明：{r.winReason}</div>}
         <div>
-          平民词：<span style={{ color: 'var(--text-primary)' }}>{String(r.civilianWord ?? '')}</span> ·
-          卧底词：<span style={{ color: 'var(--text-primary)' }}>{String(r.undercoverWord ?? '')}</span> ·
+          平民词：
+          <span style={{ color: 'var(--text-primary)' }}>{String(r.civilianWord ?? '')}</span> ·
+          卧底词：
+          <span style={{ color: 'var(--text-primary)' }}>{String(r.undercoverWord ?? '')}</span> ·
           共 {String(r.rounds ?? 1)} 轮
         </div>
       </div>
@@ -655,8 +678,8 @@ function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
         </div>
         {clueSummary.slice(0, 4).map((item, idx) => (
           <div key={idx} className="truncate">
-            第{String(item.round ?? idx + 1)}轮 {item.team === 'red' ? '红队' : '蓝队'}「
-            {item.word}·{item.unlimited ? '∞' : String(item.count ?? 0)}」→{' '}
+            第{String(item.round ?? idx + 1)}轮 {item.team === 'red' ? '红队' : '蓝队'}「{item.word}
+            ·{item.unlimited ? '∞' : String(item.count ?? 0)}」→{' '}
             {(item.guesses ?? []).map((g) => g.word).join('、') || '未翻牌'}
           </div>
         ))}

@@ -1,13 +1,21 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { pickRandomAvatar, type AuthUserPublic, type UserRole, type UserStatus } from '@xigames/shared';
+import {
+  pickRandomAvatar,
+  type AuthUserPublic,
+  type UserRole,
+  type UserStatus
+} from '@xigames/shared';
 import type { AppDatabase } from './database.js';
 import { generateUserId } from '../utils/id.js';
 
 export const ROOT_ADMIN_USER_ID = 'usr_root_admin';
+const MAX_AVATAR_DATA_LENGTH = 48 * 1024;
+const AVATAR_DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 export interface UserRecord extends AuthUserPublic {
   passwordHash: string;
   tokenVersion: number;
+  avatarVersion: number;
 }
 
 interface UserRow {
@@ -15,6 +23,8 @@ interface UserRow {
   username: string;
   display_name: string;
   avatar: string;
+  avatar_data: string | null;
+  avatar_version: number;
   password_hash: string;
   role: string;
   status: string;
@@ -31,6 +41,9 @@ export function hashPassword(password: string): string {
   const derived = scryptSync(password, salt, 64).toString('hex');
   return `scrypt$${salt}$${derived}`;
 }
+
+// 启动时生成一次假哈希，供不存在账号执行等价 scrypt 比对以抹平耗时差、防止用户名枚举
+export const DUMMY_PASSWORD_HASH = hashPassword(randomBytes(16).toString('hex'));
 
 export function verifyPasswordHash(password: string, storedHash: string): boolean {
   const parts = storedHash.split('$');
@@ -60,6 +73,7 @@ function rowToRecord(row: UserRow): UserRecord {
     username: row.username,
     displayName: row.display_name,
     avatar: row.avatar,
+    avatarVersion: row.avatar_version ?? 0,
     passwordHash: row.password_hash,
     role: row.role === 'admin' ? 'admin' : 'user',
     status: row.status === 'disabled' ? 'disabled' : 'active',
@@ -76,6 +90,7 @@ export function toPublicUser(user: UserRecord): AuthUserPublic {
     username: user.username,
     displayName: user.displayName,
     avatar: user.avatar,
+    avatarVersion: user.avatarVersion,
     role: user.role,
     status: user.status,
     createdAt: user.createdAt,
@@ -91,6 +106,7 @@ export class UserRepo {
   private readonly insertStmt: PreparedStmt;
   private readonly updateRootAdminStmt: PreparedStmt;
   private readonly updateProfileStmt: PreparedStmt;
+  private readonly updateAvatarDataStmt: PreparedStmt;
   private readonly adminUpdateStmt: PreparedStmt;
   private readonly updatePasswordStmt: PreparedStmt;
   private readonly touchLoginStmt: PreparedStmt;
@@ -116,6 +132,11 @@ export class UserRepo {
     this.updateProfileStmt = db.prepare(`
       UPDATE users
       SET display_name = ?, avatar = ?, updated_at = ?
+      WHERE id = ?
+    `);
+    this.updateAvatarDataStmt = db.prepare(`
+      UPDATE users
+      SET avatar_data = ?, avatar_version = avatar_version + 1, updated_at = ?
       WHERE id = ?
     `);
     this.adminUpdateStmt = db.prepare(`
@@ -254,8 +275,16 @@ export class UserRepo {
 
   updateSelfProfile(
     userId: string,
-    patch: { displayName?: string; avatar?: string; currentPassword?: string; newPassword?: string }
-  ): { ok: true; user: UserRecord; passwordChanged: boolean } | { ok: false; error: string; code: string } {
+    patch: {
+      displayName?: string;
+      avatar?: string;
+      avatarData?: string | null;
+      currentPassword?: string;
+      newPassword?: string;
+    }
+  ):
+    | { ok: true; user: UserRecord; passwordChanged: boolean }
+    | { ok: false; error: string; code: string } {
     const existing = this.findById(userId);
     if (!existing) {
       return { ok: false, error: '用户不存在', code: 'USER_NOT_FOUND' };
@@ -273,6 +302,19 @@ export class UserRepo {
         ? patch.avatar.trim().slice(0, 8)
         : existing.avatar;
 
+    if (patch.avatarData !== undefined && patch.avatarData !== null) {
+      if (
+        patch.avatarData.length > MAX_AVATAR_DATA_LENGTH ||
+        !AVATAR_DATA_URL_RE.test(patch.avatarData)
+      ) {
+        return {
+          ok: false,
+          error: '头像图片格式无效或体积过大',
+          code: 'INVALID_AVATAR_DATA'
+        };
+      }
+    }
+
     let passwordChanged = false;
     const now = Date.now();
 
@@ -284,7 +326,10 @@ export class UserRepo {
           code: 'ROOT_ADMIN_PASSWORD_LOCKED'
         };
       }
-      if (!patch.currentPassword || !verifyPasswordHash(patch.currentPassword, existing.passwordHash)) {
+      if (
+        !patch.currentPassword ||
+        !verifyPasswordHash(patch.currentPassword, existing.passwordHash)
+      ) {
         return { ok: false, error: '原密码校验失败', code: 'WRONG_PASSWORD' };
       }
       if (patch.newPassword.length < 6 || patch.newPassword.length > 128) {
@@ -295,11 +340,38 @@ export class UserRepo {
     }
 
     this.updateProfileStmt.run(nextDisplayName, nextAvatar, now, userId);
+    if (patch.avatarData !== undefined) {
+      this.updateAvatarDataStmt.run(patch.avatarData, now, userId);
+    }
     return {
       ok: true,
       user: this.findById(userId)!,
       passwordChanged
     };
+  }
+
+  getAvatarsByIds(ids: string[]): Record<string, { version: number; data: string | null }> {
+    const cleanIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean))).slice(0, 50);
+    if (cleanIds.length === 0) {
+      return {};
+    }
+    const placeholders = cleanIds.map(() => '?').join(', ');
+    const rows = this.database.db
+      .prepare(`SELECT id, avatar_version, avatar_data FROM users WHERE id IN (${placeholders})`)
+      .all(...cleanIds) as Array<{
+      id: string;
+      avatar_version: number;
+      avatar_data: string | null;
+    }>;
+
+    const result: Record<string, { version: number; data: string | null }> = {};
+    for (const row of rows) {
+      result[row.id] = {
+        version: row.avatar_version ?? 0,
+        data: row.avatar_data ?? null
+      };
+    }
+    return result;
   }
 
   adminUpdateUser(
@@ -349,8 +421,7 @@ export class UserRepo {
     const nextStatus: UserStatus = patch.status ?? existing.status;
 
     const shouldBumpVersion =
-      (nextStatus === 'disabled' && existing.status !== 'disabled') ||
-      nextRole !== existing.role;
+      (nextStatus === 'disabled' && existing.status !== 'disabled') || nextRole !== existing.role;
     const nextTokenVersion = shouldBumpVersion ? existing.tokenVersion + 1 : existing.tokenVersion;
     const now = Date.now();
 

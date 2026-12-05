@@ -58,9 +58,7 @@ export function UndercoverView({
   const playerMap = new Map(players.map((p) => [p.id, p]));
   const originInfo = wordOriginBadge(state.wordOrigin);
   const OriginIcon = originInfo.icon;
-  const currentSpeaker = state.currentSpeakerId
-    ? playerMap.get(state.currentSpeakerId)
-    : undefined;
+  const currentSpeaker = state.currentSpeakerId ? playerMap.get(state.currentSpeakerId) : undefined;
 
   const isPkRound = Boolean(state.pkCandidates && state.pkCandidates.length >= 2);
   const candidatePool = isPkRound ? state.pkCandidates! : state.alivePlayerIds;
@@ -129,250 +127,270 @@ export function UndercoverView({
           </div>
 
           <div className="min-w-0 space-y-4">
-      {/* 阶段 1：轮流发言 */}
-      {state.stage === 'speaking' && (
-        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Mic className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
-              <span className="text-base">轮流描述阶段</span>
-            </div>
-            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              剩余 {state.alivePlayerIds.length} 人存活
-            </span>
-          </div>
-
-          <div
-            className="rounded-2xl border p-3.5"
-            style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
-          >
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              当前请这位玩家用一句话描述自己的词（不能包含词里的字）
-            </div>
-            <div className="mt-1.5 flex items-center gap-2 text-lg">
-              <span>{currentSpeaker?.avatar ?? '🎙️'}</span>
-              <span style={{ color: 'var(--accent-gold)' }}>
-                {currentSpeaker?.name ?? '待指定'}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {state.speakerOrder.map((pid) => {
-              const p = playerMap.get(pid);
-              const isCurrent = pid === state.currentSpeakerId;
-              return (
-                <span
-                  key={pid}
-                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
-                  style={{
-                    borderColor: isCurrent ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                    background: isCurrent
-                      ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
-                      : 'var(--bg-elevated)',
-                    color: isCurrent ? 'var(--accent-primary)' : 'var(--text-muted)'
-                  }}
-                >
-                  <span>{p?.avatar}</span>
-                  <span>{p?.name}</span>
-                </span>
-              );
-            })}
-          </div>
-
-          {isAdmin ? (
-            <div className="grid grid-cols-1 xs:grid-cols-2 gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => onAction('next-speaker')}
-                className="min-h-11 short-landscape:min-h-10 rounded-xl border py-2.5 text-sm transition active:scale-98"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-              >
-                下一位发言
-              </button>
-              <button
-                type="button"
-                onClick={() => onAction('start-voting')}
-                className="flex min-h-11 short-landscape:min-h-10 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm transition active:scale-98"
-                style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
-              >
-                <Vote className="h-3.5 w-3.5" />
-                <span>发言完毕 · 发起投票</span>
-              </button>
-            </div>
-          ) : (
-            <div className="text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-              全部玩家描述完毕后，由房主开启同步投票
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 阶段 2：同步投票 / PK 投票 */}
-      {state.stage === 'voting' && (
-        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {isPkRound ? (
-                <Swords className="h-4 w-4" style={{ color: 'var(--accent-secondary)' }} />
-              ) : (
-                <Vote className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
-              )}
-              <span className="text-base">
-                {isPkRound ? '平票 PK 投票' : `第 ${state.round} 轮投票指认`}
-              </span>
-            </div>
-            <span className="font-mono text-xs" style={{ color: 'var(--accent-gold)' }}>
-              已投 {state.votedPlayerIds.length}/{eligibleVoterCount}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 xs:grid-cols-3 short-landscape:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {candidatePool.map((cid) => {
-              const candidate = playerMap.get(cid);
-              const isSelf = cid === selfPlayerId;
-              const isPicked = state.myVoteTargetId === cid;
-              const disabled = !state.isSelfAlive || isSelf;
-
-              return (
-                <button
-                  key={cid}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onAction('submit-vote', { targetPlayerId: cid })}
-                  className="relative flex min-h-24 short-landscape:min-h-20 flex-col items-center justify-center rounded-2xl border p-3 transition active:scale-96 disabled:opacity-45"
-                  style={{
-                    borderColor: isPicked ? 'var(--accent-secondary)' : 'var(--border-subtle)',
-                    background: isPicked
-                      ? 'color-mix(in srgb, var(--accent-secondary) 16%, var(--bg-elevated))'
-                      : 'var(--bg-elevated)'
-                  }}
-                >
-                  {isPicked && (
-                    <span
-                      className="absolute right-2 top-2 rounded-full p-0.5"
-                      style={{ background: 'var(--accent-secondary)', color: 'var(--text-on-danger)' }}
-                    >
-                      <Check className="h-3 w-3" />
-                    </span>
-                  )}
-                  <span className="text-2xl">{candidate?.avatar ?? '🎭'}</span>
-                  <span className="mt-1 truncate text-sm">{candidate?.name}</span>
-                  <span className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {isSelf ? '不能投自己' : isPicked ? '已投此人' : '点击投票'}
+            {/* 阶段 1：轮流发言 */}
+            {state.stage === 'speaking' && (
+              <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Mic className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+                    <span className="text-base">轮流描述阶段</span>
+                  </div>
+                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    剩余 {state.alivePlayerIds.length} 人存活
                   </span>
-                </button>
-              );
-            })}
-          </div>
+                </div>
 
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => onAction('finalize-voting')}
-              className="min-h-11 short-landscape:min-h-10 w-full rounded-xl border py-2.5 text-sm transition active:scale-98"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-            >
-              立即结算当前票数（跳过未投票/掉线玩家）
-            </button>
-          )}
-        </div>
-      )}
+                <div
+                  className="rounded-2xl border p-3.5"
+                  style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
+                >
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    当前请这位玩家用一句话描述自己的词（不能包含词里的字）
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-2 text-lg">
+                    <span>{currentSpeaker?.avatar ?? '🎙️'}</span>
+                    <span style={{ color: 'var(--accent-gold)' }}>
+                      {currentSpeaker?.name ?? '待指定'}
+                    </span>
+                  </div>
+                </div>
 
-      {/* 阶段 3：单轮投票结算结果 */}
-      {state.stage === 'vote-result' && state.lastRoundResult && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3"
-        >
-          <RoundSummaryBlock result={state.lastRoundResult} playerMap={playerMap} />
+                <div className="flex flex-wrap gap-1.5">
+                  {state.speakerOrder.map((pid) => {
+                    const p = playerMap.get(pid);
+                    const isCurrent = pid === state.currentSpeakerId;
+                    return (
+                      <span
+                        key={pid}
+                        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
+                        style={{
+                          borderColor: isCurrent ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                          background: isCurrent
+                            ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
+                            : 'var(--bg-elevated)',
+                          color: isCurrent ? 'var(--accent-primary)' : 'var(--text-muted)'
+                        }}
+                      >
+                        <span>{p?.avatar}</span>
+                        <span>{p?.name}</span>
+                      </span>
+                    );
+                  })}
+                </div>
 
-          {isAdmin ? (
-            state.pkCandidates && state.pkCandidates.length >= 2 ? (
-              <button
-                type="button"
-                onClick={() => onAction('start-pk-voting')}
-                className="flex min-h-11 short-landscape:min-h-10 w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm transition active:scale-98"
-                style={{ background: 'var(--accent-secondary)', color: 'var(--text-on-danger)' }}
+                {isAdmin ? (
+                  <div className="grid grid-cols-1 xs:grid-cols-2 gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onAction('next-speaker')}
+                      className="min-h-11 short-landscape:min-h-10 rounded-xl border py-2.5 text-sm transition active:scale-98"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
+                    >
+                      下一位发言
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onAction('start-voting')}
+                      className="flex min-h-11 short-landscape:min-h-10 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm transition active:scale-98"
+                      style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+                    >
+                      <Vote className="h-3.5 w-3.5" />
+                      <span>发言完毕 · 发起投票</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+                    全部玩家描述完毕后，由房主开启同步投票
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 阶段 2：同步投票 / PK 投票 */}
+            {state.stage === 'voting' && (
+              <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    {isPkRound ? (
+                      <Swords className="h-4 w-4" style={{ color: 'var(--accent-secondary)' }} />
+                    ) : (
+                      <Vote className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+                    )}
+                    <span className="text-base">
+                      {isPkRound ? '平票 PK 投票' : `第 ${state.round} 轮投票指认`}
+                    </span>
+                  </div>
+                  <span className="font-mono text-xs" style={{ color: 'var(--accent-gold)' }}>
+                    已投 {state.votedPlayerIds.length}/{eligibleVoterCount}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 xs:grid-cols-3 short-landscape:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {candidatePool.map((cid) => {
+                    const candidate = playerMap.get(cid);
+                    const isSelf = cid === selfPlayerId;
+                    const isPicked = state.myVoteTargetId === cid;
+                    const disabled = !state.isSelfAlive || isSelf;
+
+                    return (
+                      <button
+                        key={cid}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => onAction('submit-vote', { targetPlayerId: cid })}
+                        className="relative flex min-h-24 short-landscape:min-h-20 flex-col items-center justify-center rounded-2xl border p-3 transition active:scale-96 disabled:opacity-45"
+                        style={{
+                          borderColor: isPicked
+                            ? 'var(--accent-secondary)'
+                            : 'var(--border-subtle)',
+                          background: isPicked
+                            ? 'color-mix(in srgb, var(--accent-secondary) 16%, var(--bg-elevated))'
+                            : 'var(--bg-elevated)'
+                        }}
+                      >
+                        {isPicked && (
+                          <span
+                            className="absolute right-2 top-2 rounded-full p-0.5"
+                            style={{
+                              background: 'var(--accent-secondary)',
+                              color: 'var(--text-on-danger)'
+                            }}
+                          >
+                            <Check className="h-3 w-3" />
+                          </span>
+                        )}
+                        <span className="text-2xl">{candidate?.avatar ?? '🎭'}</span>
+                        <span className="mt-1 truncate text-sm">{candidate?.name}</span>
+                        <span className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                          {isSelf ? '不能投自己' : isPicked ? '已投此人' : '点击投票'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => onAction('finalize-voting')}
+                    className="min-h-11 short-landscape:min-h-10 w-full rounded-xl border py-2.5 text-sm transition active:scale-98"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    立即结算当前票数（跳过未投票/掉线玩家）
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* 阶段 3：单轮投票结算结果 */}
+            {state.stage === 'vote-result' && state.lastRoundResult && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3"
               >
-                <Swords className="h-4 w-4" />
-                <span>开启平票 PK 投票</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onAction('next-round')}
-                className="flex min-h-11 short-landscape:min-h-10 w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm transition active:scale-98"
-                style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
-              >
-                <Play className="h-4 w-4" />
-                <span>进入第 {state.round + 1} 轮发言</span>
-              </button>
-            )
-          ) : (
-            <div className="text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-              等待房主进入下一环节...
-            </div>
-          )}
-        </motion.div>
-      )}
+                <RoundSummaryBlock result={state.lastRoundResult} playerMap={playerMap} />
 
-      {/* 阶段 4：白板猜词翻盘 */}
-      {state.stage === 'blank-guess' && (
-        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
-          <div className="text-center">
-            <div className="text-xs uppercase tracking-widest" style={{ color: 'var(--accent-gold)' }}>
-              白板绝地翻盘机会
-            </div>
-            <h3 className="mt-1 text-lg">
-              {playerMap.get(state.pendingBlankPlayerId ?? '')?.name ?? '白板'} 被投出！
-            </h3>
-            <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
-              若能准确说出平民词，白板将直接逆转获胜！
-            </p>
-          </div>
+                {isAdmin ? (
+                  state.pkCandidates && state.pkCandidates.length >= 2 ? (
+                    <button
+                      type="button"
+                      onClick={() => onAction('start-pk-voting')}
+                      className="flex min-h-11 short-landscape:min-h-10 w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm transition active:scale-98"
+                      style={{
+                        background: 'var(--accent-secondary)',
+                        color: 'var(--text-on-danger)'
+                      }}
+                    >
+                      <Swords className="h-4 w-4" />
+                      <span>开启平票 PK 投票</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onAction('next-round')}
+                      className="flex min-h-11 short-landscape:min-h-10 w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm transition active:scale-98"
+                      style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+                    >
+                      <Play className="h-4 w-4" />
+                      <span>进入第 {state.round + 1} 轮发言</span>
+                    </button>
+                  )
+                ) : (
+                  <div className="text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+                    等待房主进入下一环节...
+                  </div>
+                )}
+              </motion.div>
+            )}
 
-          {state.isSelfBlankGuessing ? (
-            <form onSubmit={handleBlankSubmit} className="space-y-3">
-              <input
-                type="text"
-                required
-                maxLength={24}
-                value={blankGuessInput}
-                onChange={(e) => setBlankGuessInput(e.target.value)}
-                placeholder="输入你猜的平民词（例如：火锅）"
-                className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-4 py-3 text-sm"
-              />
-              <button
-                type="submit"
-                className="min-h-11 short-landscape:min-h-10 w-full rounded-xl py-3 text-sm transition active:scale-98"
-                style={{ background: 'var(--accent-gold)', color: 'var(--text-on-gold)' }}
-              >
-                提交猜词冲击翻盘！
-              </button>
-            </form>
-          ) : (
-            <div
-              className="rounded-2xl border border-dashed p-4 text-center text-sm"
-              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
-            >
-              正在等待白板玩家输入猜测的平民词...
-            </div>
-          )}
+            {/* 阶段 4：白板猜词翻盘 */}
+            {state.stage === 'blank-guess' && (
+              <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
+                <div className="text-center">
+                  <div
+                    className="text-xs uppercase tracking-widest"
+                    style={{ color: 'var(--accent-gold)' }}
+                  >
+                    白板绝地翻盘机会
+                  </div>
+                  <h3 className="mt-1 text-lg">
+                    {playerMap.get(state.pendingBlankPlayerId ?? '')?.name ?? '白板'} 被投出！
+                  </h3>
+                  <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
+                    若能准确说出平民词，白板将直接逆转获胜！
+                  </p>
+                </div>
 
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => onAction('skip-blank-guess')}
-              className="min-h-11 short-landscape:min-h-10 w-full rounded-xl border py-2 text-xs transition active:scale-98"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-            >
-              跳过猜词环节
-            </button>
-          )}
-        </div>
-      )}
+                {state.isSelfBlankGuessing ? (
+                  <form onSubmit={handleBlankSubmit} className="space-y-3">
+                    <input
+                      type="text"
+                      required
+                      maxLength={24}
+                      value={blankGuessInput}
+                      onChange={(e) => setBlankGuessInput(e.target.value)}
+                      placeholder="输入你猜的平民词（例如：火锅）"
+                      className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-4 py-3 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-11 short-landscape:min-h-10 w-full rounded-xl py-3 text-sm transition active:scale-98"
+                      style={{ background: 'var(--accent-gold)', color: 'var(--text-on-gold)' }}
+                    >
+                      提交猜词冲击翻盘！
+                    </button>
+                  </form>
+                ) : (
+                  <div
+                    className="rounded-2xl border border-dashed p-4 text-center text-sm"
+                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                  >
+                    正在等待白板玩家输入猜测的平民词...
+                  </div>
+                )}
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => onAction('skip-blank-guess')}
+                    className="min-h-11 short-landscape:min-h-10 w-full rounded-xl border py-2 text-xs transition active:scale-98"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    跳过猜词环节
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -386,7 +404,10 @@ export function UndercoverView({
         >
           <div className="text-center">
             <Award className="mx-auto mb-2 h-10 w-10" style={{ color: 'var(--accent-gold)' }} />
-            <div className="text-xs uppercase tracking-widest" style={{ color: 'var(--accent-primary)' }}>
+            <div
+              className="text-xs uppercase tracking-widest"
+              style={{ color: 'var(--accent-primary)' }}
+            >
               本局游戏结束
             </div>
             <h2 className="mt-1 text-xl">{state.revealedSummary.winReason}</h2>
@@ -429,7 +450,10 @@ export function UndercoverView({
                   <div
                     key={p.id}
                     className="flex items-center justify-between rounded-xl border px-3 py-2 text-sm"
-                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
                   >
                     <span className="truncate">
                       {p.avatar} {p.name}
@@ -463,7 +487,11 @@ export function UndercoverView({
                 style={{ color: 'var(--text-muted)' }}
               >
                 <span>查看每轮投票记录 ({state.history.length} 轮)</span>
-                {showHistory ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                {showHistory ? (
+                  <ChevronUp className="h-4 w-4" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" />
+                )}
               </button>
               {showHistory && (
                 <div className="mt-3 space-y-2.5">
@@ -471,7 +499,10 @@ export function UndercoverView({
                     <div
                       key={idx}
                       className="rounded-xl border p-3"
-                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
                     >
                       <RoundSummaryBlock result={item} playerMap={playerMap} compact />
                     </div>
@@ -500,8 +531,7 @@ export function UndercoverView({
 
 function RoundSummaryBlock({
   result,
-  playerMap,
-  compact = false
+  playerMap
 }: {
   result: NonNullable<UndercoverClientState['lastRoundResult']>;
   playerMap: Map<string, RoomPublicSnapshot['players'][number]>;

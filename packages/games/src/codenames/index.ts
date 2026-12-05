@@ -1,10 +1,4 @@
-import type {
-  GameConfigField,
-  GameMeta,
-  GameModule,
-  GamePlayerSeed,
-  GameRecordSummaryDraft
-} from '@xigames/shared';
+import type { GameModule, GamePlayerSeed, GameRecordSummaryDraft } from '@xigames/shared';
 import { z } from 'zod';
 
 export const CODENAMES_THEME_PRESETS = [
@@ -215,12 +209,36 @@ export type CodenamesAction =
     };
 
 const FALLBACK_BOARD_WORDS = [
-  '苹果', '火箭', '长城', '咖啡', '钢琴',
-  '熊猫', '月亮', '地铁', '火锅', '医生',
-  '玫瑰', '沙漠', '侦探', '台风', '相机',
-  '图书馆', '皇冠', '彩虹', '帆船', '密码',
-  '太阳', '冰山', '骑士', '灯塔', '耳机',
-  '蝴蝶', '极光', '地图', '吉他', '火车'
+  '苹果',
+  '火箭',
+  '长城',
+  '咖啡',
+  '钢琴',
+  '熊猫',
+  '月亮',
+  '地铁',
+  '火锅',
+  '医生',
+  '玫瑰',
+  '沙漠',
+  '侦探',
+  '台风',
+  '相机',
+  '图书馆',
+  '皇冠',
+  '彩虹',
+  '帆船',
+  '密码',
+  '太阳',
+  '冰山',
+  '骑士',
+  '灯塔',
+  '耳机',
+  '蝴蝶',
+  '极光',
+  '地图',
+  '吉他',
+  '火车'
 ] as const;
 
 function shuffleArray<T>(list: readonly T[]): T[] {
@@ -420,9 +438,7 @@ function commitClueState(
     return { ok: false, error: '关联词数须在 1 到 9 之间，或选择 0 / ∞' };
   }
 
-  const guessesRemaining = unlimited
-    ? null
-    : count + (state.config.allowExtraGuess ? 1 : 0);
+  const guessesRemaining = unlimited ? null : count + (state.config.allowExtraGuess ? 1 : 0);
 
   const nextClueRecord: CodenamesClueRecord = {
     id: state.clueHistory.length + 1,
@@ -608,8 +624,7 @@ export const codenamesModule: GameModule<
     }));
 
     const { teams, spymasters } = assignBalancedTeams(players, startingTeam);
-    const initialStage: CodenamesStage =
-      parsedConfig.teamAssignMode === 'auto' ? 'clue' : 'setup';
+    const initialStage: CodenamesStage = parsedConfig.teamAssignMode === 'auto' ? 'clue' : 'setup';
 
     const parsedThemes = parseCodenamesThemes(parsedConfig.theme);
     const themeLabel =
@@ -809,7 +824,10 @@ export const codenamesModule: GameModule<
       if (playerId !== currentSpymaster) {
         return {
           state,
-          toast: { level: 'warn', message: `当前轮到${getTeamLabel(state.currentTeam)}队长给出线索` }
+          toast: {
+            level: 'warn',
+            message: `当前轮到${getTeamLabel(state.currentTeam)}队长给出线索`
+          }
         };
       }
 
@@ -1116,7 +1134,10 @@ export const codenamesModule: GameModule<
       if (!isActiveOperative && !isAdmin) {
         return {
           state,
-          toast: { level: 'warn', message: `仅${getTeamLabel(state.currentTeam)}队员或房主可结束回合` }
+          toast: {
+            level: 'warn',
+            message: `仅${getTeamLabel(state.currentTeam)}队员或房主可结束回合`
+          }
         };
       }
       const nextTeam = getOtherTeam(state.currentTeam);
@@ -1157,8 +1178,7 @@ export const codenamesModule: GameModule<
 
   projectState(state, playerId) {
     const selfTeam = state.teams[playerId] ?? null;
-    const isSpymaster =
-      state.spymasters.red === playerId || state.spymasters.blue === playerId;
+    const isSpymaster = state.spymasters.red === playerId || state.spymasters.blue === playerId;
     const selfRole: CodenamesPlayerRole = isSpymaster
       ? 'spymaster'
       : selfTeam

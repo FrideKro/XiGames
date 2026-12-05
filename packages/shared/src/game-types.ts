@@ -122,5 +122,8 @@ export interface GameModule<
     context: GamePlayerSeed extends never ? never : GameActionContext
   ) => GameReduceResult<TState>;
   projectState: (state: TState, playerId: string) => TClientState;
-  extractRecordSummary?: (state: TState, players: GamePlayerSeed[]) => GameRecordSummaryDraft | null;
+  extractRecordSummary?: (
+    state: TState,
+    players: GamePlayerSeed[]
+  ) => GameRecordSummaryDraft | null;
 }

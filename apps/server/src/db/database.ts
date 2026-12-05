@@ -171,11 +171,19 @@ export class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_grp_user_record ON game_record_players(user_id, record_id);
     `);
 
+    const userCols = this.db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+    const userColSet = new Set(userCols.map((c) => c.name));
+    if (!userColSet.has('avatar_data')) {
+      this.db.exec('ALTER TABLE users ADD COLUMN avatar_data TEXT;');
+    }
+    if (!userColSet.has('avatar_version')) {
+      this.db.exec('ALTER TABLE users ADD COLUMN avatar_version INTEGER NOT NULL DEFAULT 0;');
+    }
+
     const versionRow = this.db.prepare('PRAGMA user_version').get() as
-      | { user_version: number }
-      | undefined;
-    if ((versionRow?.user_version ?? 0) < 1) {
-      this.db.exec('PRAGMA user_version = 1;');
+      { user_version: number } | undefined;
+    if ((versionRow?.user_version ?? 0) < 2) {
+      this.db.exec('PRAGMA user_version = 2;');
     }
   }
 

@@ -11,11 +11,17 @@ export interface AuthUserPublic {
   username: string;
   displayName: string;
   avatar: string;
+  avatarVersion?: number;
   role: UserRole;
   status: UserStatus;
   createdAt: number;
   updatedAt: number;
   lastLoginAt: number | null;
+}
+
+export interface UserAvatarsBatchResponse {
+  ok: true;
+  avatars: Record<string, { version: number; data: string | null }>;
 }
 
 export interface PlayerPublic {

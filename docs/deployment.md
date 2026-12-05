@@ -67,6 +67,16 @@ sqlite3 ./data/xigames.sqlite ".backup './data/xigames.sqlite.bak.$(date +%F)'"
 docker compose stop xigames && cp ./data/xigames.sqlite ./data/xigames.sqlite.bak.$(date +%F) && docker compose start xigames
 ```
 
+### GHCR 镜像发布与自动回滚部署（CI/CD）
+
+除源码构建外，推送 `v*` tag 后 GitHub Actions 会构建并推送镜像至 `ghcr.io/<owner>/<repo>`，可通过 [`scripts/deploy-prod.sh`](../scripts/deploy-prod.sh) 或手动触发工作流 [`.github/workflows/deploy.yaml`](../.github/workflows/deploy.yaml) 执行安全上线：
+
+- **自动健康检查与失败回滚**：升级前记录旧容器的不可变镜像 ID；`docker compose up -d xigames` 或健康检查失败时，自动打 `rollback-<时间戳>` 标签回滚至旧镜像，部署成功后仅保留最近 3 个回滚镜像
+- **前置检查**：脚本会前置校验 `.env` 中存在非空的 `ADMIN_PASSWORD` 与 `ADMIN_SESSION_SECRET`，避免容器启动后才报错
+- **手动触发 `Deploy Prod` 所需仓库 Secrets**：
+  - `PROD_HOST`、`PROD_SSH_PRIVATE_KEY`、`PROD_SSH_HOST_KEY`（必填，严格校验主机指纹）
+  - `PROD_SSH_USER`（可选，默认 `root`）、`PROD_SSH_PORT`（可选，默认 `22`）、`PROD_COMPOSE_DIR`（可选，默认 `/opt/xigames`）
+
 ---
 
 ## 3. 反向代理配置（必须开启 HTTPS 与 WebSocket）

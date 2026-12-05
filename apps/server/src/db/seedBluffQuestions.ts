@@ -175,13 +175,7 @@ export function seedBluffQuestions(database: AppDatabase): number {
   const now = Date.now();
   let inserted = 0;
   for (const item of BUILTIN_BLUFF_QUESTIONS) {
-    const res = stmt.run(
-      item.promptTitle,
-      item.question,
-      item.realAnswer,
-      item.questionType,
-      now
-    );
+    const res = stmt.run(item.promptTitle, item.question, item.realAnswer, item.questionType, now);
     inserted += Number(res.changes ?? 0);
   }
   return inserted;

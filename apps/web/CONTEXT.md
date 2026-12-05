@@ -41,8 +41,10 @@ apps/web/src/
 | `SecretCard` | [src/components/SecretCard.tsx](src/components/SecretCard.tsx) | 加密遮罩底牌（移动端长按查看、松手隐藏） |
 | `DynamicConfigForm` | [src/components/DynamicConfigForm.tsx](src/components/DynamicConfigForm.tsx) | 按 `GameConfigField[]` 渲染游戏配置表单 |
 | `GamePicker` | [src/components/GamePicker.tsx](src/components/GamePicker.tsx) | 分类筛选与游戏卡片选择器 |
-| `ModalSheet` | [src/components/ModalSheet.tsx](src/components/ModalSheet.tsx) | 响应式弹窗容器（竖屏底部抽屉、横屏与桌面端居中弹层） |
-| `QrInviteModal` | [src/components/QrInviteModal.tsx](src/components/QrInviteModal.tsx) | 邀请短链复制与二维码弹窗 |
+| `ModalSheet` | [src/components/ModalSheet.tsx](src/components/ModalSheet.tsx) | 响应式弹窗容器（竖屏底部抽屉、横屏与桌面端居中弹层，集成引用计数滚动锁与焦点陷阱） |
+| `CopyFallbackModal` | [src/components/CopyFallbackModal.tsx](src/components/CopyFallbackModal.tsx) | 微信/HTTP 环境自动复制失败时的长按手动复制兜底弹层 |
+| `UserAvatar` | [src/components/UserAvatar.tsx](src/components/UserAvatar.tsx) | 用户头像展示组件（支持自定义 JPEG 头像与表情兜底） |
+| `QrInviteModal` | [src/components/QrInviteModal.tsx](src/components/QrInviteModal.tsx) | 邀请短链复制（带兜底弹窗）与二维码弹窗 |
 | `ThemeSwitcher` | [src/components/ThemeSwitcher.tsx](src/components/ThemeSwitcher.tsx) | 双主题切换控件（窄屏支持紧凑模式） |
 | `StealthLoginView` | [src/components/StealthLoginView.tsx](src/components/StealthLoginView.tsx) | 隐藏站点模式下的极简无信息登录界面 |
 | `FingerChooserPanel` | [src/components/FingerChooserPanel.tsx](src/components/FingerChooserPanel.tsx) | 多指触摸抽签面板（聚会工具箱使用） |
@@ -67,6 +69,7 @@ apps/web/src/
 - HTTP 请求：[src/lib/api.ts](src/lib/api.ts)（`api` 对象与 `requestJson`）
 - 实时连接：[src/lib/socket.ts](src/lib/socket.ts)（`createRoomSocket`、`emitAck`）
 - 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（主题、昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID）
+- 头像与交互工具：[src/lib/avatarImage.ts](src/lib/avatarImage.ts)、[src/lib/avatarCache.ts](src/lib/avatarCache.ts)、[src/lib/clipboard.ts](src/lib/clipboard.ts)、[src/lib/useBodyScrollLock.ts](src/lib/useBodyScrollLock.ts)、[src/lib/useFocusTrap.ts](src/lib/useFocusTrap.ts)
 - 主题 Store：[src/stores/themeStore.ts](src/stores/themeStore.ts)（同步 `document.documentElement[data-theme]`）
 - 站点 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态与 `hideSite` 状态）
 - 样式与构建：[src/styles/themes.css](src/styles/themes.css)、[src/styles/index.css](src/styles/index.css)、[vite.config.ts](vite.config.ts)、[public/manifest.webmanifest](public/manifest.webmanifest)

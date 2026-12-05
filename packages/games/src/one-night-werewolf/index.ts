@@ -1,4 +1,4 @@
-import type { GameConfigField, GameMeta, GameModule, GamePlayerSeed } from '@xigames/shared';
+import type { GameConfigField, GameModule, GamePlayerSeed } from '@xigames/shared';
 import { z } from 'zod';
 
 export type OnuwRole =
@@ -15,25 +15,13 @@ export type OnuwRole =
   | 'villager';
 
 export type OnuwNightStepRole =
-  | 'werewolf'
-  | 'minion'
-  | 'mason'
-  | 'seer'
-  | 'robber'
-  | 'troublemaker'
-  | 'drunk'
-  | 'insomniac';
+  'werewolf' | 'minion' | 'mason' | 'seer' | 'robber' | 'troublemaker' | 'drunk' | 'insomniac';
 
 export type OnuwTeam = 'village' | 'werewolf' | 'tanner';
 
 export type OnuwPreset = 'classic' | 'chaos' | 'mindgame';
 
-export type OnuwStage =
-  | 'role-reveal'
-  | 'night'
-  | 'discussion'
-  | 'voting'
-  | 'finished';
+export type OnuwStage = 'role-reveal' | 'night' | 'discussion' | 'voting' | 'finished';
 
 export interface OnuwRoleMeta {
   id: OnuwRole;
@@ -83,7 +71,8 @@ export const ONUW_ROLE_META: Record<OnuwRole, OnuwRoleMeta> = {
     name: '爪牙',
     team: 'werewolf',
     wakeOrder: 2,
-    summary: '属于狼人阵营，夜晚知道谁是狼人（狼人不知道你是爪牙）；若自身被投出局且狼人全活，狼队依然获胜',
+    summary:
+      '属于狼人阵营，夜晚知道谁是狼人（狼人不知道你是爪牙）；若自身被投出局且狼人全活，狼队依然获胜',
     nightPrompt: '查看场上哪些玩家持有初始狼人身份'
   },
   mason: {
@@ -291,7 +280,10 @@ export type OneNightWerewolfAction =
   | { type: 'start-voting'; payload?: { auto?: unknown } | unknown }
   | { type: 'submit-vote'; payload?: { targetPlayerId?: unknown } | unknown }
   | { type: 'finalize-voting'; payload?: unknown }
-  | { type: 'set-ai-recap'; payload?: { status?: unknown; text?: unknown; origin?: unknown } | unknown }
+  | {
+      type: 'set-ai-recap';
+      payload?: { status?: unknown; text?: unknown; origin?: unknown } | unknown;
+    }
   | { type: 'regenerate-recap'; payload?: unknown };
 
 export interface OnuwInitSeed {
@@ -331,9 +323,42 @@ const MINDGAME_BY_COUNT: Record<number, readonly OnuwRole[]> = {
   3: ['werewolf', 'werewolf', 'seer', 'robber', 'troublemaker', 'minion'],
   4: ['werewolf', 'werewolf', 'seer', 'robber', 'troublemaker', 'minion', 'tanner'],
   5: ['werewolf', 'werewolf', 'seer', 'robber', 'troublemaker', 'minion', 'tanner', 'insomniac'],
-  6: ['werewolf', 'werewolf', 'seer', 'robber', 'troublemaker', 'minion', 'mason', 'mason', 'tanner'],
-  7: ['werewolf', 'werewolf', 'seer', 'robber', 'troublemaker', 'minion', 'mason', 'mason', 'tanner', 'hunter'],
-  8: ['werewolf', 'werewolf', 'seer', 'robber', 'troublemaker', 'minion', 'mason', 'mason', 'tanner', 'hunter', 'drunk']
+  6: [
+    'werewolf',
+    'werewolf',
+    'seer',
+    'robber',
+    'troublemaker',
+    'minion',
+    'mason',
+    'mason',
+    'tanner'
+  ],
+  7: [
+    'werewolf',
+    'werewolf',
+    'seer',
+    'robber',
+    'troublemaker',
+    'minion',
+    'mason',
+    'mason',
+    'tanner',
+    'hunter'
+  ],
+  8: [
+    'werewolf',
+    'werewolf',
+    'seer',
+    'robber',
+    'troublemaker',
+    'minion',
+    'mason',
+    'mason',
+    'tanner',
+    'hunter',
+    'drunk'
+  ]
 };
 
 function shuffle<T>(items: readonly T[]): T[] {
@@ -401,13 +426,15 @@ export function buildOnuwDeck(
   return sortDeckRoles(deck);
 }
 
-function parseSeed(
-  seed: unknown,
-  players: readonly GamePlayerSeed[]
-): OnuwInitSeed | null {
+function parseSeed(seed: unknown, players: readonly GamePlayerSeed[]): OnuwInitSeed | null {
   if (!seed || typeof seed !== 'object') return null;
   const raw = seed as Partial<OnuwInitSeed>;
-  if (!raw.playerRoles || !raw.centerRoles || !Array.isArray(raw.centerRoles) || raw.centerRoles.length !== 3) {
+  if (
+    !raw.playerRoles ||
+    !raw.centerRoles ||
+    !Array.isArray(raw.centerRoles) ||
+    raw.centerRoles.length !== 3
+  ) {
     return null;
   }
   const validRole = (val: unknown): val is OnuwRole =>
@@ -482,7 +509,7 @@ function enterNightStep(
   if (stepRole === 'werewolf') {
     if (initialWolves.length === 0) {
       nightEvents.push({
-        seq: seq++,
+        seq,
         stepRole: 'werewolf',
         actorPlayerId: null,
         actionKind: 'werewolf-none',
@@ -503,7 +530,7 @@ function enterNightStep(
         createdAt: now
       });
       nightEvents.push({
-        seq: seq++,
+        seq,
         stepRole: 'werewolf',
         actorPlayerId: loneId,
         actionKind: 'werewolf-lone',
@@ -513,9 +540,7 @@ function enterNightStep(
     } else {
       const allWolfNames = initialWolves.map((id) => names.get(id) ?? id).join('、');
       for (const wid of initialWolves) {
-        const mates = initialWolves
-          .filter((id) => id !== wid)
-          .map((id) => names.get(id) ?? id);
+        const mates = initialWolves.filter((id) => id !== wid).map((id) => names.get(id) ?? id);
         privateInsights = appendInsight(privateInsights, wid, {
           id: `insight-${now}-${seq}-${wid}`,
           stepRole: 'werewolf',
@@ -528,7 +553,7 @@ function enterNightStep(
         });
       }
       nightEvents.push({
-        seq: seq++,
+        seq,
         stepRole: 'werewolf',
         actorPlayerId: null,
         actionKind: 'werewolf-meet',
@@ -540,7 +565,7 @@ function enterNightStep(
     const minions = findInitialRoleHolders(state.initialRoles, players, 'minion');
     if (minions.length === 0) {
       nightEvents.push({
-        seq: seq++,
+        seq,
         stepRole: 'minion',
         actorPlayerId: null,
         actionKind: 'minion-none',
@@ -594,7 +619,7 @@ function enterNightStep(
     const masons = findInitialRoleHolders(state.initialRoles, players, 'mason');
     if (masons.length === 0) {
       nightEvents.push({
-        seq: seq++,
+        seq,
         stepRole: 'mason',
         actorPlayerId: null,
         actionKind: 'mason-none',
@@ -612,7 +637,7 @@ function enterNightStep(
         createdAt: now
       });
       nightEvents.push({
-        seq: seq++,
+        seq,
         stepRole: 'mason',
         actorPlayerId: loneMasonId,
         actionKind: 'mason-lone',
@@ -635,7 +660,7 @@ function enterNightStep(
         });
       }
       nightEvents.push({
-        seq: seq++,
+        seq,
         stepRole: 'mason',
         actorPlayerId: null,
         actionKind: 'mason-meet',
@@ -647,7 +672,7 @@ function enterNightStep(
     const insomniacs = findInitialRoleHolders(state.initialRoles, players, 'insomniac');
     if (insomniacs.length === 0) {
       nightEvents.push({
-        seq: seq++,
+        seq,
         stepRole: 'insomniac',
         actorPlayerId: null,
         actionKind: 'insomniac-none',
@@ -812,7 +837,12 @@ export function evaluateOnuwResult(params: {
     for (const eid of Array.from(eliminatedSet)) {
       if (currentRoles[eid] === 'hunter') {
         const targetId = votes[eid];
-        if (targetId && targetId !== eid && tallies[targetId] !== undefined && !eliminatedSet.has(targetId)) {
+        if (
+          targetId &&
+          targetId !== eid &&
+          tallies[targetId] !== undefined &&
+          !eliminatedSet.has(targetId)
+        ) {
           eliminatedSet.add(targetId);
           collateralSet.add(targetId);
           changed = true;
@@ -832,7 +862,7 @@ export function evaluateOnuwResult(params: {
   const minionDied = eliminatedPlayerIds.some((id) => currentRoles[id] === 'minion');
 
   const winningTeams: OnuwTeam[] = [];
-  let winReason = '';
+  let winReason: string;
 
   const eliminatedDesc =
     eliminatedPlayerIds.length > 0
@@ -902,7 +932,7 @@ export function evaluateOnuwResult(params: {
 function finalizeOnuwVoting(
   state: OneNightWerewolfServerState,
   players: readonly GamePlayerSeed[],
-  now: number
+  _now: number
 ): OneNightWerewolfServerState {
   const result = evaluateOnuwResult({
     players,
@@ -1029,10 +1059,7 @@ export const oneNightWerewolfModule: GameModule<
         initialRoles[p.id] = parsedSeed.playerRoles![p.id]!;
       }
       initialCenterRoles = [...parsedSeed.centerRoles!] as [OnuwRole, OnuwRole, OnuwRole];
-      deckRoles = sortDeckRoles([
-        ...Object.values(initialRoles),
-        ...initialCenterRoles
-      ]);
+      deckRoles = sortDeckRoles([...Object.values(initialRoles), ...initialCenterRoles]);
     } else {
       deckRoles = buildOnuwDeck(players.length, config);
       const dealt = shuffle(deckRoles);
@@ -1088,9 +1115,11 @@ export const oneNightWerewolfModule: GameModule<
     const names = playerNameMap(players);
 
     if (action.type === 'set-ai-recap') {
-      const p = (action.payload && typeof action.payload === 'object'
-        ? action.payload
-        : {}) as { status?: unknown; text?: unknown; origin?: unknown };
+      const p = (action.payload && typeof action.payload === 'object' ? action.payload : {}) as {
+        status?: unknown;
+        text?: unknown;
+        origin?: unknown;
+      };
       const status =
         p.status === 'generating' || p.status === 'ready' || p.status === 'idle'
           ? p.status
@@ -1100,8 +1129,18 @@ export const oneNightWerewolfModule: GameModule<
           ...state,
           aiRecap: {
             status,
-            text: typeof p.text === 'string' ? p.text : status === 'generating' ? null : state.aiRecap.text,
-            origin: p.origin === 'ai' || p.origin === 'local' ? p.origin : status === 'generating' ? null : state.aiRecap.origin
+            text:
+              typeof p.text === 'string'
+                ? p.text
+                : status === 'generating'
+                  ? null
+                  : state.aiRecap.text,
+            origin:
+              p.origin === 'ai' || p.origin === 'local'
+                ? p.origin
+                : status === 'generating'
+                  ? null
+                  : state.aiRecap.origin
           }
         }
       };
@@ -1176,9 +1215,9 @@ export const oneNightWerewolfModule: GameModule<
         return { state, toast: { level: 'info', message: '你本回合已完成操作，请静候倒计时结束' } };
       }
 
-      const payload = (action.payload && typeof action.payload === 'object'
-        ? action.payload
-        : {}) as Partial<OnuwNightActionPayload>;
+      const payload = (
+        action.payload && typeof action.payload === 'object' ? action.payload : {}
+      ) as Partial<OnuwNightActionPayload>;
       const actorName = names.get(playerId) ?? playerId;
 
       if (payload.kind === 'skip') {
@@ -1222,7 +1261,10 @@ export const oneNightWerewolfModule: GameModule<
       if (currentStepRole === 'werewolf') {
         const wolves = findInitialRoleHolders(state.initialRoles, players, 'werewolf');
         if (wolves.length !== 1 || !state.config.loneWolfPeek) {
-          return { state, toast: { level: 'warn', message: '仅独狼且开启独狼看牌时可查看中央底牌' } };
+          return {
+            state,
+            toast: { level: 'warn', message: '仅独狼且开启独狼看牌时可查看中央底牌' }
+          };
         }
         if (payload.kind !== 'werewolf-peek-center' || !isCenterIndex(payload.centerIndex)) {
           return { state, toast: { level: 'warn', message: '请选择有效的中央底牌编号' } };
@@ -1260,7 +1302,11 @@ export const oneNightWerewolfModule: GameModule<
       if (currentStepRole === 'seer') {
         if (payload.kind === 'seer-peek-player') {
           const targetId = payload.targetPlayerId;
-          if (typeof targetId !== 'string' || targetId === playerId || !state.currentRoles[targetId]) {
+          if (
+            typeof targetId !== 'string' ||
+            targetId === playerId ||
+            !state.currentRoles[targetId]
+          ) {
             return { state, toast: { level: 'warn', message: '请选择 1 名其他玩家进行查验' } };
           }
           const targetName = names.get(targetId) ?? targetId;
@@ -1345,7 +1391,11 @@ export const oneNightWerewolfModule: GameModule<
           return { state, toast: { level: 'warn', message: '无效的强盗行动指令' } };
         }
         const targetId = payload.targetPlayerId;
-        if (typeof targetId !== 'string' || targetId === playerId || !state.currentRoles[targetId]) {
+        if (
+          typeof targetId !== 'string' ||
+          targetId === playerId ||
+          !state.currentRoles[targetId]
+        ) {
           return { state, toast: { level: 'warn', message: '请选择 1 名其他玩家交换底牌' } };
         }
         const targetName = names.get(targetId) ?? targetId;
@@ -1469,13 +1519,10 @@ export const oneNightWerewolfModule: GameModule<
 
     if (action.type === 'advance-night-step') {
       if (state.stage !== 'night') return { state };
-      const p = (action.payload && typeof action.payload === 'object'
-        ? action.payload
-        : {}) as { expectedStepIndex?: unknown };
-      if (
-        typeof p.expectedStepIndex === 'number' &&
-        p.expectedStepIndex !== state.nightStepIndex
-      ) {
+      const p = (action.payload && typeof action.payload === 'object' ? action.payload : {}) as {
+        expectedStepIndex?: unknown;
+      };
+      if (typeof p.expectedStepIndex === 'number' && p.expectedStepIndex !== state.nightStepIndex) {
         return { state };
       }
 
@@ -1593,9 +1640,9 @@ export const oneNightWerewolfModule: GameModule<
 
     if (action.type === 'start-voting') {
       if (state.stage !== 'discussion') return { state };
-      const p = (action.payload && typeof action.payload === 'object'
-        ? action.payload
-        : {}) as { auto?: unknown };
+      const p = (action.payload && typeof action.payload === 'object' ? action.payload : {}) as {
+        auto?: unknown;
+      };
       const isAuto = p.auto === true;
       if (!isAuto && !isAdmin) {
         return { state, toast: { level: 'warn', message: '仅房主可提前结束讨论并开启投票' } };
@@ -1609,7 +1656,9 @@ export const oneNightWerewolfModule: GameModule<
         },
         toast: {
           level: 'info',
-          message: isAuto ? '白天讨论倒计时结束，进入投票阶段！' : '房主开启公投，请选出你认为的狼人！'
+          message: isAuto
+            ? '白天讨论倒计时结束，进入投票阶段！'
+            : '房主开启公投，请选出你认为的狼人！'
         }
       };
     }
@@ -1620,9 +1669,9 @@ export const oneNightWerewolfModule: GameModule<
       if (state.votes[playerId]) {
         return { state, toast: { level: 'info', message: '你已完成投票，等待其他玩家' } };
       }
-      const p = (action.payload && typeof action.payload === 'object'
-        ? action.payload
-        : {}) as { targetPlayerId?: unknown };
+      const p = (action.payload && typeof action.payload === 'object' ? action.payload : {}) as {
+        targetPlayerId?: unknown;
+      };
       const targetId = p.targetPlayerId;
       if (typeof targetId !== 'string' || targetId === playerId || !state.initialRoles[targetId]) {
         return { state, toast: { level: 'warn', message: '只能投票给 1 名其他玩家' } };
@@ -1672,9 +1721,7 @@ export const oneNightWerewolfModule: GameModule<
       state.stage === 'night' ? (state.nightSteps[state.nightStepIndex] ?? null) : null;
     const myInitialRole = state.initialRoles[playerId] ?? null;
     const isMyTurn =
-      state.stage === 'night' &&
-      currentStepRole !== null &&
-      myInitialRole === currentStepRole;
+      state.stage === 'night' && currentStepRole !== null && myInitialRole === currentStepRole;
 
     let initialWolfCount = 0;
     if (isMyTurn && currentStepRole === 'werewolf') {

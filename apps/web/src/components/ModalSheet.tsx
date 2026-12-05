@@ -1,6 +1,8 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useBodyScrollLock } from '../lib/useBodyScrollLock';
+import { useFocusTrap } from '../lib/useFocusTrap';
 
 export interface ModalSheetProps {
   open: boolean;
@@ -25,10 +27,13 @@ export function ModalSheet({
   disableBackdropClose = false,
   children
 }: ModalSheetProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useBodyScrollLock(open);
+  useFocusTrap(open, panelRef);
+
   useEffect(() => {
     if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !disableBackdropClose) {
@@ -37,7 +42,6 @@ export function ModalSheet({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [disableBackdropClose, onClose, open]);
@@ -55,13 +59,18 @@ export function ModalSheet({
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4 short-landscape:items-center short-landscape:p-3"
     >
       <motion.div
+        ref={panelRef}
+        tabIndex={-1}
         initial={{ opacity: 0, y: 20, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.18, ease: 'easeOut' }}
         onClick={(e) => e.stopPropagation()}
-        className={`cyber-card-glow flex w-full flex-col overflow-hidden rounded-t-3xl border-b-0 max-h-[88dvh] sm:rounded-3xl sm:border-b sm:max-h-[calc(100dvh-2rem)] short-landscape:rounded-3xl short-landscape:border-b short-landscape:max-h-[calc(100dvh-1.5rem)] ${maxWidthClass}`}
+        className={`cyber-card-glow flex w-full flex-col overflow-hidden rounded-t-3xl border-b-0 outline-none max-h-[88dvh] sm:rounded-3xl sm:border-b sm:max-h-[calc(100dvh-2rem)] short-landscape:rounded-3xl short-landscape:border-b short-landscape:max-h-[calc(100dvh-1.5rem)] ${maxWidthClass}`}
       >
-        <div className="flex justify-center pt-2.5 pb-1 sm:hidden short-landscape:hidden" aria-hidden="true">
+        <div
+          className="flex justify-center pt-2.5 pb-1 sm:hidden short-landscape:hidden"
+          aria-hidden="true"
+        >
           <div className="h-1 w-10 rounded-full" style={{ background: 'var(--border-strong)' }} />
         </div>
 

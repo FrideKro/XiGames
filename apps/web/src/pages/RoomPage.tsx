@@ -35,12 +35,7 @@ import type {
 import type { CodenamesActionOutcome } from '../games/CodenamesView';
 import { api, type GameCatalogItem } from '../lib/api';
 import { createRoomSocket, emitAck, type TypedSocket } from '../lib/socket';
-import {
-  clearRoomToken,
-  getRoomToken,
-  getSavedProfile,
-  saveRoomToken
-} from '../lib/storage';
+import { clearRoomToken, getRoomToken, getSavedProfile, saveRoomToken } from '../lib/storage';
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { GamePicker } from '../components/GamePicker';
 import { ModalSheet } from '../components/ModalSheet';
@@ -51,9 +46,7 @@ import type { ActiveStreamState, StreamListener } from '../games/TurtleSoupView'
 const QrInviteModal = lazy(() =>
   import('../components/QrInviteModal').then((m) => ({ default: m.QrInviteModal }))
 );
-const BluffView = lazy(() =>
-  import('../games/BluffView').then((m) => ({ default: m.BluffView }))
-);
+const BluffView = lazy(() => import('../games/BluffView').then((m) => ({ default: m.BluffView })));
 const NumberBombView = lazy(() =>
   import('../games/NumberBombView').then((m) => ({ default: m.NumberBombView }))
 );
@@ -279,8 +272,11 @@ export function RoomPage() {
     [snapshot]
   );
 
-  const runSocketCommand = async <T = void>(
-    fn: (s: TypedSocket, ack: (res: { ok: true; data: T } | { ok: false; error: string }) => void) => void
+  const runSocketCommand = async <T = void,>(
+    fn: (
+      s: TypedSocket,
+      ack: (res: { ok: true; data: T } | { ok: false; error: string }) => void
+    ) => void
   ): Promise<boolean> => {
     const s = socketRef.current;
     if (!s) return false;
@@ -305,7 +301,9 @@ export function RoomPage() {
     } catch (err) {
       const error = err instanceof Error ? err.message : '操作失败';
       const code =
-        err instanceof Error && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+        err instanceof Error &&
+        'code' in err &&
+        typeof (err as { code?: unknown }).code === 'string'
           ? (err as { code: string }).code
           : undefined;
       if (code !== 'CLUE_REJECTED') {
@@ -371,7 +369,10 @@ export function RoomPage() {
 
   if (!snapshot) {
     return (
-      <div className="flex min-h-dvh items-center justify-center safe-x text-sm" style={{ color: 'var(--text-muted)' }}>
+      <div
+        className="flex min-h-dvh items-center justify-center safe-x text-sm"
+        style={{ color: 'var(--text-muted)' }}
+      >
         正在建立加密房间连接...
       </div>
     );
@@ -402,7 +403,9 @@ export function RoomPage() {
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h1 className="truncate text-base short-landscape:text-sm">{snapshot.title}</h1>
-                {snapshot.locked && <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />}
+                {snapshot.locked && (
+                  <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+                )}
                 {snapshot.entryPolicy === 'registered' && (
                   <span
                     className="hidden xs:inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs shrink-0"
@@ -413,7 +416,10 @@ export function RoomPage() {
                   </span>
                 )}
               </div>
-              <div className="flex min-w-0 items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div
+                className="flex min-w-0 items-center gap-2 text-xs"
+                style={{ color: 'var(--text-muted)' }}
+              >
                 <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1">
                   {connected ? (
                     <Wifi className="h-3.5 w-3.5" style={{ color: 'var(--accent-success)' }} />
@@ -475,7 +481,10 @@ export function RoomPage() {
           {/* 玩家席位区 */}
           <aside className="cyber-card rounded-3xl p-3.5 xs:p-4 fold:sticky fold:top-18 short-landscape:sticky short-landscape:top-13 short-landscape:flex short-landscape:max-h-[calc(100dvh-4rem)] short-landscape:flex-col short-landscape:rounded-2xl short-landscape:p-3">
             <div className="mb-3 short-landscape:mb-2 flex shrink-0 items-center justify-between gap-2">
-              <span className="text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              <span
+                className="text-xs uppercase tracking-wider"
+                style={{ color: 'var(--text-muted)' }}
+              >
                 在场玩家 ({snapshot.players.length}/{gameMeta?.maxPlayers ?? 12})
               </span>
 
@@ -505,10 +514,17 @@ export function RoomPage() {
                     type="button"
                     onClick={() => setMobileRosterOpen((v) => !v)}
                     className="inline-flex min-h-9 items-center gap-1 rounded-full border px-3 py-1 text-xs fold:hidden short-landscape:hidden transition active:scale-95"
-                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
                   >
                     <span>{mobileRosterOpen ? '收起' : '展开'}</span>
-                    {mobileRosterOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    {mobileRosterOpen ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
                   </button>
                 )}
               </div>
@@ -534,7 +550,12 @@ export function RoomPage() {
                         {p.name}
                         {isMe ? '(我)' : ''}
                       </span>
-                      {p.isAdmin && <Crown className="h-3 w-3 shrink-0" style={{ color: 'var(--accent-gold)' }} />}
+                      {p.isAdmin && (
+                        <Crown
+                          className="h-3 w-3 shrink-0"
+                          style={{ color: 'var(--accent-gold)' }}
+                        />
+                      )}
                     </div>
                   );
                 })}
@@ -599,7 +620,10 @@ export function RoomPage() {
                           {isMe ? ' (我)' : ''}
                         </span>
                       </div>
-                      <div className="mt-0.5 truncate text-xs" style={{ color: 'var(--text-muted)' }}>
+                      <div
+                        className="mt-0.5 truncate text-xs"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
                         {statusText}
                       </div>
                     </div>
@@ -620,7 +644,9 @@ export function RoomPage() {
                           );
                         }}
                         className={`absolute right-1.5 top-1.5 z-10 inline-flex items-center justify-center rounded-lg transition active:scale-95 short-landscape:static short-landscape:shrink-0 ${
-                          isConfirmingKick ? 'min-h-7 px-2 text-xs' : 'h-7 w-7 opacity-75 hover:opacity-100'
+                          isConfirmingKick
+                            ? 'min-h-7 px-2 text-xs'
+                            : 'h-7 w-7 opacity-75 hover:opacity-100'
                         }`}
                         style={{
                           background: isConfirmingKick ? 'var(--accent-danger)' : 'transparent',
@@ -642,7 +668,9 @@ export function RoomPage() {
               >
                 <button
                   type="button"
-                  onClick={() => void runSocketCommand((s, ack) => s.emit('room:return-lobby', ack))}
+                  onClick={() =>
+                    void runSocketCommand((s, ack) => s.emit('room:return-lobby', ack))
+                  }
                   className="flex min-h-10 short-landscape:min-h-9 items-center justify-center gap-1.5 rounded-xl border py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
@@ -669,7 +697,9 @@ export function RoomPage() {
                 <div className="mb-3 short-landscape:mb-2 flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="mb-1 flex flex-wrap items-center gap-2">
-                      <span className="text-lg short-landscape:text-base">《{gameMeta?.name ?? snapshot.gameId}》</span>
+                      <span className="text-lg short-landscape:text-base">
+                        《{gameMeta?.name ?? snapshot.gameId}》
+                      </span>
                       {gameMeta?.aiPowered && (
                         <span
                           className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
@@ -683,7 +713,10 @@ export function RoomPage() {
                         </span>
                       )}
                     </div>
-                    <p className="text-sm short-landscape:text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                    <p
+                      className="text-sm short-landscape:text-xs leading-relaxed"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
                       {gameMeta?.description}
                     </p>
                   </div>
@@ -696,18 +729,30 @@ export function RoomPage() {
                         type="button"
                         onClick={() => setSwitchModalOpen(true)}
                         className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
-                        style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-elevated)'
+                        }}
                       >
-                        <RefreshCw className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+                        <RefreshCw
+                          className="h-3.5 w-3.5"
+                          style={{ color: 'var(--accent-primary)' }}
+                        />
                         <span>切换游戏（不散房）</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfigOpen((v) => !v)}
                         className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
-                        style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-elevated)'
+                        }}
                       >
-                        <Settings2 className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
+                        <Settings2
+                          className="h-3.5 w-3.5"
+                          style={{ color: 'var(--accent-gold)' }}
+                        />
                         <span>{configOpen ? '收起参数设置' : '调整本局参数'}</span>
                       </button>
                       <button
@@ -779,7 +824,10 @@ export function RoomPage() {
                     </div>
 
                     {configOpen && (
-                      <div className="rounded-2xl border p-3.5 short-landscape:p-3" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <div
+                        className="rounded-2xl border p-3.5 short-landscape:p-3"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
                         <DynamicConfigForm
                           gameId={snapshot.gameId}
                           fields={currentGameCatalog.configFields}
@@ -809,180 +857,213 @@ export function RoomPage() {
                   </div>
                 )}
 
-              {!isAdmin && (
-                <div
-                  className="mt-4 rounded-2xl border border-dashed p-4 text-center text-sm"
-                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
-                >
-                  等待房主确认参数并开始游戏...
-                </div>
-              )}
-            </section>
-          ) : (
-            <section className="space-y-4">
-              <Suspense
-                fallback={
+                {!isAdmin && (
                   <div
-                    className="cyber-card rounded-3xl p-6 text-center text-sm"
-                    style={{ color: 'var(--text-muted)' }}
+                    className="mt-4 rounded-2xl border border-dashed p-4 text-center text-sm"
+                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
                   >
-                    正在加载游戏视图...
+                    等待房主确认参数并开始游戏...
                   </div>
-                }
-              >
-                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'undercover' && (
-                  <UndercoverView
-                    state={snapshot.gameState as UndercoverClientState}
-                    players={snapshot.players}
-                    selfPlayerId={snapshot.selfPlayerId}
-                    isAdmin={isAdmin}
-                    onAction={(type, payload) =>
-                      void runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                    }
-                    onRestart={() =>
-                      void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                    }
-                  />
                 )}
+              </section>
+            ) : (
+              <section className="space-y-4">
+                <Suspense
+                  fallback={
+                    <div
+                      className="cyber-card rounded-3xl p-6 text-center text-sm"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      正在加载游戏视图...
+                    </div>
+                  }
+                >
+                  {Boolean(snapshot.gameState) &&
+                    (snapshot.gameState as { kind?: string }).kind === 'undercover' && (
+                      <UndercoverView
+                        state={snapshot.gameState as UndercoverClientState}
+                        players={snapshot.players}
+                        selfPlayerId={snapshot.selfPlayerId}
+                        isAdmin={isAdmin}
+                        onAction={(type, payload) =>
+                          void runSocketCommand((s, ack) =>
+                            s.emit('game:action', { type, payload }, ack)
+                          )
+                        }
+                        onRestart={() =>
+                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                        }
+                      />
+                    )}
 
-                {Boolean(snapshot.gameState) &&
-                  (snapshot.gameState as { kind?: string }).kind === 'one-night-werewolf' && (
-                    <OneNightWerewolfView
-                      state={snapshot.gameState as OneNightWerewolfClientState}
-                      players={snapshot.players}
-                      selfPlayerId={snapshot.selfPlayerId}
-                      isAdmin={isAdmin}
-                      onAction={(type, payload) =>
-                        void runSocketCommand((s, ack) =>
-                          s.emit('game:action', { type, payload }, ack)
-                        )
+                  {Boolean(snapshot.gameState) &&
+                    (snapshot.gameState as { kind?: string }).kind === 'one-night-werewolf' && (
+                      <OneNightWerewolfView
+                        state={snapshot.gameState as OneNightWerewolfClientState}
+                        players={snapshot.players}
+                        selfPlayerId={snapshot.selfPlayerId}
+                        isAdmin={isAdmin}
+                        onAction={(type, payload) =>
+                          void runSocketCommand((s, ack) =>
+                            s.emit('game:action', { type, payload }, ack)
+                          )
+                        }
+                        onRestart={() =>
+                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                        }
+                      />
+                    )}
+
+                  {Boolean(snapshot.gameState) &&
+                    (snapshot.gameState as { kind?: string }).kind === 'turtle-soup' && (
+                      <TurtleSoupView
+                        state={snapshot.gameState as TurtleSoupClientState}
+                        players={snapshot.players}
+                        isAdmin={isAdmin}
+                        subscribeStream={subscribeStream}
+                        onAction={(type, payload) =>
+                          runSocketCommand((s, ack) =>
+                            s.emit('game:action', { type, payload }, ack)
+                          )
+                        }
+                        onRestart={() =>
+                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                        }
+                      />
+                    )}
+
+                  {Boolean(snapshot.gameState) &&
+                    (snapshot.gameState as { kind?: string }).kind === 'bluff' && (
+                      <BluffView
+                        state={snapshot.gameState as BluffClientState}
+                        players={snapshot.players}
+                        isAdmin={isAdmin}
+                        onAction={(type, payload) =>
+                          runSocketCommand((s, ack) =>
+                            s.emit('game:action', { type, payload }, ack)
+                          )
+                        }
+                        onRestart={() =>
+                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                        }
+                      />
+                    )}
+
+                  {Boolean(snapshot.gameState) &&
+                    (snapshot.gameState as { kind?: string }).kind === 'number-bomb' && (
+                      <NumberBombView
+                        state={snapshot.gameState as NumberBombClientState}
+                        players={snapshot.players}
+                        selfPlayerId={snapshot.selfPlayerId}
+                        isAdmin={isAdmin}
+                        onAction={(type, payload) =>
+                          runSocketCommand((s, ack) =>
+                            s.emit('game:action', { type, payload }, ack)
+                          )
+                        }
+                        onRestart={() =>
+                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                        }
+                      />
+                    )}
+
+                  {Boolean(snapshot.gameState) &&
+                    (snapshot.gameState as { kind?: string }).kind === 'truth-or-dare' && (
+                      <TruthOrDareView
+                        state={snapshot.gameState as TruthOrDareClientState}
+                        players={snapshot.players}
+                        selfPlayerId={snapshot.selfPlayerId}
+                        isAdmin={isAdmin}
+                        onAction={(type, payload) =>
+                          runSocketCommand((s, ack) =>
+                            s.emit('game:action', { type, payload }, ack)
+                          )
+                        }
+                      />
+                    )}
+
+                  {Boolean(snapshot.gameState) &&
+                    (snapshot.gameState as { kind?: string }).kind === 'party-toolbox' && (
+                      <PartyToolboxView
+                        state={snapshot.gameState as PartyToolboxClientState}
+                        players={snapshot.players}
+                        isAdmin={isAdmin}
+                        onAction={(type, payload) =>
+                          runSocketCommand((s, ack) =>
+                            s.emit('game:action', { type, payload }, ack)
+                          )
+                        }
+                      />
+                    )}
+
+                  {Boolean(snapshot.gameState) &&
+                    (snapshot.gameState as { kind?: string }).kind === 'taboo-head' && (
+                      <TabooHeadView
+                        state={snapshot.gameState as TabooHeadClientState}
+                        players={snapshot.players}
+                        selfPlayerId={snapshot.selfPlayerId}
+                        isAdmin={isAdmin}
+                        onAction={(type, payload) =>
+                          void runSocketCommand((s, ack) =>
+                            s.emit('game:action', { type, payload }, ack)
+                          )
+                        }
+                        onRestart={() =>
+                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                        }
+                      />
+                    )}
+
+                  {Boolean(snapshot.gameState) &&
+                    (snapshot.gameState as { kind?: string }).kind === 'codenames' && (
+                      <CodenamesView
+                        state={snapshot.gameState as CodenamesClientState}
+                        players={snapshot.players}
+                        selfPlayerId={snapshot.selfPlayerId}
+                        isAdmin={isAdmin}
+                        onAction={runCodenamesAction}
+                        onRestart={() =>
+                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                        }
+                      />
+                    )}
+                </Suspense>
+
+                {isAdmin && (
+                  <div className="flex flex-col xs:flex-row gap-2 fold:hidden short-landscape:hidden">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void runSocketCommand((s, ack) => s.emit('room:return-lobby', ack))
                       }
-                      onRestart={() =>
-                        void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                      }
-                    />
-                  )}
-
-                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'turtle-soup' && (
-                  <TurtleSoupView
-                    state={snapshot.gameState as TurtleSoupClientState}
-                    players={snapshot.players}
-                    isAdmin={isAdmin}
-                    subscribeStream={subscribeStream}
-                    onAction={(type, payload) =>
-                      runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                    }
-                    onRestart={() =>
-                      void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                    }
-                  />
+                      className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-sm transition active:scale-98"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>返回房间大厅</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSwitchModalOpen(true)}
+                      className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-sm transition active:scale-98"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
+                    >
+                      <RefreshCw
+                        className="h-3.5 w-3.5"
+                        style={{ color: 'var(--accent-primary)' }}
+                      />
+                      <span>换一款游戏</span>
+                    </button>
+                  </div>
                 )}
-
-                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'bluff' && (
-                  <BluffView
-                    state={snapshot.gameState as BluffClientState}
-                    players={snapshot.players}
-                    isAdmin={isAdmin}
-                    onAction={(type, payload) =>
-                      runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                    }
-                    onRestart={() =>
-                      void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                    }
-                  />
-                )}
-
-                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'number-bomb' && (
-                  <NumberBombView
-                    state={snapshot.gameState as NumberBombClientState}
-                    players={snapshot.players}
-                    selfPlayerId={snapshot.selfPlayerId}
-                    isAdmin={isAdmin}
-                    onAction={(type, payload) =>
-                      runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                    }
-                    onRestart={() =>
-                      void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                    }
-                  />
-                )}
-
-                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'truth-or-dare' && (
-                  <TruthOrDareView
-                    state={snapshot.gameState as TruthOrDareClientState}
-                    players={snapshot.players}
-                    selfPlayerId={snapshot.selfPlayerId}
-                    isAdmin={isAdmin}
-                    onAction={(type, payload) =>
-                      runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                    }
-                  />
-                )}
-
-                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'party-toolbox' && (
-                  <PartyToolboxView
-                    state={snapshot.gameState as PartyToolboxClientState}
-                    players={snapshot.players}
-                    isAdmin={isAdmin}
-                    onAction={(type, payload) =>
-                      runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                    }
-                  />
-                )}
-
-                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'taboo-head' && (
-                  <TabooHeadView
-                    state={snapshot.gameState as TabooHeadClientState}
-                    players={snapshot.players}
-                    selfPlayerId={snapshot.selfPlayerId}
-                    isAdmin={isAdmin}
-                    onAction={(type, payload) =>
-                      void runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                    }
-                    onRestart={() =>
-                      void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                    }
-                  />
-                )}
-
-                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'codenames' && (
-                  <CodenamesView
-                    state={snapshot.gameState as CodenamesClientState}
-                    players={snapshot.players}
-                    selfPlayerId={snapshot.selfPlayerId}
-                    isAdmin={isAdmin}
-                    onAction={runCodenamesAction}
-                    onRestart={() =>
-                      void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                    }
-                  />
-                )}
-              </Suspense>
-
-              {isAdmin && (
-                <div className="flex flex-col xs:flex-row gap-2 fold:hidden short-landscape:hidden">
-                  <button
-                    type="button"
-                    onClick={() => void runSocketCommand((s, ack) => s.emit('room:return-lobby', ack))}
-                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-sm transition active:scale-98"
-                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    <span>返回房间大厅</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSwitchModalOpen(true)}
-                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-sm transition active:scale-98"
-                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
-                    <span>换一款游戏</span>
-                  </button>
-                </div>
-              )}
-            </section>
-          )}
+              </section>
+            )}
           </div>
         </div>
       </div>

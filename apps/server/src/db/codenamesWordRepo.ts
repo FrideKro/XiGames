@@ -94,9 +94,7 @@ export class CodenamesWordRepo {
   }): string[] {
     const needed = Math.max(1, Math.min(50, params.count ?? 25));
     const exclude = params.excludeWords ?? new Set<string>();
-    const themeTokens = (params.themes ?? [])
-      .map((t) => t.trim().toLowerCase())
-      .filter(Boolean);
+    const themeTokens = (params.themes ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean);
 
     const limit = Math.min(600, Math.max(280, needed * 8 + exclude.size));
     const candidates = this.selectAllStmt.all(limit) as unknown as CodenamesWordRow[];
@@ -106,9 +104,7 @@ export class CodenamesWordRepo {
       themeTokens.length > 0
         ? notExcluded.filter((r) => {
             const lowerTheme = r.theme.toLowerCase();
-            return themeTokens.some(
-              (tok) => lowerTheme.includes(tok) || tok.includes(lowerTheme)
-            );
+            return themeTokens.some((tok) => lowerTheme.includes(tok) || tok.includes(lowerTheme));
           })
         : notExcluded;
 

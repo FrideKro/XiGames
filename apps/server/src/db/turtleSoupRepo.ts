@@ -89,7 +89,9 @@ export class TurtleSoupRepo {
        ORDER BY used_count ASC, id ASC
        LIMIT ?`
     );
-    this.incUsedStmt = db.prepare('UPDATE turtle_soups SET used_count = used_count + 1 WHERE id = ?');
+    this.incUsedStmt = db.prepare(
+      'UPDATE turtle_soups SET used_count = used_count + 1 WHERE id = ?'
+    );
     this.insertAiStmt = db.prepare(
       `INSERT OR IGNORE INTO turtle_soups (
         title,
@@ -117,10 +119,7 @@ export class TurtleSoupRepo {
     );
   }
 
-  pickSoup(params: {
-    genre?: string;
-    excludeTitles?: Set<string>;
-  }): TurtleSoupRecord | null {
+  pickSoup(params: { genre?: string; excludeTitles?: Set<string> }): TurtleSoupRecord | null {
     const excludeTitles = params.excludeTitles ?? new Set<string>();
     const limit = Math.min(300, Math.max(48, excludeTitles.size + 32));
     const notUsed = (r: TurtleSoupRow) => !excludeTitles.has(r.title);

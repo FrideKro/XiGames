@@ -12,7 +12,15 @@ import {
   Users
 } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router';
+import {
+  Link,
+  Navigate,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useOutletContext
+} from 'react-router';
 import { StealthLoginView } from '../../components/StealthLoginView';
 import { ThemeSwitcher } from '../../components/ThemeSwitcher';
 import { type AdminStatsResponse, api, type GameCatalogItem } from '../../lib/api';
@@ -46,7 +54,10 @@ export function AdminIndexRedirect() {
 
   if (!dataLoaded) {
     return (
-      <div className="flex min-h-48 items-center justify-center text-sm" style={{ color: 'var(--text-muted)' }}>
+      <div
+        className="flex min-h-48 items-center justify-center text-sm"
+        style={{ color: 'var(--text-muted)' }}
+      >
         正在加载工作台数据...
       </div>
     );
@@ -81,7 +92,9 @@ export function AdminLayout() {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const loadedOnceRef = useRef(false);
 
-  const [configDrafts, setConfigDrafts] = useState<Partial<Record<GameId, Record<string, unknown>>>>({});
+  const [configDrafts, setConfigDrafts] = useState<
+    Partial<Record<GameId, Record<string, unknown>>>
+  >({});
   const [titleDrafts, setTitleDrafts] = useState<Partial<Record<GameId, string>>>({});
 
   const refreshData = useCallback(
@@ -89,9 +102,9 @@ export function AdminLayout() {
       if (!loadedOnceRef.current) {
         setLoadingData(true);
       }
-      const effectiveRole = overrideRole !== undefined ? overrideRole : useSiteStore.getState().role;
-      const targetScope =
-        effectiveRole === 'admin' ? (overrideScope ?? roomScope) : 'mine';
+      const effectiveRole =
+        overrideRole !== undefined ? overrideRole : useSiteStore.getState().role;
+      const targetScope = effectiveRole === 'admin' ? (overrideScope ?? roomScope) : 'mine';
       try {
         const [gamesRes, roomsRes, statsRes] = await Promise.all([
           api.getGames(),
@@ -287,7 +300,10 @@ export function AdminLayout() {
       return <div className="min-h-dvh" />;
     }
     return (
-      <div className="flex min-h-dvh items-center justify-center text-sm" style={{ color: 'var(--text-muted)' }}>
+      <div
+        className="flex min-h-dvh items-center justify-center text-sm"
+        style={{ color: 'var(--text-muted)' }}
+      >
         正在校验登录状态...
       </div>
     );
@@ -336,7 +352,9 @@ export function AdminLayout() {
 
       <div
         className={`mx-auto w-full max-w-2xl fold:max-w-4xl short-landscape:max-w-4xl lg:max-w-6xl safe-x pt-4 short-landscape:pt-3 ${
-          authenticated ? 'safe-pb-nav fold:pb-12 short-landscape:pb-6' : 'safe-pb short-landscape:pb-4'
+          authenticated
+            ? 'safe-pb-nav fold:pb-12 short-landscape:pb-6'
+            : 'safe-pb short-landscape:pb-4'
         }`}
       >
         {!authenticated ? (
@@ -358,7 +376,10 @@ export function AdminLayout() {
                 </div>
                 <div>
                   <h1 className="text-lg">账号登录</h1>
-                  <p className="text-sm short-landscape:text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <p
+                    className="text-sm short-landscape:text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     登录后可自行开房并查看游戏记录
                   </p>
                 </div>

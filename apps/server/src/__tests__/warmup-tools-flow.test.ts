@@ -113,7 +113,8 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       );
       await waitFor(() => snaps.get(p1Id)?.gameState?.history.length === 1);
 
-      const afterSafe = snaps.get(p1Id)?.gameState!;
+      const afterSafe = snaps.get(p1Id)?.gameState;
+      assert.ok(afterSafe);
       assert.equal(afterSafe.history.length, 1);
       if (serverBomb > 1) {
         assert.equal(afterSafe.minBound, 2);
@@ -147,8 +148,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       assert.equal((await emitAck((ack) => s1.emit('room:restart', ack))).ok, true);
       await waitFor(
         () =>
-          snaps.get(p1Id)?.phase === 'playing' &&
-          snaps.get(p1Id)?.gameState?.revealedBomb === null
+          snaps.get(p1Id)?.phase === 'playing' && snaps.get(p1Id)?.gameState?.revealedBomb === null
       );
       assert.equal(snaps.get(p1Id)?.phase, 'playing');
       assert.equal(snaps.get(p1Id)?.gameState?.revealedBomb, null);
@@ -235,9 +235,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
 
       assert.equal((await emitAck((ack) => s1.emit('room:start', ack))).ok, true);
       await waitFor(
-        () =>
-          snaps.get(p1Id)?.phase === 'playing' &&
-          snaps.get(p1Id)?.gameState?.stage === 'idle'
+        () => snaps.get(p1Id)?.phase === 'playing' && snaps.get(p1Id)?.gameState?.stage === 'idle'
       );
       assert.equal(snaps.get(p1Id)?.gameState?.stage, 'idle');
 
@@ -269,7 +267,8 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
           snaps.get(p2Id)?.gameState?.currentPrompt?.origin === 'ai'
       );
 
-      const afterPick = snaps.get(p2Id)?.gameState!;
+      const afterPick = snaps.get(p2Id)?.gameState;
+      assert.ok(afterPick);
       assert.equal(afterPick.stage, 'prompt');
       assert.equal(afterPick.currentPrompt?.origin, 'ai');
       assert.equal(app.truthOrDareRepo.getStats().aiCount, 1);
@@ -282,7 +281,8 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       assert.equal(reroll1.ok, true);
       await waitFor(() => snaps.get(p2Id)?.gameState?.rerollCount === 1);
 
-      const afterReroll1 = snaps.get(p2Id)?.gameState!;
+      const afterReroll1 = snaps.get(p2Id)?.gameState;
+      assert.ok(afterReroll1);
       assert.equal(afterReroll1.rerollCount, 1);
       assert.equal(afterReroll1.currentPrompt?.origin, 'ai');
       assert.notEqual(afterReroll1.currentPrompt?.text, firstText);
@@ -295,7 +295,8 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       assert.equal(reroll2.ok, true);
       await waitFor(() => snaps.get(p2Id)?.gameState?.rerollCount === 2);
 
-      const afterFallback = snaps.get(p2Id)?.gameState!;
+      const afterFallback = snaps.get(p2Id)?.gameState;
+      assert.ok(afterFallback);
       assert.equal(afterFallback.rerollCount, 2);
       assert.equal(afterFallback.currentPrompt?.origin, 'ai-fallback');
       assert.ok(afterFallback.currentPrompt!.text.length > 0);
@@ -310,7 +311,8 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
           snaps.get(p1Id)?.gameState?.history.length === 1
       );
 
-      const afterComplete = snaps.get(p1Id)?.gameState!;
+      const afterComplete = snaps.get(p1Id)?.gameState;
+      assert.ok(afterComplete);
       assert.equal(afterComplete.stage, 'idle');
       assert.equal(afterComplete.history.length, 1);
       assert.equal(afterComplete.stats[p2Id]?.truthCount, 1);
@@ -390,7 +392,8 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       );
       await waitFor(() => snaps.get(p1Id)?.gameState?.wheelSpinSeq === 1);
 
-      const afterWheel = snaps.get(p1Id)?.gameState!;
+      const afterWheel = snaps.get(p1Id)?.gameState;
+      assert.ok(afterWheel);
       assert.equal(afterWheel.wheelSpinSeq, 1);
       assert.equal(afterWheel.wheelLastResult?.label, '南家先');
       assert.equal(afterWheel.wheelHistory.length, 1);
@@ -419,7 +422,11 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
 
       // 4. 加分与原子转分
       await emitAck((ack) =>
-        s1.emit('game:action', { type: 'adjust-score', payload: { entryId: p1Entry.entryId, delta: 20 } }, ack)
+        s1.emit(
+          'game:action',
+          { type: 'adjust-score', payload: { entryId: p1Entry.entryId, delta: 20 } },
+          ack
+        )
       );
       await emitAck((ack) =>
         s1.emit(
@@ -439,7 +446,8 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
         );
       });
 
-      let curEntries = snaps.get(p1Id)?.gameState?.scoreEntries!;
+      let curEntries = snaps.get(p1Id)?.gameState?.scoreEntries;
+      assert.ok(curEntries);
       assert.equal(curEntries.find((e) => e.entryId === p1Entry.entryId)?.score, 150);
       assert.equal(curEntries.find((e) => e.entryId === p2Entry.entryId)?.score, 70);
 
@@ -452,7 +460,8 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
           list.find((e) => e.entryId === p2Entry.entryId)?.score === 100
         );
       });
-      curEntries = snaps.get(p1Id)?.gameState?.scoreEntries!;
+      curEntries = snaps.get(p1Id)?.gameState?.scoreEntries;
+      assert.ok(curEntries);
       assert.equal(curEntries.find((e) => e.entryId === p1Entry.entryId)?.score, 120);
       assert.equal(curEntries.find((e) => e.entryId === p2Entry.entryId)?.score, 100);
 
@@ -485,7 +494,11 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
 
       const lockedEntryId = snaps.get(p1Id)!.gameState!.scoreEntries[0]!.entryId;
       await emitAck((ack) =>
-        s2.emit('game:action', { type: 'adjust-score', payload: { entryId: lockedEntryId, delta: 50 } }, ack)
+        s2.emit(
+          'game:action',
+          { type: 'adjust-score', payload: { entryId: lockedEntryId, delta: 50 } },
+          ack
+        )
       );
       await new Promise((r) => setTimeout(r, 20));
       assert.equal(snaps.get(p1Id)?.gameState?.scoreEntries[0]?.score, 0);

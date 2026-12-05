@@ -8,6 +8,7 @@ import type {
   GameRecordSummary,
   InviteCheckResponse,
   RoomEntryPolicy,
+  UserAvatarsBatchResponse,
   UserRole,
   UserStatus
 } from '@xigames/shared';
@@ -100,7 +101,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     }
   });
 
-  let data: (T & { error?: string }) | null = null;
+  let data: (T & { error?: string }) | null;
   try {
     data = (await res.json()) as T & { error?: string };
   } catch {
@@ -135,6 +136,7 @@ export const api = {
   updateSelfProfile(payload: {
     displayName?: string;
     avatar?: string;
+    avatarData?: string | null;
     currentPassword?: string;
     newPassword?: string;
   }): Promise<{ ok: true; user: AuthUserPublic }> {
@@ -142,6 +144,17 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload)
     });
+  },
+  getUserAvatars(ids: string[]): Promise<UserAvatarsBatchResponse> {
+    const cleanIds = ids
+      .map((id) => id.trim())
+      .filter(Boolean)
+      .slice(0, 50);
+    if (cleanIds.length === 0) {
+      return Promise.resolve({ ok: true, avatars: {} });
+    }
+    const query = new URLSearchParams({ ids: cleanIds.join(',') }).toString();
+    return requestJson(`/api/users/avatars?${query}`);
   },
   listAdminRooms(scope: 'mine' | 'all' = 'mine'): Promise<{ ok: true; rooms: AdminRoomSummary[] }> {
     const query = scope === 'all' ? '?scope=all' : '';
@@ -153,7 +166,9 @@ export const api = {
   getAdminSettings(): Promise<{ ok: true; settings: SiteSettings }> {
     return requestJson('/api/admin/settings');
   },
-  updateAdminSettings(payload: Partial<SiteSettings>): Promise<{ ok: true; settings: SiteSettings }> {
+  updateAdminSettings(
+    payload: Partial<SiteSettings>
+  ): Promise<{ ok: true; settings: SiteSettings }> {
     return requestJson('/api/admin/settings', {
       method: 'PATCH',
       body: JSON.stringify(payload)
@@ -218,7 +233,13 @@ export const api = {
     scope?: 'mine' | 'all';
     limit?: number;
     offset?: number;
-  }): Promise<{ ok: true; records: GameRecordSummary[]; total: number; limit: number; offset: number }> {
+  }): Promise<{
+    ok: true;
+    records: GameRecordSummary[];
+    total: number;
+    limit: number;
+    offset: number;
+  }> {
     const search = new URLSearchParams();
     if (params?.gameId) search.set('gameId', params.gameId);
     if (params?.scope) search.set('scope', params.scope);

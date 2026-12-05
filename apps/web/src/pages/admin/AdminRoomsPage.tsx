@@ -5,17 +5,8 @@ import { useAdminContext } from './AdminLayout';
 
 export function AdminRoomsPage() {
   const navigate = useNavigate();
-  const {
-    user,
-    role,
-    rooms,
-    roomScope,
-    setRoomScope,
-    stats,
-    dataLoaded,
-    refreshData,
-    deleteRoom
-  } = useAdminContext();
+  const { user, role, rooms, roomScope, setRoomScope, stats, dataLoaded, refreshData, deleteRoom } =
+    useAdminContext();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,16 +33,21 @@ export function AdminRoomsPage() {
             <span style={{ color: 'var(--text-muted)' }}>
               AI 服务：
               <span className="ml-1 break-all" style={{ color: 'var(--text-primary)' }}>
-                {stats.ai.configured ? `已连接 (${stats.ai.model})` : '未配置 Key（自动使用内置词库）'}
+                {stats.ai.configured
+                  ? `已连接 (${stats.ai.model})`
+                  : '未配置 Key（自动使用内置词库）'}
               </span>
             </span>
           </div>
           <div style={{ color: 'var(--text-muted)' }}>
-            题库沉淀：卧底 <span style={{ color: 'var(--text-primary)' }}>{stats.wordPairs.total}</span> · 海龟汤{' '}
+            题库沉淀：卧底{' '}
+            <span style={{ color: 'var(--text-primary)' }}>{stats.wordPairs.total}</span> · 海龟汤{' '}
             <span style={{ color: 'var(--text-primary)' }}>{stats.turtleSoups.total}</span> · 瞎掰王{' '}
-            <span style={{ color: 'var(--text-primary)' }}>{stats.bluffQuestions.total}</span> · 真心话{' '}
-            <span style={{ color: 'var(--text-primary)' }}>{stats.truthOrDarePrompts.total}</span> · 禁忌词{' '}
-            <span style={{ color: 'var(--text-primary)' }}>{stats.tabooCards.total}</span> · 行动代号{' '}
+            <span style={{ color: 'var(--text-primary)' }}>{stats.bluffQuestions.total}</span> ·
+            真心话{' '}
+            <span style={{ color: 'var(--text-primary)' }}>{stats.truthOrDarePrompts.total}</span> ·
+            禁忌词 <span style={{ color: 'var(--text-primary)' }}>{stats.tabooCards.total}</span> ·
+            行动代号{' '}
             <span style={{ color: 'var(--text-primary)' }}>{stats.codenamesWords.total}</span>
           </div>
         </section>
@@ -61,7 +57,8 @@ export function AdminRoomsPage() {
         <div className="mb-4 short-landscape:mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg">
-              {roomScope === 'all' && role === 'admin' ? '全站活跃房间' : '我的活跃房间'} ({rooms.length})
+              {roomScope === 'all' && role === 'admin' ? '全站活跃房间' : '我的活跃房间'} (
+              {rooms.length})
             </h1>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
               各房主名下房间相互独立，随时重进对局中的聚会房间或解散闲置房间
@@ -167,7 +164,12 @@ export function AdminRoomsPage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-base">{rm.title}</span>
-                      {rm.locked && <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />}
+                      {rm.locked && (
+                        <Lock
+                          className="h-3.5 w-3.5 shrink-0"
+                          style={{ color: 'var(--accent-gold)' }}
+                        />
+                      )}
                       <span
                         className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
                         style={{
@@ -185,7 +187,10 @@ export function AdminRoomsPage() {
                         {rm.entryPolicy === 'registered' ? '仅注册玩家' : '允许游客'}
                       </span>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <div
+                      className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
                       <span>{rm.gameName}</span>
                       <span className="inline-flex items-center gap-1">
                         <Users className="h-3.5 w-3.5" />

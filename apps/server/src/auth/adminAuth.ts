@@ -4,6 +4,7 @@ import type { FastifyRequest } from 'fastify';
 import type { ServerEnv } from '../config/env.js';
 import type { AppDatabase } from '../db/database.js';
 import {
+  DUMMY_PASSWORD_HASH,
   ROOT_ADMIN_USER_ID,
   toPublicUser,
   verifyPasswordHash,
@@ -16,8 +17,14 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const LOCK_DURATION_MS = 5 * 60 * 1000;
 const MAX_FAILURES = 10;
+const MAX_ACCT_IP_FAILURES = 10;
+const MAX_ACCT_FAILURES = 20;
+const MAX_IP_FAILURES = 30;
 const MAX_GLOBAL_FAILURES = 40;
 const MAX_ATTEMPT_ENTRIES = 10_000;
+const PASSWORD_CHANGE_MAX_FAILURES = 5;
+const PASSWORD_CHANGE_LOCK_MS = 15 * 60 * 1000;
+const MAX_PASSWORD_CHANGE_ENTRIES = 1000;
 const MAX_REVOKED_TOKENS = 1000;
 const COMPARE_KEY = randomBytes(32);
 
@@ -74,6 +81,7 @@ export class AdminAuthService {
   private readonly env: ServerEnv;
   private readonly userRepo?: UserRepo;
   private readonly attempts = new Map<string, LoginAttemptRecord>();
+  private readonly passwordChangeAttempts = new Map<string, LoginAttemptRecord>();
   private globalAttempt: LoginAttemptRecord = { failures: 0, windowStart: 0, lockedUntil: 0 };
   private readonly revokedTokenHashes = new Map<string, number>();
   private readonly insertRevokedStmt?: PreparedStmt;
@@ -107,24 +115,34 @@ export class AdminAuthService {
     return createHash('sha256').update(token, 'utf8').digest('hex');
   }
 
-  private pruneAttempts(now: number): void {
-    for (const [ip, rec] of this.attempts) {
+  // 抗洪水逐出：清理过期记录后，若仍达上限则优先逐出「窗口最新开始且未锁定」的条目，
+  // 防止攻击者用随机 key 洪水灌桶把既有真实攻击记录与锁定状态挤出缓存
+  private pruneAttemptMap(
+    map: Map<string, LoginAttemptRecord>,
+    now: number,
+    maxEntries: number
+  ): void {
+    for (const [k, rec] of map) {
       if (now - rec.windowStart > RATE_WINDOW_MS && rec.lockedUntil <= now) {
-        this.attempts.delete(ip);
+        map.delete(k);
       }
     }
-    if (this.attempts.size >= MAX_ATTEMPT_ENTRIES) {
-      for (const [ip, rec] of this.attempts) {
-        if (rec.lockedUntil <= now) {
-          this.attempts.delete(ip);
-          if (this.attempts.size < MAX_ATTEMPT_ENTRIES) break;
+    while (map.size >= maxEntries) {
+      let victimKey: string | undefined;
+      let newestWindow = -Infinity;
+      for (const [k, rec] of map) {
+        if (rec.lockedUntil > now) continue;
+        if (rec.windowStart > newestWindow) {
+          newestWindow = rec.windowStart;
+          victimKey = k;
         }
       }
-    }
-    while (this.attempts.size >= MAX_ATTEMPT_ENTRIES) {
-      const oldestKey = this.attempts.keys().next().value;
-      if (!oldestKey) break;
-      this.attempts.delete(oldestKey);
+      if (victimKey === undefined) {
+        const keys = [...map.keys()];
+        victimKey = keys[keys.length - 1];
+      }
+      if (!victimKey) break;
+      map.delete(victimKey);
     }
   }
 
@@ -158,15 +176,12 @@ export class AdminAuthService {
     };
   }
 
-  checkRateLimit(ip: string, now = Date.now()): { allowed: boolean; retryAfterSec?: number } {
-    if (this.globalAttempt.lockedUntil > now) {
-      return {
-        allowed: false,
-        retryAfterSec: Math.ceil((this.globalAttempt.lockedUntil - now) / 1000)
-      };
-    }
-
-    const record = this.attempts.get(ip);
+  private checkBucket(
+    map: Map<string, LoginAttemptRecord>,
+    key: string,
+    now: number
+  ): { allowed: boolean; retryAfterSec?: number } {
+    const record = map.get(key);
     if (!record) {
       return { allowed: true };
     }
@@ -177,14 +192,71 @@ export class AdminAuthService {
       };
     }
     if (now - record.windowStart > RATE_WINDOW_MS) {
-      this.attempts.delete(ip);
+      map.delete(key);
       return { allowed: true };
     }
     return { allowed: true };
   }
 
-  recordFailure(ip: string, now = Date.now()): void {
-    if (this.globalAttempt.windowStart === 0 || now - this.globalAttempt.windowStart > RATE_WINDOW_MS) {
+  private recordBucketFailure(
+    map: Map<string, LoginAttemptRecord>,
+    key: string,
+    now: number,
+    maxFailures: number,
+    lockMs: number,
+    maxEntries: number
+  ): void {
+    const existing = map.get(key);
+    if (!existing || now - existing.windowStart > RATE_WINDOW_MS) {
+      if (!existing && map.size >= maxEntries) {
+        this.pruneAttemptMap(map, now, maxEntries);
+      }
+      map.set(key, {
+        failures: 1,
+        windowStart: now,
+        lockedUntil: 1 >= maxFailures ? now + lockMs : 0
+      });
+      return;
+    }
+
+    const failures = existing.failures + 1;
+    const lockedUntil = failures >= maxFailures ? now + lockMs : 0;
+    map.set(key, {
+      failures,
+      windowStart: existing.windowStart,
+      lockedUntil
+    });
+  }
+
+  checkRateLimit(
+    ip: string,
+    now = Date.now(),
+    username?: string
+  ): { allowed: boolean; retryAfterSec?: number } {
+    if (this.globalAttempt.lockedUntil > now) {
+      return {
+        allowed: false,
+        retryAfterSec: Math.ceil((this.globalAttempt.lockedUntil - now) / 1000)
+      };
+    }
+
+    const keys = [`ip:${ip}`];
+    const normalizedUser = username?.trim().toLowerCase();
+    if (normalizedUser) {
+      keys.push(`acct-ip:${ip}:${normalizedUser}`, `acct:${normalizedUser}`);
+    }
+    for (const key of keys) {
+      const state = this.checkBucket(this.attempts, key, now);
+      if (!state.allowed) return state;
+    }
+    return { allowed: true };
+  }
+
+  recordFailure(ip: string, now = Date.now(), username?: string): void {
+    if (
+      this.globalAttempt.windowStart === 0 ||
+      now - this.globalAttempt.windowStart > RATE_WINDOW_MS
+    ) {
       this.globalAttempt = { failures: 1, windowStart: now, lockedUntil: 0 };
     } else {
       const globalFailures = this.globalAttempt.failures + 1;
@@ -195,30 +267,76 @@ export class AdminAuthService {
       };
     }
 
-    const existing = this.attempts.get(ip);
-    if (!existing || now - existing.windowStart > RATE_WINDOW_MS) {
-      if (!existing && this.attempts.size >= MAX_ATTEMPT_ENTRIES) {
-        this.pruneAttempts(now);
-      }
-      this.attempts.set(ip, {
-        failures: 1,
-        windowStart: now,
-        lockedUntil: 0
-      });
+    const normalizedUser = username?.trim().toLowerCase();
+    if (normalizedUser) {
+      this.recordBucketFailure(
+        this.attempts,
+        `ip:${ip}`,
+        now,
+        MAX_IP_FAILURES,
+        LOCK_DURATION_MS,
+        MAX_ATTEMPT_ENTRIES
+      );
+      this.recordBucketFailure(
+        this.attempts,
+        `acct-ip:${ip}:${normalizedUser}`,
+        now,
+        MAX_ACCT_IP_FAILURES,
+        LOCK_DURATION_MS,
+        MAX_ATTEMPT_ENTRIES
+      );
+      this.recordBucketFailure(
+        this.attempts,
+        `acct:${normalizedUser}`,
+        now,
+        MAX_ACCT_FAILURES,
+        LOCK_DURATION_MS,
+        MAX_ATTEMPT_ENTRIES
+      );
       return;
     }
 
-    const failures = existing.failures + 1;
-    const lockedUntil = failures >= MAX_FAILURES ? now + LOCK_DURATION_MS : 0;
-    this.attempts.set(ip, {
-      failures,
-      windowStart: existing.windowStart,
-      lockedUntil
-    });
+    this.recordBucketFailure(
+      this.attempts,
+      `ip:${ip}`,
+      now,
+      MAX_FAILURES,
+      LOCK_DURATION_MS,
+      MAX_ATTEMPT_ENTRIES
+    );
   }
 
-  clearFailures(ip: string): void {
-    this.attempts.delete(ip);
+  clearFailures(ip: string, username?: string): void {
+    const normalizedUser = username?.trim().toLowerCase();
+    if (normalizedUser) {
+      // 登录成功仅清理账号维度的失败计数，不重置纯 IP 计数防密码喷洒洗白
+      this.attempts.delete(`acct-ip:${ip}:${normalizedUser}`);
+      this.attempts.delete(`acct:${normalizedUser}`);
+      return;
+    }
+    this.attempts.delete(`ip:${ip}`);
+  }
+
+  checkPasswordChangeRateLimit(
+    userId: string,
+    now = Date.now()
+  ): { allowed: boolean; retryAfterSec?: number } {
+    return this.checkBucket(this.passwordChangeAttempts, `pwd:${userId}`, now);
+  }
+
+  recordPasswordChangeFailure(userId: string, now = Date.now()): void {
+    this.recordBucketFailure(
+      this.passwordChangeAttempts,
+      `pwd:${userId}`,
+      now,
+      PASSWORD_CHANGE_MAX_FAILURES,
+      PASSWORD_CHANGE_LOCK_MS,
+      MAX_PASSWORD_CHANGE_ENTRIES
+    );
+  }
+
+  clearPasswordChangeFailures(userId: string): void {
+    this.passwordChangeAttempts.delete(`pwd:${userId}`);
   }
 
   verifyCredentials(username: string, password: string): boolean {
@@ -243,6 +361,7 @@ export class AdminAuthService {
           username: this.env.adminUsername,
           displayName: this.env.adminUsername,
           avatar: '👑',
+          avatarVersion: 0,
           passwordHash: '',
           role: 'admin',
           status: 'active',
@@ -263,6 +382,8 @@ export class AdminAuthService {
 
     const found = this.userRepo.findByUsername(trimmed);
     if (!found) {
+      // 不存在账号仍执行假哈希校验抹平 scrypt 耗时差
+      verifyPasswordHash(password, DUMMY_PASSWORD_HASH);
       return { ok: false, reason: 'invalid' };
     }
     if (!verifyPasswordHash(password, found.passwordHash)) {
@@ -327,8 +448,7 @@ export class AdminAuthService {
 
     if (this.selectRevokedStmt) {
       const row = this.selectRevokedStmt.get(tokenHash) as unknown as
-        | { expires_at: number }
-        | undefined;
+        { expires_at: number } | undefined;
       if (row) {
         if (row.expires_at > now) {
           this.revokedTokenHashes.set(tokenHash, row.expires_at);
@@ -363,11 +483,7 @@ export class AdminAuthService {
     try {
       const json = Buffer.from(encoded, 'base64url').toString('utf8');
       const payload = JSON.parse(json) as Partial<SessionPayload>;
-      if (
-        typeof payload.u !== 'string' ||
-        typeof payload.exp !== 'number' ||
-        payload.exp <= now
-      ) {
+      if (typeof payload.u !== 'string' || typeof payload.exp !== 'number' || payload.exp <= now) {
         return { valid: false };
       }
 

@@ -129,17 +129,13 @@ export class TabooCardRepo {
     const desiredScenes = new Set<string>([...pref.scenes, ...pref.customScenes]);
     const limit = Math.min(400, Math.max(80, params.count * 6 + exclude.size));
 
-    const candidates = (
-      params.cardMode === 'mixed'
-        ? this.selectAllStmt.all(limit)
-        : this.selectByKindStmt.all(params.cardMode, limit)
-    ) as unknown as TabooCardRow[];
+    const candidates = (params.cardMode === 'mixed'
+      ? this.selectAllStmt.all(limit)
+      : this.selectByKindStmt.all(params.cardMode, limit)) as unknown as TabooCardRow[];
 
     const notExcluded = candidates.filter((r) => !exclude.has(r.content));
     const sceneMatched =
-      desiredScenes.size > 0
-        ? notExcluded.filter((r) => desiredScenes.has(r.scene))
-        : notExcluded;
+      desiredScenes.size > 0 ? notExcluded.filter((r) => desiredScenes.has(r.scene)) : notExcluded;
 
     const pickedRows: TabooCardRow[] = [];
     const seenIds = new Set<number>();

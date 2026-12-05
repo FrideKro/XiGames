@@ -42,12 +42,7 @@ const WHEEL_TEMPLATES: Array<{ label: string; items: string[] }> = [
   }
 ];
 
-export function PartyToolboxView({
-  state,
-  players,
-  isAdmin,
-  onAction
-}: PartyToolboxViewProps) {
+export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToolboxViewProps) {
   const [activeTab, setActiveTab] = useState<PartyToolboxTab>(state.defaultTab);
   const [busy, setBusy] = useState(false);
 
@@ -181,7 +176,10 @@ export function PartyToolboxView({
       {activeTab === 'wheel' && (
         <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-4 space-y-5 short-landscape:space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex rounded-xl border p-1 text-xs" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}>
+            <div
+              className="flex rounded-xl border p-1 text-xs"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+            >
               <button
                 type="button"
                 disabled={!canMutate}
@@ -190,8 +188,7 @@ export function PartyToolboxView({
                 style={{
                   background:
                     state.wheelMode === 'players' ? 'var(--accent-primary)' : 'transparent',
-                  color:
-                    state.wheelMode === 'players' ? 'var(--text-inverse)' : 'var(--text-muted)'
+                  color: state.wheelMode === 'players' ? 'var(--text-inverse)' : 'var(--text-muted)'
                 }}
               >
                 房内玩家 ({players.length})
@@ -204,8 +201,7 @@ export function PartyToolboxView({
                 style={{
                   background:
                     state.wheelMode === 'custom' ? 'var(--accent-primary)' : 'transparent',
-                  color:
-                    state.wheelMode === 'custom' ? 'var(--text-inverse)' : 'var(--text-muted)'
+                  color: state.wheelMode === 'custom' ? 'var(--text-inverse)' : 'var(--text-muted)'
                 }}
               >
                 自定义选项 ({state.customWheelItems.length})
@@ -236,7 +232,10 @@ export function PartyToolboxView({
             />
 
             {state.wheelMode === 'custom' && (
-              <div className="space-y-3 rounded-2xl border p-3.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}>
+              <div
+                className="space-y-3 rounded-2xl border p-3.5"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   <span style={{ color: 'var(--text-muted)' }}>快捷模板：</span>
                   {WHEEL_TEMPLATES.map((tpl) => (
@@ -246,7 +245,10 @@ export function PartyToolboxView({
                       disabled={!canMutate || busy}
                       onClick={() => void runAction('set-custom-wheel-items', { items: tpl.items })}
                       className="min-h-9 rounded-lg border px-2.5 py-1 transition active:scale-95 disabled:opacity-50"
-                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-surface)'
+                      }}
                     >
                       {tpl.label}
                     </button>
@@ -258,7 +260,10 @@ export function PartyToolboxView({
                     <span
                       key={`${item}-${idx}`}
                       className="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
-                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-surface)'
+                      }}
                     >
                       <span>{item}</span>
                       {canMutate && state.customWheelItems.length > 2 && (
@@ -301,17 +306,26 @@ export function PartyToolboxView({
           </div>
 
           {state.wheelHistory.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <div
+              className="flex flex-wrap items-center gap-1.5 text-xs"
+              style={{ color: 'var(--text-muted)' }}
+            >
               <span>近期记录：</span>
-              {[...state.wheelHistory].reverse().slice(0, 6).map((h) => (
-                <span
-                  key={h.id}
-                  className="rounded-md border px-2 py-0.5"
-                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-                >
-                  {h.label}
-                </span>
-              ))}
+              {[...state.wheelHistory]
+                .reverse()
+                .slice(0, 6)
+                .map((h) => (
+                  <span
+                    key={h.id}
+                    className="rounded-md border px-2 py-0.5"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    {h.label}
+                  </span>
+                ))}
             </div>
           )}
         </section>
@@ -337,9 +351,7 @@ export function PartyToolboxView({
         <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-4 space-y-4 short-landscape:space-y-3">
           {/* 顶部工具栏 */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-base">
-              通用积分板 ({state.scoreEntries.length})
-            </div>
+            <div className="text-base">通用积分板 ({state.scoreEntries.length})</div>
 
             {canMutate && (
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -364,7 +376,10 @@ export function PartyToolboxView({
                     background: 'var(--bg-elevated)'
                   }}
                 >
-                  <ArrowRightLeft className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+                  <ArrowRightLeft
+                    className="h-3.5 w-3.5"
+                    style={{ color: 'var(--accent-primary)' }}
+                  />
                   <span>转分</span>
                 </button>
 
@@ -521,7 +536,9 @@ export function PartyToolboxView({
                         <button
                           type="button"
                           title={isConfirmingRemove ? '再次点击确认移除' : '移除成员'}
-                          aria-label={isConfirmingRemove ? `确认移除 ${entry.name}` : `移除 ${entry.name}`}
+                          aria-label={
+                            isConfirmingRemove ? `确认移除 ${entry.name}` : `移除 ${entry.name}`
+                          }
                           onClick={() => {
                             if (!isConfirmingRemove) {
                               setConfirmRemoveEntryId(entry.entryId);
@@ -531,15 +548,25 @@ export function PartyToolboxView({
                             void runAction('remove-score-entry', { entryId: entry.entryId });
                           }}
                           className={`inline-flex items-center justify-center rounded-xl transition active:scale-95 ${
-                            isConfirmingRemove ? 'min-h-9 px-2.5 text-xs' : 'h-9 w-9 border opacity-80 hover:opacity-100'
+                            isConfirmingRemove
+                              ? 'min-h-9 px-2.5 text-xs'
+                              : 'h-9 w-9 border opacity-80 hover:opacity-100'
                           }`}
                           style={{
-                            borderColor: isConfirmingRemove ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                            borderColor: isConfirmingRemove
+                              ? 'var(--accent-danger)'
+                              : 'var(--border-subtle)',
                             background: isConfirmingRemove ? 'var(--accent-danger)' : 'transparent',
-                            color: isConfirmingRemove ? 'var(--text-on-danger)' : 'var(--accent-danger)'
+                            color: isConfirmingRemove
+                              ? 'var(--text-on-danger)'
+                              : 'var(--accent-danger)'
                           }}
                         >
-                          {isConfirmingRemove ? <span>确认移除</span> : <Trash2 className="h-4 w-4" />}
+                          {isConfirmingRemove ? (
+                            <span>确认移除</span>
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
                         </button>
                       )}
                     </div>
@@ -677,7 +704,11 @@ export function PartyToolboxView({
                 style={{ color: 'var(--text-muted)' }}
               >
                 <span>积分变更流水 ({state.scoreTransactions.length})</span>
-                {showTxLogs ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                {showTxLogs ? (
+                  <ChevronUp className="h-4 w-4" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" />
+                )}
               </button>
 
               {showTxLogs && (
@@ -686,7 +717,10 @@ export function PartyToolboxView({
                     <div
                       key={tx.id}
                       className="rounded-xl border px-3 py-2 text-sm"
-                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
                     >
                       {tx.summary}
                     </div>

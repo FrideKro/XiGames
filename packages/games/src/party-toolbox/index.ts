@@ -193,8 +193,7 @@ export const partyToolboxModule: GameModule<
       };
     }
 
-    const actorName =
-      context.players.find((p) => p.id === context.playerId)?.name ?? '成员';
+    const actorName = context.players.find((p) => p.id === context.playerId)?.name ?? '成员';
 
     switch (action.type) {
       case 'set-wheel-mode': {
@@ -288,9 +287,7 @@ export const partyToolboxModule: GameModule<
           state: {
             ...state,
             wheelSpinSeq: state.wheelSpinSeq + 1,
-            wheelPlayerIds: isPlayersMode
-              ? context.players.map((p) => p.id)
-              : state.wheelPlayerIds,
+            wheelPlayerIds: isPlayersMode ? context.players.map((p) => p.id) : state.wheelPlayerIds,
             wheelLastResult: result,
             wheelHistory: [
               ...state.wheelHistory,
@@ -407,7 +404,10 @@ export const partyToolboxModule: GameModule<
             }),
             scoreTransactions: [...state.scoreTransactions, tx].slice(-40)
           },
-          toast: { level: 'success', message: `${fromEntry.name} 向 ${toEntry.name} 转分 ${amount}` }
+          toast: {
+            level: 'success',
+            message: `${fromEntry.name} 向 ${toEntry.name} 转分 ${amount}`
+          }
         };
       }
 

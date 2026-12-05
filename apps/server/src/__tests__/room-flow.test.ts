@@ -184,11 +184,7 @@ describe('XiGames 房间安全底座与端到端流程', () => {
       assert.ok(sAlice.gameState?.myWord);
       assert.ok(sBob.gameState?.myWord);
 
-      const words = [
-        sAdmin.gameState?.myWord,
-        sAlice.gameState?.myWord,
-        sBob.gameState?.myWord
-      ];
+      const words = [sAdmin.gameState?.myWord, sAlice.gameState?.myWord, sBob.gameState?.myWord];
       // 3人局1卧底2平民：正好有2个相同平民词和1个不同卧底词
       assert.equal(new Set(words).size, 2);
 
@@ -213,15 +209,14 @@ describe('XiGames 房间安全底座与端到端流程', () => {
       const nextCode = resetRes.data.inviteCode;
       assert.notEqual(nextCode, inviteCode);
 
-      const oldCheck = await (await fetch(`${app.baseUrl}/api/invite/${inviteCode}`)).json() as {
+      const oldCheck = (await (await fetch(`${app.baseUrl}/api/invite/${inviteCode}`)).json()) as {
         valid: boolean;
       };
-      const newCheck = await (await fetch(`${app.baseUrl}/api/invite/${nextCode}`)).json() as {
+      const newCheck = (await (await fetch(`${app.baseUrl}/api/invite/${nextCode}`)).json()) as {
         valid: boolean;
       };
       assert.equal(oldCheck.valid, false);
       assert.equal(newCheck.valid, true);
-
     } finally {
       pool.disconnectAll();
     }

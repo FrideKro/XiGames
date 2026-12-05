@@ -100,7 +100,10 @@ export function TabooHeadView({
                   className="rounded-2xl border p-3"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
-                  <div className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--accent-gold)' }}>
+                  <div
+                    className="flex items-center gap-1.5 text-xs"
+                    style={{ color: 'var(--accent-gold)' }}
+                  >
                     <Sparkles className="h-3.5 w-3.5" />
                     <span>{award.title}</span>
                   </div>
@@ -163,7 +166,8 @@ export function TabooHeadView({
                         <span
                           className="rounded-full px-2 py-0.5 text-xs"
                           style={{
-                            background: 'color-mix(in srgb, var(--accent-success) 16%, transparent)',
+                            background:
+                              'color-mix(in srgb, var(--accent-success) 16%, transparent)',
                             color: 'var(--accent-success)'
                           }}
                         >
@@ -175,7 +179,10 @@ export function TabooHeadView({
                       <span style={{ color: 'var(--text-muted)' }}>
                         抓现行 {slot.catchesCount} 次
                       </span>
-                      <span className="font-mono text-base" style={{ color: 'var(--accent-primary)' }}>
+                      <span
+                        className="font-mono text-base"
+                        style={{ color: 'var(--accent-primary)' }}
+                      >
                         {slot.score} 分
                       </span>
                     </div>
@@ -250,7 +257,8 @@ export function TabooHeadView({
               className="rounded-full border px-2.5 py-0.5 text-xs"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
             >
-              {CONFIRM_RULE_LABELS[state.config.confirmRule]} · 存活 {aliveCount}/{state.playerOrder.length}
+              {CONFIRM_RULE_LABELS[state.config.confirmRule]} · 存活 {aliveCount}/
+              {state.playerOrder.length}
             </span>
             <button
               type="button"
@@ -282,17 +290,23 @@ export function TabooHeadView({
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="text-base">
-                {mySlot.eliminated ? '你已踩雷出局，当前处于观战见证状态' : '？？？ 未知禁忌（仅其他玩家可见）'}
+                {mySlot.eliminated
+                  ? '你已踩雷出局，当前处于观战见证状态'
+                  : '？？？ 未知禁忌（仅其他玩家可见）'}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <div
+              className="flex flex-wrap items-center gap-3 text-xs"
+              style={{ color: 'var(--text-muted)' }}
+            >
               <span className="inline-flex items-center gap-1">
                 {Array.from({ length: state.config.lives }).map((_, idx) => (
                   <Heart
                     key={idx}
                     className="h-3.5 w-3.5"
                     style={{
-                      color: idx < mySlot.livesLeft ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                      color:
+                        idx < mySlot.livesLeft ? 'var(--accent-danger)' : 'var(--border-subtle)',
                       fill: idx < mySlot.livesLeft ? 'var(--accent-danger)' : 'transparent'
                     }}
                   />
@@ -364,7 +378,8 @@ export function TabooHeadView({
               <ShieldAlert className="h-5 w-5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
               <div>
                 <div className="text-base">
-                  {getName(activeAcc.accuserPlayerId)} 指认 {getName(activeAcc.targetPlayerId)} 触犯了禁忌！
+                  {getName(activeAcc.accuserPlayerId)} 指认 {getName(activeAcc.targetPlayerId)}{' '}
+                  触犯了禁忌！
                 </div>
                 <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
                   {state.config.confirmRule === 'host'
@@ -423,7 +438,9 @@ export function TabooHeadView({
                   className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm transition active:scale-95"
                   style={{
                     borderColor:
-                      activeAcc.myVote === 'approve' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      activeAcc.myVote === 'approve'
+                        ? 'var(--accent-primary)'
+                        : 'var(--border-subtle)',
                     background:
                       activeAcc.myVote === 'approve'
                         ? 'var(--accent-primary)'
@@ -441,7 +458,9 @@ export function TabooHeadView({
                   className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm transition active:scale-95"
                   style={{
                     borderColor:
-                      activeAcc.myVote === 'reject' ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                      activeAcc.myVote === 'reject'
+                        ? 'var(--accent-danger)'
+                        : 'var(--border-subtle)',
                     background:
                       activeAcc.myVote === 'reject'
                         ? 'color-mix(in srgb, var(--accent-danger) 18%, transparent)'
@@ -567,7 +586,8 @@ export function TabooHeadView({
                           <span
                             className="rounded-full px-2 py-0.5"
                             style={{
-                              background: 'color-mix(in srgb, var(--accent-danger) 15%, transparent)',
+                              background:
+                                'color-mix(in srgb, var(--accent-danger) 15%, transparent)',
                               color: 'var(--accent-danger)'
                             }}
                           >
@@ -603,7 +623,10 @@ export function TabooHeadView({
                         >
                           {card.kind === 'action' ? '禁忌动作' : '禁忌词'}
                         </span>
-                        <div className="mt-2 text-lg leading-snug" style={{ color: 'var(--text-primary)' }}>
+                        <div
+                          className="mt-2 text-lg leading-snug"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
                           {card.content}
                         </div>
                         {card.hint && (
@@ -680,7 +703,10 @@ export function TabooHeadView({
               </div>
               {state.events.slice(0, 6).map((evt) => (
                 <div key={evt.id} className="text-xs" style={{ color: 'var(--text-primary)' }}>
-                  • <span style={{ color: 'var(--accent-primary)' }}>{getName(evt.targetPlayerId)}</span>{' '}
+                  •{' '}
+                  <span style={{ color: 'var(--accent-primary)' }}>
+                    {getName(evt.targetPlayerId)}
+                  </span>{' '}
                   {evt.message}
                 </div>
               ))}

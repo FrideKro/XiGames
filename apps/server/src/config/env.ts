@@ -114,9 +114,7 @@ export function loadServerEnv(overrides: Record<string, string | undefined> = {}
 
   if (!adminPassword) {
     if (parsed.NODE_ENV === 'production') {
-      throw new Error(
-        '生产环境必须配置环境变量 ADMIN_PASSWORD，禁止以空密码或默认密码启动。'
-      );
+      throw new Error('生产环境必须配置环境变量 ADMIN_PASSWORD，禁止以空密码或默认密码启动。');
     }
     adminPassword = 'admin123';
     adminPasswordIsDefaultDev = true;
@@ -124,9 +122,7 @@ export function loadServerEnv(overrides: Record<string, string | undefined> = {}
     parsed.NODE_ENV === 'production' &&
     (PLACEHOLDER_PASSWORDS.has(adminPassword) || adminPassword.length < 8)
   ) {
-    throw new Error(
-      '生产环境 ADMIN_PASSWORD 强度不足，长度至少 8 位且禁止使用示例占位密码。'
-    );
+    throw new Error('生产环境 ADMIN_PASSWORD 强度不足，长度至少 8 位且禁止使用示例占位密码。');
   }
 
   const trimmedSecret = parsed.ADMIN_SESSION_SECRET?.trim() ?? '';

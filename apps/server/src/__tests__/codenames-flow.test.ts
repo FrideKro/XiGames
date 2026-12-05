@@ -58,7 +58,10 @@ describe('《行动代号》状态机、视角防泄密与结算逻辑', () => {
     for (const p of players) {
       const client = codenamesModule.projectState(state, p.id);
       assert.equal(client.canSeeKey, false);
-      assert.ok(client.cards.every((c) => c.role === null), 'setup 阶段不得泄露任何卡牌底色');
+      assert.ok(
+        client.cards.every((c) => c.role === null),
+        'setup 阶段不得泄露任何卡牌底色'
+      );
     }
 
     const locked = codenamesModule.reduce(
@@ -74,10 +77,16 @@ describe('《行动代号》状态机、视角防泄密与结算逻辑', () => {
       const isSpy = state.spymasters.red === p.id || state.spymasters.blue === p.id;
       if (isSpy) {
         assert.equal(client.canSeeKey, true);
-        assert.ok(client.cards.every((c) => c.role !== null), '队长应看到全部 25 张牌底色');
+        assert.ok(
+          client.cards.every((c) => c.role !== null),
+          '队长应看到全部 25 张牌底色'
+        );
       } else {
         assert.equal(client.canSeeKey, false);
-        assert.ok(client.cards.every((c) => c.role === null), '未翻开牌对队员必须隐藏底色');
+        assert.ok(
+          client.cards.every((c) => c.role === null),
+          '未翻开牌对队员必须隐藏底色'
+        );
       }
     }
   });
@@ -107,7 +116,9 @@ describe('《行动代号》状态机、视角防泄密与结算逻辑', () => {
     const firstSpy = state.spymasters[firstTeam];
     const firstOp = players.find((p) => state.teams[p.id] === firstTeam && p.id !== firstSpy)!.id;
     const secondSpy = state.spymasters[secondTeam];
-    const secondOp = players.find((p) => state.teams[p.id] === secondTeam && p.id !== secondSpy)!.id;
+    const secondOp = players.find(
+      (p) => state.teams[p.id] === secondTeam && p.id !== secondSpy
+    )!.id;
 
     // 1. 先手队长给出 count=1 线索 -> 允许最多 1+1=2 次猜测
     state = codenamesModule.reduce(
@@ -163,7 +174,9 @@ describe('《行动代号》状态机、视角防泄密与结算逻辑', () => {
     assert.equal(endRes.state.winType, 'assassin');
 
     // 终局所有玩家可见全部 25 个底色
-    assert.ok(codenamesModule.projectState(endRes.state, secondOp).cards.every((c) => c.role !== null));
+    assert.ok(
+      codenamesModule.projectState(endRes.state, secondOp).cards.every((c) => c.role !== null)
+    );
   });
 });
 
@@ -323,10 +336,18 @@ describe('《行动代号》端到端联机流程、AI 检验、重连与战绩�
       }
 
       // 固定分队：s1 红队长, s2 红队员, s3 蓝队长, s4 蓝队员
-      await emitAck((ack) => s1.emit('game:action', { type: 'claim-spymaster', payload: { team: 'red' } }, ack));
-      await emitAck((ack) => s2.emit('game:action', { type: 'join-team', payload: { team: 'red' } }, ack));
-      await emitAck((ack) => s3.emit('game:action', { type: 'claim-spymaster', payload: { team: 'blue' } }, ack));
-      await emitAck((ack) => s4.emit('game:action', { type: 'join-team', payload: { team: 'blue' } }, ack));
+      await emitAck((ack) =>
+        s1.emit('game:action', { type: 'claim-spymaster', payload: { team: 'red' } }, ack)
+      );
+      await emitAck((ack) =>
+        s2.emit('game:action', { type: 'join-team', payload: { team: 'red' } }, ack)
+      );
+      await emitAck((ack) =>
+        s3.emit('game:action', { type: 'claim-spymaster', payload: { team: 'blue' } }, ack)
+      );
+      await emitAck((ack) =>
+        s4.emit('game:action', { type: 'join-team', payload: { team: 'blue' } }, ack)
+      );
 
       const lockRes = await emitAck((ack) => s1.emit('game:action', { type: 'lock-teams' }, ack));
       assert.equal(lockRes.ok, true);
@@ -362,14 +383,22 @@ describe('《行动代号》端到端联机流程、AI 检验、重连与战绩�
 
       // 禁止客户端直接调用内部动作 commit-clue / timeout-turn
       const forbiddenCommit = await emitAck((ack) =>
-        spySocket.emit('game:action', { type: 'commit-clue', payload: { word: '测试', count: 1 } }, ack)
+        spySocket.emit(
+          'game:action',
+          { type: 'commit-clue', payload: { word: '测试', count: 1 } },
+          ack
+        )
       );
       assert.equal(forbiddenCommit.ok, false);
       if (!forbiddenCommit.ok) assert.equal(forbiddenCommit.code, 'FORBIDDEN_ACTION');
 
       // 4. AI 线索校验拦截（CLUE_REJECTED），再强行提交（force: true）成功
       const rejectedClue = await emitAck((ack) =>
-        spySocket.emit('game:action', { type: 'submit-clue', payload: { word: '星海', count: 2 } }, ack)
+        spySocket.emit(
+          'game:action',
+          { type: 'submit-clue', payload: { word: '星海', count: 2 } },
+          ack
+        )
       );
       assert.equal(rejectedClue.ok, false);
       if (!rejectedClue.ok) assert.equal(rejectedClue.code, 'CLUE_REJECTED');
@@ -403,11 +432,19 @@ describe('《行动代号》端到端联机流程、AI 检验、重连与战绩�
       // 重连后队员标记意向并翻开一张本方词
       const ownCard = spySnap.cards.find((c) => c.role === startingTeam)!;
       const markRes = await emitAck((ack) =>
-        opReconnected.emit('game:action', { type: 'toggle-mark', payload: { cardIndex: ownCard.index } }, ack)
+        opReconnected.emit(
+          'game:action',
+          { type: 'toggle-mark', payload: { cardIndex: ownCard.index } },
+          ack
+        )
       );
       assert.equal(markRes.ok, true);
       const revealOwnRes = await emitAck((ack) =>
-        opReconnected.emit('game:action', { type: 'reveal-card', payload: { cardIndex: ownCard.index } }, ack)
+        opReconnected.emit(
+          'game:action',
+          { type: 'reveal-card', payload: { cardIndex: ownCard.index } },
+          ack
+        )
       );
       assert.equal(revealOwnRes.ok, true);
 
@@ -527,7 +564,9 @@ describe('《行动代号》端到端联机流程、AI 检验、重连与战绩�
 
       const startRes = await emitAck((ack) => sockets[0]!.emit('room:start', ack));
       assert.equal(startRes.ok, true);
-      const initialCn = await waitFor(() => getHostSnap()?.gameState as CodenamesClientState | undefined);
+      const initialCn = await waitFor(
+        () => getHostSnap()?.gameState as CodenamesClientState | undefined
+      );
       const initialTeam = initialCn.currentTeam;
       assert.equal(initialCn.turnNumber, 1);
 

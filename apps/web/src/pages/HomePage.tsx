@@ -34,7 +34,10 @@ export function HomePage() {
                 XiGames
               </span>
             </div>
-            <div className="truncate text-xs short-landscape:hidden" style={{ color: 'var(--text-muted)' }}>
+            <div
+              className="truncate text-xs short-landscape:hidden"
+              style={{ color: 'var(--text-muted)' }}
+            >
               扫码开盒 · 好友开局
             </div>
           </div>
@@ -67,7 +70,10 @@ export function HomePage() {
                 <span style={{ color: 'var(--accent-primary)' }}>交给桌面上的每部手机</span>
               </h1>
 
-              <p className="text-sm sm:text-base short-landscape:text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              <p
+                className="text-sm sm:text-base short-landscape:text-xs leading-relaxed"
+                style={{ color: 'var(--text-muted)' }}
+              >
                 本站点采用私密邀请制，不设公开大厅。请扫描房主现场出示的二维码，或直接点击群内分享的专属短链加入房间
               </p>
             </div>
@@ -77,11 +83,15 @@ export function HomePage() {
                 className="flex items-start gap-3 rounded-2xl border p-3.5 sm:p-4 short-landscape:rounded-xl short-landscape:p-2.5"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
-                <QrCode className="mt-0.5 h-5 w-5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                <QrCode
+                  className="mt-0.5 h-5 w-5 shrink-0"
+                  style={{ color: 'var(--accent-primary)' }}
+                />
                 <div className="min-w-0 text-xs sm:text-sm short-landscape:text-xs leading-relaxed">
                   <div className="text-sm sm:text-base short-landscape:text-sm">我是受邀玩家</div>
                   <div style={{ color: 'var(--text-muted)' }}>
-                    使用微信 / 手机相机扫码，或打开房主发送的 <span className="font-mono">/j/...</span> 短链即可选头像进房
+                    使用微信 / 手机相机扫码，或打开房主发送的{' '}
+                    <span className="font-mono">/j/...</span> 短链即可选头像进房
                   </div>
                 </div>
               </div>
@@ -90,9 +100,14 @@ export function HomePage() {
                 className="flex items-start gap-3 rounded-2xl border p-3.5 sm:p-4 short-landscape:rounded-xl short-landscape:p-2.5"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
-                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+                <ShieldCheck
+                  className="mt-0.5 h-5 w-5 shrink-0"
+                  style={{ color: 'var(--accent-gold)' }}
+                />
                 <div className="min-w-0 text-xs sm:text-sm short-landscape:text-xs leading-relaxed">
-                  <div className="text-sm sm:text-base short-landscape:text-sm">支持锁房与断线重连</div>
+                  <div className="text-sm sm:text-base short-landscape:text-sm">
+                    支持锁房与断线重连
+                  </div>
                   <div style={{ color: 'var(--text-muted)' }}>
                     切微信、锁屏后重新打开原链接自动回到原座位，绝不中断对局
                   </div>
@@ -119,7 +134,10 @@ export function HomePage() {
         </motion.div>
       </main>
 
-      <footer className="flex flex-wrap items-center justify-between gap-2.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+      <footer
+        className="flex flex-wrap items-center justify-between gap-2.5 text-xs"
+        style={{ color: 'var(--text-muted)' }}
+      >
         <span>私密邀请制桌游盒 · 扫码即玩</span>
         <Link
           to="/admin"

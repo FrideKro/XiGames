@@ -39,7 +39,8 @@ export const GAME_PLAY_GUIDES: Record<GameId, GamePlayGuide> = {
       },
       {
         title: '静默入夜',
-        detail: '按狼人、爪牙、守夜人、预言家、强盗、捣蛋鬼、酒鬼、失眠者顺序定长唤醒，手机端无声查验或偷换底牌'
+        detail:
+          '按狼人、爪牙、守夜人、预言家、强盗、捣蛋鬼、酒鬼、失眠者顺序定长唤醒，手机端无声查验或偷换底牌'
       },
       {
         title: '一轮公投',
@@ -86,9 +87,7 @@ export const GAME_PLAY_GUIDES: Record<GameId, GamePlayGuide> = {
         detail: '逐轮揭晓每条答案的作者与得票情况，多轮结束后按总分与骗人次数排行'
       }
     ],
-    rules: [
-      '计分规则：选对真实答案 +2 分；你编造的假答案每骗到 1 位其他玩家投出 +1 分'
-    ]
+    rules: ['计分规则：选对真实答案 +2 分；你编造的假答案每骗到 1 位其他玩家投出 +1 分']
   },
   'number-bomb': {
     steps: [
@@ -105,9 +104,7 @@ export const GAME_PLAY_GUIDES: Record<GameId, GamePlayGuide> = {
         detail: '安全区间不断缩小，恰好报中炸弹数字的玩家立即触发爆炸并接受本局惩罚'
       }
     ],
-    rules: [
-      '房主控场：严格顺序模式下如有玩家临时迟疑，房主可在局内跳过当前回合'
-    ]
+    rules: ['房主控场：严格顺序模式下如有玩家临时迟疑，房主可在局内跳过当前回合']
   },
   'truth-or-dare': {
     steps: [
@@ -124,9 +121,7 @@ export const GAME_PLAY_GUIDES: Record<GameId, GamePlayGuide> = {
         detail: '遇不方便题目可点击换题，完成挑战或选择跳过认罚后记录战绩并开启下一轮'
       }
     ],
-    rules: [
-      '转动权限：默认仅房主可转动转盘，开启「允许全员转动转盘」后所有人都能抽人'
-    ]
+    rules: ['转动权限：默认仅房主可转动转盘，开启「允许全员转动转盘」后所有人都能抽人']
   },
   'party-toolbox': {
     steps: [
@@ -143,15 +138,14 @@ export const GAME_PLAY_GUIDES: Record<GameId, GamePlayGuide> = {
         detail: '按设定初始分生成筹码面板，支持任意加减分、两人原子转分及流水撤销'
       }
     ],
-    rules: [
-      '权限控制：开启全员操作后大家可各自记分，关闭则仅房主可转动转盘与调整分数'
-    ]
+    rules: ['权限控制：开启全员操作后大家可各自记分，关闭则仅房主可转动转盘与调整分数']
   },
   'taboo-head': {
     steps: [
       {
         title: '反视角发卡',
-        detail: '每人分到一张未知禁忌词或禁忌动作，手机端自动隐藏你自己的禁忌、仅展示其他所有人的禁忌'
+        detail:
+          '每人分到一张未知禁忌词或禁忌动作，手机端自动隐藏你自己的禁忌、仅展示其他所有人的禁忌'
       },
       {
         title: '聊天设局诱导',
@@ -159,7 +153,8 @@ export const GAME_PLAY_GUIDES: Record<GameId, GamePlayGuide> = {
       },
       {
         title: '抓现行计分',
-        detail: '发现他人踩雷立即点击「抓现行」，经确认规则达成（或本人自首）即扣除生命或淘汰并揭晓禁忌'
+        detail:
+          '发现他人踩雷立即点击「抓现行」，经确认规则达成（或本人自首）即扣除生命或淘汰并揭晓禁忌'
       }
     ],
     rules: [
@@ -171,7 +166,8 @@ export const GAME_PLAY_GUIDES: Record<GameId, GamePlayGuide> = {
     steps: [
       {
         title: '分队选队长',
-        detail: '全员分为红蓝两队并各推选 1 名队长；锁定阵容开局后，唯有两位队长手机可见 25 格底色密钥图'
+        detail:
+          '全员分为红蓝两队并各推选 1 名队长；锁定阵容开局后，唯有两位队长手机可见 25 格底色密钥图'
       },
       {
         title: '一言串多词',
@@ -179,7 +175,8 @@ export const GAME_PLAY_GUIDES: Record<GameId, GamePlayGuide> = {
       },
       {
         title: '谨慎翻牌避杀手',
-        detail: '本方队员可先标记意向再确认翻牌：翻中本方词继续，翻中中立/对方词换边，误触杀手词直接判负'
+        detail:
+          '本方队员可先标记意向再确认翻牌：翻中本方词继续，翻中中立/对方词换边，误触杀手词直接判负'
       }
     ],
     rules: [

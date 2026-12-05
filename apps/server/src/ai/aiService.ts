@@ -166,11 +166,14 @@ const MAX_STREAM_LINE_BYTES = 32 * 1024;
 const STREAM_DELTA_THROTTLE_MS = 60;
 
 function sanitizePromptInput(text: string, maxLen: number): string {
-  return text
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
-    .replace(/[<>]/g, (ch) => (ch === '<' ? '＜' : '＞'))
-    .trim()
-    .slice(0, maxLen);
+  return (
+    text
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
+      .replace(/[<>]/g, (ch) => (ch === '<' ? '＜' : '＞'))
+      .trim()
+      .slice(0, maxLen)
+  );
 }
 
 function extractJsonValue(rawText: string): unknown {
@@ -192,7 +195,7 @@ function extractJsonValue(rawText: string): unknown {
 
 function normalizeVerdict(raw: string): SoupVerdict {
   const v = raw.trim().toLowerCase();
-  if (v === 'yes' || v.includes('是') && !v.includes('不是') && !v.includes('部分')) return 'yes';
+  if (v === 'yes' || (v.includes('是') && !v.includes('不是') && !v.includes('部分'))) return 'yes';
   if (v === 'partial' || v.includes('部分') || v.includes('接近')) return 'partial';
   if (v === 'irrelevant' || v.includes('无关')) return 'irrelevant';
   if (v === 'no' || v.includes('否') || v.includes('不是')) return 'no';
@@ -245,15 +248,15 @@ function parseJudgeOutput(
   }
 
   const verdict = normalizeVerdict(verdictRaw || trimmed);
-  const reply = (replyRaw || trimmed.replace(/VERDICT.*|CLUE.*/gi, '').trim() || '继续推理！').slice(
-    0,
-    80
-  );
+  const reply = (
+    replyRaw ||
+    trimmed.replace(/VERDICT.*|CLUE.*/gi, '').trim() ||
+    '继续推理！'
+  ).slice(0, 80);
 
   let matchedClue: string | undefined;
   if (clueRaw && clueRaw.toUpperCase() !== 'NONE' && clueRaw !== '无') {
-    matchedClue =
-      knownClues.find((c) => c.includes(clueRaw) || clueRaw.includes(c)) ?? clueRaw;
+    matchedClue = knownClues.find((c) => c.includes(clueRaw) || clueRaw.includes(c)) ?? clueRaw;
   }
 
   return {
@@ -264,7 +267,7 @@ function parseJudgeOutput(
 }
 
 function extractBigrams(text: string): Set<string> {
-  const clean = text.replace(/[\s，。？！、：“”"'（）()《》【】\[\],.!?:;]/g, '').toLowerCase();
+  const clean = text.replace(/[\s，。？！、：“”"'（）()《》【】[\],.!?:;]/g, '').toLowerCase();
   const grams = new Set<string>();
   for (let i = 0; i < clean.length - 1; i += 1) {
     grams.add(clean.slice(i, i + 2));
@@ -680,9 +683,7 @@ export class AiService {
 
     const pref = parseTurtleSoupGenrePreference(sanitizePromptInput(genre, 80));
     const allGenres: readonly SoupGenre[] = ['classic', 'urban', 'thriller', 'comedy'];
-    type SoupTarget =
-      | { kind: 'genre'; genre: SoupGenre }
-      | { kind: 'custom'; customTheme: string };
+    type SoupTarget = { kind: 'genre'; genre: SoupGenre } | { kind: 'custom'; customTheme: string };
 
     const targets: SoupTarget[] = [
       ...pref.genres.map((g): SoupTarget => ({ kind: 'genre', genre: g })),
@@ -696,7 +697,7 @@ export class AiService {
             genre: allGenres[Math.floor(Math.random() * allGenres.length)]!
           };
     const fallbackGenre: SoupGenre =
-      chosenTarget.kind === 'genre' ? chosenTarget.genre : pref.genres[0] ?? 'classic';
+      chosenTarget.kind === 'genre' ? chosenTarget.genre : (pref.genres[0] ?? 'classic');
     const promptGenreLine =
       chosenTarget.kind === 'custom'
         ? `请围绕自定义题材【${chosenTarget.customTheme}】创作一道海龟汤。`
@@ -806,10 +807,7 @@ export class AiService {
   }): Promise<JudgeSoupResult> {
     const { roomId, title, surface, truth, keyClues, qaHistory, question, onDelta } = params;
 
-    if (
-      this.env.aiApiKey.trim() &&
-      this.consumeAiQuota(`judge:${roomId}`, MAX_JUDGE_PER_WINDOW)
-    ) {
+    if (this.env.aiApiKey.trim() && this.consumeAiQuota(`judge:${roomId}`, MAX_JUDGE_PER_WINDOW)) {
       try {
         const recentQa = qaHistory
           .slice(-8)
@@ -930,10 +928,7 @@ export class AiService {
   }): Promise<EvaluateSoupGuessResult> {
     const { roomId, surface, truth, keyClues, guess } = params;
 
-    if (
-      this.env.aiApiKey.trim() &&
-      this.consumeAiQuota(`judge:${roomId}`, MAX_JUDGE_PER_WINDOW)
-    ) {
+    if (this.env.aiApiKey.trim() && this.consumeAiQuota(`judge:${roomId}`, MAX_JUDGE_PER_WINDOW)) {
       try {
         const safeGuess = sanitizePromptInput(guess, 300);
         const content = await this.requestChatCompletion({
@@ -1176,7 +1171,10 @@ export class AiService {
       };
     }
 
-    const choiceLabel = choice === 'truth' ? '真心话（回答一个真实且有话题感的问题）' : '大冒险（现场立刻可完成的互动小挑战）';
+    const choiceLabel =
+      choice === 'truth'
+        ? '真心话（回答一个真实且有话题感的问题）'
+        : '大冒险（现场立刻可完成的互动小挑战）';
 
     try {
       const content = await this.requestChatCompletion({
@@ -1294,7 +1292,9 @@ export class AiService {
     const eliminatedSummary =
       params.eliminatedPlayerIds.length > 0
         ? `最终票型锁定 ${params.eliminatedPlayerIds
-            .map((id) => `${names.get(id) ?? id}（${ONUW_ROLE_META[params.currentRoles[id]!].name}）`)
+            .map(
+              (id) => `${names.get(id) ?? id}（${ONUW_ROLE_META[params.currentRoles[id]!].name}）`
+            )
             .join('、')} 出局。`
         : '全员投票分散，无人达到出局门槛。';
 
@@ -1338,15 +1338,15 @@ export class AiService {
         const name = safeNames.get(p.id) ?? '玩家';
         const initRole = ONUW_ROLE_META[params.initialRoles[p.id]!].name;
         const finalRole = ONUW_ROLE_META[params.currentRoles[p.id]!].name;
-        const voteTarget = params.votes[p.id] ? (safeNames.get(params.votes[p.id]!) ?? '未投') : '未投票';
+        const voteTarget = params.votes[p.id]
+          ? (safeNames.get(params.votes[p.id]!) ?? '未投')
+          : '未投票';
         const outTag = params.eliminatedPlayerIds.includes(p.id) ? '【出局】' : '';
         return `- ${name}：初始=${initRole}，最终=${finalRole}，投票给=${voteTarget}${outTag}`;
       })
       .join('\n');
 
-    const eventLines = params.nightEvents
-      .map((ev) => `${ev.seq}. ${ev.summary}`)
-      .join('\n');
+    const eventLines = params.nightEvents.map((ev) => `${ev.seq}. ${ev.summary}`).join('\n');
 
     const centerInit = params.initialCenterRoles.map((r) => ONUW_ROLE_META[r].name).join('、');
     const centerFinal = params.currentCenterRoles.map((r) => ONUW_ROLE_META[r].name).join('、');
@@ -1477,9 +1477,7 @@ export class AiService {
         if (!cleanContent || seen.has(cleanContent)) continue;
         seen.add(cleanContent);
         const kind: TabooCardKind =
-          params.cardMode === 'word' || params.cardMode === 'action'
-            ? params.cardMode
-            : item.kind;
+          params.cardMode === 'word' || params.cardMode === 'action' ? params.cardMode : item.kind;
         const sceneVal =
           item.scene && item.scene in TABOO_SCENE_LABELS ? item.scene : defaultSceneKey;
         const card: TabooCard = {

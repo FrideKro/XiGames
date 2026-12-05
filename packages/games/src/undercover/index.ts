@@ -48,18 +48,9 @@ export type UndercoverConfig = z.infer<typeof undercoverConfigSchema>;
 
 export type UndercoverRole = 'civilian' | 'undercover' | 'blank';
 
-export type UndercoverStage =
-  | 'speaking'
-  | 'voting'
-  | 'vote-result'
-  | 'blank-guess'
-  | 'finished';
+export type UndercoverStage = 'speaking' | 'voting' | 'vote-result' | 'blank-guess' | 'finished';
 
-export type UndercoverWinner =
-  | 'civilian'
-  | 'undercover'
-  | 'blank'
-  | 'undercover_and_blank';
+export type UndercoverWinner = 'civilian' | 'undercover' | 'blank' | 'undercover_and_blank';
 
 export type UndercoverWordOrigin = 'ai' | 'builtin' | 'ai-fallback';
 
@@ -150,10 +141,20 @@ export type UndercoverAction =
   | { type: 'skip-blank-guess'; payload?: unknown };
 
 const FALLBACK_WORD_PAIRS: UndercoverInitSeed[] = [
-  { category: '休闲饮品', civilianWord: '珍珠奶茶', undercoverWord: '芝士奶盖', wordOrigin: 'builtin' },
+  {
+    category: '休闲饮品',
+    civilianWord: '珍珠奶茶',
+    undercoverWord: '芝士奶盖',
+    wordOrigin: 'builtin'
+  },
   { category: '日常美食', civilianWord: '火锅', undercoverWord: '麻辣烫', wordOrigin: 'builtin' },
   { category: '娱乐影音', civilianWord: '狼人杀', undercoverWord: '剧本杀', wordOrigin: 'builtin' },
-  { category: '生活日常', civilianWord: '蓝牙耳机', undercoverWord: '头戴耳机', wordOrigin: 'builtin' }
+  {
+    category: '生活日常',
+    civilianWord: '蓝牙耳机',
+    undercoverWord: '头戴耳机',
+    wordOrigin: 'builtin'
+  }
 ];
 
 function shuffle<T>(items: T[]): T[] {
@@ -222,11 +223,7 @@ function evaluateWinner(
           : 'blank';
 
     const label =
-      winner === 'undercover_and_blank'
-        ? '卧底与白板'
-        : winner === 'undercover'
-          ? '卧底'
-          : '白板';
+      winner === 'undercover_and_blank' ? '卧底与白板' : winner === 'undercover' ? '卧底' : '白板';
 
     return {
       winner,
@@ -627,7 +624,10 @@ export const undercoverModule: GameModule<
         if (!context.isAdmin) {
           return { state, toast: { level: 'warn', message: '仅房主可进入下一轮' } };
         }
-        if (state.stage !== 'vote-result' || (state.pkCandidates && state.pkCandidates.length >= 2)) {
+        if (
+          state.stage !== 'vote-result' ||
+          (state.pkCandidates && state.pkCandidates.length >= 2)
+        ) {
           return { state };
         }
         const nextRound = state.round + 1;
@@ -676,8 +676,9 @@ export const undercoverModule: GameModule<
             blankGuess: guessInfo
           };
         }
-        const updatedLast =
-          state.lastRoundResult ? { ...state.lastRoundResult, blankGuess: guessInfo } : null;
+        const updatedLast = state.lastRoundResult
+          ? { ...state.lastRoundResult, blankGuess: guessInfo }
+          : null;
 
         if (correct) {
           return {
@@ -784,8 +785,7 @@ export const undercoverModule: GameModule<
       allowBlankGuess: state.allowBlankGuess,
       myWord: mine ? mine.word : null,
       isSelfAlive: state.alivePlayerIds.includes(playerId),
-      isSelfBlankGuessing:
-        state.stage === 'blank-guess' && state.pendingBlankPlayerId === playerId,
+      isSelfBlankGuessing: state.stage === 'blank-guess' && state.pendingBlankPlayerId === playerId,
       alivePlayerIds: state.alivePlayerIds,
       eliminatedPlayerIds: state.eliminatedPlayerIds,
       eliminatedRoles,

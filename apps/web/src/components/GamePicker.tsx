@@ -77,7 +77,10 @@ export function GamePicker({
       }
 
       if (playerCountContext !== undefined) {
-        if (onlyFitContext && (playerCountContext < meta.minPlayers || playerCountContext > meta.maxPlayers)) {
+        if (
+          onlyFitContext &&
+          (playerCountContext < meta.minPlayers || playerCountContext > meta.maxPlayers)
+        ) {
           return false;
         }
       } else if (rangeSpec && rangeSpec.id !== 'all') {
@@ -86,7 +89,9 @@ export function GamePicker({
       }
 
       if (normalizedQuery) {
-        const haystack = [meta.name, meta.tagline, meta.description, ...meta.tags].join(' ').toLowerCase();
+        const haystack = [meta.name, meta.tagline, meta.description, ...meta.tags]
+          .join(' ')
+          .toLowerCase();
         if (!haystack.includes(normalizedQuery)) {
           return false;
         }
@@ -283,7 +288,10 @@ export function GamePicker({
             let fitBadge: { label: string; highlight: boolean } | null = null;
             if (playerCountContext !== undefined) {
               if (playerCountContext < meta.minPlayers) {
-                fitBadge = { label: `还差 ${meta.minPlayers - playerCountContext} 人`, highlight: false };
+                fitBadge = {
+                  label: `还差 ${meta.minPlayers - playerCountContext} 人`,
+                  highlight: false
+                };
               } else if (playerCountContext > meta.maxPlayers) {
                 fitBadge = { label: '超出上限', highlight: false };
               } else {
@@ -333,7 +341,9 @@ export function GamePicker({
                             background: fitBadge.highlight
                               ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
                               : 'color-mix(in srgb, var(--text-muted) 14%, transparent)',
-                            color: fitBadge.highlight ? 'var(--accent-primary)' : 'var(--text-muted)'
+                            color: fitBadge.highlight
+                              ? 'var(--accent-primary)'
+                              : 'var(--text-muted)'
                           }}
                         >
                           {fitBadge.label}
@@ -342,7 +352,10 @@ export function GamePicker({
                     )}
                   </div>
 
-                  <p className="line-clamp-2 h-12 text-sm leading-6" style={{ color: 'var(--text-muted)' }}>
+                  <p
+                    className="line-clamp-2 h-12 text-sm leading-6"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     {meta.tagline}
                   </p>
 
@@ -368,7 +381,10 @@ export function GamePicker({
                   className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5 text-xs"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
-                  <div className="flex min-w-0 items-center gap-2.5" style={{ color: 'var(--text-muted)' }}>
+                  <div
+                    className="flex min-w-0 items-center gap-2.5"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     <span className="inline-flex items-center gap-1">
                       <Users className="h-3.5 w-3.5 shrink-0" />
                       {meta.minPlayers}-{meta.maxPlayers} 人

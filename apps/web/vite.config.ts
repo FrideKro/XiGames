@@ -26,10 +26,7 @@ export default defineConfig({
           ) {
             return 'vendor-ui';
           }
-          if (
-            id.includes('/socket.io-client/') ||
-            id.includes('/engine.io-client/')
-          ) {
+          if (id.includes('/socket.io-client/') || id.includes('/engine.io-client/')) {
             return 'vendor-net';
           }
         }

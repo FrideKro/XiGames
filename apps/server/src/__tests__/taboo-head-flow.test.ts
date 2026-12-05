@@ -242,13 +242,25 @@ describe('《害你在心口难开》端到端集成测试', () => {
       const getSnap3 = trackLatestSnapshot(s3);
 
       const j1 = await emitAck<JoinRoomSuccess>((ack) =>
-        s1.emit('room:join', { inviteCode: created.room.inviteCode, name: '房主甲', avatar: '🦊' }, ack)
+        s1.emit(
+          'room:join',
+          { inviteCode: created.room.inviteCode, name: '房主甲', avatar: '🦊' },
+          ack
+        )
       );
       const j2 = await emitAck<JoinRoomSuccess>((ack) =>
-        s2.emit('room:join', { inviteCode: created.room.inviteCode, name: '玩家乙', avatar: '🐼' }, ack)
+        s2.emit(
+          'room:join',
+          { inviteCode: created.room.inviteCode, name: '玩家乙', avatar: '🐼' },
+          ack
+        )
       );
       const j3 = await emitAck<JoinRoomSuccess>((ack) =>
-        s3.emit('room:join', { inviteCode: created.room.inviteCode, name: '玩家丙', avatar: '🐸' }, ack)
+        s3.emit(
+          'room:join',
+          { inviteCode: created.room.inviteCode, name: '玩家丙', avatar: '🐸' },
+          ack
+        )
       );
       assert.equal(j1.ok && j2.ok && j3.ok, true);
       if (!j1.ok || !j2.ok || !j3.ok) return;
@@ -310,9 +322,7 @@ describe('《害你在心口难开》端到端集成测试', () => {
       }
 
       // 房主提前结算并验证战绩入库
-      const endAck = await emitAck((ack) =>
-        s1.emit('game:action', { type: 'end-game' }, ack)
-      );
+      const endAck = await emitAck((ack) => s1.emit('game:action', { type: 'end-game' }, ack));
       assert.equal(endAck.ok, true);
       await waitFor(() => {
         const s = getSnap1();

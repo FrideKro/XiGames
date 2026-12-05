@@ -148,9 +148,7 @@ export class RoomManager {
     if (!room) return null;
     this.onBeforeRoomReset?.(room);
     room.sessionEpoch += 1;
-    const socketIds = room.players
-      .map((p) => p.socketId)
-      .filter((id): id is string => Boolean(id));
+    const socketIds = room.players.map((p) => p.socketId).filter((id): id is string => Boolean(id));
     this.inviteIndex.delete(room.inviteCode);
     for (const player of room.players) {
       if (player.socketId) {
@@ -448,13 +446,9 @@ export class RoomManager {
     const detachedRoom = prevRoom && prevRoom.roomId !== targetRoom.roomId ? prevRoom : null;
 
     const cleanName =
-      rawName.slice(0, 16) ||
-      session.displayName?.trim().slice(0, 16) ||
-      generateRandomNickname();
+      rawName.slice(0, 16) || session.displayName?.trim().slice(0, 16) || generateRandomNickname();
     const cleanAvatar =
-      rawAvatar.slice(0, 8) ||
-      session.avatar?.trim().slice(0, 8) ||
-      pickRandomAvatar();
+      rawAvatar.slice(0, 8) || session.avatar?.trim().slice(0, 8) || pickRandomAvatar();
 
     const newPlayer: PlayerRecord = {
       id: generatePlayerId(),
@@ -686,11 +680,7 @@ export class RoomManager {
     return { ok: true, room: ctx.room, inviteCode: nextCode };
   }
 
-  kickPlayer(
-    socketId: string,
-    targetPlayerId: string,
-    hasOwnerSession = true
-  ): RoomActionOutcome {
+  kickPlayer(socketId: string, targetPlayerId: string, hasOwnerSession = true): RoomActionOutcome {
     const ctx = this.requireAdmin(socketId, hasOwnerSession);
     if ('ok' in ctx) return ctx;
 
@@ -746,11 +736,7 @@ export class RoomManager {
     return { ok: true, room: ctx.room };
   }
 
-  private launchGame(
-    room: RoomRecord,
-    seed?: unknown,
-    toastMessage?: string
-  ): RoomActionOutcome {
+  private launchGame(room: RoomRecord, seed?: unknown, toastMessage?: string): RoomActionOutcome {
     this.onBeforeRoomReset?.(room);
     const mod = getGameModule(room.gameId);
     const now = Date.now();
@@ -759,10 +745,7 @@ export class RoomManager {
       if (room.gameId === 'undercover') {
         const s = seed as { civilianWord?: unknown; undercoverWord?: unknown };
         if (typeof s.civilianWord === 'string' && typeof s.undercoverWord === 'string') {
-          addToBoundedSet(
-            room.usedWordPairKeys,
-            makePairKey(s.civilianWord, s.undercoverWord)
-          );
+          addToBoundedSet(room.usedWordPairKeys, makePairKey(s.civilianWord, s.undercoverWord));
           room.usedWordTerms = [...room.usedWordTerms, s.civilianWord, s.undercoverWord].slice(-40);
         }
       } else if (room.gameId === 'turtle-soup') {
@@ -904,15 +887,11 @@ export class RoomManager {
   ): RoomActionOutcome {
     const room = this.rooms.get(roomId);
     const phaseAllowed =
-      room &&
-      (room.phase === 'playing' || (options?.allowEnded && room.phase === 'ended'));
+      room && (room.phase === 'playing' || (options?.allowEnded && room.phase === 'ended'));
     if (!room || !phaseAllowed || !room.gameState) {
       return { ok: false, error: '对局已结束或房间不存在', code: 'NOT_PLAYING' };
     }
-    if (
-      options?.expectedEpoch !== undefined &&
-      room.sessionEpoch !== options.expectedEpoch
-    ) {
+    if (options?.expectedEpoch !== undefined && room.sessionEpoch !== options.expectedEpoch) {
       return { ok: false, error: '房间状态已变更，请重试', code: 'STALE_ACTION' };
     }
     const actor = room.players.find((p) => p.id === playerId);

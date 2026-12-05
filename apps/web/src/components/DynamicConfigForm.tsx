@@ -213,10 +213,7 @@ export function DynamicConfigForm({
 
         const handleTogglePreset = (option: string) => {
           if (selectedTokens.includes(option)) {
-            updateKey(
-              field.key,
-              selectedTokens.filter((item) => item !== option).join('、')
-            );
+            updateKey(field.key, selectedTokens.filter((item) => item !== option).join('、'));
             return;
           }
           const nextValue = [...selectedTokens, option].join('、');

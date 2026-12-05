@@ -1,8 +1,4 @@
-import type {
-  TruthOrDareChoice,
-  TruthOrDareIntensity,
-  TruthOrDareRelation
-} from '@xigames/games';
+import type { TruthOrDareChoice, TruthOrDareIntensity, TruthOrDareRelation } from '@xigames/games';
 import type { AppDatabase } from './database.js';
 
 export interface TruthOrDarePromptRecord {

@@ -2,6 +2,8 @@ import type { RoomEntryPolicy } from '@xigames/shared';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check, Copy, Lock, RefreshCw, Unlock, Users } from 'lucide-react';
+import { copyTextToClipboard } from '../lib/clipboard';
+import { CopyFallbackModal } from './CopyFallbackModal';
 import { ModalSheet } from './ModalSheet';
 
 interface QrInviteModalProps {
@@ -28,9 +30,12 @@ export function QrInviteModal({
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [fallbackText, setFallbackText] = useState<string | null>(null);
 
   const inviteUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}/j/${inviteCode}` : `/j/${inviteCode}`;
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/j/${inviteCode}`
+      : `/j/${inviteCode}`;
 
   useEffect(() => {
     if (!open || !inviteCode) return;
@@ -55,37 +60,12 @@ export function QrInviteModal({
   }, [open, inviteCode, inviteUrl]);
 
   const handleCopy = async () => {
-    let success = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(inviteUrl);
-        success = true;
-      }
-    } catch {
-      success = false;
-    }
-
-    // 局域网非 HTTPS 环境下回退 execCommand 复制
-    if (!success && typeof document !== 'undefined') {
-      const textarea = document.createElement('textarea');
-      textarea.value = inviteUrl;
-      textarea.setAttribute('readonly', '');
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      try {
-        success = document.execCommand('copy');
-      } catch {
-        success = false;
-      } finally {
-        document.body.removeChild(textarea);
-      }
-    }
-
+    const success = await copyTextToClipboard(inviteUrl);
     if (success) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
+    } else {
+      setFallbackText(inviteUrl);
     }
   };
 
@@ -147,7 +127,11 @@ export function QrInviteModal({
                 color: locked ? 'var(--accent-gold)' : 'var(--text-primary)'
               }}
             >
-              {locked ? <Lock className="h-3.5 w-3.5 shrink-0" /> : <Unlock className="h-3.5 w-3.5 shrink-0" />}
+              {locked ? (
+                <Lock className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Unlock className="h-3.5 w-3.5 shrink-0" />
+              )}
               <span>{locked ? '已锁房（点此解锁）' : '人齐锁房'}</span>
             </button>
 
@@ -180,8 +164,7 @@ export function QrInviteModal({
                 style={{
                   borderColor:
                     entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                  background:
-                    entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--bg-input)'
+                  background: entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--bg-input)'
                 }}
               >
                 <span
@@ -228,6 +211,12 @@ export function QrInviteModal({
           </div>
         </div>
       </div>
+
+      <CopyFallbackModal
+        text={fallbackText}
+        title="复制邀请链接"
+        onClose={() => setFallbackText(null)}
+      />
     </ModalSheet>
   );
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { GameConfigField, GameMeta, GameModule, GamePlayerSeed } from '@xigames/shared';
+import type { GameConfigField, GameModule, GamePlayerSeed } from '@xigames/shared';
 
 export const numberBombConfigSchema = z.object({
   rangeMax: z.enum(['50', '100', '200', '500']).default('100'),
@@ -65,8 +65,7 @@ export interface NumberBombClientState {
 }
 
 export type NumberBombAction =
-  | { type: 'guess'; payload?: { value?: unknown } }
-  | { type: 'skip-turn'; payload?: unknown };
+  { type: 'guess'; payload?: { value?: unknown } } | { type: 'skip-turn'; payload?: unknown };
 
 export const BUILTIN_PUNISHMENTS = [
   '喝一口饮料或水，并夸右边的人三句',
@@ -123,11 +122,7 @@ function getEffectiveTurnPlayerId(
   return { playerId: turnOrder[safeIdx] ?? null, index: safeIdx };
 }
 
-function nextTurnIndex(
-  turnOrder: string[],
-  fromIndex: number,
-  players: GamePlayerSeed[]
-): number {
+function nextTurnIndex(turnOrder: string[], fromIndex: number, players: GamePlayerSeed[]): number {
   if (turnOrder.length === 0) return 0;
   const activeSet = new Set(players.map((p) => p.id));
   for (let offset = 1; offset <= turnOrder.length; offset += 1) {
@@ -304,8 +299,7 @@ export const numberBombModule: GameModule<
           };
         }
 
-        const actorName =
-          context.players.find((p) => p.id === context.playerId)?.name ?? '玩家';
+        const actorName = context.players.find((p) => p.id === context.playerId)?.name ?? '玩家';
 
         if (guess === state.secretBomb) {
           const boomEntry: NumberBombGuessEntry = {
@@ -369,8 +363,7 @@ export const numberBombModule: GameModule<
     const current = getEffectiveTurnPlayerId(state.turnOrder, state.currentTurnIndex);
     const currentTurnPlayerId = state.stage === 'playing' ? current.playerId : null;
     const isMyTurn =
-      state.stage === 'playing' &&
-      (!state.strictTurnOrder || currentTurnPlayerId === playerId);
+      state.stage === 'playing' && (!state.strictTurnOrder || currentTurnPlayerId === playerId);
 
     return {
       kind: 'number-bomb',

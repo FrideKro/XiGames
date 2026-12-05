@@ -48,7 +48,11 @@ export function AdminSettingsPage() {
     try {
       const res = await api.updateAdminSettings({ hideSite: nextValue });
       setHideSite(res.settings.hideSite);
-      setNotice(res.settings.hideSite ? '已开启隐藏站点，对外仅显示极简登录页' : '已关闭隐藏站点，首页与公开入口已恢复');
+      setNotice(
+        res.settings.hideSite
+          ? '已开启隐藏站点，对外仅显示极简登录页'
+          : '已关闭隐藏站点，首页与公开入口已恢复'
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存设置失败');
     } finally {
@@ -101,9 +105,7 @@ export function AdminSettingsPage() {
           className="relative inline-flex h-9 w-16 shrink-0 items-center self-end rounded-full border p-1 transition active:scale-95 disabled:opacity-60 sm:self-center short-landscape:self-center"
           style={{
             borderColor: hideSite ? 'var(--accent-primary)' : 'var(--border-subtle)',
-            background: hideSite
-              ? 'var(--accent-primary)'
-              : 'var(--bg-input)'
+            background: hideSite ? 'var(--accent-primary)' : 'var(--bg-input)'
           }}
         >
           <span

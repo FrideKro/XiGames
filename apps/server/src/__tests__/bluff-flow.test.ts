@@ -153,7 +153,8 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
         )
       );
 
-      const p1Voting = snaps.get(p1Id)?.gameState!;
+      const p1Voting = snaps.get(p1Id)?.gameState;
+      assert.ok(p1Voting);
       assert.equal(p1Voting.stage, 'voting');
       assert.equal(p1Voting.votingOptions.length, 4);
 
@@ -163,31 +164,50 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
 
       // 校验禁止投自己
       await emitAck((ack) =>
-        s1.emit('game:action', { type: 'submit-vote', payload: { optionId: p1MineOpt.optionId } }, ack)
+        s1.emit(
+          'game:action',
+          { type: 'submit-vote', payload: { optionId: p1MineOpt.optionId } },
+          ack
+        )
       );
       await new Promise((r) => setTimeout(r, 20));
       assert.equal(snaps.get(p1Id)?.gameState?.myVoteOptionId, null);
 
       // P1 投真答案 (+2)，P2 投 P1 写的假答案 (P1 +1)，P3 也投 P1 写的假答案 (P1 +1)
       await emitAck((ack) =>
-        s1.emit('game:action', { type: 'submit-vote', payload: { optionId: truthOpt.optionId } }, ack)
+        s1.emit(
+          'game:action',
+          { type: 'submit-vote', payload: { optionId: truthOpt.optionId } },
+          ack
+        )
       );
       const p2OptForP1 = snaps
         .get(p2Id)
-        ?.gameState?.votingOptions.find((o) => o.text === p1FakeOptText)!;
+        ?.gameState?.votingOptions.find((o) => o.text === p1FakeOptText);
       const p3OptForP1 = snaps
         .get(p3Id)
-        ?.gameState?.votingOptions.find((o) => o.text === p1FakeOptText)!;
+        ?.gameState?.votingOptions.find((o) => o.text === p1FakeOptText);
+      assert.ok(p2OptForP1);
+      assert.ok(p3OptForP1);
 
       await emitAck((ack) =>
-        s2.emit('game:action', { type: 'submit-vote', payload: { optionId: p2OptForP1.optionId } }, ack)
+        s2.emit(
+          'game:action',
+          { type: 'submit-vote', payload: { optionId: p2OptForP1.optionId } },
+          ack
+        )
       );
       await emitAck((ack) =>
-        s3.emit('game:action', { type: 'submit-vote', payload: { optionId: p3OptForP1.optionId } }, ack)
+        s3.emit(
+          'game:action',
+          { type: 'submit-vote', payload: { optionId: p3OptForP1.optionId } },
+          ack
+        )
       );
       await waitFor(() => snaps.get(p1Id)?.gameState?.stage === 'round-result');
 
-      const round1Result = snaps.get(p1Id)?.gameState!;
+      const round1Result = snaps.get(p1Id)?.gameState;
+      assert.ok(round1Result);
       assert.equal(round1Result.stage, 'round-result');
       assert.equal(round1Result.scores[p1Id], 4); // 选对 +2，骗到 2 人 +2
       assert.equal(round1Result.scores[p2Id], 0);
@@ -221,7 +241,8 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
 
       const r2TruthId = snaps
         .get(p1Id)
-        ?.gameState?.votingOptions.find((o) => o.text === '真答案乙')?.optionId!;
+        ?.gameState?.votingOptions.find((o) => o.text === '真答案乙')?.optionId;
+      assert.ok(r2TruthId);
       await emitAck((ack) =>
         s1.emit('game:action', { type: 'submit-vote', payload: { optionId: r2TruthId } }, ack)
       );
@@ -240,9 +261,7 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
       // 结算进入终局排行榜
       await emitAck((ack) => s1.emit('game:action', { type: 'next-round' }, ack));
       await waitFor(
-        () =>
-          snaps.get(p1Id)?.phase === 'ended' &&
-          snaps.get(p1Id)?.gameState?.stage === 'finished'
+        () => snaps.get(p1Id)?.phase === 'ended' && snaps.get(p1Id)?.gameState?.stage === 'finished'
       );
 
       const finalSnap = snaps.get(p1Id)!;

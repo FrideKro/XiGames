@@ -1,7 +1,15 @@
 import { AVATAR_PRESETS } from '@xigames/shared';
-import { Check, KeyRound, UserCircle } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { Check, ImagePlus, KeyRound, RotateCcw } from 'lucide-react';
+import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
+import { UserAvatar } from '../../components/UserAvatar';
 import { api } from '../../lib/api';
+import {
+  diffAvatarVersions,
+  loadAvatarCache,
+  putAvatar,
+  saveAvatarCache
+} from '../../lib/avatarCache';
+import { fileToAvatarDataUrl } from '../../lib/avatarImage';
 import { useSiteStore } from '../../stores/siteStore';
 
 const ROOT_ADMIN_USER_ID = 'usr_root_admin';
@@ -9,9 +17,12 @@ const ROOT_ADMIN_USER_ID = 'usr_root_admin';
 export function ProfilePage() {
   const user = useSiteStore((s) => s.user);
   const setUser = useSiteStore((s) => s.setUser);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [avatar, setAvatar] = useState(user?.avatar ?? AVATAR_PRESETS[0]);
+  const [avatarData, setAvatarData] = useState<string | null>(null);
+  const [avatarDataDirty, setAvatarDataDirty] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -21,13 +32,59 @@ export function ProfilePage() {
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    if (user) {
-      setDisplayName(user.displayName);
-      setAvatar(user.avatar);
-    }
+    if (!user) return;
+    setDisplayName(user.displayName);
+    setAvatar(user.avatar);
+    setAvatarDataDirty(false);
+
+    const cache = loadAvatarCache();
+    const cachedSrc = cache[user.id]?.src ?? null;
+    setAvatarData(cachedSrc);
+
+    const need = diffAvatarVersions([{ id: user.id, avatarVersion: user.avatarVersion }], cache);
+    if (need.length === 0) return;
+
+    let active = true;
+    void api
+      .getUserAvatars([user.id])
+      .then((res) => {
+        if (!active) return;
+        const item = res.avatars[user.id];
+        if (!item) return;
+        const nextCache = putAvatar(loadAvatarCache(), user.id, item.version, item.data);
+        saveAvatarCache(nextCache);
+        setAvatarData(item.data);
+      })
+      .catch(() => {
+        // 忽略网络拉取失败，保留表情头像兜底
+      });
+
+    return () => {
+      active = false;
+    };
   }, [user]);
 
   const isRootAdmin = user?.id === ROOT_ADMIN_USER_ID;
+
+  const handleSelectImage = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    setNotice('');
+    try {
+      const dataUrl = await fileToAvatarDataUrl(file);
+      setAvatarData(dataUrl);
+      setAvatarDataDirty(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '图片处理失败');
+    }
+  };
+
+  const handleClearImageAvatar = () => {
+    setAvatarData(null);
+    setAvatarDataDirty(true);
+  };
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
@@ -44,9 +101,16 @@ export function ProfilePage() {
       const res = await api.updateSelfProfile({
         displayName: displayName.trim(),
         avatar,
+        ...(avatarDataDirty ? { avatarData } : {}),
         ...(newPassword ? { currentPassword, newPassword } : {})
       });
+      if (avatarDataDirty) {
+        const nextVersion = res.user.avatarVersion ?? 0;
+        const nextCache = putAvatar(loadAvatarCache(), res.user.id, nextVersion, avatarData);
+        saveAvatarCache(nextCache);
+      }
       setUser(res.user);
+      setAvatarDataDirty(false);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -61,12 +125,12 @@ export function ProfilePage() {
   return (
     <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
       <div className="mb-5 short-landscape:mb-3.5 flex items-center gap-3">
-        <div
-          className="flex h-12 w-12 items-center justify-center rounded-2xl border text-2xl"
-          style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
-        >
-          {avatar || <UserCircle className="h-6 w-6" />}
-        </div>
+        <UserAvatar
+          avatar={avatar}
+          imageSrc={avatarData}
+          alt={displayName || '个人头像'}
+          className="h-12 w-12 rounded-2xl text-2xl"
+        />
         <div>
           <h1 className="text-lg">个人资料</h1>
           <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -77,18 +141,56 @@ export function ProfilePage() {
       </div>
 
       <form onSubmit={handleSaveProfile} className="space-y-5 short-landscape:space-y-3.5">
-        <div>
-          <label className="mb-1.5 block text-sm" style={{ color: 'var(--text-muted)' }}>
-            默认头像（入房时自动带入）
-          </label>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              默认头像（入房时自动带入）
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handleSelectImage(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                <ImagePlus className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+                <span>上传图片头像</span>
+              </button>
+              {avatarData && (
+                <button
+                  type="button"
+                  onClick={handleClearImageAvatar}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
+                  <span>恢复表情头像</span>
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-4 xs:grid-cols-6 sm:grid-cols-12 short-landscape:grid-cols-6 gap-2">
             {AVATAR_PRESETS.map((av) => {
-              const selected = avatar === av;
+              const selected = !avatarData && avatar === av;
               return (
                 <button
                   key={av}
                   type="button"
-                  onClick={() => setAvatar(av)}
+                  onClick={() => {
+                    setAvatar(av);
+                    if (avatarData !== null) {
+                      setAvatarData(null);
+                      setAvatarDataDirty(true);
+                    }
+                  }}
                   className="flex min-h-11 h-11 items-center justify-center rounded-xl border text-xl transition active:scale-95"
                   style={{
                     borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',

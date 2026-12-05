@@ -269,11 +269,7 @@ describe('安全加固基线回归测试', () => {
       adminSocket.disconnect();
       const rogueSocket = await pool.connect(app.baseUrl);
       const rogueRejoin = await emitAck<JoinRoomSuccess>((ack) =>
-        rogueSocket.emit(
-          'room:join',
-          { roomId, reconnectToken: joinRes.data.reconnectToken },
-          ack
-        )
+        rogueSocket.emit('room:join', { roomId, reconnectToken: joinRes.data.reconnectToken }, ack)
       );
       assert.equal(rogueRejoin.ok, false);
       if (!rogueRejoin.ok) {
@@ -407,7 +403,12 @@ describe('安全加固基线回归测试', () => {
               'room:switch-game',
               {
                 gameId: 'truth-or-dare',
-                config: { relation: 'friends', intensity: 'mild', source: 'builtin', allowAnySpin: true }
+                config: {
+                  relation: 'friends',
+                  intensity: 'mild',
+                  source: 'builtin',
+                  allowAnySpin: true
+                }
               },
               ack
             )
@@ -499,7 +500,9 @@ describe('安全加固基线回归测试', () => {
             if (body.stream) {
               return new Response(
                 JSON.stringify({
-                  choices: [{ message: { content: 'VERDICT: irrelevant\nCLUE: NONE\nREPLY: 无关。' } }]
+                  choices: [
+                    { message: { content: 'VERDICT: irrelevant\nCLUE: NONE\nREPLY: 无关。' } }
+                  ]
                 }),
                 { status: 200, headers: { 'content-type': 'application/json' } }
               );
@@ -697,7 +700,11 @@ describe('安全加固基线回归测试', () => {
       await waitFor(() => latestPlayerSnap?.gameState?.stage === 'idle');
 
       await emitAck((ack) =>
-        adminSocket1.emit('game:action', { type: 'spin', payload: { targetPlayerId: j2.data.playerId } }, ack)
+        adminSocket1.emit(
+          'game:action',
+          { type: 'spin', payload: { targetPlayerId: j2.data.playerId } },
+          ack
+        )
       );
       await waitFor(() => latestPlayerSnap?.gameState?.stage === 'choosing');
 
@@ -815,7 +822,11 @@ describe('安全加固基线回归测试', () => {
       const resA = await fetch(`${app.baseUrl}/api/admin/rooms`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', cookie: adminCookie },
-        body: JSON.stringify({ title: '房间A', gameId: 'turtle-soup', config: { source: 'builtin' } })
+        body: JSON.stringify({
+          title: '房间A',
+          gameId: 'turtle-soup',
+          config: { source: 'builtin' }
+        })
       });
       const roomA = ((await resA.json()) as { room: { roomId: string; inviteCode: string } }).room;
 
@@ -956,9 +967,7 @@ describe('安全加固基线回归测试', () => {
           s.once('connect_error', (err) => reject(err));
         });
 
-      await Promise.all(
-        Array.from({ length: 60 }, () => connectWithXff('203.0.113.21'))
-      );
+      await Promise.all(Array.from({ length: 60 }, () => connectWithXff('203.0.113.21')));
 
       const extraBlocked = await new Promise<boolean>((resolve) => {
         const s = createClient(app.baseUrl, {
@@ -1102,7 +1111,11 @@ describe('安全加固基线回归测试', () => {
 
       // 1. 验证超长流式 REPLY 广播 delta 截断在 80 字以内
       const ask1 = await emitAck((ack) =>
-        playerSocket.emit('game:action', { type: 'ask-question', payload: { question: '测试流式' } }, ack)
+        playerSocket.emit(
+          'game:action',
+          { type: 'ask-question', payload: { question: '测试流式' } },
+          ack
+        )
       );
       assert.equal(ask1.ok, true);
       assert.ok(deltas.length >= 1);
@@ -1112,7 +1125,11 @@ describe('安全加固基线回归测试', () => {
 
       // 2. 验证异步未返回前重开对局，旧回调被丢弃且返回 STALE_ACTION
       const staleAskPromise = emitAck((ack) =>
-        playerSocket.emit('game:action', { type: 'ask-question', payload: { question: '触发竞态' } }, ack)
+        playerSocket.emit(
+          'game:action',
+          { type: 'ask-question', payload: { question: '触发竞态' } },
+          ack
+        )
       );
       await waitFor(() => secondCallStarted);
 
@@ -1169,7 +1186,12 @@ describe('安全加固基线回归测试', () => {
         body: JSON.stringify({
           title: '白板截断测试',
           gameId: 'undercover',
-          config: { undercoverCount: 1, blankCount: 1, allowBlankGuess: true, wordSource: 'builtin' }
+          config: {
+            undercoverCount: 1,
+            blankCount: 1,
+            allowBlankGuess: true,
+            wordSource: 'builtin'
+          }
         })
       });
       const created = (await createRes.json()) as {
@@ -1191,10 +1213,18 @@ describe('安全加固基线回归测试', () => {
       }
 
       const joins = await Promise.all([
-        emitAck<JoinRoomSuccess>((ack) => s1.emit('room:join', { roomId: created.room.roomId, name: 'P1' }, ack)),
-        emitAck<JoinRoomSuccess>((ack) => s2.emit('room:join', { inviteCode: created.room.inviteCode, name: 'P2' }, ack)),
-        emitAck<JoinRoomSuccess>((ack) => s3.emit('room:join', { inviteCode: created.room.inviteCode, name: 'P3' }, ack)),
-        emitAck<JoinRoomSuccess>((ack) => s4.emit('room:join', { inviteCode: created.room.inviteCode, name: 'P4' }, ack))
+        emitAck<JoinRoomSuccess>((ack) =>
+          s1.emit('room:join', { roomId: created.room.roomId, name: 'P1' }, ack)
+        ),
+        emitAck<JoinRoomSuccess>((ack) =>
+          s2.emit('room:join', { inviteCode: created.room.inviteCode, name: 'P2' }, ack)
+        ),
+        emitAck<JoinRoomSuccess>((ack) =>
+          s3.emit('room:join', { inviteCode: created.room.inviteCode, name: 'P3' }, ack)
+        ),
+        emitAck<JoinRoomSuccess>((ack) =>
+          s4.emit('room:join', { inviteCode: created.room.inviteCode, name: 'P4' }, ack)
+        )
       ]);
       const socketsWithIds = [s1, s2, s3, s4].map((socket, idx) => {
         const j = joins[idx]!;
@@ -1203,13 +1233,17 @@ describe('安全加固基线回归测试', () => {
       });
 
       assert.equal((await emitAck((ack) => s1.emit('room:start', ack))).ok, true);
-      await waitFor(() => [s1, s2, s3, s4].every((s) => snaps.get(s)?.gameState?.stage === 'speaking'));
+      await waitFor(() =>
+        [s1, s2, s3, s4].every((s) => snaps.get(s)?.gameState?.stage === 'speaking')
+      );
 
       const blankEntry = socketsWithIds.find(
         ({ socket }) => snaps.get(socket)?.gameState?.myWord === null
       );
       assert.ok(blankEntry, '应分配一名白板玩家');
-      const nonBlankEntry = socketsWithIds.find(({ playerId }) => playerId !== blankEntry.playerId)!;
+      const nonBlankEntry = socketsWithIds.find(
+        ({ playerId }) => playerId !== blankEntry.playerId
+      )!;
 
       // 开启投票，全员投向白板（白板投向非白板玩家）使白板出局进入 blank-guess
       assert.equal(
@@ -1287,7 +1321,11 @@ describe('安全加固基线回归测试', () => {
       });
       assert.equal(gamesRes.statusCode, 200);
       assert.equal(gamesRes.headers['content-encoding'], 'gzip');
-      assert.ok(String(gamesRes.headers.vary ?? '').toLowerCase().includes('accept-encoding'));
+      assert.ok(
+        String(gamesRes.headers.vary ?? '')
+          .toLowerCase()
+          .includes('accept-encoding')
+      );
       const decodedGames = JSON.parse(gunzipSync(gamesRes.body).toString('utf8')) as {
         games: unknown[];
       };
@@ -1301,7 +1339,11 @@ describe('安全加固基线回归测试', () => {
       assert.ok(assetCache.includes('max-age=31536000'));
       assert.ok(assetCache.includes('immutable'));
       assert.equal(assetRes.headers['content-encoding'], 'gzip');
-      assert.ok(String(assetRes.headers.vary ?? '').toLowerCase().includes('accept-encoding'));
+      assert.ok(
+        String(assetRes.headers.vary ?? '')
+          .toLowerCase()
+          .includes('accept-encoding')
+      );
       assert.equal(gunzipSync(assetRes.body).toString('utf8'), assetContent);
 
       for (const noCachePath of ['/index.html', '/manifest.webmanifest', '/room/demo']) {
@@ -1315,6 +1357,111 @@ describe('安全加固基线回归测试', () => {
     } finally {
       await app?.close();
       rmSync(tempWebDist, { recursive: true, force: true });
+    }
+  });
+
+  it('API 默认下发 private, no-store 缓存头，并支持跨 IP 账号维度的防爆破与改密限流', async () => {
+    const app = await createApp({
+      envOverrides: {
+        NODE_ENV: 'test',
+        HOST: '127.0.0.1',
+        PORT: '0',
+        TRUST_PROXY: '1',
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'test-password',
+        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
+      }
+    });
+    await app.start();
+
+    try {
+      const meRes = await fetch(`${app.baseUrl}/api/auth/me`);
+      assert.equal(meRes.status, 200);
+      assert.equal(meRes.headers.get('cache-control'), 'private, no-store');
+
+      // 管理员登录并创建普通用户 bob
+      const adminLogin = await fetch(`${app.baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': '198.51.100.1'
+        },
+        body: JSON.stringify({ username: 'admin', password: 'test-password' })
+      });
+      assert.equal(adminLogin.status, 200);
+      const adminCookie = (adminLogin.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+
+      const createBob = await fetch(`${app.baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          username: 'bob',
+          password: 'bob-password-123',
+          displayName: 'Bob',
+          role: 'user'
+        })
+      });
+      assert.equal(createBob.status, 201);
+
+      // bob 登录成功拿 cookie，测试改密原密码错误 5 次后第 6 次触发 429
+      const bobLogin = await fetch(`${app.baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': '198.51.100.2'
+        },
+        body: JSON.stringify({ username: 'bob', password: 'bob-password-123' })
+      });
+      assert.equal(bobLogin.status, 200);
+      const bobCookie = (bobLogin.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+
+      for (let i = 0; i < 5; i += 1) {
+        const badPwd = await fetch(`${app.baseUrl}/api/auth/profile`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json', cookie: bobCookie },
+          body: JSON.stringify({
+            currentPassword: 'wrong-password',
+            newPassword: 'bob-new-password'
+          })
+        });
+        assert.equal(badPwd.status, 403);
+      }
+      const lockedPwd = await fetch(`${app.baseUrl}/api/auth/profile`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: bobCookie },
+        body: JSON.stringify({
+          currentPassword: 'bob-password-123',
+          newPassword: 'bob-new-password'
+        })
+      });
+      assert.equal(lockedPwd.status, 429);
+      assert.ok(Number(lockedPwd.headers.get('retry-after')) > 0);
+
+      // 跨不同 IP 针对同一账号 bob 失败 20 次后，第 21 次即使换新 IP 也触发 429
+      for (let i = 0; i < 20; i += 1) {
+        const res = await fetch(`${app.baseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-forwarded-for': `203.0.113.${i + 10}`
+          },
+          body: JSON.stringify({ username: 'bob', password: 'wrong-password' })
+        });
+        assert.equal(res.status, 401);
+      }
+      const acctBlocked = await fetch(`${app.baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': '203.0.113.99'
+        },
+        body: JSON.stringify({ username: 'bob', password: 'bob-password-123' })
+      });
+      assert.equal(acctBlocked.status, 429);
+    } finally {
+      await app.close();
     }
   });
 });

@@ -80,9 +80,7 @@ export function TruthOrDareView({
       : players.map((p) => ({ id: p.id, label: p.name, avatar: p.avatar }));
   }, [players, playerMap, state.wheelPlayerIds, state.stage]);
 
-  const selectedPlayer = state.selectedPlayerId
-    ? playerMap.get(state.selectedPlayerId)
-    : undefined;
+  const selectedPlayer = state.selectedPlayerId ? playerMap.get(state.selectedPlayerId) : undefined;
 
   const canSpinNow = state.stage === 'idle' && (isAdmin || state.canSpin);
   const canActCurrent = isAdmin || state.canActCurrent || state.selectedPlayerId === selfPlayerId;
@@ -117,7 +115,9 @@ export function TruthOrDareView({
             className="rounded-full border px-2 py-0.5 text-xs"
             style={{
               borderColor:
-                state.config.intensity === 'spicy' ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                state.config.intensity === 'spicy'
+                  ? 'var(--accent-danger)'
+                  : 'var(--border-subtle)',
               color:
                 state.config.intensity === 'spicy' ? 'var(--accent-danger)' : 'var(--text-muted)'
             }}
@@ -126,7 +126,10 @@ export function TruthOrDareView({
           </span>
         </div>
 
-        <span className="inline-flex items-center gap-1 text-xs" style={{ color: 'var(--accent-gold)' }}>
+        <span
+          className="inline-flex items-center gap-1 text-xs"
+          style={{ color: 'var(--accent-gold)' }}
+        >
           <Sparkles className="h-3.5 w-3.5" />
           <span>{state.config.source === 'ai' ? 'AI 定制模式' : '精选内置库'}</span>
         </span>
@@ -169,7 +172,10 @@ export function TruthOrDareView({
               )}
 
               {state.stage === 'choosing' && isWheelAnimating && (
-                <div className="text-center text-sm animate-pulse" style={{ color: 'var(--accent-gold)' }}>
+                <div
+                  className="text-center text-sm animate-pulse"
+                  style={{ color: 'var(--accent-gold)' }}
+                >
                   命运转盘飞速旋转中，即将揭晓幸运儿…
                 </div>
               )}
@@ -202,10 +208,14 @@ export function TruthOrDareView({
                         className="flex min-h-24 short-landscape:min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border py-4 px-3 transition active:scale-98 disabled:opacity-50"
                         style={{
                           borderColor: 'var(--accent-primary)',
-                          background: 'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-surface))'
+                          background:
+                            'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-surface))'
                         }}
                       >
-                        <HeartHandshake className="h-6 w-6" style={{ color: 'var(--accent-primary)' }} />
+                        <HeartHandshake
+                          className="h-6 w-6"
+                          style={{ color: 'var(--accent-primary)' }}
+                        />
                         <span className="text-base">真心话</span>
                         <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                           {busy ? '出题中…' : '坦白回答问题'}
@@ -219,7 +229,8 @@ export function TruthOrDareView({
                         className="flex min-h-24 short-landscape:min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border py-4 px-3 transition active:scale-98 disabled:opacity-50"
                         style={{
                           borderColor: 'var(--accent-secondary)',
-                          background: 'color-mix(in srgb, var(--accent-secondary) 14%, var(--bg-surface))'
+                          background:
+                            'color-mix(in srgb, var(--accent-secondary) 14%, var(--bg-surface))'
                         }}
                       >
                         <Flame className="h-6 w-6" style={{ color: 'var(--accent-secondary)' }} />
@@ -296,9 +307,7 @@ export function TruthOrDareView({
                 background: 'var(--bg-elevated)'
               }}
             >
-              <p className="text-base xs:text-lg leading-relaxed">
-                {state.currentPrompt.text}
-              </p>
+              <p className="text-base xs:text-lg leading-relaxed">{state.currentPrompt.text}</p>
             </div>
 
             {canActCurrent ? (
@@ -319,7 +328,11 @@ export function TruthOrDareView({
                   disabled={busy}
                   onClick={() => void runAction('complete-round', { status: 'skipped' })}
                   className="flex min-h-11 flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-sm transition active:scale-98 disabled:opacity-50"
-                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-gold)', background: 'var(--bg-elevated)' }}
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--accent-gold)',
+                    background: 'var(--bg-elevated)'
+                  }}
                 >
                   <SkipForward className="h-3.5 w-3.5" />
                   <span>跳过认罚</span>
@@ -366,12 +379,18 @@ export function TruthOrDareView({
                     <div
                       key={p.id}
                       className="rounded-xl border px-3 py-2 text-sm"
-                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
                     >
                       <div className="truncate text-base">
                         {p.avatar} {p.name}
                       </div>
-                      <div className="mt-1 flex gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      <div
+                        className="mt-1 flex gap-2 text-xs"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
                         <span>真 {s.truthCount}</span>
                         <span>冒 {s.dareCount}</span>
                         <span>跳 {s.skipCount}</span>
@@ -389,7 +408,10 @@ export function TruthOrDareView({
                       <div
                         key={h.id}
                         className="rounded-xl border px-3 py-2 text-sm space-y-1"
-                        style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-elevated)'
+                        }}
                       >
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span>

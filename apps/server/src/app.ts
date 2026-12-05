@@ -42,11 +42,7 @@ import {
   type UndercoverConfig
 } from '@xigames/games';
 import { AiService } from './ai/aiService.js';
-import {
-  ADMIN_COOKIE_NAME,
-  AdminAuthService,
-  type SessionVerifyResult
-} from './auth/adminAuth.js';
+import { ADMIN_COOKIE_NAME, AdminAuthService, type SessionVerifyResult } from './auth/adminAuth.js';
 import { loadServerEnv, type ServerEnv, type TrustProxyConfig } from './config/env.js';
 import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { CodenamesWordRepo } from './db/codenamesWordRepo.js';
@@ -62,7 +58,7 @@ import { SiteSettingsRepo } from './db/siteSettingsRepo.js';
 import { TabooCardRepo } from './db/tabooCardRepo.js';
 import { TruthOrDareRepo } from './db/truthOrDareRepo.js';
 import { TurtleSoupRepo } from './db/turtleSoupRepo.js';
-import { UserRepo } from './db/userRepo.js';
+import { toPublicUser, UserRepo } from './db/userRepo.js';
 import { WordPairRepo } from './db/wordPairRepo.js';
 import { addToBoundedSet, RoomManager, type RoomRecord } from './rooms/RoomManager.js';
 
@@ -242,11 +238,11 @@ function toSafeAck<T = unknown>(ack: unknown): SafeAck<T> {
   };
 }
 
-function runSafeSocketHandler(
+function runSafeSocketHandler<T = unknown>(
   rawAck: unknown,
-  handler: (ack: SafeAck<any>) => void | Promise<void>
+  handler: (ack: SafeAck<T>) => void | Promise<void>
 ): void {
-  const ack = toSafeAck(rawAck);
+  const ack = toSafeAck<T>(rawAck);
   try {
     const maybePromise = handler(ack);
     if (maybePromise && typeof (maybePromise as Promise<void>).catch === 'function') {
@@ -280,6 +276,11 @@ const updateSiteSettingsBodySchema = z.object({
 const updateSelfProfileBodySchema = z.object({
   displayName: z.string().trim().min(1, '昵称不能为空').max(20).optional(),
   avatar: z.string().trim().min(1).max(8).optional(),
+  avatarData: z
+    .string()
+    .max(48 * 1024, '头像图片体积过大')
+    .nullable()
+    .optional(),
   currentPassword: z.string().max(256).optional(),
   newPassword: z.string().min(6, '新密码至少 6 位').max(128).optional()
 });
@@ -310,7 +311,10 @@ function buildStealthIndexHtml(rawHtml: string): string {
     .replace(/<title>[\s\S]*?<\/title>/i, '<title></title>');
 
   if (!/<meta\b[^>]*\bname=["']robots["'][^>]*>/i.test(html)) {
-    html = html.replace(/<\/head>/i, '    <meta name="robots" content="noindex, nofollow" />\n  </head>');
+    html = html.replace(
+      /<\/head>/i,
+      '    <meta name="robots" content="noindex, nofollow" />\n  </head>'
+    );
   }
   return html;
 }
@@ -603,6 +607,9 @@ export async function createApp(options?: {
     if (siteSettingsRepo.isSiteHidden()) {
       reply.header('X-Robots-Tag', 'noindex, nofollow');
     }
+    if (req.url.startsWith('/api/') && !reply.hasHeader('cache-control')) {
+      reply.header('Cache-Control', 'private, no-store');
+    }
 
     if (
       payload == null ||
@@ -767,7 +774,11 @@ export async function createApp(options?: {
           return;
         }
         const latestState = latestRoom.gameState as OneNightWerewolfServerState | null;
-        if (!latestState || latestState.stage !== 'night' || latestState.nightStepIndex !== expectedStepIndex) {
+        if (
+          !latestState ||
+          latestState.stage !== 'night' ||
+          latestState.nightStepIndex !== expectedStepIndex
+        ) {
           return;
         }
 
@@ -992,12 +1003,15 @@ export async function createApp(options?: {
     reply: FastifyReply
   ) => {
     const ip = req.ip || 'unknown';
-    const rate = auth.checkRateLimit(ip);
-    if (!rate.allowed) {
-      auditLog('warn', 'admin_login_rate_limited', { ip, retryAfterSec: rate.retryAfterSec ?? 60 });
+    const ipRate = auth.checkRateLimit(ip);
+    if (!ipRate.allowed) {
+      auditLog('warn', 'admin_login_rate_limited', {
+        ip,
+        retryAfterSec: ipRate.retryAfterSec ?? 60
+      });
       return reply.code(429).send({
         ok: false,
-        error: `登录尝试过于频繁，请 ${rate.retryAfterSec ?? 60} 秒后再试`
+        error: `登录尝试过于频繁，请 ${ipRate.retryAfterSec ?? 60} 秒后再试`
       });
     }
 
@@ -1010,9 +1024,22 @@ export async function createApp(options?: {
     }
 
     const { username, password } = parsed.data;
+    const rate = auth.checkRateLimit(ip, undefined, username);
+    if (!rate.allowed) {
+      auditLog('warn', 'admin_login_rate_limited', {
+        ip,
+        username: username.slice(0, 32),
+        retryAfterSec: rate.retryAfterSec ?? 60
+      });
+      return reply.code(429).send({
+        ok: false,
+        error: `登录尝试过于频繁，请 ${rate.retryAfterSec ?? 60} 秒后再试`
+      });
+    }
+
     const authRes = auth.authenticate(username, password);
     if (!authRes.ok) {
-      auth.recordFailure(ip);
+      auth.recordFailure(ip, undefined, username);
       auditLog('warn', 'admin_login_failed', {
         ip,
         username: username.slice(0, 32),
@@ -1030,7 +1057,7 @@ export async function createApp(options?: {
       });
     }
 
-    auth.clearFailures(ip);
+    auth.clearFailures(ip, authRes.user.username);
     const token = auth.issueSessionToken(authRes.user);
     reply.setCookie(ADMIN_COOKIE_NAME, token, {
       ...auth.getCookieOptions(),
@@ -1046,17 +1073,7 @@ export async function createApp(options?: {
       ok: true,
       username: authRes.user.username,
       role: authRes.user.role,
-      user: {
-        id: authRes.user.id,
-        username: authRes.user.username,
-        displayName: authRes.user.displayName,
-        avatar: authRes.user.avatar,
-        role: authRes.user.role,
-        status: authRes.user.status,
-        createdAt: authRes.user.createdAt,
-        updatedAt: authRes.user.updatedAt,
-        lastLoginAt: authRes.user.lastLoginAt
-      }
+      user: toPublicUser(authRes.user)
     };
   };
 
@@ -1099,10 +1116,31 @@ export async function createApp(options?: {
       });
     }
 
+    const isChangingPassword = Boolean(
+      parsed.data.newPassword && parsed.data.newPassword.length > 0
+    );
+    if (isChangingPassword) {
+      const pwdRate = auth.checkPasswordChangeRateLimit(verified.userId);
+      if (!pwdRate.allowed) {
+        reply.header('Retry-After', String(pwdRate.retryAfterSec ?? 60));
+        return reply.code(429).send({
+          ok: false,
+          error: `原密码校验失败次数过多，请 ${pwdRate.retryAfterSec ?? 60} 秒后再试`
+        });
+      }
+    }
+
     const updated = userRepo.updateSelfProfile(verified.userId, parsed.data);
     if (!updated.ok) {
+      if (updated.code === 'WRONG_PASSWORD') {
+        auth.recordPasswordChangeFailure(verified.userId);
+      }
       const status = updated.code === 'WRONG_PASSWORD' ? 403 : 400;
       return reply.code(status).send(updated);
+    }
+
+    if (isChangingPassword) {
+      auth.clearPasswordChangeFailures(verified.userId);
     }
 
     if (updated.passwordChanged) {
@@ -1116,17 +1154,23 @@ export async function createApp(options?: {
 
     return {
       ok: true,
-      user: {
-        id: updated.user.id,
-        username: updated.user.username,
-        displayName: updated.user.displayName,
-        avatar: updated.user.avatar,
-        role: updated.user.role,
-        status: updated.user.status,
-        createdAt: updated.user.createdAt,
-        updatedAt: updated.user.updatedAt,
-        lastLoginAt: updated.user.lastLoginAt
-      }
+      user: toPublicUser(updated.user)
+    };
+  });
+
+  fastify.get('/api/users/avatars', async (req, reply) => {
+    if (!requireAuthenticated(req, reply)) return;
+    const rawIds =
+      typeof (req.query as { ids?: unknown })?.ids === 'string'
+        ? String((req.query as { ids: string }).ids)
+        : '';
+    const ids = rawIds
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    return {
+      ok: true,
+      avatars: userRepo.getAvatarsByIds(ids)
     };
   });
 
@@ -1174,7 +1218,11 @@ export async function createApp(options?: {
     const updated = userRepo.adminUpdateUser(userId, parsed.data);
     if (!updated.ok) {
       const code =
-        updated.code === 'USER_NOT_FOUND' ? 404 : updated.code === 'ROOT_ADMIN_PROTECTED' ? 403 : 400;
+        updated.code === 'USER_NOT_FOUND'
+          ? 404
+          : updated.code === 'ROOT_ADMIN_PROTECTED'
+            ? 403
+            : 400;
       return reply.code(code).send(updated);
     }
     auditLog('info', 'admin_user_updated', {
@@ -1467,7 +1515,7 @@ export async function createApp(options?: {
       return true;
     }
 
-    function rejectIfRateLimited(ack: SafeAck<any>): boolean {
+    function rejectIfRateLimited<T = unknown>(ack: SafeAck<T>): boolean {
       if (consumeSocketEventQuota()) {
         return false;
       }
@@ -1740,8 +1788,7 @@ export async function createApp(options?: {
             count: check.room.players.length * lives + 4,
             source: cfg.source === 'builtin' ? 'builtin' : 'ai',
             sceneRaw: typeof cfg.scene === 'string' ? cfg.scene : '',
-            cardMode:
-              cfg.cardMode === 'word' || cfg.cardMode === 'action' ? cfg.cardMode : 'mixed',
+            cardMode: cfg.cardMode === 'word' || cfg.cardMode === 'action' ? cfg.cardMode : 'mixed',
             excludeContents: check.room.usedTabooCards
           });
         } else if (expectedGameId === 'codenames') {
@@ -2024,7 +2071,10 @@ export async function createApp(options?: {
         return;
       }
 
-      if (actionType === 'reroll-prompt' && (todState.stage !== 'prompt' || !todState.currentChoice)) {
+      if (
+        actionType === 'reroll-prompt' &&
+        (todState.stage !== 'prompt' || !todState.currentChoice)
+      ) {
         ack({ ok: false, error: '当前没有可更换的题目', code: 'INVALID_STAGE' });
         return;
       }
@@ -2273,10 +2323,7 @@ export async function createApp(options?: {
           return;
         }
 
-        if (
-          ctxCheck?.room.gameId === 'one-night-werewolf' &&
-          actionType === 'regenerate-recap'
-        ) {
+        if (ctxCheck?.room.gameId === 'one-night-werewolf' && actionType === 'regenerate-recap') {
           const room = ctxCheck.room;
           if (room.phase !== 'ended') {
             ack({ ok: false, error: '对局结束后才能重新生成战报', code: 'INVALID_STAGE' });
@@ -2392,10 +2439,7 @@ export async function createApp(options?: {
       const hidden = siteSettingsRepo.isSiteHidden();
       const isAdmin = hidden ? auth.verifyRequest(req).valid : false;
       appendVaryHeader(reply, 'Cookie');
-      reply.header(
-        'Cache-Control',
-        hidden ? 'no-cache, no-store, must-revalidate' : 'no-cache'
-      );
+      reply.header('Cache-Control', hidden ? 'no-cache, no-store, must-revalidate' : 'no-cache');
       if (rawIndexHtml !== null && stealthIndexHtml !== null) {
         return reply
           .type('text/html; charset=utf-8')

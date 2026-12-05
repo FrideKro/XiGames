@@ -1,9 +1,5 @@
 import { io as createClient, type Socket } from 'socket.io-client';
-import type {
-  AckResult,
-  ClientToServerEvents,
-  ServerToClientEvents
-} from '@xigames/shared';
+import type { AckResult, ClientToServerEvents, ServerToClientEvents } from '@xigames/shared';
 
 export type TestSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 

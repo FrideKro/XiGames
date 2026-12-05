@@ -76,7 +76,8 @@ export function parseTurtleSoupGenrePreference(raw: string): TurtleSoupGenrePref
   const seenCustom = new Set<string>();
 
   for (const token of tokens) {
-    const mapped = TURTLE_SOUP_GENRE_ALIAS_MAP[token.toLowerCase()] ?? TURTLE_SOUP_GENRE_ALIAS_MAP[token];
+    const mapped =
+      TURTLE_SOUP_GENRE_ALIAS_MAP[token.toLowerCase()] ?? TURTLE_SOUP_GENRE_ALIAS_MAP[token];
     if (mapped) {
       if (!seenGenres.has(mapped)) {
         seenGenres.add(mapped);
@@ -211,9 +212,7 @@ function parseSeed(seed: unknown, fallbackGenre: TurtleSoupGenre): TurtleSoupIni
         ? s.keyClues.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
         : [],
       genre:
-        s.genre === 'urban' || s.genre === 'thriller' || s.genre === 'comedy'
-          ? s.genre
-          : 'classic',
+        s.genre === 'urban' || s.genre === 'thriller' || s.genre === 'comedy' ? s.genre : 'classic',
       origin:
         s.origin === 'ai' || s.origin === 'ai-fallback' || s.origin === 'builtin'
           ? s.origin
@@ -372,7 +371,10 @@ export const turtleSoupModule: GameModule<
           ) ?? state.keyClues.find((c) => !state.revealedHints.includes(c));
 
         if (!nextHint) {
-          return { state, toast: { level: 'info', message: '所有关键线索都已公开，可直接尝试还原汤底！' } };
+          return {
+            state,
+            toast: { level: 'info', message: '所有关键线索都已公开，可直接尝试还原汤底！' }
+          };
         }
 
         return {

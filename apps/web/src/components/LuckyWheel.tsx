@@ -134,9 +134,7 @@ export function LuckyWheel({
           className="h-full w-full overflow-visible"
           style={{
             transform: `rotate(${rotation}deg)`,
-            transition: isSpinning
-              ? 'transform 2200ms cubic-bezier(0.15, 0.85, 0.18, 1)'
-              : 'none'
+            transition: isSpinning ? 'transform 2200ms cubic-bezier(0.15, 0.85, 0.18, 1)' : 'none'
           }}
         >
           <circle

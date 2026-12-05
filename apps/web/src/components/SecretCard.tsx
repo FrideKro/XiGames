@@ -79,7 +79,10 @@ export function SecretCard({
         )}
       </div>
 
-      <div className="flex items-center justify-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+      <div
+        className="flex items-center justify-center gap-1.5 text-xs"
+        style={{ color: 'var(--text-muted)' }}
+      >
         <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
         <span>{subtitle}</span>
       </div>

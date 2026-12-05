@@ -31,7 +31,11 @@ function createTempWebDist(): string {
     'utf8'
   );
   writeFileSync(path.join(dir, 'manifest.webmanifest'), '{"name":"嘻游宝盒 · XiGames"}', 'utf8');
-  writeFileSync(path.join(dir, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'utf8');
+  writeFileSync(
+    path.join(dir, 'favicon.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+    'utf8'
+  );
   writeFileSync(path.join(dir, 'assets', 'index.js'), 'console.log("ok");\n', 'utf8');
   return dir;
 }
@@ -158,7 +162,8 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
         200
       );
       assert.equal(
-        (await fetch(`${app.baseUrl}/manifest.webmanifest`, { headers: { cookie: adminCookie } })).status,
+        (await fetch(`${app.baseUrl}/manifest.webmanifest`, { headers: { cookie: adminCookie } }))
+          .status,
         200
       );
       const adminPageHtml = await (

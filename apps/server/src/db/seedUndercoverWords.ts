@@ -59,7 +59,12 @@ export const BUILTIN_UNDERCOVER_PAIRS: SeedWordPair[] = [
 
   // 二次元动漫
   { civilianWord: '奥特曼', undercoverWord: '假面骑士', category: '特摄英雄', theme: '二次元动漫' },
-  { civilianWord: '火影忍者', undercoverWord: '海贼王', category: '热血民工漫', theme: '二次元动漫' },
+  {
+    civilianWord: '火影忍者',
+    undercoverWord: '海贼王',
+    category: '热血民工漫',
+    theme: '二次元动漫'
+  },
   { civilianWord: '皮卡丘', undercoverWord: '可达鸭', category: '宝可梦', theme: '二次元动漫' },
   { civilianWord: 'cosplay', undercoverWord: '手办', category: '二次元周边', theme: '二次元动漫' },
 
@@ -86,13 +91,7 @@ export function seedUndercoverWords(database: AppDatabase): number {
   const now = Date.now();
   let inserted = 0;
   for (const item of BUILTIN_UNDERCOVER_PAIRS) {
-    const res = stmt.run(
-      item.civilianWord,
-      item.undercoverWord,
-      item.category,
-      item.theme,
-      now
-    );
+    const res = stmt.run(item.civilianWord, item.undercoverWord, item.category, item.theme, now);
     inserted += Number(res.changes ?? 0);
   }
   return inserted;
