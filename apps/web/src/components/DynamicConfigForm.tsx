@@ -1,5 +1,5 @@
 import type { GameConfigField } from '@xigames/shared';
-import { ChevronDown, Minus, Plus } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 
 interface DynamicConfigFormProps {
   fields: GameConfigField[];
@@ -134,24 +134,18 @@ export function DynamicConfigForm({
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <div className="mb-1.5 text-base">{field.label}</div>
-              <div className="relative">
-                <select
-                  disabled={disabled}
-                  value={selected}
-                  onChange={(e) => updateKey(field.key, e.target.value)}
-                  className="cyber-input min-h-11 w-full appearance-none rounded-lg pl-3 pr-9 py-2 text-sm"
-                >
-                  {field.options.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2"
-                  style={{ color: 'var(--text-muted)' }}
-                />
-              </div>
+              <select
+                disabled={disabled}
+                value={selected}
+                onChange={(e) => updateKey(field.key, e.target.value)}
+                className="cyber-input min-h-11 w-full rounded-lg px-3 py-2 text-sm"
+              >
+                {field.options.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
           );
         }

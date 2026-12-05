@@ -378,8 +378,8 @@ export function RoomPage() {
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-                <span className="inline-flex items-center gap-1">
+              <div className="flex min-w-0 items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1">
                   {connected ? (
                     <Wifi className="h-3.5 w-3.5" style={{ color: 'var(--accent-success)' }} />
                   ) : (
@@ -387,7 +387,7 @@ export function RoomPage() {
                   )}
                   {connected ? '实时在线' : '重连中...'}
                 </span>
-                <span className="truncate">· {gameMeta?.name ?? snapshot.gameId}</span>
+                <span className="min-w-0 truncate">· {gameMeta?.name ?? snapshot.gameId}</span>
               </div>
             </div>
           </div>

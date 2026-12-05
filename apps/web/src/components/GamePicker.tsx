@@ -104,7 +104,7 @@ export function GamePicker({
   };
 
   const gridClass = compact
-    ? 'grid grid-cols-1 gap-2.5 xs:grid-cols-2 short-landscape:grid-cols-2 md:grid-cols-3'
+    ? 'grid grid-cols-1 gap-2.5 sm:grid-cols-2 short-landscape:grid-cols-2 lg:grid-cols-3'
     : 'grid grid-cols-1 gap-3 sm:grid-cols-2 short-landscape:grid-cols-2 lg:grid-cols-3';
 
   return (
@@ -149,7 +149,7 @@ export function GamePicker({
             })}
           </div>
 
-          <div className="relative w-full sm:w-56 shrink-0">
+          <div className="relative w-full sm:w-64 shrink-0">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
               style={{ color: 'var(--text-muted)' }}
@@ -158,9 +158,11 @@ export function GamePicker({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索游戏、玩法或标签"
+              placeholder="搜索游戏或标签"
               aria-label="搜索游戏"
-              className="cyber-input min-h-10 w-full rounded-xl py-2 pl-8 pr-10 text-sm sm:text-base"
+              className={`cyber-input min-h-10 w-full rounded-xl py-2 pl-8 text-sm sm:text-base ${
+                query ? 'pr-10' : 'pr-3.5'
+              }`}
             />
             {query && (
               <button

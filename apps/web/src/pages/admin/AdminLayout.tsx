@@ -435,7 +435,7 @@ export function AdminLayout() {
                   <NavLink
                     key={item.to}
                     to={item.to}
-                    className="inline-flex min-h-10 short-landscape:min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 short-landscape:py-1.5 text-sm sm:text-base short-landscape:text-sm transition"
+                    className="inline-flex min-h-10 short-landscape:min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-2.5 sm:px-3 lg:px-3.5 py-2 short-landscape:py-1.5 text-sm lg:text-base transition"
                     style={({ isActive }) => ({
                       background: isActive
                         ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'

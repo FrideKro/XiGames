@@ -164,13 +164,13 @@ export function PartyToolboxView({
               key={tab.key}
               type="button"
               onClick={() => setActiveTab(tab.key)}
-              className="flex min-h-11 short-landscape:min-h-10 items-center justify-center gap-1.5 rounded-xl px-2 transition active:scale-98"
+              className="flex min-h-11 short-landscape:min-h-10 items-center justify-center gap-1 rounded-xl px-1.5 text-xs sm:text-sm transition active:scale-98"
               style={{
                 background: active ? 'var(--accent-primary)' : 'transparent',
                 color: active ? 'var(--text-inverse)' : 'var(--text-muted)'
               }}
             >
-              <Icon className="h-4 w-4 shrink-0" />
+              <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
               <span className="truncate">{tab.label}</span>
             </button>
           );
