@@ -69,6 +69,11 @@ export interface AdminStatsResponse {
     builtinCount: number;
     aiCount: number;
   };
+  codenamesWords: {
+    total: number;
+    builtinCount: number;
+    aiCount: number;
+  };
 }
 
 export interface CreateRoomResponse {

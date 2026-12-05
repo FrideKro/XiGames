@@ -51,7 +51,8 @@ export function AdminRoomsPage() {
             <span style={{ color: 'var(--text-primary)' }}>{stats.turtleSoups.total}</span> · 瞎掰王{' '}
             <span style={{ color: 'var(--text-primary)' }}>{stats.bluffQuestions.total}</span> · 真心话{' '}
             <span style={{ color: 'var(--text-primary)' }}>{stats.truthOrDarePrompts.total}</span> · 禁忌词{' '}
-            <span style={{ color: 'var(--text-primary)' }}>{stats.tabooCards.total}</span>
+            <span style={{ color: 'var(--text-primary)' }}>{stats.tabooCards.total}</span> · 行动代号{' '}
+            <span style={{ color: 'var(--text-primary)' }}>{stats.codenamesWords.total}</span>
           </div>
         </section>
       )}

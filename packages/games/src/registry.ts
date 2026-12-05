@@ -7,6 +7,7 @@ import { numberBombModule } from './number-bomb/index.js';
 import { truthOrDareModule } from './truth-or-dare/index.js';
 import { partyToolboxModule } from './party-toolbox/index.js';
 import { tabooHeadModule } from './taboo-head/index.js';
+import { codenamesModule } from './codenames/index.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
@@ -17,7 +18,8 @@ export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
   'number-bomb': numberBombModule,
   'truth-or-dare': truthOrDareModule,
   'party-toolbox': partyToolboxModule,
-  'taboo-head': tabooHeadModule
+  'taboo-head': tabooHeadModule,
+  codenames: codenamesModule
 };
 
 export const GAME_LIST: GameMeta[] = Object.values(GAME_REGISTRY).map((mod) => mod.meta);

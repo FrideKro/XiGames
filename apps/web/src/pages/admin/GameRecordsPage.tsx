@@ -635,5 +635,34 @@ function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'codenames') {
+    const clueSummary = Array.isArray(r.clueSummary)
+      ? (r.clueSummary as Array<{
+          round?: number;
+          team?: string;
+          word?: string;
+          count?: number;
+          unlimited?: boolean;
+          guesses?: Array<{ word?: string }>;
+        }>)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {typeof r.winReason === 'string' && <div>结算说明：{r.winReason}</div>}
+        <div>
+          主题：{typeof r.themeLabel === 'string' ? r.themeLabel : '任意主题'} · 杀手词：
+          {typeof r.assassinWord === 'string' && r.assassinWord ? r.assassinWord : '未知'}
+        </div>
+        {clueSummary.slice(0, 4).map((item, idx) => (
+          <div key={idx} className="truncate">
+            第{String(item.round ?? idx + 1)}轮 {item.team === 'red' ? '红队' : '蓝队'}「
+            {item.word}·{item.unlimited ? '∞' : String(item.count ?? 0)}」→{' '}
+            {(item.guesses ?? []).map((g) => g.word).join('、') || '未翻牌'}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return null;
 }

@@ -1,9 +1,11 @@
 import type { GameConfigField, GameId } from '@xigames/shared';
 import {
+  CODENAMES_THEME_PRESETS,
   TABOO_SCENE_PRESETS,
   TURTLE_SOUP_GENRE_LABELS,
   TURTLE_SOUP_GENRE_PRESETS,
   UNDERCOVER_THEME_PRESETS,
+  parseCodenamesThemes,
   parseTabooDisplayTokens,
   parseTurtleSoupGenrePreference,
   parseUndercoverThemes
@@ -41,6 +43,13 @@ const TEXT_FIELD_PRESETS: Partial<Record<GameId, Record<string, TextPresetConfig
       anyLabel: '任意场景',
       options: TABOO_SCENE_PRESETS,
       parse: parseTabooDisplayTokens
+    }
+  },
+  codenames: {
+    theme: {
+      anyLabel: '任意主题',
+      options: CODENAMES_THEME_PRESETS,
+      parse: parseCodenamesThemes
     }
   }
 };

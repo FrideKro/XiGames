@@ -59,6 +59,7 @@ export interface RoomRecord {
   usedBluffQuestions: Set<string>;
   usedTruthOrDarePrompts: Set<string>;
   usedTabooCards: Set<string>;
+  usedCodenamesWords: Set<string>;
   createdAt: number;
   updatedAt: number;
 }
@@ -246,6 +247,7 @@ export class RoomManager {
       usedBluffQuestions: new Set<string>(),
       usedTruthOrDarePrompts: new Set<string>(),
       usedTabooCards: new Set<string>(),
+      usedCodenamesWords: new Set<string>(),
       createdAt: now,
       updatedAt: now
     };
@@ -783,6 +785,15 @@ export class RoomManager {
           for (const card of s.cards) {
             if (typeof card?.content === 'string' && card.content.trim()) {
               addToBoundedSet(room.usedTabooCards, card.content.trim());
+            }
+          }
+        }
+      } else if (room.gameId === 'codenames') {
+        const s = seed as { words?: unknown[] };
+        if (Array.isArray(s.words)) {
+          for (const word of s.words) {
+            if (typeof word === 'string' && word.trim()) {
+              addToBoundedSet(room.usedCodenamesWords, word.trim());
             }
           }
         }

@@ -23,15 +23,15 @@ apps/server/src/
 
 | 模块 | 路径 | 职责与说明 |
 | ---- | ---- | ---------- |
-| 应用装配 | [src/app.ts](src/app.ts) | `createApp()`、HTTP/Socket 注册（Zod 载荷校验与统一 `TRUST_PROXY` 匹配）、异步 AI 协调、一夜狼房间定时器调度、零依赖 Brotli/Gzip 压缩、`WEB_DIST_DIR` 缓存托管 |
+| 应用装配 | [src/app.ts](src/app.ts) | `createApp()`、HTTP/Socket 注册（Zod 载荷校验与统一 `TRUST_PROXY` 匹配）、异步 AI 协调、一夜狼/行动代号房间定时器调度、零依赖 Brotli/Gzip 压缩、`WEB_DIST_DIR` 缓存托管 |
 | 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 房间生命周期（`ROOM_HARD_TTL_MS = 24h` 硬过期）、`ownerUserId` 房主隔离、`entryPolicy` 进房门槛（`guest` / `registered`）、`sessionEpoch` 防异步 AI 竞态、有界去重 `Set`（上限 500）、`buildSnapshotForPlayer` |
 | 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL、支持内置超管与 SQLite 多用户 `scrypt` 校验、`token_version` 即时吊销与 `revoked_admin_tokens` 登出吊销）、IP（15 分钟 10 次）与全局（15 分钟 40 次）失败锁定 5 分钟 |
 | 环境配置 | [src/config/env.ts](src/config/env.ts) | `loadServerEnv()`，含 `TRUST_PROXY` 解析与生产口令护栏，支持测试期 `envOverrides` |
-| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 卧底出词、一夜狼夜晚复盘战报、海龟汤出题/流式裁判/猜底评分、瞎掰王/真心话/禁忌词出题 |
+| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 卧底出词、一夜狼夜晚复盘战报、海龟汤出题/流式裁判/猜底评分、瞎掰王/真心话/禁忌词出题、行动代号主题词板生成与线索检验 |
 | 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0/O/1/I/l`）、`roomId`/`playerId`/`userId`/`recordId` 与高熵重连令牌 |
 | 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式、`PRAGMA foreign_keys = ON` 与 `user_version` 迁移 |
-| 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `userRepo`、`gameRecordRepo`、`wordPairRepo`、`turtleSoupRepo`、`bluffQuestionRepo`、`truthOrDareRepo`、`tabooCardRepo`、`siteSettingsRepo` |
-| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`one-night-werewolf-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`taboo-head-flow`、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records` |
+| 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `userRepo`、`gameRecordRepo`、`wordPairRepo`、`turtleSoupRepo`、`bluffQuestionRepo`、`truthOrDareRepo`、`tabooCardRepo`、`codenamesWordRepo`、`siteSettingsRepo` |
+| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`one-night-werewolf-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`taboo-head-flow`、`codenames-flow`、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records` |
 
 ## HTTP 路由速查（`src/app.ts`）
 
@@ -71,6 +71,7 @@ apps/server/src/
 | `bluff_questions` | `idx_bluff_questions_type`、`idx_bluff_questions_type_used`、`idx_bluff_questions_used` | `src/db/bluffQuestionRepo.ts` / `src/db/seedBluffQuestions.ts` |
 | `truth_or_dare_prompts` | `idx_tod_lookup`、`idx_tod_lookup_used`、`idx_tod_choice_used` | `src/db/truthOrDareRepo.ts` / `src/db/seedTruthOrDare.ts` |
 | `taboo_cards` | `idx_taboo_cards_lookup`、`idx_taboo_cards_lookup_used`、`idx_taboo_cards_used` | `src/db/tabooCardRepo.ts` / `src/db/seedTabooCards.ts` |
+| `codenames_words` | `idx_codenames_words_theme`、`idx_codenames_words_used` | `src/db/codenamesWordRepo.ts` / `src/db/seedCodenamesWords.ts` |
 | `revoked_admin_tokens` | `idx_revoked_admin_tokens_exp` | `src/auth/adminAuth.ts`（持久化已登出吊销的令牌哈希与过期时间） |
 | `site_settings` | 主键 `key` | `src/db/siteSettingsRepo.ts`（持久化隐藏站点等站点级配置） |
 

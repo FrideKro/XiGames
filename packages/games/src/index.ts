@@ -7,3 +7,4 @@ export * from './number-bomb/index.js';
 export * from './truth-or-dare/index.js';
 export * from './party-toolbox/index.js';
 export * from './taboo-head/index.js';
+export * from './codenames/index.js';

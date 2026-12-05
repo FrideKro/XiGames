@@ -10,6 +10,8 @@ import { TurtleSoupRepo } from '../db/turtleSoupRepo.js';
 import { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
 import { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
 import { TabooCardRepo } from '../db/tabooCardRepo.js';
+import { CodenamesWordRepo } from '../db/codenamesWordRepo.js';
+import { seedCodenamesWords } from '../db/seedCodenamesWords.js';
 import { AiService } from '../ai/aiService.js';
 
 function createTestRepos(db: AppDatabase) {
@@ -18,7 +20,8 @@ function createTestRepos(db: AppDatabase) {
     turtleSoups: new TurtleSoupRepo(db),
     bluffQuestions: new BluffQuestionRepo(db),
     truthOrDarePrompts: new TruthOrDareRepo(db),
-    tabooCards: new TabooCardRepo(db)
+    tabooCards: new TabooCardRepo(db),
+    codenamesWords: new CodenamesWordRepo(db)
   };
 }
 
@@ -536,6 +539,128 @@ describe('《海龟汤》多题材与任意题材出题', () => {
       });
       assert.equal(customSoup.origin, 'ai');
       assert.match(userPrompts[2] ?? '', /自定义题材【古风悬疑】/);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('AiService 应支持《行动代号》AI 词板生成、降级与线索检验', async () => {
+    const db = new AppDatabase(':memory:');
+    seedCodenamesWords(db);
+
+    try {
+      const mockWords = Array.from({ length: 26 }, (_, idx) => `星际词汇${idx + 1}`);
+      let callCount = 0;
+
+      const env = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: 'sk-mock-key',
+        AI_MODEL: 'mock-model'
+      });
+
+      const ai = new AiService(env, createTestRepos(db), {
+        fetcher: async () => {
+          callCount += 1;
+          if (callCount === 1) {
+            return new Response(
+              JSON.stringify({
+                choices: [
+                  {
+                    message: {
+                      content: JSON.stringify({
+                        words: mockWords,
+                        themeLabel: '科幻太空'
+                      })
+                    }
+                  }
+                ]
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } }
+            );
+          }
+          if (callCount === 2) {
+            return new Response(
+              JSON.stringify({
+                choices: [
+                  {
+                    message: {
+                      content: JSON.stringify({
+                        valid: false,
+                        reason: '线索词与牌面存在谐音违规'
+                      })
+                    }
+                  }
+                ]
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } }
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      valid: true
+                    })
+                  }
+                }
+              ]
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          );
+        }
+      });
+
+      const board = await ai.resolveCodenamesBoard({
+        roomId: 'cn-room-1',
+        source: 'ai',
+        themeRaw: '科幻太空'
+      });
+      assert.equal(board.origin, 'ai');
+      assert.equal(board.words.length, 25);
+      assert.equal(new Set(board.words).size, 25);
+
+      const cards = board.words.map((word) => ({ word, revealed: false }));
+      const rejected = await ai.checkCodenamesClue({
+        roomId: 'cn-room-1',
+        clueWord: '宇宙飞船',
+        boardWords: cards
+      });
+      assert.equal(rejected.valid, false);
+      assert.match(rejected.reason ?? '', /谐音/);
+
+      const accepted = await ai.checkCodenamesClue({
+        roomId: 'cn-room-1',
+        clueWord: '银河',
+        boardWords: cards
+      });
+      assert.equal(accepted.valid, true);
+
+      // 无 Key 时安全降级本地词库与本地线索检验
+      const offlineEnv = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
+      });
+      const offlineAi = new AiService(offlineEnv, createTestRepos(db));
+      const fallbackBoard = await offlineAi.resolveCodenamesBoard({
+        roomId: 'cn-room-2',
+        source: 'ai',
+        themeRaw: '美食餐饮'
+      });
+      assert.equal(fallbackBoard.origin, 'ai-fallback');
+      assert.equal(fallbackBoard.words.length, 25);
+      assert.equal(new Set(fallbackBoard.words).size, 25);
+
+      const degradedCheck = await offlineAi.checkCodenamesClue({
+        roomId: 'cn-room-2',
+        clueWord: '探索',
+        boardWords: fallbackBoard.words.map((w) => ({ word: w, revealed: false }))
+      });
+      assert.equal(degradedCheck.valid, true);
+      assert.equal(degradedCheck.degraded, true);
     } finally {
       db.close();
     }

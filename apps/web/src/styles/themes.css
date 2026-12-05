@@ -28,6 +28,18 @@
   --grid-color: rgba(34, 211, 238, 0.06);
   --glow-shadow: 0 0 28px -8px rgba(34, 211, 238, 0.35);
   --card-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.72);
+  --cn-red-bg: rgba(244, 63, 94, 0.22);
+  --cn-red-border: rgba(251, 113, 133, 0.65);
+  --cn-red-text: #fecdd3;
+  --cn-blue-bg: rgba(34, 211, 238, 0.2);
+  --cn-blue-border: rgba(56, 189, 248, 0.65);
+  --cn-blue-text: #cffafe;
+  --cn-neutral-bg: rgba(148, 163, 184, 0.16);
+  --cn-neutral-border: rgba(148, 163, 184, 0.45);
+  --cn-neutral-text: #cbd5e1;
+  --cn-assassin-bg: rgba(15, 23, 42, 0.94);
+  --cn-assassin-border: rgba(251, 191, 36, 0.65);
+  --cn-assassin-text: #fde68a;
 }
 
 [data-theme='warm-tabletop'] {
@@ -57,4 +69,16 @@
   --grid-color: rgba(120, 82, 48, 0.055);
   --glow-shadow: 0 12px 28px -12px rgba(194, 65, 12, 0.28);
   --card-shadow: 0 14px 32px -16px rgba(66, 40, 20, 0.22);
+  --cn-red-bg: rgba(190, 18, 60, 0.14);
+  --cn-red-border: rgba(190, 18, 60, 0.52);
+  --cn-red-text: #881337;
+  --cn-blue-bg: rgba(15, 118, 110, 0.14);
+  --cn-blue-border: rgba(15, 118, 110, 0.52);
+  --cn-blue-text: #115e59;
+  --cn-neutral-bg: rgba(120, 82, 48, 0.12);
+  --cn-neutral-border: rgba(120, 82, 48, 0.4);
+  --cn-neutral-text: #574133;
+  --cn-assassin-bg: #2b1e16;
+  --cn-assassin-border: #b45309;
+  --cn-assassin-text: #fef3c7;
 }

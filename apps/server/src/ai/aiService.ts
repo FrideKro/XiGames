@@ -1,11 +1,14 @@
 import { z } from 'zod';
 import {
   ONUW_ROLE_META,
+  parseCodenamesThemes,
   parseTabooDisplayTokens,
   parseTabooScenePreference,
   parseTurtleSoupGenrePreference,
   parseUndercoverThemes,
   TABOO_SCENE_LABELS,
+  validateCodenamesClueLocal,
+  type CodenamesInitSeed,
   type OnuwNightEvent,
   type OnuwRole,
   type OnuwTeam,
@@ -19,6 +22,7 @@ import {
 } from '@xigames/games';
 import type { ServerEnv } from '../config/env.js';
 import type { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
+import type { CodenamesWordRepo } from '../db/codenamesWordRepo.js';
 import type { BluffQuestionCategory } from '../db/seedBluffQuestions.js';
 import type { SoupGenre } from '../db/seedTurtleSoups.js';
 import type { TabooCardRepo } from '../db/tabooCardRepo.js';
@@ -127,6 +131,16 @@ const aiTabooCardItemSchema = z.object({
 
 const aiTabooListSchema = z.object({
   cards: z.array(aiTabooCardItemSchema).min(1).max(24)
+});
+
+const aiCodenamesWordsSchema = z.object({
+  words: z.array(z.string().trim().min(1).max(16)).min(5).max(40),
+  themeLabel: z.string().trim().max(40).optional()
+});
+
+const aiCodenamesClueCheckSchema = z.object({
+  valid: z.boolean(),
+  reason: z.string().trim().max(120).optional()
 });
 
 const TOD_RELATION_DESC: Record<TruthOrDareRelation, string> = {
@@ -276,6 +290,7 @@ export class AiService {
   private readonly bluffQuestions: BluffQuestionRepo;
   private readonly truthOrDarePrompts: TruthOrDareRepo;
   private readonly tabooCards: TabooCardRepo;
+  private readonly codenamesWords: CodenamesWordRepo;
   private readonly fetcher: typeof fetch;
   private readonly timeoutMs: number;
   private readonly rateBuckets = new Map<string, number[]>();
@@ -288,6 +303,7 @@ export class AiService {
       bluffQuestions: BluffQuestionRepo;
       truthOrDarePrompts: TruthOrDareRepo;
       tabooCards: TabooCardRepo;
+      codenamesWords: CodenamesWordRepo;
     },
     options?: { fetcher?: typeof fetch; timeoutMs?: number }
   ) {
@@ -297,6 +313,7 @@ export class AiService {
     this.bluffQuestions = repos.bluffQuestions;
     this.truthOrDarePrompts = repos.truthOrDarePrompts;
     this.tabooCards = repos.tabooCards;
+    this.codenamesWords = repos.codenamesWords;
     this.fetcher = options?.fetcher ?? fetch;
     this.timeoutMs = options?.timeoutMs ?? env.aiTimeoutMs;
   }
@@ -1513,6 +1530,184 @@ export class AiService {
         excludeContents
       });
       return { cards, origin: 'ai-fallback' };
+    }
+  }
+
+  // -------------------- 《行动代号》AI 词板生成与线索合规检验 --------------------
+
+  async resolveCodenamesBoard(params: {
+    roomId: string;
+    source: 'ai' | 'builtin';
+    themeRaw: string;
+    excludeWords?: Set<string>;
+  }): Promise<CodenamesInitSeed> {
+    const themes = parseCodenamesThemes(params.themeRaw);
+    const themeLabel = themes.length > 0 ? themes.join('、') : '任意主题';
+    const excludeWords = params.excludeWords ?? new Set<string>();
+
+    if (params.source === 'builtin' || !this.getStatus().configured) {
+      const words = this.codenamesWords.pickBoardWords({
+        count: 25,
+        themes,
+        excludeWords
+      });
+      return {
+        words,
+        themeLabel,
+        origin: params.source === 'builtin' ? 'builtin' : 'ai-fallback'
+      };
+    }
+
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      const words = this.codenamesWords.pickBoardWords({
+        count: 25,
+        themes,
+        excludeWords
+      });
+      return {
+        words,
+        themeLabel,
+        origin: 'ai-fallback'
+      };
+    }
+
+    const themeDesc =
+      themes.length > 0
+        ? `指定主题：${themes.map((t) => sanitizePromptInput(t, 20)).join('、')}`
+        : '主题不限（日常事物、自然地理、美食文化、科技娱乐、历史幻想等混搭）';
+    const avoidList = Array.from(excludeWords).slice(-20);
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: 900,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是桌游《行动代号 (Codenames)》词板策划师。请生成 28 个适合一词串联联想的中文词语。严格输出纯 JSON：{"words":["词语1","词语2",...],"themeLabel":"..."}。要求：1. 每个词 2-4 字（最多 6 字），为具体名词或鲜明意象，避免生僻字、抽象虚词和包含空格/标点；2. 词与词之间保持适度的跨界联想张力，既不能过于直白同义词扎堆，也要能让队长找到隐含联系；3. 28 个词必须互不重复，且任意两词不能互相包含；4. 仅输出 JSON，不要 Markdown 代码块或额外解释。'
+          },
+          {
+            role: 'user',
+            content: [
+              themeDesc,
+              avoidList.length > 0 ? `避开以下最近使用过的词：${avoidList.join('、')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = aiCodenamesWordsSchema.parse(extractJsonValue(content));
+      const seen = new Set<string>(excludeWords);
+      const accepted: string[] = [];
+
+      for (const raw of parsed.words) {
+        const clean = raw.trim();
+        if (!clean || clean.length > 8 || /\s/.test(clean) || seen.has(clean)) continue;
+        seen.add(clean);
+        accepted.push(clean);
+        if (accepted.length >= 28) break;
+      }
+
+      if (accepted.length > 0) {
+        this.codenamesWords.insertAiWords(accepted, themeLabel);
+      }
+
+      if (accepted.length >= 25) {
+        const chosen = accepted.slice(0, 25);
+        this.codenamesWords.markUsed(chosen);
+        return {
+          words: chosen,
+          themeLabel: parsed.themeLabel?.trim() || themeLabel,
+          origin: 'ai'
+        };
+      }
+
+      const supplement = this.codenamesWords.pickBoardWords({
+        count: 25 - accepted.length,
+        themes,
+        excludeWords: seen
+      });
+      this.codenamesWords.markUsed(accepted);
+      return {
+        words: [...accepted, ...supplement],
+        themeLabel,
+        origin: accepted.length > 0 ? 'ai' : 'ai-fallback'
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 行动代号词板生成失败，已降级本地精选词库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      const words = this.codenamesWords.pickBoardWords({
+        count: 25,
+        themes,
+        excludeWords
+      });
+      return {
+        words,
+        themeLabel,
+        origin: 'ai-fallback'
+      };
+    }
+  }
+
+  async checkCodenamesClue(params: {
+    roomId: string;
+    clueWord: string;
+    boardWords: ReadonlyArray<{ word: string; revealed: boolean }>;
+  }): Promise<{ valid: boolean; reason?: string; degraded?: boolean }> {
+    const localCheck = validateCodenamesClueLocal(params.clueWord, params.boardWords, 'local');
+    if (!localCheck.ok) {
+      return { valid: false, reason: localCheck.error };
+    }
+
+    if (!this.getStatus().configured) {
+      return { valid: true, degraded: true };
+    }
+
+    if (!this.consumeAiQuota(`judge:${params.roomId}`, MAX_JUDGE_PER_WINDOW)) {
+      return { valid: true, degraded: true };
+    }
+
+    const unrevealed = params.boardWords
+      .filter((item) => !item.revealed)
+      .map((item) => sanitizePromptInput(item.word, 16))
+      .filter(Boolean);
+    const clueSanitized = sanitizePromptInput(localCheck.word, 16);
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.1,
+        maxTokens: 220,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是《行动代号 (Codenames)》规则裁判。请判断队长提交的线索词是否违反"不得直接泄露未翻开牌面字形/读音/外语直译"规则。违规情形仅限：与未翻开词同音谐音梗（如词板有"苹果"而提示"平果"）、外语翻译直译（如词板有"苹果"而提示"Apple"）、强行拆字拼字。正常的语义联想（如用"宇宙"提示"火星""火箭"）必须判为合规(valid:true)！仅输出纯 JSON：{"valid":true|false,"reason":"简短原因(不超过40字)"}。'
+          },
+          {
+            role: 'user',
+            content: `未翻开棋盘词：${unrevealed.join('、')}\n队长线索词：${clueSanitized}`
+          }
+        ]
+      });
+
+      const parsed = aiCodenamesClueCheckSchema.parse(extractJsonValue(content));
+      return parsed.valid
+        ? { valid: true }
+        : {
+            valid: false,
+            reason: parsed.reason?.trim() || 'AI 判定该线索词涉嫌谐音、拆字或直译违规'
+          };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 行动代号线索校验失败，已自动放行:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return { valid: true, degraded: true };
     }
   }
 }

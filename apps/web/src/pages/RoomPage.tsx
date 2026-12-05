@@ -23,6 +23,7 @@ import { motion } from 'motion/react';
 import type { GameId, JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/shared';
 import type {
   BluffClientState,
+  CodenamesClientState,
   NumberBombClientState,
   OneNightWerewolfClientState,
   PartyToolboxClientState,
@@ -31,6 +32,7 @@ import type {
   TurtleSoupClientState,
   UndercoverClientState
 } from '@xigames/games';
+import type { CodenamesActionOutcome } from '../games/CodenamesView';
 import { api, type GameCatalogItem } from '../lib/api';
 import { createRoomSocket, emitAck, type TypedSocket } from '../lib/socket';
 import {
@@ -72,6 +74,9 @@ const OneNightWerewolfView = lazy(() =>
 );
 const TabooHeadView = lazy(() =>
   import('../games/TabooHeadView').then((m) => ({ default: m.TabooHeadView }))
+);
+const CodenamesView = lazy(() =>
+  import('../games/CodenamesView').then((m) => ({ default: m.CodenamesView }))
 );
 
 export function RoomPage() {
@@ -285,6 +290,28 @@ export function RoomPage() {
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : '操作失败');
       return false;
+    }
+  };
+
+  const runCodenamesAction = async (
+    type: string,
+    payload?: unknown
+  ): Promise<CodenamesActionOutcome> => {
+    const s = socketRef.current;
+    if (!s) return { ok: false, error: '连接尚未就绪' };
+    try {
+      await emitAck((ack) => s.emit('game:action', { type, payload }, ack));
+      return { ok: true };
+    } catch (err) {
+      const error = err instanceof Error ? err.message : '操作失败';
+      const code =
+        err instanceof Error && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+          ? (err as { code: string }).code
+          : undefined;
+      if (code !== 'CLUE_REJECTED') {
+        showToast('error', error);
+      }
+      return { ok: false, error, code };
     }
   };
 
@@ -912,6 +939,19 @@ export function RoomPage() {
                     onAction={(type, payload) =>
                       void runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
                     }
+                    onRestart={() =>
+                      void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                    }
+                  />
+                )}
+
+                {Boolean(snapshot.gameState) && (snapshot.gameState as { kind?: string }).kind === 'codenames' && (
+                  <CodenamesView
+                    state={snapshot.gameState as CodenamesClientState}
+                    players={snapshot.players}
+                    selfPlayerId={snapshot.selfPlayerId}
+                    isAdmin={isAdmin}
+                    onAction={runCodenamesAction}
                     onRestart={() =>
                       void runSocketCommand((s, ack) => s.emit('room:restart', ack))
                     }

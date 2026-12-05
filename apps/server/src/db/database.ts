@@ -95,6 +95,17 @@ export class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_taboo_cards_lookup_used ON taboo_cards(scene, kind, used_count, id);
       CREATE INDEX IF NOT EXISTS idx_taboo_cards_used ON taboo_cards(used_count, id);
 
+      CREATE TABLE IF NOT EXISTS codenames_words (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        word TEXT NOT NULL UNIQUE,
+        theme TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'builtin',
+        used_count INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_codenames_words_theme ON codenames_words(theme, used_count, id);
+      CREATE INDEX IF NOT EXISTS idx_codenames_words_used ON codenames_words(used_count, id);
+
       CREATE TABLE IF NOT EXISTS revoked_admin_tokens (
         token_hash TEXT PRIMARY KEY,
         expires_at INTEGER NOT NULL

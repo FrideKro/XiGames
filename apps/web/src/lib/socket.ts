@@ -34,7 +34,9 @@ export function emitAck<T = void>(
       if (res.ok) {
         resolve(res.data);
       } else {
-        reject(new Error(res.error));
+        const err = new Error(res.error) as Error & { code?: string };
+        err.code = res.code;
+        reject(err);
       }
     });
   });
