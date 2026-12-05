@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Award,
   CheckCircle2,
@@ -57,11 +57,13 @@ function verdictBadge(verdict: TurtleSoupVerdict) {
 function TurtleSoupStreamBanner({
   subscribeStream,
   fallbackStreamState,
-  showEmptyPlaceholder = false
+  showEmptyPlaceholder = false,
+  onStreamUpdate
 }: {
   subscribeStream?: StreamSubscriber;
   fallbackStreamState?: ActiveStreamState | null;
   showEmptyPlaceholder?: boolean;
+  onStreamUpdate?: () => void;
 }) {
   const [liveStream, setLiveStream] = useState<ActiveStreamState | null>(
     fallbackStreamState ?? null
@@ -76,6 +78,12 @@ function TurtleSoupStreamBanner({
   }, [subscribeStream, fallbackStreamState]);
 
   const activeStream = subscribeStream ? liveStream : (fallbackStreamState ?? null);
+
+  useEffect(() => {
+    if (activeStream) {
+      onStreamUpdate?.();
+    }
+  }, [activeStream, onStreamUpdate]);
 
   if (activeStream && activeStream.status !== 'done') {
     return (
@@ -117,10 +125,22 @@ export function TurtleSoupView({
   const [tab, setTab] = useState<'ask' | 'guess'>('ask');
   const [inputText, setInputText] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const qaListRef = useRef<HTMLDivElement | null>(null);
 
   const playerMap = new Map(players.map((p) => [p.id, p]));
   const isInvestigating = state.stage === 'investigating';
   const solver = state.solvedByPlayerId ? playerMap.get(state.solvedByPlayerId) : undefined;
+
+  const scrollQaToBottom = () => {
+    const el = qaListRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  };
+
+  useEffect(() => {
+    scrollQaToBottom();
+  }, [state.qaLog.length]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -141,10 +161,10 @@ export function TurtleSoupView({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)] lg:items-start">
-      <div className="space-y-4 lg:sticky lg:top-4">
+    <div className="grid grid-cols-1 gap-4 short-landscape:grid-cols-[minmax(0,0.92fr)_minmax(0,1.18fr)] short-landscape:gap-3 short-landscape:items-start lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)] lg:items-start">
+      <div className="space-y-4 short-landscape:space-y-3 lg:sticky lg:top-4">
         {/* 汤面主卡 */}
-        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-3">
+        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span
@@ -181,7 +201,7 @@ export function TurtleSoupView({
               type="button"
               disabled={state.remainingHints <= 0}
               onClick={() => void onAction('use-hint')}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs disabled:opacity-45"
+              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95 disabled:opacity-45"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <Lightbulb className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
@@ -191,7 +211,7 @@ export function TurtleSoupView({
             <button
               type="button"
               onClick={() => void onAction('reveal-truth')}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs"
+              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <Eye className="h-3.5 w-3.5" style={{ color: 'var(--accent-secondary)' }} />
@@ -278,7 +298,7 @@ export function TurtleSoupView({
             <button
               type="button"
               onClick={onRestart}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm"
+              className="flex min-h-12 short-landscape:min-h-10 w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm transition active:scale-98"
               style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
             >
               <RotateCw className="h-4 w-4" />
@@ -290,9 +310,9 @@ export function TurtleSoupView({
 
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-4 short-landscape:space-y-3">
         {/* 问答记录与实时流式输出 */}
-        <div className="cyber-card rounded-3xl p-4 space-y-3">
+        <div className="cyber-card rounded-3xl p-4 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               <MessageSquare className="h-3.5 w-3.5" />
@@ -307,7 +327,10 @@ export function TurtleSoupView({
               showEmptyPlaceholder
             />
           ) : (
-            <div className="max-h-[42dvh] fold:max-h-[48dvh] lg:max-h-[56dvh] space-y-2.5 overflow-y-auto pr-1 thin-scrollbar">
+            <div
+              ref={qaListRef}
+              className="max-h-[42dvh] fold:max-h-[48dvh] short-landscape:max-h-[38dvh] lg:max-h-[56dvh] space-y-2.5 overflow-y-auto pr-1 thin-scrollbar"
+            >
               {state.qaLog.map((item) => {
                 const asker = playerMap.get(item.playerId);
                 const badge = verdictBadge(item.verdict);
@@ -339,6 +362,7 @@ export function TurtleSoupView({
               <TurtleSoupStreamBanner
                 subscribeStream={subscribeStream}
                 fallbackStreamState={streamState}
+                onStreamUpdate={scrollQaToBottom}
               />
             </div>
           )}
@@ -378,12 +402,15 @@ export function TurtleSoupView({
 
       {/* 提问 / 还原汤底输入框 */}
       {isInvestigating && (
-        <form onSubmit={handleSubmit} className="cyber-card rounded-3xl p-4 space-y-3">
+        <form
+          onSubmit={handleSubmit}
+          className="sticky bottom-2 z-20 short-landscape:static lg:static cyber-card rounded-3xl p-4 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-3"
+        >
           <div className="grid grid-cols-2 gap-2 rounded-xl p-1" style={{ background: 'var(--bg-input)' }}>
             <button
               type="button"
               onClick={() => setTab('ask')}
-              className="flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm transition"
+              className="flex min-h-10 short-landscape:min-h-9 items-center justify-center gap-1.5 rounded-lg py-2 text-sm transition"
               style={{
                 background: tab === 'ask' ? 'var(--bg-elevated)' : 'transparent',
                 color: tab === 'ask' ? 'var(--accent-primary)' : 'var(--text-muted)'
@@ -395,7 +422,7 @@ export function TurtleSoupView({
             <button
               type="button"
               onClick={() => setTab('guess')}
-              className="flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm transition"
+              className="flex min-h-10 short-landscape:min-h-9 items-center justify-center gap-1.5 rounded-lg py-2 text-sm transition"
               style={{
                 background: tab === 'guess' ? 'var(--bg-elevated)' : 'transparent',
                 color: tab === 'guess' ? 'var(--accent-gold)' : 'var(--text-muted)'
@@ -419,15 +446,15 @@ export function TurtleSoupView({
                   ? '输入只能用是/否/无关回答的问题...'
                   : '用几句话完整描述事件前因后果...'
               }
-              className="cyber-input min-w-0 flex-1 rounded-xl px-3.5 py-2.5 text-sm"
+              className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2.5 text-sm"
             />
             <button
               type="submit"
               disabled={submitting || !inputText.trim()}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 xs:px-4 py-2.5 text-sm disabled:opacity-50"
+              className="inline-flex min-h-11 short-landscape:min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 xs:px-4 py-2.5 text-sm transition active:scale-95 disabled:opacity-50"
               style={{
                 background: tab === 'ask' ? 'var(--accent-primary)' : 'var(--accent-gold)',
-                color: '#090d16'
+                color: tab === 'ask' ? 'var(--text-inverse)' : 'var(--text-on-gold)'
               }}
             >
               <Send className="h-3.5 w-3.5" />

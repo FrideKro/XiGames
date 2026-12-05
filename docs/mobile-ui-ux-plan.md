@@ -33,10 +33,10 @@
 | 阶段 2 | 7 个公共交互组件 | 修复长按防窥闪烁、升级语义开关与步进器、HTTP 复制兜底、转盘/抽签横屏适配 | 已完成并核实 |
 | 阶段 3 | `HomePage`、`JoinPage`、`AdminLayout` | 竖屏单手底栏导航、横屏一屏适配、进房实时形象预览条 | 已完成并核实 |
 | 阶段 4 | `RoomPage` | 吸顶顶栏、悬浮 Toast、横屏双栏独立滚动席位、踢人二次确认、切游戏抽屉弹窗 | 已完成并核实 |
-| 阶段 5 | 控制台 7 个管理页面 | 防误触二次解散房间、横滑筛选芯片、详情/重置密码抽屉弹窗、横屏双列表单 | 待执行 |
-| 阶段 6A | `UndercoverView`、`TurtleSoupView`、`BluffView` | 横屏双栏布局、海龟汤吸底输入与自动滚底、瞎掰王字数计数与清理硬编码色 | 待执行 |
-| 阶段 6B | `NumberBombView`、`TruthOrDareView`、`PartyToolboxView` | 横屏双栏布局、数字炸弹 `±1` 步进与主题滑块、积分板双列与删成员二次确认 | 待执行 |
-| 阶段 7 | 全站验收与收尾 | 全仓类型检查、产物构建、集成测试、静态规范零违规扫描与视口自检 | 待执行 |
+| 阶段 5 | 控制台 7 个管理页面 | 防误触二次解散房间、横滑筛选芯片、详情/重置密码抽屉弹窗、横屏双列表单 | 已完成并核实 |
+| 阶段 6A | `UndercoverView`、`TurtleSoupView`、`BluffView` | 横屏双栏布局、海龟汤吸底输入与自动滚底、瞎掰王字数计数与清理硬编码色 | 已完成并核实 |
+| 阶段 6B | `NumberBombView`、`TruthOrDareView`、`PartyToolboxView` | 横屏双栏布局、数字炸弹 `±1` 步进与主题滑块、积分板双列与删成员二次确认 | 已完成并核实 |
+| 阶段 7 | 全站验收与收尾 | 全仓类型检查、产物构建、集成测试、静态规范零违规扫描与视口自检 | 构建与扫描已通过（待真机视口走查） |
 
 ---
 
@@ -82,7 +82,7 @@
    - 房内「切换游戏」弹窗改用 `ModalSheet` 承载；大厅按钮升级至 `min-h-10` / `min-h-12`
 2. **阶段验证**：执行 `pnpm --filter @xigames/web typecheck && pnpm --filter @xigames/web build`
 
-### 阶段 5：控制台管理页移动端优化（待执行）
+### 阶段 5：控制台管理页移动端优化（已完成）
 > 建议按两组拆批提交：`AdminRoomsPage` + `CreateGameSelectPage` + `CreateRoomConfigPage` 为第一批，`GameRecordsPage` + `ProfilePage` + `AdminUsersPage` + `AdminSettingsPage` 为第二批
 
 1. [apps/web/src/pages/admin/AdminRoomsPage.tsx](../apps/web/src/pages/admin/AdminRoomsPage.tsx)：解散房间新增 3 秒自动复位二次确认、`short-landscape:grid-cols-2`、按钮升级 `min-h-10`
@@ -92,7 +92,7 @@
 5. [apps/web/src/pages/admin/AdminUsersPage.tsx](../apps/web/src/pages/admin/AdminUsersPage.tsx) 与 [apps/web/src/pages/admin/AdminSettingsPage.tsx](../apps/web/src/pages/admin/AdminSettingsPage.tsx)：重置密码改用 `ModalSheet`、操作钮 `min-h-9`、替换 `#fff` 为 `var(--text-on-danger)`
 6. **阶段验证**：执行 `pnpm --filter @xigames/web typecheck && pnpm --filter @xigames/web build`
 
-### 阶段 6：六款游戏视图竖屏手感与横屏双栏重构（待执行）
+### 阶段 6：六款游戏视图竖屏手感与横屏双栏重构（已完成）
 
 #### 阶段 6A：语言与推理类（3 个视图）
 1. [apps/web/src/games/UndercoverView.tsx](../apps/web/src/games/UndercoverView.tsx)：非结束态 `short-landscape:` 提前启用双栏（左防窥词卡、右发言/投票操作区），投票卡片 `min-h-24`，按钮 `min-h-11`，替换 `#fff` / `#111827`

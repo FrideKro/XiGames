@@ -78,9 +78,9 @@ export function UndercoverView({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 short-landscape:space-y-3">
       {/* 顶部状态栏 */}
-      <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-sm">
+      <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 short-landscape:py-2 text-sm">
         <div className="flex items-center gap-2">
           <span
             className="rounded-lg px-2 py-0.5 text-xs"
@@ -102,9 +102,9 @@ export function UndercoverView({
         </div>
       </div>
 
-      {/* 非结束态：桌面/大平板下防窥词卡与当前阶段操作并排 */}
+      {/* 非结束态：横屏矮视口及大屏下防窥词卡与当前阶段操作并排 */}
       {state.stage !== 'finished' && (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(260px,0.85fr)_minmax(0,1.35fr)] xl:items-start">
+        <div className="grid grid-cols-1 gap-4 short-landscape:grid-cols-[minmax(200px,0.85fr)_minmax(0,1.35fr)] short-landscape:gap-3 short-landscape:items-start xl:grid-cols-[minmax(260px,0.85fr)_minmax(0,1.35fr)] xl:items-start">
           <div className="space-y-3">
             {!state.isSelfAlive && (
               <div
@@ -131,7 +131,7 @@ export function UndercoverView({
           <div className="min-w-0 space-y-4">
       {/* 阶段 1：轮流发言 */}
       {state.stage === 'speaking' && (
-        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
+        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Mic className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
@@ -185,7 +185,7 @@ export function UndercoverView({
               <button
                 type="button"
                 onClick={() => onAction('next-speaker')}
-                className="rounded-xl border py-2.5 text-sm"
+                className="min-h-11 short-landscape:min-h-10 rounded-xl border py-2.5 text-sm transition active:scale-98"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
                 下一位发言
@@ -193,7 +193,7 @@ export function UndercoverView({
               <button
                 type="button"
                 onClick={() => onAction('start-voting')}
-                className="flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm"
+                className="flex min-h-11 short-landscape:min-h-10 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm transition active:scale-98"
                 style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
               >
                 <Vote className="h-3.5 w-3.5" />
@@ -210,7 +210,7 @@ export function UndercoverView({
 
       {/* 阶段 2：同步投票 / PK 投票 */}
       {state.stage === 'voting' && (
-        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
+        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               {isPkRound ? (
@@ -227,7 +227,7 @@ export function UndercoverView({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 xs:grid-cols-3 lg:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 xs:grid-cols-3 short-landscape:grid-cols-2 lg:grid-cols-4 gap-2.5">
             {candidatePool.map((cid) => {
               const candidate = playerMap.get(cid);
               const isSelf = cid === selfPlayerId;
@@ -240,7 +240,7 @@ export function UndercoverView({
                   type="button"
                   disabled={disabled}
                   onClick={() => onAction('submit-vote', { targetPlayerId: cid })}
-                  className="relative flex flex-col items-center rounded-2xl border p-3 transition active:scale-96 disabled:opacity-45"
+                  className="relative flex min-h-24 short-landscape:min-h-20 flex-col items-center justify-center rounded-2xl border p-3 transition active:scale-96 disabled:opacity-45"
                   style={{
                     borderColor: isPicked ? 'var(--accent-secondary)' : 'var(--border-subtle)',
                     background: isPicked
@@ -251,7 +251,7 @@ export function UndercoverView({
                   {isPicked && (
                     <span
                       className="absolute right-2 top-2 rounded-full p-0.5"
-                      style={{ background: 'var(--accent-secondary)', color: '#fff' }}
+                      style={{ background: 'var(--accent-secondary)', color: 'var(--text-on-danger)' }}
                     >
                       <Check className="h-3 w-3" />
                     </span>
@@ -270,7 +270,7 @@ export function UndercoverView({
             <button
               type="button"
               onClick={() => onAction('finalize-voting')}
-              className="w-full rounded-xl border py-2.5 text-sm"
+              className="min-h-11 short-landscape:min-h-10 w-full rounded-xl border py-2.5 text-sm transition active:scale-98"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               立即结算当前票数（跳过未投票/掉线玩家）
@@ -284,7 +284,7 @@ export function UndercoverView({
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4"
+          className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3"
         >
           <RoundSummaryBlock result={state.lastRoundResult} playerMap={playerMap} />
 
@@ -293,8 +293,8 @@ export function UndercoverView({
               <button
                 type="button"
                 onClick={() => onAction('start-pk-voting')}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm"
-                style={{ background: 'var(--accent-secondary)', color: '#fff' }}
+                className="flex min-h-11 short-landscape:min-h-10 w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm transition active:scale-98"
+                style={{ background: 'var(--accent-secondary)', color: 'var(--text-on-danger)' }}
               >
                 <Swords className="h-4 w-4" />
                 <span>开启平票 PK 投票</span>
@@ -303,7 +303,7 @@ export function UndercoverView({
               <button
                 type="button"
                 onClick={() => onAction('next-round')}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm"
+                className="flex min-h-11 short-landscape:min-h-10 w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm transition active:scale-98"
                 style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
               >
                 <Play className="h-4 w-4" />
@@ -320,7 +320,7 @@ export function UndercoverView({
 
       {/* 阶段 4：白板猜词翻盘 */}
       {state.stage === 'blank-guess' && (
-        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
+        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
           <div className="text-center">
             <div className="text-xs uppercase tracking-widest" style={{ color: 'var(--accent-gold)' }}>
               白板绝地翻盘机会
@@ -342,12 +342,12 @@ export function UndercoverView({
                 value={blankGuessInput}
                 onChange={(e) => setBlankGuessInput(e.target.value)}
                 placeholder="输入你猜的平民词（例如：火锅）"
-                className="cyber-input w-full rounded-xl px-4 py-3 text-sm"
+                className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-4 py-3 text-sm"
               />
               <button
                 type="submit"
-                className="w-full rounded-xl py-3 text-sm"
-                style={{ background: 'var(--accent-gold)', color: '#111827' }}
+                className="min-h-11 short-landscape:min-h-10 w-full rounded-xl py-3 text-sm transition active:scale-98"
+                style={{ background: 'var(--accent-gold)', color: 'var(--text-on-gold)' }}
               >
                 提交猜词冲击翻盘！
               </button>
@@ -365,7 +365,7 @@ export function UndercoverView({
             <button
               type="button"
               onClick={() => onAction('skip-blank-guess')}
-              className="w-full rounded-xl border py-2 text-xs"
+              className="min-h-11 short-landscape:min-h-10 w-full rounded-xl border py-2 text-xs transition active:scale-98"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               跳过猜词环节
@@ -459,7 +459,7 @@ export function UndercoverView({
               <button
                 type="button"
                 onClick={() => setShowHistory((v) => !v)}
-                className="flex w-full items-center justify-between text-sm"
+                className="flex min-h-10 w-full items-center justify-between text-sm"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <span>查看每轮投票记录 ({state.history.length} 轮)</span>
@@ -485,7 +485,7 @@ export function UndercoverView({
             <button
               type="button"
               onClick={onRestart}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm"
+              className="flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm transition active:scale-98"
               style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
             >
               <RotateCw className="h-4 w-4" />

@@ -72,9 +72,9 @@ export function BluffView({
   ).length;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 short-landscape:space-y-3">
       {/* 顶部轮次与积分条 */}
-      <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-sm">
+      <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 short-landscape:py-2 text-sm">
         <div className="flex items-center gap-2">
           <span
             className="rounded-lg px-2 py-0.5 text-xs"
@@ -100,61 +100,72 @@ export function BluffView({
 
       {/* 阶段 1：匿名编造阶段 */}
       {state.stage === 'writing' && (
-        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
-          <div>
-            <div className="mb-1 text-xs uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
-              看题编造一个最像真的解释
+        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-4">
+          <div className="grid grid-cols-1 gap-4 short-landscape:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)] short-landscape:items-start">
+            <div className="space-y-3">
+              <div>
+                <div className="mb-1 text-xs uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
+                  看题编造一个最像真的解释
+                </div>
+                <h2 className="text-lg leading-snug">{state.promptQuestion}</h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                <span>
+                  已提交：{state.submittedPlayerIds.length} / {players.length} 人
+                </span>
+                {state.mySubmission && (
+                  <span style={{ color: 'var(--accent-success)' }}>已提交（可修改后重新提交）</span>
+                )}
+              </div>
             </div>
-            <h2 className="text-lg leading-snug">{state.promptQuestion}</h2>
-          </div>
 
-          <form onSubmit={handleSubmitBluff} className="space-y-3">
-            <textarea
-              rows={3}
-              required
-              maxLength={80}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="编一个专业、一本正经的解释来骗别人投票（最多 80 字）..."
-              className="cyber-input min-h-24 fold:min-h-28 w-full resize-y rounded-2xl p-3.5 text-sm"
-            />
+            <div className="space-y-3">
+              <form onSubmit={handleSubmitBluff} className="space-y-3">
+                <textarea
+                  rows={3}
+                  required
+                  maxLength={80}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="编一个专业、一本正经的解释来骗别人投票（最多 80 字）..."
+                  className="cyber-input min-h-24 fold:min-h-28 short-landscape:min-h-20 w-full resize-y rounded-2xl p-3.5 text-sm"
+                />
 
-            <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
-              <span>
-                已提交：{state.submittedPlayerIds.length} / {players.length} 人
-              </span>
-              {state.mySubmission && (
-                <span style={{ color: 'var(--accent-success)' }}>已提交（可修改后重新提交）</span>
+                <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <span>{state.mySubmission ? '当前已锁定可覆盖更新' : '提交后可随时修改'}</span>
+                  <span className="font-mono">{draft.length}/80</span>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting || !draft.trim()}
+                  className="flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl py-3 text-base transition active:scale-98 disabled:opacity-55"
+                  style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+                >
+                  {state.mySubmission ? <Edit3 className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+                  <span>{state.mySubmission ? '更新我的瞎掰答案' : '提交我的瞎掰答案'}</span>
+                </button>
+              </form>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => void onAction('lock-writing')}
+                  className="min-h-11 short-landscape:min-h-10 w-full rounded-xl border py-2 text-xs transition active:scale-98"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  结束编造并立即进入投票（当前已交 {state.submittedPlayerIds.length} 人）
+                </button>
               )}
             </div>
-
-            <button
-              type="submit"
-              disabled={submitting || !draft.trim()}
-              className="flex w-full items-center justify-center gap-1.5 rounded-2xl py-3 text-base disabled:opacity-55"
-              style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
-            >
-              {state.mySubmission ? <Edit3 className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-              <span>{state.mySubmission ? '更新我的瞎掰答案' : '提交我的瞎掰答案'}</span>
-            </button>
-          </form>
-
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => void onAction('lock-writing')}
-              className="w-full rounded-xl border py-2 text-xs"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-            >
-              结束编造并立即进入投票（当前已交 {state.submittedPlayerIds.length} 人）
-            </button>
-          )}
+          </div>
         </div>
       )}
 
       {/* 阶段 2：真假混合投票 */}
       {state.stage === 'voting' && (
-        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
+        <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-4 space-y-4 short-landscape:space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Vote className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
@@ -169,7 +180,7 @@ export function BluffView({
             题目：{state.promptQuestion}
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 short-landscape:grid-cols-2 lg:grid-cols-2">
             {state.votingOptions.map((opt, idx) => {
               const isPicked = state.myVoteOptionId === opt.optionId;
               return (
@@ -178,7 +189,7 @@ export function BluffView({
                   type="button"
                   disabled={opt.isMine}
                   onClick={() => void onAction('submit-vote', { optionId: opt.optionId })}
-                  className="flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition active:scale-99 disabled:opacity-55"
+                  className="flex min-h-14 short-landscape:min-h-12 w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition active:scale-99 disabled:opacity-55"
                   style={{
                     borderColor: isPicked ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: isPicked
@@ -212,7 +223,7 @@ export function BluffView({
             <button
               type="button"
               onClick={() => void onAction('finalize-voting')}
-              className="w-full rounded-xl border py-2 text-xs"
+              className="min-h-11 short-landscape:min-h-10 w-full rounded-xl border py-2 text-xs transition active:scale-98"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               提前结算本轮投票
@@ -263,7 +274,7 @@ export function BluffView({
             <button
               type="button"
               onClick={() => void onAction('next-round')}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-base"
+              className="flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3 text-base transition active:scale-98"
               style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
             >
               <Play className="h-4 w-4" />
@@ -352,7 +363,7 @@ export function BluffView({
               <button
                 type="button"
                 onClick={() => setShowHistory((v) => !v)}
-                className="flex w-full items-center justify-between text-sm"
+                className="flex min-h-10 w-full items-center justify-between text-sm"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <span>回看全部轮次题目与真答案 ({state.history.length} 轮)</span>
@@ -378,7 +389,7 @@ export function BluffView({
             <button
               type="button"
               onClick={onRestart}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-base"
+              className="flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3 text-base transition active:scale-98"
               style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
             >
               <RotateCw className="h-4 w-4" />
@@ -412,7 +423,7 @@ function BluffRoundCard({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 short-landscape:grid-cols-2 lg:grid-cols-2">
         {summary.options.map((opt) => (
           <div
             key={opt.optionId}
@@ -432,7 +443,7 @@ function BluffRoundCard({
                   background: opt.isTruth
                     ? 'var(--accent-gold)'
                     : 'color-mix(in srgb, var(--accent-secondary) 16%, transparent)',
-                  color: opt.isTruth ? '#111827' : 'var(--accent-secondary)'
+                  color: opt.isTruth ? 'var(--text-on-gold)' : 'var(--accent-secondary)'
                 }}
               >
                 {opt.isTruth

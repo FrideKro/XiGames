@@ -5,6 +5,8 @@ import {
   ArrowUp,
   Bomb,
   Flame,
+  Minus,
+  Plus,
   RotateCw,
   SkipForward,
   Sparkles
@@ -74,9 +76,16 @@ export function NumberBombView({
   const quickMid = Math.floor((state.minBound + state.maxBound) / 2);
 
   return (
-    <div className="space-y-4">
-      {/* 核心安全区间展示卡 */}
-      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
+    <div className="space-y-4 short-landscape:space-y-3">
+      <div
+        className={
+          state.stage === 'playing'
+            ? 'grid grid-cols-1 gap-4 short-landscape:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] short-landscape:gap-3 short-landscape:items-start'
+            : ''
+        }
+      >
+        {/* 核心安全区间展示卡 */}
+        <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <div className="flex items-center gap-2">
             <Bomb
@@ -177,7 +186,7 @@ export function NumberBombView({
               <button
                 type="button"
                 onClick={onRestart}
-                className="inline-flex items-center justify-center gap-1.5 rounded-2xl px-5 py-2.5 text-sm transition active:scale-98"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl px-5 py-2.5 text-sm transition active:scale-98"
                 style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
               >
                 <RotateCw className="h-3.5 w-3.5" />
@@ -190,7 +199,7 @@ export function NumberBombView({
 
       {/* 轮流顺位与报数面板 */}
       {state.stage === 'playing' && (
-        <section className="cyber-card rounded-3xl p-4 xs:p-5 space-y-4">
+        <section className="cyber-card rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
           {state.strictTurnOrder ? (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -210,7 +219,7 @@ export function NumberBombView({
                   <button
                     type="button"
                     onClick={() => void onAction('skip-turn')}
-                    className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs"
+                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs transition active:scale-95"
                     style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                   >
                     <SkipForward className="h-3.5 w-3.5" />
@@ -253,6 +262,19 @@ export function NumberBombView({
           {state.isMyTurn ? (
             <form onSubmit={handleSubmit} className="space-y-3">
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="减 1"
+                  disabled={submitting || (isValidInput && parsedNum <= state.minBound)}
+                  onClick={() => {
+                    const base = isValidInput ? parsedNum : quickMid;
+                    setInputVal(String(Math.max(state.minBound, base - 1)));
+                  }}
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border transition active:scale-95 disabled:opacity-40"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -261,15 +283,20 @@ export function NumberBombView({
                   step={1}
                   value={inputVal}
                   onChange={(e) => setInputVal(e.target.value)}
-                  className="cyber-input flex-1 rounded-2xl px-4 py-3 text-center font-mono text-xl"
+                  className="cyber-input min-h-12 min-w-0 flex-1 rounded-2xl px-3 py-2.5 text-center font-mono text-xl"
                 />
                 <button
-                  type="submit"
-                  disabled={!isValidInput || submitting}
-                  className="rounded-2xl px-5 py-3.5 text-base transition active:scale-98 disabled:opacity-45"
-                  style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+                  type="button"
+                  aria-label="加 1"
+                  disabled={submitting || (isValidInput && parsedNum >= state.maxBound)}
+                  onClick={() => {
+                    const base = isValidInput ? parsedNum : quickMid;
+                    setInputVal(String(Math.min(state.maxBound, base + 1)));
+                  }}
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border transition active:scale-95 disabled:opacity-40"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
-                  {submitting ? '提交中' : '报数'}
+                  <Plus className="h-4 w-4" />
                 </button>
               </div>
 
@@ -280,7 +307,7 @@ export function NumberBombView({
                 step={1}
                 value={isValidInput ? parsedNum : quickMid}
                 onChange={(e) => setInputVal(e.target.value)}
-                className="w-full accent-cyan-400"
+                className="cyber-range"
               />
 
               <div className="grid grid-cols-3 gap-2 text-xs">
@@ -293,13 +320,22 @@ export function NumberBombView({
                     key={q.label}
                     type="button"
                     onClick={() => setInputVal(String(q.val))}
-                    className="rounded-xl border py-2 font-mono transition"
+                    className="min-h-10 rounded-xl border py-2 font-mono transition active:scale-95"
                     style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                   >
                     {q.label}
                   </button>
                 ))}
               </div>
+
+              <button
+                type="submit"
+                disabled={!isValidInput || submitting}
+                className="min-h-12 w-full rounded-2xl px-5 py-3 text-base transition active:scale-98 disabled:opacity-45"
+                style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+              >
+                {submitting ? '提交中' : '报数'}
+              </button>
             </form>
           ) : (
             <div
@@ -311,14 +347,15 @@ export function NumberBombView({
           )}
         </section>
       )}
+      </div>
 
       {/* 历史报数记录 */}
       {state.history.length > 0 && (
-        <section className="cyber-card rounded-3xl p-4 xs:p-5 space-y-2.5">
+        <section className="cyber-card rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-2.5">
           <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
             报数记录 ({state.history.length})
           </div>
-          <div className="space-y-1.5 max-h-56 overflow-y-auto thin-scrollbar pr-1">
+          <div className="space-y-1.5 max-h-56 short-landscape:max-h-40 overflow-y-auto thin-scrollbar pr-1">
             {[...state.history].reverse().map((item) => {
               const p = playerMap.get(item.playerId);
               return (

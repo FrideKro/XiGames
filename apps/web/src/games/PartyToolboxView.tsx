@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowRightLeft,
   ChevronDown,
@@ -66,9 +66,22 @@ export function PartyToolboxView({
   const [transferAmount, setTransferAmount] = useState('10');
   const [transferNote, setTransferNote] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmRemoveEntryId, setConfirmRemoveEntryId] = useState<string | null>(null);
   const [showTxLogs, setShowTxLogs] = useState(false);
 
   const canMutate = isAdmin || state.canEdit;
+
+  useEffect(() => {
+    if (!confirmReset) return;
+    const timer = window.setTimeout(() => setConfirmReset(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [confirmReset]);
+
+  useEffect(() => {
+    if (!confirmRemoveEntryId) return;
+    const timer = window.setTimeout(() => setConfirmRemoveEntryId(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [confirmRemoveEntryId]);
 
   const runAction = async (type: string, payload?: unknown) => {
     if (busy || !canMutate) return;
@@ -134,7 +147,7 @@ export function PartyToolboxView({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 short-landscape:space-y-3">
       {/* 顶部 3 段式页签 */}
       <div className="cyber-card grid grid-cols-3 gap-1.5 rounded-2xl p-1.5 text-sm">
         {(
@@ -151,7 +164,7 @@ export function PartyToolboxView({
               key={tab.key}
               type="button"
               onClick={() => setActiveTab(tab.key)}
-              className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-2 transition"
+              className="flex min-h-11 short-landscape:min-h-10 items-center justify-center gap-1.5 rounded-xl px-2 transition active:scale-98"
               style={{
                 background: active ? 'var(--accent-primary)' : 'transparent',
                 color: active ? 'var(--text-inverse)' : 'var(--text-muted)'
@@ -166,14 +179,14 @@ export function PartyToolboxView({
 
       {/* 1. 随机转盘 */}
       {activeTab === 'wheel' && (
-        <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-5">
+        <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-4 space-y-5 short-landscape:space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex rounded-xl border p-1 text-xs" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}>
               <button
                 type="button"
                 disabled={!canMutate}
                 onClick={() => void runAction('set-wheel-mode', { mode: 'players' })}
-                className="rounded-lg px-3 py-1.5 transition disabled:opacity-60"
+                className="min-h-9 rounded-lg px-3 py-1.5 transition disabled:opacity-60"
                 style={{
                   background:
                     state.wheelMode === 'players' ? 'var(--accent-primary)' : 'transparent',
@@ -187,7 +200,7 @@ export function PartyToolboxView({
                 type="button"
                 disabled={!canMutate}
                 onClick={() => void runAction('set-wheel-mode', { mode: 'custom' })}
-                className="rounded-lg px-3 py-1.5 transition disabled:opacity-60"
+                className="min-h-9 rounded-lg px-3 py-1.5 transition disabled:opacity-60"
                 style={{
                   background:
                     state.wheelMode === 'custom' ? 'var(--accent-primary)' : 'transparent',
@@ -206,78 +219,86 @@ export function PartyToolboxView({
             )}
           </div>
 
-          <LuckyWheel
-            items={wheelItems}
-            spinSeq={state.wheelSpinSeq}
-            targetIndex={state.wheelLastResult?.targetIndex ?? null}
-            canSpin={canMutate && !busy && wheelItems.length >= 2}
-            centerLabel="开转"
-            onSpin={() => void runAction('spin-wheel')}
-          />
+          <div
+            className={
+              state.wheelMode === 'custom'
+                ? 'grid grid-cols-1 gap-4 short-landscape:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] short-landscape:items-start'
+                : ''
+            }
+          >
+            <LuckyWheel
+              items={wheelItems}
+              spinSeq={state.wheelSpinSeq}
+              targetIndex={state.wheelLastResult?.targetIndex ?? null}
+              canSpin={canMutate && !busy && wheelItems.length >= 2}
+              centerLabel="开转"
+              onSpin={() => void runAction('spin-wheel')}
+            />
 
-          {state.wheelMode === 'custom' && (
-            <div className="space-y-3 rounded-2xl border p-3.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}>
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span style={{ color: 'var(--text-muted)' }}>快捷模板：</span>
-                {WHEEL_TEMPLATES.map((tpl) => (
-                  <button
-                    key={tpl.label}
-                    type="button"
-                    disabled={!canMutate || busy}
-                    onClick={() => void runAction('set-custom-wheel-items', { items: tpl.items })}
-                    className="rounded-lg border px-2.5 py-1 disabled:opacity-50"
-                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
-                  >
-                    {tpl.label}
-                  </button>
-                ))}
+            {state.wheelMode === 'custom' && (
+              <div className="space-y-3 rounded-2xl border p-3.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}>
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span style={{ color: 'var(--text-muted)' }}>快捷模板：</span>
+                  {WHEEL_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      disabled={!canMutate || busy}
+                      onClick={() => void runAction('set-custom-wheel-items', { items: tpl.items })}
+                      className="min-h-9 rounded-lg border px-2.5 py-1 transition active:scale-95 disabled:opacity-50"
+                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {state.customWheelItems.map((item, idx) => (
+                    <span
+                      key={`${item}-${idx}`}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
+                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                    >
+                      <span>{item}</span>
+                      {canMutate && state.customWheelItems.length > 2 && (
+                        <button
+                          type="button"
+                          aria-label={`删除 ${item}`}
+                          onClick={() => void handleRemoveWheelItem(idx)}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-full opacity-75 hover:opacity-100"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+
+                {canMutate && (
+                  <form onSubmit={handleAddWheelItem} className="flex gap-2">
+                    <input
+                      type="text"
+                      maxLength={20}
+                      value={newWheelItem}
+                      onChange={(e) => setNewWheelItem(e.target.value)}
+                      placeholder="添加转盘选项（最多 20 字）"
+                      className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3 py-2 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!newWheelItem.trim() || busy || state.customWheelItems.length >= 16}
+                      className="inline-flex min-h-11 short-landscape:min-h-10 shrink-0 items-center gap-1 rounded-xl px-3.5 py-2 text-sm transition active:scale-95 disabled:opacity-45"
+                      style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>添加</span>
+                    </button>
+                  </form>
+                )}
               </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {state.customWheelItems.map((item, idx) => (
-                  <span
-                    key={`${item}-${idx}`}
-                    className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
-                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
-                  >
-                    <span>{item}</span>
-                    {canMutate && state.customWheelItems.length > 2 && (
-                      <button
-                        type="button"
-                        aria-label={`删除 ${item}`}
-                        onClick={() => void handleRemoveWheelItem(idx)}
-                        className="opacity-70 hover:opacity-100"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
-                  </span>
-                ))}
-              </div>
-
-              {canMutate && (
-                <form onSubmit={handleAddWheelItem} className="flex gap-2">
-                  <input
-                    type="text"
-                    maxLength={20}
-                    value={newWheelItem}
-                    onChange={(e) => setNewWheelItem(e.target.value)}
-                    placeholder="添加转盘选项（最多 20 字）"
-                    className="cyber-input flex-1 rounded-xl px-3 py-2 text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!newWheelItem.trim() || busy || state.customWheelItems.length >= 16}
-                    className="inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-sm disabled:opacity-45"
-                    style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>添加</span>
-                  </button>
-                </form>
-              )}
-            </div>
-          )}
+            )}
+          </div>
 
           {state.wheelHistory.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -313,7 +334,7 @@ export function PartyToolboxView({
 
       {/* 3. 通用积分板 */}
       {activeTab === 'scoreboard' && (
-        <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-4">
+        <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-4 space-y-4 short-landscape:space-y-3">
           {/* 顶部工具栏 */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-base">
@@ -326,7 +347,7 @@ export function PartyToolboxView({
                   type="button"
                   disabled={busy || state.scoreTransactions.length === 0}
                   onClick={() => void runAction('undo-score')}
-                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 disabled:opacity-40"
+                  className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1 rounded-xl border px-2.5 py-1.5 transition active:scale-95 disabled:opacity-40"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
                   <Undo2 className="h-3.5 w-3.5" />
@@ -337,7 +358,7 @@ export function PartyToolboxView({
                   type="button"
                   disabled={busy}
                   onClick={() => setTransferOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5"
+                  className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1 rounded-xl border px-2.5 py-1.5 transition active:scale-95"
                   style={{
                     borderColor: transferOpen ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: 'var(--bg-elevated)'
@@ -351,7 +372,7 @@ export function PartyToolboxView({
                   type="button"
                   disabled={busy}
                   onClick={() => void runAction('sync-room-players')}
-                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5"
+                  className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1 rounded-xl border px-2.5 py-1.5 transition active:scale-95"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
                   <Users className="h-3.5 w-3.5" />
@@ -364,13 +385,12 @@ export function PartyToolboxView({
                   onClick={() => {
                     if (!confirmReset) {
                       setConfirmReset(true);
-                      setTimeout(() => setConfirmReset(false), 2500);
                     } else {
                       setConfirmReset(false);
                       void runAction('reset-scores');
                     }
                   }}
-                  className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5"
+                  className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1 rounded-xl border px-2.5 py-1.5 transition active:scale-95"
                   style={{
                     borderColor: confirmReset ? 'var(--accent-danger)' : 'var(--border-subtle)',
                     color: confirmReset ? 'var(--accent-danger)' : 'var(--text-muted)',
@@ -398,7 +418,7 @@ export function PartyToolboxView({
                 <select
                   value={fromEntryId}
                   onChange={(e) => setFromEntryId(e.target.value)}
-                  className="cyber-input rounded-xl px-2.5 py-2 text-sm"
+                  className="cyber-input min-h-11 short-landscape:min-h-10 rounded-xl px-2.5 py-2 text-sm"
                 >
                   {state.scoreEntries.map((entry) => (
                     <option key={entry.entryId} value={entry.entryId}>
@@ -409,7 +429,7 @@ export function PartyToolboxView({
                 <select
                   value={toEntryId}
                   onChange={(e) => setToEntryId(e.target.value)}
-                  className="cyber-input rounded-xl px-2.5 py-2 text-sm"
+                  className="cyber-input min-h-11 short-landscape:min-h-10 rounded-xl px-2.5 py-2 text-sm"
                 >
                   {state.scoreEntries.map((entry) => (
                     <option key={entry.entryId} value={entry.entryId}>
@@ -425,7 +445,7 @@ export function PartyToolboxView({
                   value={transferAmount}
                   onChange={(e) => setTransferAmount(e.target.value)}
                   placeholder="分值"
-                  className="cyber-input rounded-xl px-2.5 py-2 text-sm font-mono"
+                  className="cyber-input min-h-11 short-landscape:min-h-10 rounded-xl px-2.5 py-2 text-sm font-mono"
                 />
               </div>
               <div className="flex gap-2">
@@ -435,12 +455,12 @@ export function PartyToolboxView({
                   value={transferNote}
                   onChange={(e) => setTransferNote(e.target.value)}
                   placeholder="可选备注，例如：自摸 / 炸弹"
-                  className="cyber-input flex-1 rounded-xl px-3 py-2 text-sm"
+                  className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3 py-2 text-sm"
                 />
                 <button
                   type="submit"
                   disabled={busy || fromEntryId === toEntryId}
-                  className="rounded-xl px-4 py-2 disabled:opacity-45"
+                  className="min-h-11 short-landscape:min-h-10 shrink-0 rounded-xl px-4 py-2 transition active:scale-95 disabled:opacity-45"
                   style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
                 >
                   确认转分
@@ -450,10 +470,11 @@ export function PartyToolboxView({
           )}
 
           {/* 积分榜卡片列表 */}
-          <div className="space-y-2.5">
+          <div className="grid grid-cols-1 gap-2.5 short-landscape:grid-cols-2">
             {sortedEntries.map((entry, idx) => {
               const isLeader = idx === 0 && entry.score > state.initialScore;
               const isCustomOpen = customAdjustEntryId === entry.entryId;
+              const isConfirmingRemove = confirmRemoveEntryId === entry.entryId;
 
               return (
                 <div
@@ -499,14 +520,26 @@ export function PartyToolboxView({
                       {canMutate && state.scoreEntries.length > 1 && (
                         <button
                           type="button"
-                          aria-label={`移除 ${entry.name}`}
-                          onClick={() =>
-                            void runAction('remove-score-entry', { entryId: entry.entryId })
-                          }
-                          className="flex h-7 w-7 items-center justify-center rounded-lg opacity-60 hover:opacity-100"
-                          style={{ color: 'var(--accent-danger)' }}
+                          title={isConfirmingRemove ? '再次点击确认移除' : '移除成员'}
+                          aria-label={isConfirmingRemove ? `确认移除 ${entry.name}` : `移除 ${entry.name}`}
+                          onClick={() => {
+                            if (!isConfirmingRemove) {
+                              setConfirmRemoveEntryId(entry.entryId);
+                              return;
+                            }
+                            setConfirmRemoveEntryId(null);
+                            void runAction('remove-score-entry', { entryId: entry.entryId });
+                          }}
+                          className={`inline-flex items-center justify-center rounded-xl transition active:scale-95 ${
+                            isConfirmingRemove ? 'min-h-9 px-2.5 text-xs' : 'h-9 w-9 border opacity-80 hover:opacity-100'
+                          }`}
+                          style={{
+                            borderColor: isConfirmingRemove ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                            background: isConfirmingRemove ? 'var(--accent-danger)' : 'transparent',
+                            color: isConfirmingRemove ? 'var(--text-on-danger)' : 'var(--accent-danger)'
+                          }}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          {isConfirmingRemove ? <span>确认移除</span> : <Trash2 className="h-4 w-4" />}
                         </button>
                       )}
                     </div>
@@ -523,7 +556,7 @@ export function PartyToolboxView({
                             onClick={() =>
                               void runAction('adjust-score', { entryId: entry.entryId, delta })
                             }
-                            className="rounded-xl border py-1.5 transition active:scale-95"
+                            className="min-h-10 rounded-xl border py-1.5 transition active:scale-95"
                             style={{
                               borderColor: 'var(--border-subtle)',
                               background: 'var(--bg-surface)',
@@ -538,7 +571,7 @@ export function PartyToolboxView({
                           onClick={() =>
                             setCustomAdjustEntryId(isCustomOpen ? null : entry.entryId)
                           }
-                          className="rounded-xl border py-1.5 font-sans text-xs"
+                          className="min-h-10 rounded-xl border py-1.5 font-sans text-xs transition active:scale-95"
                           style={{
                             borderColor: isCustomOpen
                               ? 'var(--accent-primary)'
@@ -560,7 +593,7 @@ export function PartyToolboxView({
                             step={1}
                             value={customAdjustVal}
                             onChange={(e) => setCustomAdjustVal(e.target.value)}
-                            className="cyber-input w-24 rounded-xl px-2.5 py-1.5 text-center font-mono"
+                            className="cyber-input min-h-10 w-24 rounded-xl px-2.5 py-1.5 text-center font-mono"
                           />
                           <button
                             type="button"
@@ -574,7 +607,7 @@ export function PartyToolboxView({
                                 });
                               }
                             }}
-                            className="flex-1 rounded-xl py-1.5"
+                            className="min-h-10 flex-1 rounded-xl py-1.5 transition active:scale-95"
                             style={{
                               background: 'var(--accent-success)',
                               color: 'var(--text-inverse)'
@@ -594,10 +627,10 @@ export function PartyToolboxView({
                                 });
                               }
                             }}
-                            className="flex-1 rounded-xl py-1.5"
+                            className="min-h-10 flex-1 rounded-xl py-1.5 transition active:scale-95"
                             style={{
                               background: 'var(--accent-danger)',
-                              color: 'var(--text-inverse)'
+                              color: 'var(--text-on-danger)'
                             }}
                           >
                             扣分 -{Math.abs(Number(customAdjustVal)) || 0}
@@ -620,12 +653,12 @@ export function PartyToolboxView({
                 value={newMemberName}
                 onChange={(e) => setNewMemberName(e.target.value)}
                 placeholder="添加线下朋友或红/蓝队名称…"
-                className="cyber-input flex-1 rounded-xl px-3.5 py-2 text-sm"
+                className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2 text-sm"
               />
               <button
                 type="submit"
                 disabled={!newMemberName.trim() || busy || state.scoreEntries.length >= 16}
-                className="inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-sm disabled:opacity-45"
+                className="inline-flex min-h-11 short-landscape:min-h-10 shrink-0 items-center gap-1 rounded-xl px-3.5 py-2 text-sm transition active:scale-95 disabled:opacity-45"
                 style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
               >
                 <UserPlus className="h-3.5 w-3.5" />
@@ -640,7 +673,7 @@ export function PartyToolboxView({
               <button
                 type="button"
                 onClick={() => setShowTxLogs((v) => !v)}
-                className="flex w-full items-center justify-between text-sm"
+                className="flex min-h-10 w-full items-center justify-between text-sm"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <span>积分变更流水 ({state.scoreTransactions.length})</span>

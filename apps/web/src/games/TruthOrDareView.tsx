@@ -99,9 +99,9 @@ export function TruthOrDareView({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 short-landscape:space-y-3">
       {/* 顶部场景标签栏 */}
-      <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-sm">
+      <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 short-landscape:py-2 text-sm">
         <div className="flex flex-wrap items-center gap-2">
           <span
             className="rounded-lg px-2 py-0.5 text-xs"
@@ -133,9 +133,9 @@ export function TruthOrDareView({
       </div>
 
       {/* 主交互舞台 */}
-      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 space-y-5">
+      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-4 space-y-5 short-landscape:space-y-3">
         {(state.stage === 'idle' || state.stage === 'choosing') && (
-          <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 short-landscape:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] short-landscape:items-center">
             <LuckyWheel
               items={wheelItems}
               spinSeq={state.spinSeq}
@@ -146,108 +146,110 @@ export function TruthOrDareView({
               onSpinComplete={() => setWheelSettledSeq(state.spinSeq)}
             />
 
-            {state.stage === 'idle' && (
-              <div className="text-center space-y-2">
-                {canSpinNow ? (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void runAction('spin')}
-                    className="inline-flex items-center justify-center gap-2 rounded-2xl px-6 py-3 text-base transition active:scale-98 disabled:opacity-50"
-                    style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    <span>转动转盘抽人</span>
-                  </button>
-                ) : (
-                  <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                    等待房主转动转盘抽取下一位幸运儿…
-                  </p>
-                )}
-              </div>
-            )}
-
-            {state.stage === 'choosing' && isWheelAnimating && (
-              <div className="text-center text-sm animate-pulse" style={{ color: 'var(--accent-gold)' }}>
-                命运转盘飞速旋转中，即将揭晓幸运儿…
-              </div>
-            )}
-
-            {state.stage === 'choosing' && !isWheelAnimating && selectedPlayer && (
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="space-y-3 rounded-2xl border p-4 text-center"
-                style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
-              >
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  本轮选中幸运玩家
-                </div>
-                <div className="text-xl">
-                  {selectedPlayer.avatar} {selectedPlayer.name}
-                  {selectedPlayer.id === selfPlayerId && (
-                    <span className="ml-1.5 text-base" style={{ color: 'var(--accent-primary)' }}>
-                      （就是你）
-                    </span>
+            <div className="space-y-3">
+              {state.stage === 'idle' && (
+                <div className="text-center space-y-2">
+                  {canSpinNow ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void runAction('spin')}
+                      className="inline-flex min-h-12 w-full short-landscape:w-full sm:w-auto items-center justify-center gap-2 rounded-2xl px-6 py-3 text-base transition active:scale-98 disabled:opacity-50"
+                      style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      <span>转动转盘抽人</span>
+                    </button>
+                  ) : (
+                    <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                      等待房主转动转盘抽取下一位幸运儿…
+                    </p>
                   )}
                 </div>
+              )}
 
-                {canActCurrent ? (
-                  <div className="grid grid-cols-2 gap-3 pt-1">
+              {state.stage === 'choosing' && isWheelAnimating && (
+                <div className="text-center text-sm animate-pulse" style={{ color: 'var(--accent-gold)' }}>
+                  命运转盘飞速旋转中，即将揭晓幸运儿…
+                </div>
+              )}
+
+              {state.stage === 'choosing' && !isWheelAnimating && selectedPlayer && (
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="space-y-3 rounded-2xl border p-4 short-landscape:p-3.5 text-center"
+                  style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
+                >
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    本轮选中幸运玩家
+                  </div>
+                  <div className="text-xl">
+                    {selectedPlayer.avatar} {selectedPlayer.name}
+                    {selectedPlayer.id === selfPlayerId && (
+                      <span className="ml-1.5 text-base" style={{ color: 'var(--accent-primary)' }}>
+                        （就是你）
+                      </span>
+                    )}
+                  </div>
+
+                  {canActCurrent ? (
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void runAction('pick-choice', { choice: 'truth' })}
+                        className="flex min-h-24 short-landscape:min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border py-4 px-3 transition active:scale-98 disabled:opacity-50"
+                        style={{
+                          borderColor: 'var(--accent-primary)',
+                          background: 'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-surface))'
+                        }}
+                      >
+                        <HeartHandshake className="h-6 w-6" style={{ color: 'var(--accent-primary)' }} />
+                        <span className="text-base">真心话</span>
+                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                          {busy ? '出题中…' : '坦白回答问题'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void runAction('pick-choice', { choice: 'dare' })}
+                        className="flex min-h-24 short-landscape:min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border py-4 px-3 transition active:scale-98 disabled:opacity-50"
+                        style={{
+                          borderColor: 'var(--accent-secondary)',
+                          background: 'color-mix(in srgb, var(--accent-secondary) 14%, var(--bg-surface))'
+                        }}
+                      >
+                        <Flame className="h-6 w-6" style={{ color: 'var(--accent-secondary)' }} />
+                        <span className="text-base">大冒险</span>
+                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                          {busy ? '出题中…' : '完成现场挑战'}
+                        </span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                      等待 {selectedPlayer.name} 选择「真心话」或「大冒险」…
+                    </div>
+                  )}
+
+                  {isAdmin && (
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => void runAction('pick-choice', { choice: 'truth' })}
-                      className="flex flex-col items-center justify-center gap-1 rounded-2xl border py-4 px-3 transition active:scale-98 disabled:opacity-50"
-                      style={{
-                        borderColor: 'var(--accent-primary)',
-                        background: 'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-surface))'
-                      }}
+                      onClick={() => void runAction('reselect-player')}
+                      className="inline-flex min-h-9 items-center gap-1 text-xs underline"
+                      style={{ color: 'var(--text-muted)' }}
                     >
-                      <HeartHandshake className="h-6 w-6" style={{ color: 'var(--accent-primary)' }} />
-                      <span className="text-base">真心话</span>
-                      <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        {busy ? '出题中…' : '坦白回答问题'}
-                      </span>
+                      <RotateCcw className="h-3 w-3" />
+                      <span>取消并重新抽人</span>
                     </button>
-
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void runAction('pick-choice', { choice: 'dare' })}
-                      className="flex flex-col items-center justify-center gap-1 rounded-2xl border py-4 px-3 transition active:scale-98 disabled:opacity-50"
-                      style={{
-                        borderColor: 'var(--accent-secondary)',
-                        background: 'color-mix(in srgb, var(--accent-secondary) 14%, var(--bg-surface))'
-                      }}
-                    >
-                      <Flame className="h-6 w-6" style={{ color: 'var(--accent-secondary)' }} />
-                      <span className="text-base">大冒险</span>
-                      <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        {busy ? '出题中…' : '完成现场挑战'}
-                      </span>
-                    </button>
-                  </div>
-                ) : (
-                  <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                    等待 {selectedPlayer.name} 选择「真心话」或「大冒险」…
-                  </div>
-                )}
-
-                {isAdmin && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void runAction('reselect-player')}
-                    className="inline-flex items-center gap-1 text-xs underline"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    <span>取消并重新抽人</span>
-                  </button>
-                )}
-              </motion.div>
-            )}
+                  )}
+                </motion.div>
+              )}
+            </div>
           </div>
         )}
 
@@ -305,7 +307,7 @@ export function TruthOrDareView({
                   type="button"
                   disabled={busy}
                   onClick={() => void runAction('reroll-prompt')}
-                  className="flex flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-sm disabled:opacity-50"
+                  className="flex min-h-11 flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-sm transition active:scale-98 disabled:opacity-50"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
@@ -316,7 +318,7 @@ export function TruthOrDareView({
                   type="button"
                   disabled={busy}
                   onClick={() => void runAction('complete-round', { status: 'skipped' })}
-                  className="flex flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-sm disabled:opacity-50"
+                  className="flex min-h-11 flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-sm transition active:scale-98 disabled:opacity-50"
                   style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-gold)', background: 'var(--bg-elevated)' }}
                 >
                   <SkipForward className="h-3.5 w-3.5" />
@@ -327,7 +329,7 @@ export function TruthOrDareView({
                   type="button"
                   disabled={busy}
                   onClick={() => void runAction('complete-round', { status: 'completed' })}
-                  className="flex flex-[1.4] min-w-[140px] items-center justify-center gap-1.5 rounded-2xl py-2.5 px-4 text-sm disabled:opacity-50"
+                  className="flex min-h-11 flex-[1.4] min-w-[140px] items-center justify-center gap-1.5 rounded-2xl py-2.5 px-4 text-sm transition active:scale-98 disabled:opacity-50"
                   style={{ background: 'var(--accent-success)', color: 'var(--text-inverse)' }}
                 >
                   <CheckCircle2 className="h-4 w-4" />
@@ -345,11 +347,11 @@ export function TruthOrDareView({
 
       {/* 历史与玩家统计折叠板 */}
       {(state.history.length > 0 || Object.keys(state.stats).length > 0) && (
-        <section className="cyber-card rounded-3xl p-4 xs:p-5">
+        <section className="cyber-card rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5">
           <button
             type="button"
             onClick={() => setShowHistory((v) => !v)}
-            className="flex w-full items-center justify-between text-sm"
+            className="flex min-h-10 w-full items-center justify-between text-sm"
           >
             <span>本场挑战统计与历史 ({state.history.length} 轮)</span>
             {showHistory ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
