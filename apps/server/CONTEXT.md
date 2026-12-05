@@ -51,7 +51,9 @@ apps/server/src/
 | `GET /api/admin/settings`、`PATCH /api/admin/settings` | 需管理员角色 | 读取与更新站点级设置（含 `hideSite` 开关） |
 | `POST /api/rooms`（别名 `/api/admin/rooms`） | 需登录 | 创建房间、指定进房门槛（`guest`/`registered`）并分配邀请码 |
 | `DELETE /api/rooms/:roomId`（别名 `/api/admin/rooms/:roomId`） | 房主或管理员 | 解散房间并广播 `room:closed` |
-| `GET /api/records`、`GET /api/records/:recordId` | 需登录 | 按权限分页查询自己创建或参与的对局汇总与详情（管理员 `scope=all` 查全站） |
+| `GET /api/records`、`GET /api/records/stats`、`GET /api/records/:recordId` | 需登录 | 按权限分页查询对局汇总/详情，或按时段（`today`/`month`/`all`）统计注册玩家排行榜与 4 项趣味成就 |
+| `GET/POST /api/shares`、`DELETE /api/shares/:shareId` | 需登录 | 生成与管理免登录战报分享短链（支持单局或时段汇总、自定义模块与有效期） |
+| `GET /api/s/:code` | 公开（IP 限流） | 免登录只读获取分享战报详情（无效/过期按 IP 20 次失败锁定） |
 | `DELETE /api/records/:recordId` | 需管理员角色 | 永久删除指定游戏记录 |
 
 ## Socket.IO 事件与异步 AI 钩子
@@ -67,6 +69,7 @@ apps/server/src/
 | `users` | `idx_users_role_status` | `src/db/userRepo.ts`（用户账号、`scrypt` 口令哈希、角色状态与 `token_version`） |
 | `game_records` | `idx_game_records_owner_ended`、`idx_game_records_game_ended`、`idx_game_records_ended` | `src/db/gameRecordRepo.ts`（每局游戏汇总结果与题目/词条摘要） |
 | `game_record_players` | `idx_grp_record`、`idx_grp_user_record` | `src/db/gameRecordRepo.ts`（对局参与玩家席位、身份、胜负与得分明细） |
+| `share_links` | `idx_share_links_creator`、`idx_share_links_expires` | `src/db/shareLinkRepo.ts`（免登录战报分享短链与到期时间） |
 | `word_pairs` | `idx_word_pairs_theme`、`idx_word_pairs_used` | `src/db/wordPairRepo.ts` / `src/db/seedUndercoverWords.ts` |
 | `turtle_soups` | `idx_turtle_soups_genre`、`idx_turtle_soups_genre_used`、`idx_turtle_soups_used` | `src/db/turtleSoupRepo.ts` / `src/db/seedTurtleSoups.ts` |
 | `bluff_questions` | `idx_bluff_questions_type`、`idx_bluff_questions_type_used`、`idx_bluff_questions_used` | `src/db/bluffQuestionRepo.ts` / `src/db/seedBluffQuestions.ts` |

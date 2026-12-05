@@ -1,18 +1,41 @@
-import type { GameId, GameRecordDetail, GameRecordSummary } from '@xigames/shared';
+import type {
+  GameId,
+  GameRecordDetail,
+  GameRecordSummary,
+  RecordStatsData,
+  StatsPeriod
+} from '@xigames/shared';
 import {
+  BarChart3,
+  Check,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
   History,
+  Link2,
   RefreshCw,
+  Share2,
   Trash2,
   Trophy,
   Users
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { CopyFallbackModal } from '../../components/CopyFallbackModal';
 import { ModalSheet } from '../../components/ModalSheet';
+import { ShareReportModal } from '../../components/ShareReportModal';
+import { StatsBoardSection } from '../../components/StatsBoardSection';
 import { useAdminContext } from './AdminLayout';
 import { api } from '../../lib/api';
+import {
+  avatarMapFromCache,
+  diffAvatarVersions,
+  loadAvatarCache,
+  putAvatar,
+  saveAvatarCache
+} from '../../lib/avatarCache';
+import { copyTextToClipboard } from '../../lib/clipboard';
+import { formatRecordWechatReport, formatStatsWechatReport } from '../../lib/shareReport';
 
 function formatTime(ts: number): string {
   try {
@@ -39,6 +62,7 @@ const PAGE_SIZE = 12;
 export function GameRecordsPage() {
   const { role, games } = useAdminContext();
 
+  const [viewTab, setViewTab] = useState<'records' | 'stats'>('records');
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
   const [gameFilter, setGameFilter] = useState<GameId | 'all'>('all');
   const [page, setPage] = useState(0);
@@ -46,6 +70,16 @@ export function GameRecordsPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>('today');
+  const [statsData, setStatsData] = useState<RecordStatsData | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [avatarImages, setAvatarImages] = useState<Map<string, string>>(new Map());
+
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [sharingRecordId, setSharingRecordId] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [fallbackCopy, setFallbackCopy] = useState<{ title: string; text: string } | null>(null);
 
   const [detail, setDetail] = useState<GameRecordDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -71,9 +105,76 @@ export function GameRecordsPage() {
     }
   }, [gameFilter, page, role, scope]);
 
+  const loadStats = useCallback(async () => {
+    setStatsLoading(true);
+    setError('');
+    try {
+      const res = await api.getRecordStats({
+        period: statsPeriod,
+        scope: role === 'admin' ? scope : 'mine'
+      });
+      setStatsData(res);
+
+      const playersForAvatar = res.leaderboard.map((p) => ({
+        id: p.userId,
+        avatarVersion: p.avatarVersion ?? 0
+      }));
+      let cache = loadAvatarCache();
+      setAvatarImages(avatarMapFromCache(playersForAvatar, cache));
+      const need = diffAvatarVersions(playersForAvatar, cache);
+      if (need.length > 0) {
+        const batch = await api.getUserAvatars(need.map((n) => n.id));
+        for (const [uid, info] of Object.entries(batch.avatars)) {
+          cache = putAvatar(cache, uid, info.version, info.data);
+        }
+        saveAvatarCache(cache);
+        setAvatarImages(avatarMapFromCache(playersForAvatar, cache));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '计算战绩看板失败');
+    } finally {
+      setStatsLoading(false);
+    }
+  }, [role, scope, statsPeriod]);
+
   useEffect(() => {
-    void loadRecords();
-  }, [loadRecords]);
+    if (viewTab === 'records') {
+      void loadRecords();
+    } else {
+      void loadStats();
+    }
+  }, [loadRecords, loadStats, viewTab]);
+
+  const copyWithFeedback = async (key: string, title: string, text: string) => {
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
+    } else {
+      setFallbackCopy({ title, text });
+    }
+  };
+
+  const handleShareSingleRecord = async (rec: GameRecordDetail) => {
+    if (sharingRecordId) return;
+    setSharingRecordId(rec.id);
+    try {
+      const res = await api.createShare({
+        title: `${rec.gameName} · ${rec.roomTitle}`,
+        recordId: rec.id,
+        expiryMode: '7d'
+      });
+      const url =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/s/${res.share.code}`
+          : `/s/${res.share.code}`;
+      await copyWithFeedback(`share-${rec.id}`, '复制单局分享链接', url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '生成单局分享链接失败');
+    } finally {
+      setSharingRecordId(null);
+    }
+  };
 
   useEffect(() => {
     if (!confirmDeleteId) return;
@@ -127,6 +228,42 @@ export function GameRecordsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="inline-flex rounded-xl border p-0.5 text-xs"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+            >
+              <button
+                type="button"
+                onClick={() => setViewTab('records')}
+                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 py-1 transition"
+                style={{
+                  background:
+                    viewTab === 'records'
+                      ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
+                      : 'transparent',
+                  color: viewTab === 'records' ? 'var(--accent-primary)' : 'var(--text-muted)'
+                }}
+              >
+                <History className="h-3.5 w-3.5" />
+                <span>对局流水</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewTab('stats')}
+                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 py-1 transition"
+                style={{
+                  background:
+                    viewTab === 'stats'
+                      ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
+                      : 'transparent',
+                  color: viewTab === 'stats' ? 'var(--accent-primary)' : 'var(--text-muted)'
+                }}
+              >
+                <BarChart3 className="h-3.5 w-3.5" />
+                <span>战绩看板</span>
+              </button>
+            </div>
+
             {role === 'admin' && (
               <div
                 className="inline-flex rounded-xl border p-0.5 text-xs"
@@ -169,9 +306,41 @@ export function GameRecordsPage() {
               </div>
             )}
 
+            {viewTab === 'stats' && statsData && (
+              <button
+                type="button"
+                onClick={() =>
+                  void copyWithFeedback(
+                    'stats-wechat',
+                    '复制战绩群报',
+                    formatStatsWechatReport(statsData)
+                  )
+                }
+                className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition active:scale-98"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                {copiedKey === 'stats-wechat' ? (
+                  <Check className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
+                )}
+                <span>{copiedKey === 'stats-wechat' ? '已复制群报' : '复制群报'}</span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => void loadRecords()}
+              onClick={() => setShareModalOpen(true)}
+              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition active:scale-98"
+              style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
+            >
+              <Share2 className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+              <span>分享战报</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void (viewTab === 'records' ? loadRecords() : loadStats())}
               className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition active:scale-98"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
@@ -181,191 +350,229 @@ export function GameRecordsPage() {
           </div>
         </div>
 
-        {/* 游戏类型筛选 */}
-        <div className="mb-4 short-landscape:mb-3 flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible">
-          <button
-            type="button"
-            onClick={() => {
-              setGameFilter('all');
-              setPage(0);
-            }}
-            className="inline-flex min-h-9 shrink-0 items-center rounded-full border px-3.5 py-1 text-xs transition active:scale-95"
-            style={{
-              borderColor: gameFilter === 'all' ? 'var(--accent-primary)' : 'var(--border-subtle)',
-              background:
-                gameFilter === 'all'
-                  ? 'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-elevated))'
-                  : 'var(--bg-elevated)',
-              color: gameFilter === 'all' ? 'var(--accent-primary)' : 'var(--text-muted)'
-            }}
-          >
-            全部游戏
-          </button>
-          {games.map((g) => {
-            const active = gameFilter === g.meta.id;
-            return (
+        {viewTab === 'stats' ? (
+          <>
+            {error && (
+              <div
+                className="mb-4 rounded-xl border px-3.5 py-2.5 text-sm"
+                style={{
+                  borderColor: 'var(--accent-danger)',
+                  color: 'var(--accent-danger)',
+                  background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)'
+                }}
+              >
+                {error}
+              </div>
+            )}
+            <StatsBoardSection
+              stats={statsData}
+              loading={statsLoading}
+              period={statsPeriod}
+              onChangePeriod={setStatsPeriod}
+              avatarImages={avatarImages}
+            />
+          </>
+        ) : (
+          <>
+            {/* 游戏类型筛选 */}
+            <div className="mb-4 short-landscape:mb-3 flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible">
               <button
-                key={g.meta.id}
                 type="button"
                 onClick={() => {
-                  setGameFilter(g.meta.id);
+                  setGameFilter('all');
                   setPage(0);
                 }}
                 className="inline-flex min-h-9 shrink-0 items-center rounded-full border px-3.5 py-1 text-xs transition active:scale-95"
                 style={{
-                  borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                  background: active
-                    ? 'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-elevated))'
-                    : 'var(--bg-elevated)',
-                  color: active ? 'var(--accent-primary)' : 'var(--text-muted)'
+                  borderColor:
+                    gameFilter === 'all' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  background:
+                    gameFilter === 'all'
+                      ? 'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-elevated))'
+                      : 'var(--bg-elevated)',
+                  color: gameFilter === 'all' ? 'var(--accent-primary)' : 'var(--text-muted)'
                 }}
               >
-                {g.meta.name}
+                全部游戏
               </button>
-            );
-          })}
-        </div>
-
-        {error && (
-          <div
-            className="mb-4 rounded-xl border px-3.5 py-2.5 text-sm"
-            style={{
-              borderColor: 'var(--accent-danger)',
-              color: 'var(--accent-danger)',
-              background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)'
-            }}
-          >
-            {error}
-          </div>
-        )}
-
-        {loading ? (
-          <div className="py-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-            正在加载对局记录...
-          </div>
-        ) : records.length === 0 ? (
-          <div
-            className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-12 text-center"
-            style={{ borderColor: 'var(--border-subtle)' }}
-          >
-            <History className="h-8 w-8" style={{ color: 'var(--text-muted)' }} />
-            <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
-              暂无符合条件的游戏记录，完成一局游戏后会自动生成汇总
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {records.map((rec) => (
-              <button
-                key={rec.id}
-                type="button"
-                onClick={() => void openDetail(rec.id)}
-                className="w-full rounded-2xl border p-3.5 sm:p-4 text-left transition hover:opacity-95"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-              >
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className="rounded-full px-2.5 py-0.5 text-xs"
-                        style={{
-                          background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
-                          color: 'var(--accent-primary)'
-                        }}
-                      >
-                        {rec.gameName}
-                      </span>
-                      <span className="truncate text-base">{rec.roomTitle}</span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                      <span
-                        className="inline-flex items-center gap-1"
-                        style={{ color: 'var(--accent-gold)' }}
-                      >
-                        <Trophy className="h-3.5 w-3.5 shrink-0" />
-                        {rec.winnerSummary}
-                      </span>
-                      <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        {rec.topicSummary}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div
-                    className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs"
-                    style={{ color: 'var(--text-muted)' }}
+              {games.map((g) => {
+                const active = gameFilter === g.meta.id;
+                return (
+                  <button
+                    key={g.meta.id}
+                    type="button"
+                    onClick={() => {
+                      setGameFilter(g.meta.id);
+                      setPage(0);
+                    }}
+                    className="inline-flex min-h-9 shrink-0 items-center rounded-full border px-3.5 py-1 text-xs transition active:scale-95"
+                    style={{
+                      borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      background: active
+                        ? 'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-elevated))'
+                        : 'var(--bg-elevated)',
+                      color: active ? 'var(--accent-primary)' : 'var(--text-muted)'
+                    }}
                   >
-                    <span className="inline-flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5" />
-                      {rec.playerCount}人
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5" />
-                      {formatDuration(rec.durationSec)}
-                    </span>
-                    <span>{formatTime(rec.endedAt)}</span>
-                  </div>
-                </div>
-
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {rec.players.map((p) => (
-                    <span
-                      key={p.playerSeatId}
-                      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs"
-                      style={{
-                        borderColor:
-                          p.isWinner === true ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                        background: 'var(--bg-surface)',
-                        color: p.isWinner === true ? 'var(--accent-gold)' : 'var(--text-primary)'
-                      }}
-                    >
-                      <span>{p.avatar}</span>
-                      <span>{p.nickname}</span>
-                      {p.roleLabel && (
-                        <span style={{ color: 'var(--text-muted)' }}>· {p.roleLabel}</span>
-                      )}
-                      {p.score !== null && (
-                        <span style={{ color: 'var(--accent-primary)' }}>{p.score}分</span>
-                      )}
-                    </span>
-                  ))}
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {total > PAGE_SIZE && (
-          <div
-            className="mt-4 flex items-center justify-between text-xs"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <span>
-              第 {page + 1} / {totalPages} 页 · 共 {total} 条
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={page === 0}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1 rounded-xl border px-3 py-1.5 transition active:scale-95 disabled:opacity-40"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-                <span>上一页</span>
-              </button>
-              <button
-                type="button"
-                disabled={page + 1 >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1 rounded-xl border px-3 py-1.5 transition active:scale-95 disabled:opacity-40"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-              >
-                <span>下一页</span>
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+                    {g.meta.name}
+                  </button>
+                );
+              })}
             </div>
-          </div>
+
+            {error && (
+              <div
+                className="mb-4 rounded-xl border px-3.5 py-2.5 text-sm"
+                style={{
+                  borderColor: 'var(--accent-danger)',
+                  color: 'var(--accent-danger)',
+                  background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)'
+                }}
+              >
+                {error}
+              </div>
+            )}
+
+            {loading ? (
+              <div className="py-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+                正在加载对局记录...
+              </div>
+            ) : records.length === 0 ? (
+              <div
+                className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-4 py-12 text-center"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <History className="h-8 w-8" style={{ color: 'var(--text-muted)' }} />
+                <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                  暂无符合条件的游戏记录，完成一局游戏后会自动生成汇总
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {records.map((rec) => (
+                  <button
+                    key={rec.id}
+                    type="button"
+                    onClick={() => void openDetail(rec.id)}
+                    className="w-full rounded-2xl border p-3.5 sm:p-4 text-left transition hover:opacity-95"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className="rounded-full px-2.5 py-0.5 text-xs"
+                            style={{
+                              background:
+                                'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
+                              color: 'var(--accent-primary)'
+                            }}
+                          >
+                            {rec.gameName}
+                          </span>
+                          <span className="truncate text-base">{rec.roomTitle}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                          <span
+                            className="inline-flex items-center gap-1"
+                            style={{ color: 'var(--accent-gold)' }}
+                          >
+                            <Trophy className="h-3.5 w-3.5 shrink-0" />
+                            {rec.winnerSummary}
+                          </span>
+                          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                            {rec.topicSummary}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div
+                        className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <span className="inline-flex items-center gap-1">
+                          <Users className="h-3.5 w-3.5" />
+                          {rec.playerCount}人
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5" />
+                          {formatDuration(rec.durationSec)}
+                        </span>
+                        <span>{formatTime(rec.endedAt)}</span>
+                      </div>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {rec.players.map((p) => (
+                        <span
+                          key={p.playerSeatId}
+                          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs"
+                          style={{
+                            borderColor:
+                              p.isWinner === true ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            background: 'var(--bg-surface)',
+                            color:
+                              p.isWinner === true ? 'var(--accent-gold)' : 'var(--text-primary)'
+                          }}
+                        >
+                          <span>{p.avatar}</span>
+                          <span>{p.nickname}</span>
+                          {p.roleLabel && (
+                            <span style={{ color: 'var(--text-muted)' }}>· {p.roleLabel}</span>
+                          )}
+                          {p.score !== null && (
+                            <span style={{ color: 'var(--accent-primary)' }}>{p.score}分</span>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {total > PAGE_SIZE && (
+              <div
+                className="mt-4 flex items-center justify-between text-xs"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <span>
+                  第 {page + 1} / {totalPages} 页 · 共 {total} 条
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={page === 0}
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                    className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1 rounded-xl border px-3 py-1.5 transition active:scale-95 disabled:opacity-40"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    <span>上一页</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={page + 1 >= totalPages}
+                    onClick={() => setPage((p) => p + 1)}
+                    className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1 rounded-xl border px-3 py-1.5 transition active:scale-95 disabled:opacity-40"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <span>下一页</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </section>
 
@@ -488,49 +695,109 @@ export function GameRecordsPage() {
               </div>
             </div>
 
-            {role === 'admin' && (
-              <div
-                className="flex justify-end border-t pt-3"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              >
-                {confirmDeleteId !== detail.id ? (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(detail.id)}
-                    className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs transition active:scale-95"
-                    style={{
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--accent-danger)'
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>删除该条记录</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={deleting}
-                    onClick={() => void handleDeleteRecord(detail.id)}
-                    className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs transition active:scale-95 disabled:opacity-60"
-                    style={{
-                      background: 'var(--accent-danger)',
-                      color: 'var(--text-on-danger)'
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>{deleting ? '删除中...' : '确认永久删除'}</span>
-                  </button>
-                )}
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void copyWithFeedback(
+                      `rec-wechat-${detail.id}`,
+                      '复制单局微信战报',
+                      formatRecordWechatReport(detail)
+                    )
+                  }
+                  className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs transition active:scale-95"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  {copiedKey === `rec-wechat-${detail.id}` ? (
+                    <Check className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
+                  )}
+                  <span>
+                    {copiedKey === `rec-wechat-${detail.id}` ? '已复制微信战报' : '复制微信战报'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={sharingRecordId === detail.id}
+                  onClick={() => void handleShareSingleRecord(detail)}
+                  className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs transition active:scale-95 disabled:opacity-60"
+                  style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
+                >
+                  {copiedKey === `share-${detail.id}` ? (
+                    <Check className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+                  ) : (
+                    <Link2 className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+                  )}
+                  <span>
+                    {sharingRecordId === detail.id
+                      ? '生成中...'
+                      : copiedKey === `share-${detail.id}`
+                        ? '已复制分享链'
+                        : '生成单局分享链'}
+                  </span>
+                </button>
               </div>
-            )}
+
+              {role === 'admin' && (
+                <div>
+                  {confirmDeleteId !== detail.id ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(detail.id)}
+                      className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs transition active:scale-95"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--accent-danger)'
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>删除该条记录</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => void handleDeleteRecord(detail.id)}
+                      className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs transition active:scale-95 disabled:opacity-60"
+                      style={{
+                        background: 'var(--accent-danger)',
+                        color: 'var(--text-on-danger)'
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>{deleting ? '删除中...' : '确认永久删除'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </ModalSheet>
+
+      <ShareReportModal
+        open={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+        defaultPeriod={statsPeriod}
+        scope={role === 'admin' ? scope : 'mine'}
+      />
+
+      <CopyFallbackModal
+        text={fallbackCopy?.text ?? null}
+        title={fallbackCopy?.title}
+        onClose={() => setFallbackCopy(null)}
+      />
     </div>
   );
 }
 
-function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
+export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
   const r = detail.result;
 
   if (detail.gameId === 'undercover') {

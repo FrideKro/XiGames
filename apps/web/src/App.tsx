@@ -33,6 +33,9 @@ const CreateRoomConfigPage = lazy(() =>
 );
 const JoinPage = lazy(() => import('./pages/JoinPage').then((m) => ({ default: m.JoinPage })));
 const RoomPage = lazy(() => import('./pages/RoomPage').then((m) => ({ default: m.RoomPage })));
+const ShareLandingPage = lazy(() =>
+  import('./pages/ShareLandingPage').then((m) => ({ default: m.ShareLandingPage }))
+);
 
 const DEFAULT_DOCUMENT_TITLE = '嘻游宝盒 · XiGames';
 
@@ -129,6 +132,7 @@ export function App() {
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Route>
           <Route path="/j/:code" element={<JoinPage />} />
+          <Route path="/s/:code" element={<ShareLandingPage />} />
           <Route path="/room/:roomId" element={<RoomPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

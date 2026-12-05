@@ -7,7 +7,12 @@ import type {
   GameRecordDetail,
   GameRecordSummary,
   InviteCheckResponse,
+  PublicSharePayload,
+  RecordStatsResponse,
   RoomEntryPolicy,
+  ShareExpiryMode,
+  ShareLinkItem,
+  StatsPeriod,
   UserAvatarsBatchResponse,
   UserRole,
   UserStatus
@@ -255,5 +260,41 @@ export const api = {
     return requestJson(`/api/records/${encodeURIComponent(recordId)}`, {
       method: 'DELETE'
     });
+  },
+  getRecordStats(params?: {
+    period?: StatsPeriod;
+    scope?: 'mine' | 'all';
+  }): Promise<RecordStatsResponse> {
+    const search = new URLSearchParams();
+    if (params?.period) search.set('period', params.period);
+    if (params?.scope) search.set('scope', params.scope);
+    const qs = search.toString();
+    return requestJson(`/api/records/stats${qs ? `?${qs}` : ''}`);
+  },
+  listShares(): Promise<{ ok: true; shares: ShareLinkItem[] }> {
+    return requestJson('/api/shares');
+  },
+  createShare(payload: {
+    title?: string;
+    period?: StatsPeriod;
+    scope?: 'mine' | 'all';
+    recordId?: string | null;
+    includeLeaderboard?: boolean;
+    includeRecords?: boolean;
+    includeAchievements?: boolean;
+    expiryMode?: ShareExpiryMode;
+  }): Promise<{ ok: true; share: ShareLinkItem }> {
+    return requestJson('/api/shares', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+  deleteShare(shareId: string): Promise<{ ok: true }> {
+    return requestJson(`/api/shares/${encodeURIComponent(shareId)}`, {
+      method: 'DELETE'
+    });
+  },
+  getPublicShare(code: string): Promise<PublicSharePayload> {
+    return requestJson(`/api/s/${encodeURIComponent(code)}`);
   }
 };

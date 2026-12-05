@@ -47,7 +47,8 @@ import { loadServerEnv, type ServerEnv, type TrustProxyConfig } from './config/e
 import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { CodenamesWordRepo } from './db/codenamesWordRepo.js';
 import { AppDatabase } from './db/database.js';
-import { GameRecordRepo } from './db/gameRecordRepo.js';
+import { GameRecordRepo, isValidStatsPeriod } from './db/gameRecordRepo.js';
+import { ShareLinkRepo } from './db/shareLinkRepo.js';
 import { seedBluffQuestions } from './db/seedBluffQuestions.js';
 import { seedCodenamesWords } from './db/seedCodenamesWords.js';
 import { seedTabooCards } from './db/seedTabooCards.js';
@@ -73,6 +74,12 @@ const MAX_SOCKET_EVENTS_PER_WINDOW = 40;
 const INVITE_RATE_WINDOW_MS = 60_000;
 const MAX_INVITE_CHECKS_PER_WINDOW = 120;
 const MAX_INVITE_RATE_ENTRIES = 10_000;
+const SHARE_RATE_WINDOW_MS = 60_000;
+const MAX_SHARE_REQ_PER_WINDOW = 60;
+const SHARE_FAIL_WINDOW_MS = 15 * 60_000;
+const MAX_SHARE_FAILURES = 20;
+const SHARE_FAIL_LOCK_MS = 15 * 60_000;
+const MAX_SHARE_RATE_ENTRIES = 5000;
 const MIN_COMPRESS_BYTES = 1024;
 const HOST_HEADER_RE = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
 
@@ -301,6 +308,17 @@ const adminUpdateUserBodySchema = z.object({
   password: z.string().min(6, '密码至少 6 位').max(128).optional()
 });
 
+const createShareBodySchema = z.object({
+  title: z.string().trim().max(48).optional(),
+  period: z.enum(['today', 'month', 'all']).default('all'),
+  scope: z.enum(['mine', 'all']).default('mine'),
+  recordId: z.string().trim().min(1).max(64).nullable().optional(),
+  includeLeaderboard: z.boolean().default(true),
+  includeRecords: z.boolean().default(true),
+  includeAchievements: z.boolean().default(true),
+  expiryMode: z.enum(['today', '7d', '30d', 'forever']).default('7d')
+});
+
 function buildStealthIndexHtml(rawHtml: string): string {
   let html = rawHtml
     .replace(
@@ -369,6 +387,7 @@ export interface AppInstance {
   roomManager: RoomManager;
   userRepo: UserRepo;
   gameRecordRepo: GameRecordRepo;
+  shareLinkRepo: ShareLinkRepo;
   wordPairRepo: WordPairRepo;
   turtleSoupRepo: TurtleSoupRepo;
   bluffQuestionRepo: BluffQuestionRepo;
@@ -407,6 +426,7 @@ export async function createApp(options?: {
   const siteSettingsRepo = new SiteSettingsRepo(database);
   const userRepo = new UserRepo(database);
   const gameRecordRepo = new GameRecordRepo(database);
+  const shareLinkRepo = new ShareLinkRepo(database);
   userRepo.ensureRootAdmin(env.adminUsername, env.adminPassword);
 
   const aiService = new AiService(
@@ -588,6 +608,73 @@ export async function createApp(options?: {
     recent.push(now);
     inviteAttempts.set(ip, recent);
     return true;
+  }
+
+  const shareReqBuckets = new Map<string, number[]>();
+  const shareFailBuckets = new Map<
+    string,
+    { count: number; windowStart: number; lockedUntil: number }
+  >();
+
+  function consumeShareAccessQuota(ip: string, now = Date.now()): { allowed: boolean } {
+    const failRec = shareFailBuckets.get(ip);
+    if (failRec && failRec.lockedUntil > now) {
+      return { allowed: false };
+    }
+    const existing = shareReqBuckets.get(ip) ?? [];
+    const recent = existing.filter((ts) => now - ts < SHARE_RATE_WINDOW_MS);
+    if (recent.length >= MAX_SHARE_REQ_PER_WINDOW) {
+      shareReqBuckets.set(ip, recent);
+      return { allowed: false };
+    }
+    if (!shareReqBuckets.has(ip) && shareReqBuckets.size >= MAX_SHARE_RATE_ENTRIES) {
+      for (const [k, list] of shareReqBuckets) {
+        if (list.every((ts) => now - ts >= SHARE_RATE_WINDOW_MS)) {
+          shareReqBuckets.delete(k);
+        }
+      }
+      while (shareReqBuckets.size >= MAX_SHARE_RATE_ENTRIES) {
+        const oldest = shareReqBuckets.keys().next().value;
+        if (!oldest) break;
+        shareReqBuckets.delete(oldest);
+      }
+    }
+    recent.push(now);
+    shareReqBuckets.set(ip, recent);
+    return { allowed: true };
+  }
+
+  function recordShareFailure(ip: string, now = Date.now()): void {
+    const existing = shareFailBuckets.get(ip);
+    if (!existing || now - existing.windowStart > SHARE_FAIL_WINDOW_MS) {
+      if (!existing && shareFailBuckets.size >= MAX_SHARE_RATE_ENTRIES) {
+        for (const [k, rec] of shareFailBuckets) {
+          if (rec.lockedUntil <= now && now - rec.windowStart > SHARE_FAIL_WINDOW_MS) {
+            shareFailBuckets.delete(k);
+          }
+        }
+        while (shareFailBuckets.size >= MAX_SHARE_RATE_ENTRIES) {
+          let victim: string | undefined;
+          let newest = -Infinity;
+          for (const [k, rec] of shareFailBuckets) {
+            if (rec.lockedUntil > now) continue;
+            if (rec.windowStart > newest) {
+              newest = rec.windowStart;
+              victim = k;
+            }
+          }
+          if (!victim) victim = [...shareFailBuckets.keys()].pop();
+          if (!victim) break;
+          shareFailBuckets.delete(victim);
+        }
+      }
+      shareFailBuckets.set(ip, { count: 1, windowStart: now, lockedUntil: 0 });
+      return;
+    }
+    existing.count += 1;
+    if (existing.count >= MAX_SHARE_FAILURES) {
+      existing.lockedUntil = now + SHARE_FAIL_LOCK_MS;
+    }
   }
 
   fastify.addHook('onSend', async (req, reply, payload) => {
@@ -1388,6 +1475,25 @@ export async function createApp(options?: {
 
   // -------------------- 游戏记录 --------------------
 
+  fastify.get('/api/records/stats', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.role) return;
+
+    const query = req.query as { period?: string; scope?: string };
+    const periodRaw = typeof query.period === 'string' ? query.period.trim() : 'all';
+    if (!isValidStatsPeriod(periodRaw)) {
+      return reply.code(400).send({ ok: false, error: '无效的时间周期参数' });
+    }
+    const scope = verified.role === 'admin' && query.scope === 'all' ? 'all' : 'mine';
+    const stats = gameRecordRepo.getStats({
+      period: periodRaw,
+      viewerUserId: verified.userId,
+      viewerRole: verified.role,
+      scope
+    });
+    return { ok: true, ...stats };
+  });
+
   fastify.get('/api/records', async (req, reply) => {
     const verified = requireAuthenticated(req, reply);
     if (!verified || !verified.userId || !verified.role) return;
@@ -1456,6 +1562,145 @@ export async function createApp(options?: {
     }
     auditLog('info', 'admin_record_deleted', { ip: req.ip || 'unknown', recordId });
     return { ok: true };
+  });
+
+  // -------------------- 战报分享短链 --------------------
+
+  fastify.get('/api/shares', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.role) return;
+    return {
+      ok: true,
+      shares: shareLinkRepo.listActiveShares(verified.userId, verified.role === 'admin')
+    };
+  });
+
+  fastify.post('/api/shares', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.role) return;
+    const parsed = createShareBodySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? '分享参数无效'
+      });
+    }
+
+    const data = parsed.data;
+    const recordId = data.recordId ?? null;
+    let defaultTitle = '聚会战报';
+    if (recordId) {
+      const detail = gameRecordRepo.getRecordDetail(recordId, {
+        userId: verified.userId,
+        role: verified.role
+      });
+      if (detail.status !== 'ok') {
+        return reply.code(404).send({ ok: false, error: '对局记录不存在或无权分享' });
+      }
+      defaultTitle = `${detail.record.gameName} · 复盘战报`;
+    } else if (!data.includeLeaderboard && !data.includeRecords && !data.includeAchievements) {
+      return reply.code(400).send({ ok: false, error: '请至少勾选一项展示模块' });
+    }
+
+    const scope = verified.role === 'admin' && data.scope === 'all' ? 'all' : 'mine';
+    const share = shareLinkRepo.createShare({
+      title: data.title && data.title.length > 0 ? data.title : defaultTitle,
+      creatorUserId: verified.userId,
+      scope,
+      period: data.period,
+      recordId,
+      includeLeaderboard: data.includeLeaderboard,
+      includeRecords: data.includeRecords,
+      includeAchievements: data.includeAchievements,
+      expiryMode: data.expiryMode
+    });
+
+    return reply.code(201).send({ ok: true, share });
+  });
+
+  fastify.delete('/api/shares/:shareId', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.role) return;
+    const { shareId } = req.params as { shareId: string };
+    const status = shareLinkRepo.deleteShare(shareId, verified.userId, verified.role === 'admin');
+    if (status === 'not_found') {
+      return reply.code(404).send({ ok: false, error: '分享链接不存在' });
+    }
+    if (status === 'forbidden') {
+      return reply.code(403).send({ ok: false, error: '无权删除他人的分享链接' });
+    }
+    return { ok: true };
+  });
+
+  fastify.get('/api/s/:code', async (req, reply) => {
+    const ip = req.ip || 'unknown';
+    if (!consumeShareAccessQuota(ip).allowed) {
+      return reply.code(429).send({ ok: false, error: '访问过于频繁，请稍后再试' });
+    }
+    const { code } = req.params as { code: string };
+    const now = Date.now();
+    const share = shareLinkRepo.findByCode(code);
+    if (!share || (share.expiresAt !== null && share.expiresAt <= now)) {
+      recordShareFailure(ip, now);
+      return reply.code(404).send({ ok: false, error: '分享链接无效或已过期' });
+    }
+
+    const publicShare = {
+      code: share.code,
+      title: share.title,
+      period: share.period,
+      recordId: share.recordId,
+      includeLeaderboard: share.includeLeaderboard,
+      includeRecords: share.includeRecords,
+      includeAchievements: share.includeAchievements,
+      expiresAt: share.expiresAt,
+      createdAt: share.createdAt
+    };
+
+    if (share.recordId) {
+      const detail = gameRecordRepo.getRecordDetail(share.recordId, {
+        userId: share.creatorUserId,
+        role: share.creatorRole
+      });
+      if (detail.status !== 'ok') {
+        recordShareFailure(ip, now);
+        return reply.code(404).send({ ok: false, error: '分享的对局记录已不存在' });
+      }
+      return {
+        ok: true,
+        share: publicShare,
+        record: detail.record
+      };
+    }
+
+    const scope = share.creatorRole === 'admin' && share.scope === 'all' ? 'all' : 'mine';
+    const needStats = share.includeLeaderboard || share.includeAchievements;
+    const stats = needStats
+      ? gameRecordRepo.getStats({
+          period: share.period,
+          viewerUserId: share.creatorUserId,
+          viewerRole: share.creatorRole,
+          scope,
+          now
+        })
+      : undefined;
+    const records = share.includeRecords
+      ? gameRecordRepo.listRecordsByPeriod({
+          period: share.period,
+          viewerUserId: share.creatorUserId,
+          viewerRole: share.creatorRole,
+          scope,
+          limit: 30,
+          now
+        })
+      : undefined;
+
+    return {
+      ok: true,
+      share: publicShare,
+      ...(stats ? { stats } : {}),
+      ...(records ? { records } : {})
+    };
   });
 
   fastify.get('/api/invite/:code', async (req, reply) => {
@@ -2511,6 +2756,7 @@ export async function createApp(options?: {
     roomManager,
     userRepo,
     gameRecordRepo,
+    shareLinkRepo,
     wordPairRepo,
     turtleSoupRepo,
     bluffQuestionRepo,

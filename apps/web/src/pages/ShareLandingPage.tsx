@@ -1,0 +1,312 @@
+import type { PublicSharePayload } from '@xigames/shared';
+import { Check, Clock, Copy, ShieldAlert, Trophy, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { CopyFallbackModal } from '../components/CopyFallbackModal';
+import { StatsBoardSection } from '../components/StatsBoardSection';
+import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { api } from '../lib/api';
+import { copyTextToClipboard } from '../lib/clipboard';
+import {
+  formatRecordWechatReport,
+  formatStatsWechatReport,
+  getPeriodLabel
+} from '../lib/shareReport';
+import { RecordResultSnippet } from './admin/GameRecordsPage';
+
+function formatTime(ts: number): string {
+  try {
+    return new Date(ts).toLocaleString('zh-CN', {
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch {
+    return '';
+  }
+}
+
+function formatDuration(sec: number): string {
+  if (sec < 60) return `${sec}秒`;
+  const min = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return rem > 0 ? `${min}分${rem}秒` : `${min}分钟`;
+}
+
+export function ShareLandingPage() {
+  const { code = '' } = useParams<{ code: string }>();
+  const [payload, setPayload] = useState<PublicSharePayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [fallbackText, setFallbackText] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!code) {
+      setError('分享链接无效');
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    setError('');
+    void api
+      .getPublicShare(code)
+      .then((res) => {
+        if (active) setPayload(res);
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : '分享链接无效或已过期');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [code]);
+
+  const handleCopyReport = async () => {
+    if (!payload) return;
+    const shareUrl = typeof window !== 'undefined' ? window.location.href : undefined;
+    const text = payload.record
+      ? formatRecordWechatReport(payload.record, shareUrl)
+      : payload.stats
+        ? formatStatsWechatReport(payload.stats, payload.share.title, shareUrl)
+        : `🎮【${payload.share.title}】\n🔗 ${shareUrl ?? ''}`;
+
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } else {
+      setFallbackText(text);
+    }
+  };
+
+  return (
+    <div className="min-h-dvh safe-x safe-pt safe-pb-lg py-6">
+      <div className="mx-auto w-full max-w-3xl space-y-4">
+        <header className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div
+              className="text-xs uppercase tracking-wider"
+              style={{ color: 'var(--accent-primary)' }}
+            >
+              只读战报分享
+            </div>
+            <h1 className="truncate text-lg">{payload?.share.title ?? '嘻游宝盒战报'}</h1>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {payload && (
+              <button
+                type="button"
+                onClick={() => void handleCopyReport()}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-98"
+                style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
+              >
+                {copied ? (
+                  <Check className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
+                )}
+                <span>{copied ? '已复制战报' : '复制微信战报'}</span>
+              </button>
+            )}
+            <ThemeSwitcher compactOnNarrow />
+          </div>
+        </header>
+
+        {loading ? (
+          <section
+            className="cyber-card-glow rounded-3xl p-8 text-center text-sm"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            正在加载战报数据...
+          </section>
+        ) : error || !payload ? (
+          <section className="cyber-card-glow rounded-3xl p-8 text-center space-y-3">
+            <ShieldAlert className="mx-auto h-10 w-10" style={{ color: 'var(--accent-danger)' }} />
+            <div className="text-base">{error || '分享链接不存在或已过期'}</div>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              请联系创建战报的朋友重新分享最新链接
+            </p>
+            <div className="pt-2">
+              <Link
+                to="/"
+                className="inline-flex min-h-10 items-center rounded-xl border px-4 py-2 text-xs"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                返回首页
+              </Link>
+            </div>
+          </section>
+        ) : payload.record ? (
+          <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className="rounded-full px-2.5 py-0.5 text-xs"
+                  style={{
+                    background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
+                    color: 'var(--accent-primary)'
+                  }}
+                >
+                  {payload.record.gameName}
+                </span>
+                <span className="text-sm">{payload.record.roomTitle}</span>
+              </div>
+              <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                {formatTime(payload.record.endedAt)} · 用时{' '}
+                {formatDuration(payload.record.durationSec)}
+              </span>
+            </div>
+
+            <div
+              className="rounded-2xl border p-3.5 space-y-2"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+            >
+              <div
+                className="flex items-center gap-1.5 text-base"
+                style={{ color: 'var(--accent-gold)' }}
+              >
+                <Trophy className="h-4 w-4 shrink-0" />
+                <span>{payload.record.winnerSummary}</span>
+              </div>
+              <div className="text-sm">{payload.record.topicSummary}</div>
+              <RecordResultSnippet detail={payload.record} />
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {payload.record.players.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5"
+                  style={{
+                    borderColor:
+                      p.isWinner === true ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                    background: 'var(--bg-elevated)'
+                  }}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="text-xl">{p.avatar}</span>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm">{p.nickname}</div>
+                      <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                        {p.roleLabel || '参与者'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right text-xs tabular-nums">
+                    {p.score !== null && (
+                      <div style={{ color: 'var(--accent-primary)' }}>{p.score} 分</div>
+                    )}
+                    {p.isWinner === true && <div style={{ color: 'var(--accent-gold)' }}>胜出</div>}
+                    {p.isWinner === false && <div style={{ color: 'var(--text-muted)' }}>败北</div>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : (
+          <div className="space-y-4">
+            <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 space-y-4">
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <span>统计时段：{getPeriodLabel(payload.share.period)}</span>
+                <span>创建于 {formatTime(payload.share.createdAt)}</span>
+              </div>
+
+              {payload.stats && (
+                <StatsBoardSection
+                  stats={payload.stats}
+                  showLeaderboard={payload.share.includeLeaderboard}
+                  showAchievements={payload.share.includeAchievements}
+                />
+              )}
+            </section>
+
+            {payload.share.includeRecords && payload.records && (
+              <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 space-y-3">
+                <h2 className="text-base">对局流水 ({payload.records.length})</h2>
+                {payload.records.length === 0 ? (
+                  <div className="py-6 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+                    该时段暂无对局流水记录
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {payload.records.map((rec) => (
+                      <div
+                        key={rec.id}
+                        className="rounded-2xl border p-3.5 space-y-2"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-elevated)'
+                        }}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className="rounded-full px-2.5 py-0.5 text-xs"
+                              style={{
+                                background:
+                                  'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
+                                color: 'var(--accent-primary)'
+                              }}
+                            >
+                              {rec.gameName}
+                            </span>
+                            <span className="text-sm">{rec.roomTitle}</span>
+                          </div>
+                          <span
+                            className="inline-flex items-center gap-1 text-xs tabular-nums"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            <Clock className="h-3 w-3" />
+                            <span>{formatTime(rec.endedAt)}</span>
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                          <span
+                            className="inline-flex items-center gap-1"
+                            style={{ color: 'var(--accent-gold)' }}
+                          >
+                            <Trophy className="h-3.5 w-3.5 shrink-0" />
+                            <span>{rec.winnerSummary}</span>
+                          </span>
+                          <span
+                            className="inline-flex items-center gap-1 tabular-nums"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            <Users className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              {rec.playerCount} 人 · {formatDuration(rec.durationSec)}
+                            </span>
+                          </span>
+                        </div>
+
+                        <div className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>
+                          {rec.topicSummary}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+      </div>
+
+      <CopyFallbackModal
+        text={fallbackText}
+        title="复制战报内容"
+        onClose={() => setFallbackText(null)}
+      />
+    </div>
+  );
+}

@@ -169,6 +169,23 @@ export class AppDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_grp_record ON game_record_players(record_id);
       CREATE INDEX IF NOT EXISTS idx_grp_user_record ON game_record_players(user_id, record_id);
+
+      CREATE TABLE IF NOT EXISTS share_links (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        creator_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        scope TEXT NOT NULL DEFAULT 'mine',
+        period TEXT NOT NULL DEFAULT 'all',
+        record_id TEXT REFERENCES game_records(id) ON DELETE CASCADE,
+        include_leaderboard INTEGER NOT NULL DEFAULT 1,
+        include_records INTEGER NOT NULL DEFAULT 1,
+        include_achievements INTEGER NOT NULL DEFAULT 1,
+        expires_at INTEGER,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_share_links_creator ON share_links(creator_user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_share_links_expires ON share_links(expires_at);
     `);
 
     const userCols = this.db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
@@ -182,8 +199,8 @@ export class AppDatabase {
 
     const versionRow = this.db.prepare('PRAGMA user_version').get() as
       { user_version: number } | undefined;
-    if ((versionRow?.user_version ?? 0) < 2) {
-      this.db.exec('PRAGMA user_version = 2;');
+    if ((versionRow?.user_version ?? 0) < 3) {
+      this.db.exec('PRAGMA user_version = 3;');
     }
   }
 
