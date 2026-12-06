@@ -20,10 +20,9 @@ export function JoinPage() {
   const authenticated = useSiteStore((s) => s.authenticated);
   const role = useSiteStore((s) => s.role);
   const authUser = useSiteStore((s) => s.user);
-  const lockPlayerProfile = useSiteStore((s) => s.lockPlayerProfile);
   const setAuthState = useSiteStore((s) => s.setAuthState);
   const stealthActive = !siteInitialized || (hideSite && !authenticated);
-  const isProfileLocked = authenticated && role !== 'admin' && lockPlayerProfile;
+  const isProfileLocked = authenticated && role !== 'admin';
 
   const savedProfile = getSavedProfile();
   const [name, setName] = useState(
@@ -192,7 +191,7 @@ export function JoinPage() {
               <div className="grid grid-cols-1 gap-3 short-landscape:grid-cols-2 short-landscape:gap-3">
                 <div>
                   <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
-                    账号
+                    玩家昵称
                   </label>
                   <input
                     type="text"
@@ -350,7 +349,7 @@ export function JoinPage() {
                       <span>个人资料已锁定</span>
                     </div>
                     <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                      当前已开启资料锁定，将使用账号头像与昵称直接入座
+                      将使用你的账号头像与玩家昵称直接入座
                     </p>
                   </div>
                 ) : (

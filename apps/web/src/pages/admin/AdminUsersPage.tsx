@@ -1,17 +1,48 @@
 import { AVATAR_PRESETS, type AuthUserPublic, type UserRole } from '@xigames/shared';
-import { KeyRound, Plus, Search, Shield, Trash2, UserCheck, UserX } from 'lucide-react';
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ImagePlus,
+  KeyRound,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Shield,
+  Trash2,
+  UserCheck,
+  UserX
+} from 'lucide-react';
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
 import { Navigate } from 'react-router';
 import { ModalSheet } from '../../components/ModalSheet';
+import { UserAvatar } from '../../components/UserAvatar';
 import { api } from '../../lib/api';
+import {
+  avatarMapFromCache,
+  diffAvatarVersions,
+  loadAvatarCache,
+  putAvatar,
+  saveAvatarCache
+} from '../../lib/avatarCache';
+import { fileToAvatarDataUrl } from '../../lib/avatarImage';
+import { useSiteStore } from '../../stores/siteStore';
 import { useAdminContext } from './AdminLayout';
 
 const ROOT_ADMIN_USER_ID = 'usr_root_admin';
 
 export function AdminUsersPage() {
   const { role, user: selfUser } = useAdminContext();
+  const setSiteUser = useSiteStore((s) => s.setUser);
 
   const [users, setUsers] = useState<AuthUserPublic[]>([]);
+  const [avatarMap, setAvatarMap] = useState<Map<string, string>>(() => new Map());
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
@@ -19,12 +50,21 @@ export function AdminUsersPage() {
 
   // 创建用户表单
   const [createOpen, setCreateOpen] = useState(false);
-  const [newUsername, setNewUsername] = useState('');
+  const [newNickname, setNewNickname] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [newDisplayName, setNewDisplayName] = useState('');
   const [newAvatar, setNewAvatar] = useState<string>(AVATAR_PRESETS[0]);
   const [newRole, setNewRole] = useState<UserRole>('user');
   const [creating, setCreating] = useState(false);
+
+  // 编辑资料弹窗
+  const editFileInputRef = useRef<HTMLInputElement>(null);
+  const [editTarget, setEditTarget] = useState<AuthUserPublic | null>(null);
+  const [editNickname, setEditNickname] = useState('');
+  const [editAvatar, setEditAvatar] = useState<string>(AVATAR_PRESETS[0]);
+  const [editAvatarData, setEditAvatarData] = useState<string | null>(null);
+  const [editAvatarDataDirty, setEditAvatarDataDirty] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
 
   // 重置密码弹窗
   const [resetTarget, setResetTarget] = useState<AuthUserPublic | null>(null);
@@ -34,18 +74,40 @@ export function AdminUsersPage() {
   // 二次确认删除
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  const syncAvatarMap = useCallback(async (list: AuthUserPublic[]) => {
+    let cache = loadAvatarCache();
+    setAvatarMap(avatarMapFromCache(list, cache));
+    const need = diffAvatarVersions(list, cache);
+    if (need.length === 0) return;
+
+    try {
+      for (let i = 0; i < need.length; i += 50) {
+        const chunkIds = need.slice(i, i + 50).map((item) => item.id);
+        const res = await api.getUserAvatars(chunkIds);
+        for (const [uid, item] of Object.entries(res.avatars)) {
+          cache = putAvatar(cache, uid, item.version, item.data);
+        }
+      }
+      saveAvatarCache(cache);
+      setAvatarMap(avatarMapFromCache(list, cache));
+    } catch {
+      // 忽略头像批量拉取失败，保留表情头像兜底
+    }
+  }, []);
+
   const loadUsers = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const res = await api.listUsers();
       setUsers(res.users);
+      void syncAvatarMap(res.users);
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载用户列表失败');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [syncAvatarMap]);
 
   useEffect(() => {
     if (role === 'admin') {
@@ -80,23 +142,94 @@ export function AdminUsersPage() {
     setCreating(true);
     try {
       const res = await api.createUser({
-        username: newUsername.trim(),
+        username: newNickname.trim(),
         password: newPassword,
-        displayName: newDisplayName.trim() || undefined,
         avatar: newAvatar,
         role: newRole
       });
       setUsers((prev) => [...prev, res.user]);
-      setNewUsername('');
+      setNewNickname('');
       setNewPassword('');
-      setNewDisplayName('');
       setNewRole('user');
       setCreateOpen(false);
-      setNotice(`已创建账号「${res.user.displayName}」（${res.user.username}）`);
+      setNotice(`已创建玩家「${res.user.displayName}」`);
     } catch (err) {
       setError(err instanceof Error ? err.message : '创建账号失败');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const openEditModal = (target: AuthUserPublic) => {
+    setEditTarget(target);
+    setEditNickname(target.displayName || target.username);
+    setEditAvatar(target.avatar);
+    setEditAvatarData(avatarMap.get(target.id) ?? null);
+    setEditAvatarDataDirty(false);
+    setEditError('');
+  };
+
+  const handleSelectEditImage = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setEditError('');
+    try {
+      const dataUrl = await fileToAvatarDataUrl(file);
+      setEditAvatarData(dataUrl);
+      setEditAvatarDataDirty(true);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : '图片处理失败');
+    }
+  };
+
+  const handleSaveEdit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    const cleanName = editNickname.trim();
+    if (!cleanName) {
+      setEditError('请输入玩家昵称');
+      return;
+    }
+
+    setEditError('');
+    setError('');
+    setNotice('');
+    setEditSaving(true);
+    try {
+      const res = await api.updateUser(editTarget.id, {
+        username: cleanName,
+        avatar: editAvatar,
+        ...(editAvatarDataDirty ? { avatarData: editAvatarData } : {})
+      });
+      setUsers((prev) => prev.map((u) => (u.id === res.user.id ? res.user : u)));
+      if (editAvatarDataDirty) {
+        const nextCache = putAvatar(
+          loadAvatarCache(),
+          res.user.id,
+          res.user.avatarVersion ?? 0,
+          editAvatarData
+        );
+        saveAvatarCache(nextCache);
+        setAvatarMap((prev) => {
+          const next = new Map(prev);
+          if (editAvatarData) {
+            next.set(res.user.id, editAvatarData);
+          } else {
+            next.delete(res.user.id);
+          }
+          return next;
+        });
+      }
+      if (res.user.id === selfUser?.id) {
+        setSiteUser(res.user);
+      }
+      setEditTarget(null);
+      setNotice(`已更新「${res.user.displayName}」的个人资料`);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : '更新资料失败');
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -170,7 +303,7 @@ export function AdminUsersPage() {
           <div>
             <h1 className="text-lg">用户管理 ({users.length})</h1>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              统一创建与管理玩家账号；每个注册玩家均可独立开房、查看个人游戏记录
+              统一创建与维护玩家昵称、头像及权限；每个注册玩家均可独立开房并查看游戏记录
             </p>
           </div>
 
@@ -198,15 +331,16 @@ export function AdminUsersPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 short-landscape:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
-                  登录账号（2~32位字母/数字/_.-）
+                  玩家昵称（用于登录与展示，1~20 位，支持中文）
                 </label>
                 <input
                   type="text"
                   required
-                  value={newUsername}
-                  onChange={(e) => setNewUsername(e.target.value)}
+                  maxLength={20}
+                  value={newNickname}
+                  onChange={(e) => setNewNickname(e.target.value)}
                   className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
-                  placeholder="例如：xiaoming"
+                  placeholder="例如：小明"
                 />
               </div>
 
@@ -225,21 +359,7 @@ export function AdminUsersPage() {
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
-                  显示昵称（选填，默认同账号）
-                </label>
-                <input
-                  type="text"
-                  maxLength={20}
-                  value={newDisplayName}
-                  onChange={(e) => setNewDisplayName(e.target.value)}
-                  className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
-                  placeholder="例如：小明"
-                />
-              </div>
-
-              <div>
+              <div className="sm:col-span-2 short-landscape:col-span-2">
                 <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
                   账号角色
                 </label>
@@ -337,7 +457,7 @@ export function AdminUsersPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="按账号或昵称搜索..."
+              placeholder="搜索玩家昵称..."
               className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl pl-9 pr-3 py-2 text-sm"
             />
           </div>
@@ -375,7 +495,7 @@ export function AdminUsersPage() {
           </div>
         ) : filteredUsers.length === 0 ? (
           <div className="py-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-            未找到匹配的用户账号
+            未找到匹配的玩家账号
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -393,21 +513,20 @@ export function AdminUsersPage() {
                   }}
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <div
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-2xl"
-                      style={{
-                        borderColor: 'var(--border-subtle)',
-                        background: 'var(--bg-surface)'
-                      }}
-                    >
-                      {u.avatar}
-                    </div>
+                    <UserAvatar
+                      avatar={u.avatar}
+                      imageSrc={avatarMap.get(u.id) ?? null}
+                      alt={u.displayName}
+                      className="h-11 w-11 shrink-0 rounded-xl text-2xl"
+                    />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="truncate text-base">{u.displayName}</span>
-                        <span className="font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
-                          @{u.username}
-                        </span>
+                        {u.username !== u.displayName && (
+                          <span className="font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
+                            @{u.username}
+                          </span>
+                        )}
                         <span
                           className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
                           style={{
@@ -444,6 +563,22 @@ export function AdminUsersPage() {
 
                   {!isRoot && (
                     <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(u)}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-xl border px-3 py-1 text-xs transition active:scale-95"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-surface)'
+                        }}
+                      >
+                        <Pencil
+                          className="h-3.5 w-3.5"
+                          style={{ color: 'var(--accent-primary)' }}
+                        />
+                        <span>编辑资料</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -511,7 +646,7 @@ export function AdminUsersPage() {
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(u.id)}
-                              aria-label={`删除 ${u.username}`}
+                              aria-label={`删除 ${u.displayName}`}
                               className="flex h-9 w-9 items-center justify-center rounded-xl border transition active:scale-95"
                               style={{
                                 borderColor: 'var(--border-subtle)',
@@ -545,6 +680,141 @@ export function AdminUsersPage() {
       </section>
 
       <ModalSheet
+        open={Boolean(editTarget)}
+        onClose={() => {
+          if (!editSaving) setEditTarget(null);
+        }}
+        disableBackdropClose={editSaving}
+        maxWidthClass="sm:max-w-md short-landscape:max-w-lg"
+        title={editTarget ? `编辑资料：${editTarget.displayName}` : undefined}
+        closeLabel="关闭编辑资料弹窗"
+      >
+        {editTarget && (
+          <form onSubmit={handleSaveEdit} className="space-y-4">
+            <div className="flex items-center gap-3">
+              <UserAvatar
+                avatar={editAvatar}
+                imageSrc={editAvatarData}
+                alt={editNickname || editTarget.displayName}
+                className="h-12 w-12 shrink-0 rounded-2xl text-2xl"
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={editFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleSelectEditImage(e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => editFileInputRef.current?.click()}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  <ImagePlus className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+                  <span>上传图片头像</span>
+                </button>
+                {editAvatarData && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditAvatarData(null);
+                      setEditAvatarDataDirty(true);
+                    }}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
+                    <span>恢复表情头像</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-6 gap-2">
+              {AVATAR_PRESETS.map((av) => {
+                const selected = !editAvatarData && editAvatar === av;
+                return (
+                  <button
+                    key={av}
+                    type="button"
+                    onClick={() => {
+                      setEditAvatar(av);
+                      if (editAvatarData !== null) {
+                        setEditAvatarData(null);
+                        setEditAvatarDataDirty(true);
+                      }
+                    }}
+                    className="flex h-10 items-center justify-center rounded-xl border text-lg transition active:scale-95"
+                    style={{
+                      borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      background: selected
+                        ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
+                        : 'var(--bg-elevated)'
+                    }}
+                  >
+                    {av}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
+                玩家昵称（同步修改登录与展示名称，1~20 位，支持中文）
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={20}
+                value={editNickname}
+                onChange={(e) => setEditNickname(e.target.value)}
+                className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2.5 text-sm"
+                placeholder="输入玩家昵称"
+              />
+            </div>
+
+            {editError && (
+              <div
+                className="rounded-xl border px-3.5 py-2 text-xs"
+                style={{
+                  borderColor: 'var(--accent-danger)',
+                  color: 'var(--accent-danger)',
+                  background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)'
+                }}
+              >
+                {editError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={editSaving}
+                onClick={() => setEditTarget(null)}
+                className="min-h-10 rounded-xl border px-4 py-2 text-xs transition active:scale-95 disabled:opacity-50"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={editSaving}
+                className="min-h-10 rounded-xl px-4 py-2 text-xs transition active:scale-95 disabled:opacity-60"
+                style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+              >
+                {editSaving ? '保存中...' : '保存修改'}
+              </button>
+            </div>
+          </form>
+        )}
+      </ModalSheet>
+
+      <ModalSheet
         open={Boolean(resetTarget)}
         onClose={() => {
           if (!resetting) setResetTarget(null);
@@ -552,7 +822,11 @@ export function AdminUsersPage() {
         disableBackdropClose={resetting}
         maxWidthClass="sm:max-w-sm short-landscape:max-w-md"
         title={resetTarget ? `重置密码：${resetTarget.displayName}` : undefined}
-        subtitle={resetTarget ? `@${resetTarget.username}` : undefined}
+        subtitle={
+          resetTarget && resetTarget.username !== resetTarget.displayName
+            ? `@${resetTarget.username}`
+            : undefined
+        }
         closeLabel="关闭重置密码弹窗"
       >
         {resetTarget && (

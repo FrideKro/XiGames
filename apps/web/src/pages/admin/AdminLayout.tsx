@@ -382,7 +382,7 @@ export function AdminLayout() {
                 <div className="grid grid-cols-1 gap-3 short-landscape:grid-cols-2 short-landscape:gap-3">
                   <div>
                     <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
-                      账号
+                      玩家昵称
                     </label>
                     <input
                       type="text"

@@ -43,12 +43,12 @@ apps/server/src/
 | `GET /api/auth/me`（别名 `/api/admin/me`） | 读取 Cookie | 检查当前账号登录态、角色与个人公开信息 |
 | `POST /api/auth/login`（别名 `/api/admin/login`） | 公开（IP 限流） | 校验超管或注册玩家账号口令并签发 `HttpOnly` Cookie |
 | `POST /api/auth/logout`（别名 `/api/admin/logout`） | 公开 | 吊销并清除 `xigames_admin` Cookie |
-| `PATCH /api/auth/profile` | 需登录 | 修改个人昵称、头像（含自定义图片 `avatarData`）或密码（改密触发失败限流并轮换会话） |
+| `PATCH /api/auth/profile` | 需登录 | 管理员修改个人资料或密码；普通玩家固定仅支持修改密码（改密触发失败限流并轮换会话） |
 | `GET /api/users/avatars` | 需登录 | 按 `ids`（最多 50 个）批量获取自定义头像图片与版本号 |
-| `GET /api/admin/users`、`POST /api/admin/users`、`PATCH/DELETE /api/admin/users/:userId` | 需管理员角色 | 统一创建、搜索、角色调整、禁用/启用、重置密码与删除玩家账号 |
+| `GET /api/admin/users`、`POST /api/admin/users`、`PATCH/DELETE /api/admin/users/:userId` | 需管理员角色 | 统一创建、搜索、维护玩家昵称/头像（支持中文与自定义图片）、角色调整、禁用/启用、重置密码与删除玩家账号 |
 | `GET /api/rooms`（别名 `/api/admin/rooms`） | 需登录 | 列出当前用户名下活跃房间（管理员传 `?scope=all` 可查看全站） |
 | `GET /api/admin/stats` | 需管理员角色 | 统计 AI 状态与题库总量、内置/AI 占比 |
-| `GET /api/admin/settings`、`PATCH /api/admin/settings` | 需管理员角色 | 读取与更新系统级设置（含 `hideSite`、`lockPlayerProfile` 开关，后者默认开启） |
+| `GET /api/admin/settings`、`PATCH /api/admin/settings` | 需管理员角色 | 读取与更新系统级设置（含 `hideSite` 开关） |
 | `POST /api/rooms`（别名 `/api/admin/rooms`） | 需登录 | 创建房间、指定进房门槛（`guest`/`registered`）并分配邀请码 |
 | `DELETE /api/rooms/:roomId`（别名 `/api/admin/rooms/:roomId`） | 房主或管理员 | 解散房间并广播 `room:closed` |
 | `GET /api/records`、`GET /api/records/stats`、`GET /api/records/:recordId` | 需登录 | 按权限分页查询对局汇总/详情，或按时段（`today`/`month`/`all`）统计注册玩家排行榜与 4 项趣味成就 |
@@ -77,7 +77,7 @@ apps/server/src/
 | `taboo_cards` | `idx_taboo_cards_lookup`、`idx_taboo_cards_lookup_used`、`idx_taboo_cards_used` | `src/db/tabooCardRepo.ts` / `src/db/seedTabooCards.ts` |
 | `codenames_words` | `idx_codenames_words_theme`、`idx_codenames_words_used` | `src/db/codenamesWordRepo.ts` / `src/db/seedCodenamesWords.ts` |
 | `revoked_admin_tokens` | `idx_revoked_admin_tokens_exp` | `src/auth/adminAuth.ts`（持久化已登出吊销的令牌哈希与过期时间） |
-| `site_settings` | 主键 `key` | `src/db/siteSettingsRepo.ts`（持久化隐藏站点、禁止玩家修改个人资料等系统级配置） |
+| `site_settings` | 主键 `key` | `src/db/siteSettingsRepo.ts`（持久化隐藏站点等系统级配置） |
 
 ## 常见开发任务
 

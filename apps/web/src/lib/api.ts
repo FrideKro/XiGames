@@ -26,7 +26,6 @@ export interface GameCatalogItem {
 
 export interface SiteSettings {
   hideSite: boolean;
-  lockPlayerProfile: boolean;
 }
 
 export interface AdminMeResponse {
@@ -35,7 +34,6 @@ export interface AdminMeResponse {
   role: UserRole | null;
   user: AuthUserPublic | null;
   hideSite: boolean;
-  lockPlayerProfile: boolean;
 }
 
 export interface LoginResponse {
@@ -208,6 +206,7 @@ export const api = {
     password: string;
     displayName?: string;
     avatar?: string;
+    avatarData?: string | null;
     role?: UserRole;
   }): Promise<{ ok: true; user: AuthUserPublic }> {
     return requestJson('/api/admin/users', {
@@ -218,8 +217,10 @@ export const api = {
   updateUser(
     userId: string,
     payload: {
+      username?: string;
       displayName?: string;
       avatar?: string;
+      avatarData?: string | null;
       role?: UserRole;
       status?: UserStatus;
       password?: string;

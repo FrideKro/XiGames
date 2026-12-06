@@ -284,19 +284,10 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       });
       assert.equal(badProfile.status, 403);
 
-      // 管理员关闭资料锁定后，carol 可同时改名与改密
-      const unlockRes = await fetch(`${app.baseUrl}/api/admin/settings`, {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json', cookie: adminCookie },
-        body: JSON.stringify({ lockPlayerProfile: false })
-      });
-      assert.equal(unlockRes.status, 200);
-
       const goodProfile = await fetch(`${app.baseUrl}/api/auth/profile`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json', cookie: carolCookie1 },
         body: JSON.stringify({
-          displayName: '卡罗尔改名',
           currentPassword: 'carol-pass-123',
           newPassword: 'carol-new-pass'
         })
@@ -317,11 +308,20 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       assert.equal(staleControl.ok, false);
       if (!staleControl.ok) assert.equal(staleControl.code, 'ADMIN_SESSION_EXPIRED');
 
+      // 管理员修改 carol 玩家昵称后，username 与 displayName 同步更新
+      const adminRenameRes = await fetch(`${app.baseUrl}/api/admin/users/${carol.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ username: '卡罗尔改名' })
+      });
+      assert.equal(adminRenameRes.status, 200);
+
       // 新 cookie2 有效
       const newMe = (await (
         await fetch(`${app.baseUrl}/api/auth/me`, { headers: { cookie: carolCookie2 } })
       ).json()) as { authenticated: boolean; user: AuthUserPublic };
       assert.equal(newMe.authenticated, true);
+      assert.equal(newMe.user.username, '卡罗尔改名');
       assert.equal(newMe.user.displayName, '卡罗尔改名');
 
       // 管理员禁用 carol 后，新 cookie2 也失效且无法再登录
@@ -340,7 +340,7 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       const disabledLogin = await fetch(`${app.baseUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ username: 'carol', password: 'carol-new-pass' })
+        body: JSON.stringify({ username: '卡罗尔改名', password: 'carol-new-pass' })
       });
       assert.equal(disabledLogin.status, 403);
       await waitFor(() => latestSnap !== null);
@@ -383,26 +383,19 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
 
       const daveCookie = await loginAs(app.baseUrl, 'dave', 'dave-password-123');
 
-      const unlockRes = await fetch(`${app.baseUrl}/api/admin/settings`, {
+      // 管理员维护 dave 自定义图片头像：非法格式拒绝 400
+      const invalidAvatar = await fetch(`${app.baseUrl}/api/admin/users/${dave.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json', cookie: adminCookie },
-        body: JSON.stringify({ lockPlayerProfile: false })
-      });
-      assert.equal(unlockRes.status, 200);
-
-      // 非法协议/格式头像拒绝 400
-      const invalidAvatar = await fetch(`${app.baseUrl}/api/auth/profile`, {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json', cookie: daveCookie },
         body: JSON.stringify({ avatarData: 'data:image/svg+xml;base64,PHN2Zz4=' })
       });
       assert.equal(invalidAvatar.status, 400);
 
       // 上传合法 JPEG base64 头像，avatarVersion 递增为 1
       const sampleJpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/';
-      const uploadRes = await fetch(`${app.baseUrl}/api/auth/profile`, {
+      const uploadRes = await fetch(`${app.baseUrl}/api/admin/users/${dave.id}`, {
         method: 'PATCH',
-        headers: { 'content-type': 'application/json', cookie: daveCookie },
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
         body: JSON.stringify({ avatarData: sampleJpeg })
       });
       assert.equal(uploadRes.status, 200);
@@ -426,9 +419,9 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       assert.equal(batchBody.avatars[dave.id]?.data, sampleJpeg);
 
       // 传 null 清空图片头像，version 递增为 2，data 为 null
-      const clearRes = await fetch(`${app.baseUrl}/api/auth/profile`, {
+      const clearRes = await fetch(`${app.baseUrl}/api/admin/users/${dave.id}`, {
         method: 'PATCH',
-        headers: { 'content-type': 'application/json', cookie: daveCookie },
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
         body: JSON.stringify({ avatarData: null })
       });
       assert.equal(clearRes.status, 200);

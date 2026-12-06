@@ -159,8 +159,7 @@ export function RoomPage() {
       const savedToken = getRoomToken(roomId) ?? undefined;
       const profile = getSavedProfile();
       const siteState = useSiteStore.getState();
-      const profileLocked =
-        siteState.lockPlayerProfile && siteState.authenticated && siteState.role !== 'admin';
+      const profileLocked = siteState.authenticated && siteState.role !== 'admin';
       const inviteCode = initialInviteRef.current;
       const hadShowQr = initialShowQrRef.current;
       try {

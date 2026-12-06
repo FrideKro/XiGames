@@ -265,7 +265,7 @@ function runSafeSocketHandler<T = unknown>(
 }
 
 const loginBodySchema = z.object({
-  username: z.string().trim().min(1, '请输入账号').max(64, '账号长度超出限制'),
+  username: z.string().trim().min(1, '请输入玩家昵称').max(64, '玩家昵称长度超出限制'),
   password: z.string().min(1, '请输入密码').max(256, '密码长度超出限制')
 });
 
@@ -276,14 +276,9 @@ const createRoomBodySchema = z.object({
   entryPolicy: z.enum(['guest', 'registered']).optional()
 });
 
-const updateSiteSettingsBodySchema = z
-  .object({
-    hideSite: z.boolean().optional(),
-    lockPlayerProfile: z.boolean().optional()
-  })
-  .refine((data) => data.hideSite !== undefined || data.lockPlayerProfile !== undefined, {
-    message: '至少需要提供一项设置参数'
-  });
+const updateSiteSettingsBodySchema = z.object({
+  hideSite: z.boolean()
+});
 
 const updateSelfProfileBodySchema = z.object({
   displayName: z.string().trim().min(1, '昵称不能为空').max(20).optional(),
@@ -298,16 +293,27 @@ const updateSelfProfileBodySchema = z.object({
 });
 
 const createUserBodySchema = z.object({
-  username: z.string().trim().min(2, '账号至少 2 个字符').max(32, '账号最多 32 个字符'),
+  username: z.string().trim().min(1, '请输入玩家昵称').max(20, '玩家昵称最多 20 个字符'),
   password: z.string().min(6, '密码至少 6 位').max(128),
   displayName: z.string().trim().max(20).optional(),
   avatar: z.string().trim().max(8).optional(),
+  avatarData: z
+    .string()
+    .max(48 * 1024, '头像图片体积过大')
+    .nullable()
+    .optional(),
   role: z.enum(['admin', 'user']).optional()
 });
 
 const adminUpdateUserBodySchema = z.object({
-  displayName: z.string().trim().min(1).max(20).optional(),
+  username: z.string().trim().min(1, '玩家昵称不能为空').max(20, '玩家昵称最多 20 个字符').optional(),
+  displayName: z.string().trim().min(1, '玩家昵称不能为空').max(20, '玩家昵称最多 20 个字符').optional(),
   avatar: z.string().trim().min(1).max(8).optional(),
+  avatarData: z
+    .string()
+    .max(48 * 1024, '头像图片体积过大')
+    .nullable()
+    .optional(),
   role: z.enum(['admin', 'user']).optional(),
   status: z.enum(['active', 'disabled']).optional(),
   password: z.string().min(6, '密码至少 6 位').max(128).optional()
@@ -1058,8 +1064,7 @@ export async function createApp(options?: {
       username: verified.username ?? null,
       role: verified.role ?? null,
       user: verified.user ?? null,
-      hideSite: siteSettingsRepo.isSiteHidden(),
-      lockPlayerProfile: siteSettingsRepo.isPlayerProfileLocked()
+      hideSite: siteSettingsRepo.isSiteHidden()
     };
   };
 
@@ -1086,8 +1091,7 @@ export async function createApp(options?: {
     const settings = siteSettingsRepo.updateSettings(parsed.data);
     auditLog('info', 'admin_site_settings_updated', {
       ip: req.ip || 'unknown',
-      hideSite: settings.hideSite,
-      lockPlayerProfile: settings.lockPlayerProfile
+      hideSite: settings.hideSite
     });
     return { ok: true, settings };
   });
@@ -1214,10 +1218,10 @@ export async function createApp(options?: {
       parsed.data.displayName !== undefined ||
       parsed.data.avatar !== undefined ||
       parsed.data.avatarData !== undefined;
-    if (isEditingProfile && verified.role !== 'admin' && siteSettingsRepo.isPlayerProfileLocked()) {
+    if (isEditingProfile && verified.role !== 'admin') {
       return reply.code(403).send({
         ok: false,
-        error: '系统当前禁止修改头像与昵称',
+        error: '头像与昵称不支持自行修改，仅可修改密码',
         code: 'PROFILE_EDIT_LOCKED'
       });
     }
@@ -1241,7 +1245,12 @@ export async function createApp(options?: {
       if (updated.code === 'WRONG_PASSWORD') {
         auth.recordPasswordChangeFailure(verified.userId);
       }
-      const status = updated.code === 'WRONG_PASSWORD' ? 403 : 400;
+      const status =
+        updated.code === 'WRONG_PASSWORD'
+          ? 403
+          : updated.code === 'USERNAME_EXISTS'
+            ? 409
+            : 400;
       return reply.code(status).send(updated);
     }
 
@@ -1328,7 +1337,9 @@ export async function createApp(options?: {
           ? 404
           : updated.code === 'ROOT_ADMIN_PROTECTED'
             ? 403
-            : 400;
+            : updated.code === 'USERNAME_EXISTS'
+              ? 409
+              : 400;
       return reply.code(code).send(updated);
     }
     auditLog('info', 'admin_user_updated', {
@@ -1800,7 +1811,6 @@ export async function createApp(options?: {
         const joined = roomManager.joinRoom({
           payload: parsed.data,
           socketId: socket.id,
-          lockPlayerProfile: siteSettingsRepo.isPlayerProfileLocked(),
           session: s.valid
             ? {
                 valid: true,
@@ -1842,8 +1852,8 @@ export async function createApp(options?: {
           return;
         }
         const s = getSocketSession();
-        if (siteSettingsRepo.isPlayerProfileLocked() && !(s.valid && s.role === 'admin')) {
-          ack({ ok: false, error: '系统当前禁止修改头像与昵称', code: 'PROFILE_EDIT_LOCKED' });
+        if (!(s.valid && s.role === 'admin')) {
+          ack({ ok: false, error: '头像与昵称不支持自行修改', code: 'PROFILE_EDIT_LOCKED' });
           return;
         }
         const res = roomManager.updateProfile(socket.id, parsed.data.name, parsed.data.avatar);

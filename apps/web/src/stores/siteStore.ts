@@ -9,7 +9,6 @@ interface SiteStore {
   role: UserRole | null;
   user: AuthUserPublic | null;
   hideSite: boolean;
-  lockPlayerProfile: boolean;
   refreshSession: () => Promise<void>;
   setAuthState: (
     authenticated: boolean,
@@ -19,7 +18,6 @@ interface SiteStore {
   ) => void;
   setUser: (user: AuthUserPublic | null) => void;
   setHideSite: (hideSite: boolean) => void;
-  setLockPlayerProfile: (lockPlayerProfile: boolean) => void;
 }
 
 let inflightRefresh: Promise<void> | null = null;
@@ -31,7 +29,6 @@ export const useSiteStore = create<SiteStore>((set) => ({
   role: null,
   user: null,
   hideSite: false,
-  lockPlayerProfile: true,
 
   refreshSession() {
     if (inflightRefresh) {
@@ -46,8 +43,7 @@ export const useSiteStore = create<SiteStore>((set) => ({
           username: me.username,
           role: me.role,
           user: me.user,
-          hideSite: me.hideSite,
-          lockPlayerProfile: me.lockPlayerProfile
+          hideSite: me.hideSite
         });
       })
       .catch(() => {
@@ -86,9 +82,5 @@ export const useSiteStore = create<SiteStore>((set) => ({
 
   setHideSite(hideSite) {
     set({ hideSite });
-  },
-
-  setLockPlayerProfile(lockPlayerProfile) {
-    set({ lockPlayerProfile });
   }
 }));

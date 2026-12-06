@@ -36,8 +36,8 @@ export function StealthLoginView({ onSuccess }: StealthLoginViewProps) {
           <input
             type="text"
             required
-            aria-label="账号"
-            placeholder="账号"
+            aria-label="玩家昵称"
+            placeholder="玩家昵称"
             autoComplete="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}

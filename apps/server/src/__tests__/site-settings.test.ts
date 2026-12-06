@@ -62,15 +62,13 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
       });
       await app.start();
 
-      // 1. 默认状态：hideSite = false, lockPlayerProfile = true，公开资源可访问，设置接口需鉴权
+      // 1. 默认状态：hideSite = false，公开资源可访问，设置接口需鉴权
       const initialMe = (await (await fetch(`${app.baseUrl}/api/admin/me`)).json()) as {
         authenticated: boolean;
         hideSite: boolean;
-        lockPlayerProfile: boolean;
       };
       assert.equal(initialMe.authenticated, false);
       assert.equal(initialMe.hideSite, false);
-      assert.equal(initialMe.lockPlayerProfile, true);
 
       const unauthGetSettings = await fetch(`${app.baseUrl}/api/admin/settings`);
       assert.equal(unauthGetSettings.status, 401);
@@ -221,7 +219,7 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
     }
   });
 
-  it('SiteSettingsRepo 应正确持久化 hide_site 与 lock_player_profile 到 SQLite 并在重启后恢复', () => {
+  it('SiteSettingsRepo 应正确持久化 hide_site 到 SQLite 并在重启后恢复', () => {
     const tempDir = mkdtempSync(path.join(os.tmpdir(), 'xigames-site-settings-db-'));
     const dbPath = path.join(tempDir, 'test.sqlite');
 
@@ -229,25 +227,22 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
       const db1 = new AppDatabase(dbPath);
       const repo1 = new SiteSettingsRepo(db1);
       assert.equal(repo1.isSiteHidden(), false);
-      assert.equal(repo1.isPlayerProfileLocked(), true);
-      assert.deepEqual(repo1.getSettings(), { hideSite: false, lockPlayerProfile: true });
-      repo1.updateSettings({ hideSite: true, lockPlayerProfile: false });
+      assert.deepEqual(repo1.getSettings(), { hideSite: false });
+      repo1.updateSettings({ hideSite: true });
       assert.equal(repo1.isSiteHidden(), true);
-      assert.equal(repo1.isPlayerProfileLocked(), false);
       db1.close();
 
       const db2 = new AppDatabase(dbPath);
       const repo2 = new SiteSettingsRepo(db2);
       assert.equal(repo2.isSiteHidden(), true);
-      assert.equal(repo2.isPlayerProfileLocked(), false);
-      assert.deepEqual(repo2.getSettings(), { hideSite: true, lockPlayerProfile: false });
+      assert.deepEqual(repo2.getSettings(), { hideSite: true });
       db2.close();
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
   });
 
-  it('禁止玩家修改个人资料默认开启并限制普通玩家修改头像昵称，关闭后恢复', async () => {
+  it('玩家昵称支持中文且合并登录展示名，普通玩家固定禁止自助修改资料并可由管理员维护', async () => {
     const sockets = createSocketPool();
     let app: Awaited<ReturnType<typeof createApp>> | undefined;
 
@@ -266,12 +261,6 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
       });
       await app.start();
 
-      // 1. 默认 lockPlayerProfile = true
-      const meRes = (await (await fetch(`${app.baseUrl}/api/auth/me`)).json()) as {
-        lockPlayerProfile: boolean;
-      };
-      assert.equal(meRes.lockPlayerProfile, true);
-
       const loginAdmin = await fetch(`${app.baseUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -286,33 +275,49 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
       assert.equal(settingsRes.status, 200);
       const settingsBody = (await settingsRes.json()) as {
         ok: true;
-        settings: { hideSite: boolean; lockPlayerProfile: boolean };
+        settings: { hideSite: boolean };
       };
-      assert.deepEqual(settingsBody.settings, { hideSite: false, lockPlayerProfile: true });
+      assert.deepEqual(settingsBody.settings, { hideSite: false });
 
-      // 2. 创建普通玩家并登录
+      // 1. 支持使用中文玩家昵称创建账号，username 与 displayName 自动保持一致，重名返回 409
       const createUserRes = await fetch(`${app.baseUrl}/api/admin/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', cookie: adminCookie },
         body: JSON.stringify({
-          username: 'player1',
+          username: '一号玩家',
           password: 'player1-pass',
-          displayName: '一号玩家',
           avatar: '🦊',
           role: 'user'
         })
       });
       assert.equal(createUserRes.status, 201);
+      const createdBody = (await createUserRes.json()) as {
+        ok: true;
+        user: { id: string; username: string; displayName: string; avatar: string };
+      };
+      assert.equal(createdBody.user.username, '一号玩家');
+      assert.equal(createdBody.user.displayName, '一号玩家');
+
+      const dupUserRes = await fetch(`${app.baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          username: '一号玩家',
+          password: 'player1-pass-2',
+          role: 'user'
+        })
+      });
+      assert.equal(dupUserRes.status, 409);
 
       const loginPlayer = await fetch(`${app.baseUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: 'player1', password: 'player1-pass' })
+        body: JSON.stringify({ username: '一号玩家', password: 'player1-pass' })
       });
       assert.equal(loginPlayer.status, 200);
       let playerCookie = (loginPlayer.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
 
-      // 3. 锁定状态下，普通玩家修改昵称/头像/图片头像被拒，但仅改密放行
+      // 2. 普通玩家固定禁止修改昵称/头像/图片头像，但仅改密放行
       for (const body of [
         { displayName: '新昵称' },
         { avatar: '🐼' },
@@ -339,7 +344,7 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
       assert.equal(pwdOnlyRes.status, 200);
       playerCookie = (pwdOnlyRes.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
 
-      // 4. 管理员不受限制，可正常修改自身头像与昵称
+      // 3. 管理员不受限制，可正常修改自身头像与昵称
       const adminProfileRes = await fetch(`${app.baseUrl}/api/auth/profile`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', cookie: adminCookie },
@@ -347,7 +352,7 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
       });
       assert.equal(adminProfileRes.status, 200);
 
-      // 5. 锁定状态下入房与房内改名校验
+      // 4. 普通玩家入房强制使用账号资料，且房内禁止改名；游客入房保留自选昵称但禁止房内改名
       const roomRes = await fetch(`${app.baseUrl}/api/rooms`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', cookie: adminCookie },
@@ -422,57 +427,34 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
       );
       assert.equal(adminUpdate.ok, true);
 
-      // 6. 关闭禁止开关后，普通玩家恢复自助修改与入房自定义资料
-      const unlockRes = await fetch(`${app.baseUrl}/api/admin/settings`, {
+      // 5. 管理员可在用户管理中修改玩家昵称与头像，改名后需凭新昵称登录
+      const adminEditUserRes = await fetch(`${app.baseUrl}/api/admin/users/${createdBody.user.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', cookie: adminCookie },
-        body: JSON.stringify({ lockPlayerProfile: false })
+        body: JSON.stringify({ username: '一二号玩家', avatar: '🐼' })
       });
-      assert.equal(unlockRes.status, 200);
-
-      const meAfterUnlock = (await (await fetch(`${app.baseUrl}/api/auth/me`)).json()) as {
-        lockPlayerProfile: boolean;
+      assert.equal(adminEditUserRes.status, 200);
+      const editedBody = (await adminEditUserRes.json()) as {
+        ok: true;
+        user: { username: string; displayName: string; avatar: string };
       };
-      assert.equal(meAfterUnlock.lockPlayerProfile, false);
+      assert.equal(editedBody.user.username, '一二号玩家');
+      assert.equal(editedBody.user.displayName, '一二号玩家');
+      assert.equal(editedBody.user.avatar, '🐼');
 
-      const unlockedProfileRes = await fetch(`${app.baseUrl}/api/auth/profile`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', cookie: playerCookie },
-        body: JSON.stringify({
-          displayName: '一号改名',
-          avatar: '🐼',
-          avatarData: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/'
-        })
-      });
-      assert.equal(unlockedProfileRes.status, 200);
-
-      const unlockedRoomUpdate = await emitAck((ack) =>
-        playerSocket.emit('room:update-profile', { name: '房内自由改名', avatar: '🦄' }, ack)
-      );
-      assert.equal(unlockedRoomUpdate.ok, true);
-
-      const room2Res = await fetch(`${app.baseUrl}/api/rooms`, {
+      const loginNewName = await fetch(`${app.baseUrl}/api/auth/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', cookie: adminCookie },
-        body: JSON.stringify({ title: '解锁后入房', gameId: 'number-bomb' })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: '一二号玩家', password: 'player1-pass-new' })
       });
-      const { room: room2 } = (await room2Res.json()) as {
-        room: { roomId: string; inviteCode: string };
-      };
-      const playerSocket2 = await sockets.connect(app.baseUrl, playerCookie);
-      const join2 = await emitAck<JoinRoomSuccess>((ack) =>
-        playerSocket2.emit(
-          'room:join',
-          { inviteCode: room2.inviteCode, name: '自定义进房名', avatar: '🐸' },
-          ack
-        )
-      );
-      assert.equal(join2.ok, true);
-      if (join2.ok) {
-        const self = join2.data.snapshot.players.find((p) => p.id === join2.data.playerId);
-        assert.equal(self?.name, '自定义进房名');
-        assert.equal(self?.avatar, '🐸');
-      }
+      assert.equal(loginNewName.status, 200);
+
+      const renameConflict = await fetch(`${app.baseUrl}/api/admin/users/${createdBody.user.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ username: 'admin' })
+      });
+      assert.equal(renameConflict.status, 409);
     } finally {
       sockets.disconnectAll();
       await app?.close();

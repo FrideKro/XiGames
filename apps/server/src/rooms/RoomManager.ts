@@ -323,7 +323,6 @@ export class RoomManager {
     socketId: string;
     session?: RoomSessionContext | null;
     isAdminSession?: boolean;
-    lockPlayerProfile?: boolean;
   }):
     | {
         ok: true;
@@ -446,9 +445,7 @@ export class RoomManager {
     const prevRoom = this.detachSocket(socketId);
     const detachedRoom = prevRoom && prevRoom.roomId !== targetRoom.roomId ? prevRoom : null;
 
-    const forceAccountProfile = Boolean(
-      params.lockPlayerProfile && session.valid && session.role !== 'admin'
-    );
+    const forceAccountProfile = Boolean(session.valid && session.role !== 'admin');
     const cleanName = forceAccountProfile
       ? session.displayName?.trim().slice(0, 16) || generateRandomNickname()
       : rawName.slice(0, 16) ||

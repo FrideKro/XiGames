@@ -17,11 +17,10 @@ const ROOT_ADMIN_USER_ID = 'usr_root_admin';
 export function ProfilePage() {
   const user = useSiteStore((s) => s.user);
   const role = useSiteStore((s) => s.role);
-  const lockPlayerProfile = useSiteStore((s) => s.lockPlayerProfile);
   const setUser = useSiteStore((s) => s.setUser);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const isProfileLocked = lockPlayerProfile && role !== 'admin';
+  const isProfileLocked = role !== 'admin';
 
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [avatar, setAvatar] = useState(user?.avatar ?? AVATAR_PRESETS[0]);
@@ -152,7 +151,7 @@ export function ProfilePage() {
         <div>
           <h1 className="text-lg">个人资料</h1>
           <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            登录账号：<span className="font-mono">@{user?.username}</span> · 身份：
+            玩家昵称：{user?.displayName || user?.username} · 身份：
             {isRootAdmin ? '内置超级管理员' : user?.role === 'admin' ? '管理员' : '注册玩家'}
           </div>
         </div>
@@ -169,7 +168,7 @@ export function ProfilePage() {
             }}
           >
             <Lock className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-            <span>当前已开启资料锁定，头像与昵称不可自行修改，仍可修改登录密码</span>
+            <span>头像与昵称不支持自行修改，当前仅可修改登录密码</span>
           </div>
         )}
 
@@ -245,7 +244,7 @@ export function ProfilePage() {
 
         <div>
           <label className="mb-1.5 block text-sm" style={{ color: 'var(--text-muted)' }}>
-            默认昵称
+            玩家昵称
           </label>
           <input
             type="text"

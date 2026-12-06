@@ -12,6 +12,35 @@ export const ROOT_ADMIN_USER_ID = 'usr_root_admin';
 const MAX_AVATAR_DATA_LENGTH = 48 * 1024;
 const AVATAR_DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
+function isValidPlayerNickname(name: string): boolean {
+  if (name.length < 1 || name.length > 20) {
+    return false;
+  }
+  for (const ch of name) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code <= 0x1f || code === 0x7f || /\s/.test(ch)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function validateAvatarData(
+  avatarData: string | null | undefined
+): { ok: true } | { ok: false; error: string; code: string } {
+  if (avatarData === undefined || avatarData === null) {
+    return { ok: true };
+  }
+  if (avatarData.length > MAX_AVATAR_DATA_LENGTH || !AVATAR_DATA_URL_RE.test(avatarData)) {
+    return {
+      ok: false,
+      error: '头像图片格式无效或体积过大',
+      code: 'INVALID_AVATAR_DATA'
+    };
+  }
+  return { ok: true };
+}
+
 export interface UserRecord extends AuthUserPublic {
   passwordHash: string;
   tokenVersion: number;
@@ -131,7 +160,7 @@ export class UserRepo {
     `);
     this.updateProfileStmt = db.prepare(`
       UPDATE users
-      SET display_name = ?, avatar = ?, updated_at = ?
+      SET username = ?, display_name = ?, avatar = ?, updated_at = ?
       WHERE id = ?
     `);
     this.updateAvatarDataStmt = db.prepare(`
@@ -141,7 +170,7 @@ export class UserRepo {
     `);
     this.adminUpdateStmt = db.prepare(`
       UPDATE users
-      SET display_name = ?, avatar = ?, role = ?, status = ?, token_version = ?, updated_at = ?
+      SET username = ?, display_name = ?, avatar = ?, role = ?, status = ?, token_version = ?, updated_at = ?
       WHERE id = ?
     `);
     this.updatePasswordStmt = db.prepare(`
@@ -172,6 +201,7 @@ export class UserRepo {
     const existingByName = this.findByUsername(cleanUsername);
     if (existingByName) {
       this.adminUpdateStmt.run(
+        existingByName.username,
         existingByName.displayName,
         existingByName.avatar,
         'admin',
@@ -220,20 +250,21 @@ export class UserRepo {
     password: string;
     displayName?: string;
     avatar?: string;
+    avatarData?: string | null;
     role?: UserRole;
   }): { ok: true; user: AuthUserPublic } | { ok: false; error: string; code: string } {
-    const username = params.username.trim();
-    if (!/^[a-zA-Z0-9_.-]{2,32}$/.test(username)) {
+    const nickname = params.username.trim();
+    if (!isValidPlayerNickname(nickname)) {
       return {
         ok: false,
-        error: '账号需为 2~32 位字母、数字或 _ . - 字符',
+        error: '玩家昵称需为 1~20 位字符，不能包含空格',
         code: 'INVALID_USERNAME'
       };
     }
-    if (this.findByUsername(username)) {
+    if (this.findByUsername(nickname)) {
       return {
         ok: false,
-        error: '该账号名已存在',
+        error: '该玩家昵称已存在',
         code: 'USERNAME_EXISTS'
       };
     }
@@ -244,18 +275,21 @@ export class UserRepo {
         code: 'INVALID_PASSWORD'
       };
     }
+    const avatarCheck = validateAvatarData(params.avatarData);
+    if (!avatarCheck.ok) {
+      return avatarCheck;
+    }
 
     const now = Date.now();
     const id = generateUserId();
-    const displayName = (params.displayName?.trim() || username).slice(0, 20);
     const avatar = (params.avatar?.trim() || pickRandomAvatar()).slice(0, 8);
     const role: UserRole = params.role === 'admin' ? 'admin' : 'user';
     const passwordHash = hashPassword(params.password);
 
     this.insertStmt.run(
       id,
-      username,
-      displayName,
+      nickname,
+      nickname,
       avatar,
       passwordHash,
       role,
@@ -265,6 +299,10 @@ export class UserRepo {
       now,
       null
     );
+
+    if (params.avatarData !== undefined && params.avatarData !== null) {
+      this.updateAvatarDataStmt.run(params.avatarData, now, id);
+    }
 
     const created = this.findById(id);
     if (!created) {
@@ -290,29 +328,34 @@ export class UserRepo {
       return { ok: false, error: '用户不存在', code: 'USER_NOT_FOUND' };
     }
 
-    const nextDisplayName =
-      patch.displayName !== undefined
-        ? patch.displayName.trim().slice(0, 20)
-        : existing.displayName;
-    if (!nextDisplayName) {
-      return { ok: false, error: '昵称不能为空', code: 'INVALID_DISPLAY_NAME' };
+    let nextUsername = existing.username;
+    let nextDisplayName = existing.displayName;
+    if (patch.displayName !== undefined) {
+      const trimmedName = patch.displayName.trim();
+      if (!isValidPlayerNickname(trimmedName)) {
+        return {
+          ok: false,
+          error: '玩家昵称需为 1~20 位字符，不能包含空格',
+          code: 'INVALID_DISPLAY_NAME'
+        };
+      }
+      if (existing.id !== ROOT_ADMIN_USER_ID) {
+        const collision = this.findByUsername(trimmedName);
+        if (collision && collision.id !== existing.id) {
+          return { ok: false, error: '该玩家昵称已存在', code: 'USERNAME_EXISTS' };
+        }
+        nextUsername = trimmedName;
+      }
+      nextDisplayName = trimmedName;
     }
     const nextAvatar =
       patch.avatar !== undefined && patch.avatar.trim()
         ? patch.avatar.trim().slice(0, 8)
         : existing.avatar;
 
-    if (patch.avatarData !== undefined && patch.avatarData !== null) {
-      if (
-        patch.avatarData.length > MAX_AVATAR_DATA_LENGTH ||
-        !AVATAR_DATA_URL_RE.test(patch.avatarData)
-      ) {
-        return {
-          ok: false,
-          error: '头像图片格式无效或体积过大',
-          code: 'INVALID_AVATAR_DATA'
-        };
-      }
+    const avatarCheck = validateAvatarData(patch.avatarData);
+    if (!avatarCheck.ok) {
+      return avatarCheck;
     }
 
     let passwordChanged = false;
@@ -339,7 +382,7 @@ export class UserRepo {
       passwordChanged = true;
     }
 
-    this.updateProfileStmt.run(nextDisplayName, nextAvatar, now, userId);
+    this.updateProfileStmt.run(nextUsername, nextDisplayName, nextAvatar, now, userId);
     if (patch.avatarData !== undefined) {
       this.updateAvatarDataStmt.run(patch.avatarData, now, userId);
     }
@@ -377,8 +420,10 @@ export class UserRepo {
   adminUpdateUser(
     userId: string,
     patch: {
+      username?: string;
       displayName?: string;
       avatar?: string;
+      avatarData?: string | null;
       role?: UserRole;
       status?: UserStatus;
       password?: string;
@@ -406,13 +451,49 @@ export class UserRepo {
       }
     }
 
-    const nextDisplayName =
-      patch.displayName !== undefined
-        ? patch.displayName.trim().slice(0, 20)
-        : existing.displayName;
-    if (!nextDisplayName) {
-      return { ok: false, error: '昵称不能为空', code: 'INVALID_DISPLAY_NAME' };
+    let nextUsername = existing.username;
+    let nextDisplayName = existing.displayName;
+    if (patch.username !== undefined || patch.displayName !== undefined) {
+      const rawName = (patch.username ?? patch.displayName ?? '').trim();
+      if (
+        existing.id === ROOT_ADMIN_USER_ID &&
+        patch.username !== undefined &&
+        rawName !== existing.username
+      ) {
+        return {
+          ok: false,
+          error: '内置超级管理员账号由服务端环境变量托管',
+          code: 'ROOT_ADMIN_PROTECTED'
+        };
+      }
+      if (!isValidPlayerNickname(rawName)) {
+        return {
+          ok: false,
+          error: '玩家昵称需为 1~20 位字符，不能包含空格',
+          code: 'INVALID_USERNAME'
+        };
+      }
+      if (existing.id !== ROOT_ADMIN_USER_ID) {
+        const collision = this.findByUsername(rawName);
+        if (collision && collision.id !== existing.id) {
+          return { ok: false, error: '该玩家昵称已存在', code: 'USERNAME_EXISTS' };
+        }
+        nextUsername = rawName;
+      }
+      nextDisplayName = rawName;
     }
+
+    const avatarCheck = validateAvatarData(patch.avatarData);
+    if (!avatarCheck.ok) {
+      return avatarCheck;
+    }
+
+    if (patch.password !== undefined && patch.password.length > 0) {
+      if (patch.password.length < 6 || patch.password.length > 128) {
+        return { ok: false, error: '重置密码长度需在 6~128 位之间', code: 'INVALID_PASSWORD' };
+      }
+    }
+
     const nextAvatar =
       patch.avatar !== undefined && patch.avatar.trim()
         ? patch.avatar.trim().slice(0, 8)
@@ -426,6 +507,7 @@ export class UserRepo {
     const now = Date.now();
 
     this.adminUpdateStmt.run(
+      nextUsername,
       nextDisplayName,
       nextAvatar,
       nextRole,
@@ -435,10 +517,11 @@ export class UserRepo {
       userId
     );
 
+    if (patch.avatarData !== undefined) {
+      this.updateAvatarDataStmt.run(patch.avatarData, now, userId);
+    }
+
     if (patch.password !== undefined && patch.password.length > 0) {
-      if (patch.password.length < 6 || patch.password.length > 128) {
-        return { ok: false, error: '重置密码长度需在 6~128 位之间', code: 'INVALID_PASSWORD' };
-      }
       this.updatePasswordStmt.run(hashPassword(patch.password), now, userId);
     }
 
