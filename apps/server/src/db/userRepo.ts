@@ -131,6 +131,7 @@ export function toPublicUser(user: UserRecord): AuthUserPublic {
 export class UserRepo {
   private readonly findByIdStmt: PreparedStmt;
   private readonly findByUsernameStmt: PreparedStmt;
+  private readonly findActiveByNicknameStmt: PreparedStmt;
   private readonly listAllStmt: PreparedStmt;
   private readonly insertStmt: PreparedStmt;
   private readonly updateRootAdminStmt: PreparedStmt;
@@ -145,6 +146,9 @@ export class UserRepo {
     const db = database.db;
     this.findByIdStmt = db.prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
     this.findByUsernameStmt = db.prepare('SELECT * FROM users WHERE username = ? LIMIT 1');
+    this.findActiveByNicknameStmt = db.prepare(
+      "SELECT * FROM users WHERE (username = ? OR display_name = ?) AND status = 'active' LIMIT 1"
+    );
     this.listAllStmt = db.prepare(
       "SELECT * FROM users ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at ASC"
     );
@@ -237,6 +241,13 @@ export class UserRepo {
 
   findByUsername(username: string): UserRecord | null {
     const row = this.findByUsernameStmt.get(username.trim()) as UserRow | undefined;
+    return row ? rowToRecord(row) : null;
+  }
+
+  findActiveByNickname(nickname: string): UserRecord | null {
+    const clean = nickname.trim();
+    if (!clean) return null;
+    const row = this.findActiveByNicknameStmt.get(clean, clean) as UserRow | undefined;
     return row ? rowToRecord(row) : null;
   }
 

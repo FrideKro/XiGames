@@ -1,4 +1,4 @@
-import { Lock, PlusCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { KeyRound, Lock, PlusCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAdminContext } from './AdminLayout';
@@ -156,6 +156,18 @@ export function AdminRoomsPage() {
                         {rm.entryPolicy === 'registered' && <ShieldCheck className="h-3 w-3" />}
                         {rm.entryPolicy === 'registered' ? '仅注册玩家' : '允许游客'}
                       </span>
+                      {rm.hasPassword && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
+                          style={{
+                            borderColor: 'var(--accent-primary)',
+                            color: 'var(--accent-primary)'
+                          }}
+                        >
+                          <KeyRound className="h-3 w-3" />
+                          密码保护
+                        </span>
+                      )}
                     </div>
                     <div
                       className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"

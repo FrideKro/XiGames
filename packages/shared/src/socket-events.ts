@@ -9,6 +9,7 @@ export interface JoinRoomPayload {
   roomId?: string;
   name?: string;
   avatar?: string;
+  roomPassword?: string;
   reconnectToken?: string;
 }
 
@@ -37,6 +38,10 @@ export interface ClientToServerEvents {
   'room:toggle-lock': (payload: { locked: boolean }, ack: (res: AckResult) => void) => void;
   'room:update-entry-policy': (
     payload: { entryPolicy: RoomEntryPolicy },
+    ack: (res: AckResult) => void
+  ) => void;
+  'room:update-password': (
+    payload: { password: string | null },
     ack: (res: AckResult) => void
   ) => void;
   'room:reset-invite': (ack: (res: AckResult<{ inviteCode: string }>) => void) => void;

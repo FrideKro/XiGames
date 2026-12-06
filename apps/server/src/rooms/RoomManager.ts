@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import {
   generateRandomNickname,
   pickRandomAvatar,
@@ -42,6 +43,7 @@ export interface RoomRecord {
   ownerUserId: string;
   ownerName: string;
   entryPolicy: RoomEntryPolicy;
+  roomPassword: string | null;
   phase: RoomPhase;
   locked: boolean;
   inviteCode: string;
@@ -108,6 +110,37 @@ const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>> = {
   'one-night-werewolf': new Set(['advance-night-step', 'set-ai-recap'])
 };
 
+function normalizeRoomPassword(
+  raw: string | null | undefined
+): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) {
+    return { ok: true, value: null };
+  }
+  const clean = raw.trim();
+  if (!clean) {
+    return { ok: true, value: null };
+  }
+  if (clean.length > 20 || /\s/.test(clean)) {
+    return { ok: false, error: '房间密码需为 1~20 位字符，不能包含空格' };
+  }
+  return { ok: true, value: clean };
+}
+
+function verifyRoomPassword(expected: string, provided: string): boolean {
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  if (expectedBuf.length !== providedBuf.length) {
+    return false;
+  }
+  return timingSafeEqual(expectedBuf, providedBuf);
+}
+
+export interface RegisteredPlayerMatch {
+  userId: string;
+  displayName: string;
+  avatar: string;
+}
+
 export class RoomManager {
   private readonly rooms = new Map<string, RoomRecord>();
   private readonly inviteIndex = new Map<string, string>();
@@ -115,13 +148,16 @@ export class RoomManager {
   private readonly cleanupTimer: NodeJS.Timeout;
   private readonly onRoomDeleted?: (roomId: string, socketIds: string[], room: RoomRecord) => void;
   private readonly onBeforeRoomReset?: (room: RoomRecord) => void;
+  private readonly resolveRegisteredPlayer?: (nickname: string) => RegisteredPlayerMatch | null;
 
   constructor(options?: {
     onRoomDeleted?: (roomId: string, socketIds: string[], room: RoomRecord) => void;
     onBeforeRoomReset?: (room: RoomRecord) => void;
+    resolveRegisteredPlayer?: (nickname: string) => RegisteredPlayerMatch | null;
   }) {
     this.onRoomDeleted = options?.onRoomDeleted;
     this.onBeforeRoomReset = options?.onBeforeRoomReset;
+    this.resolveRegisteredPlayer = options?.resolveRegisteredPlayer;
     this.cleanupTimer = setInterval(() => {
       this.cleanupIdleRooms();
     }, CLEANUP_INTERVAL_MS);
@@ -178,6 +214,7 @@ export class RoomManager {
     ownerName?: string;
     ownerRole?: UserRole;
     entryPolicy?: RoomEntryPolicy;
+    password?: string | null;
   }): { ok: true; room: RoomRecord } | RoomOperationError {
     if (this.rooms.size >= MAX_ROOMS) {
       return {
@@ -191,6 +228,10 @@ export class RoomManager {
     const ownerName = params.ownerName?.trim().slice(0, 20) || 'admin';
     const entryPolicy: RoomEntryPolicy =
       params.entryPolicy === 'registered' ? 'registered' : 'guest';
+    const normalizedPwd = normalizeRoomPassword(params.password);
+    if (!normalizedPwd.ok) {
+      return { ok: false, error: normalizedPwd.error, code: 'INVALID_ROOM_PASSWORD' };
+    }
 
     if (params.ownerRole !== 'admin') {
       let ownedCount = 0;
@@ -228,6 +269,7 @@ export class RoomManager {
       ownerUserId,
       ownerName,
       entryPolicy,
+      roomPassword: normalizedPwd.value,
       phase: 'lobby',
       locked: false,
       inviteCode,
@@ -268,6 +310,7 @@ export class RoomManager {
         ownerUserId: room.ownerUserId,
         ownerName: room.ownerName,
         entryPolicy: room.entryPolicy,
+        hasPassword: Boolean(room.roomPassword),
         gameId: room.gameId,
         gameName: mod.meta.name,
         phase: room.phase,
@@ -287,7 +330,10 @@ export class RoomManager {
     return this.rooms.get(roomId);
   }
 
-  checkInvite(inviteCode: string, viewer?: { valid: boolean } | null): InviteCheckResponse {
+  checkInvite(
+    inviteCode: string,
+    viewer?: { valid: boolean; userId?: string } | null
+  ): InviteCheckResponse {
     const roomId = this.inviteIndex.get(inviteCode.trim());
     if (!roomId) {
       return {
@@ -303,18 +349,135 @@ export class RoomManager {
       };
     }
     const mod = getGameModule(room.gameId);
+    const isOwner = Boolean(viewer?.valid && viewer.userId && viewer.userId === room.ownerUserId);
     return {
       valid: true,
       roomId: room.roomId,
       roomTitle: room.title,
       ownerName: room.ownerName,
       entryPolicy: room.entryPolicy,
-      requiresLogin: room.entryPolicy === 'registered' && !viewer?.valid,
+      requiresLogin: false,
+      hasPassword: Boolean(room.roomPassword),
+      isOwner,
       gameId: room.gameId,
       gameName: mod.meta.name,
       playerCount: room.players.length,
       maxPlayers: mod.meta.maxPlayers,
       locked: room.locked
+    };
+  }
+
+  private validateNewPlayerEntry(params: {
+    room: RoomRecord;
+    session: RoomSessionContext;
+    isOwnerSession: boolean;
+    rawName: string;
+    rawRoomPassword: string;
+  }):
+    | { ok: true; matchedRegisteredUser: RegisteredPlayerMatch | null }
+    | RoomOperationError {
+    const { room, session, isOwnerSession, rawName, rawRoomPassword } = params;
+
+    if (room.locked && !isOwnerSession) {
+      return { ok: false, error: '房间已锁定，暂不接受新玩家加入', code: 'ROOM_LOCKED' };
+    }
+
+    if (room.roomPassword && !isOwnerSession) {
+      if (!rawRoomPassword) {
+        return {
+          ok: false,
+          error: '该房间已开启密码保护，请输入房间密码',
+          code: 'ROOM_PASSWORD_REQUIRED'
+        };
+      }
+      if (!verifyRoomPassword(room.roomPassword, rawRoomPassword)) {
+        return { ok: false, error: '房间密码不正确', code: 'INVALID_ROOM_PASSWORD' };
+      }
+    }
+
+    if (!session.valid && !rawName) {
+      return { ok: false, error: '请先输入玩家昵称', code: 'NICKNAME_REQUIRED' };
+    }
+
+    let matchedRegisteredUser: RegisteredPlayerMatch | null = null;
+    if (room.entryPolicy === 'registered' && !session.valid) {
+      matchedRegisteredUser = this.resolveRegisteredPlayer?.(rawName) ?? null;
+      if (!matchedRegisteredUser) {
+        return {
+          ok: false,
+          error: '该房间不允许游客，未找到匹配的已注册玩家',
+          code: 'REGISTERED_PLAYER_NOT_FOUND'
+        };
+      }
+      const alreadyOnline = room.players.some(
+        (p) => p.userId === matchedRegisteredUser!.userId && p.online
+      );
+      if (alreadyOnline) {
+        return {
+          ok: false,
+          error: '该玩家已在房间内在线，请勿重复加入',
+          code: 'PLAYER_ALREADY_IN_ROOM'
+        };
+      }
+    }
+
+    const mod = getGameModule(room.gameId);
+    if (room.players.length >= mod.meta.maxPlayers) {
+      return { ok: false, error: '房间人数已达上限', code: 'ROOM_FULL' };
+    }
+
+    return { ok: true, matchedRegisteredUser };
+  }
+
+  verifyInviteEntry(params: {
+    inviteCode: string;
+    session?: RoomSessionContext | null;
+    name?: string;
+    roomPassword?: string;
+  }):
+    | {
+        ok: true;
+        roomId: string;
+        matchedUser?: { displayName: string; avatar: string };
+      }
+    | RoomOperationError {
+    const cleanCode = params.inviteCode.trim();
+    const roomId = cleanCode ? this.inviteIndex.get(cleanCode) : undefined;
+    const room = roomId ? this.rooms.get(roomId) : undefined;
+    if (!room) {
+      return { ok: false, error: '房间不存在或邀请链接已失效', code: 'ROOM_NOT_FOUND' };
+    }
+
+    const session: RoomSessionContext = params.session ?? { valid: false };
+    const isOwnerSession = Boolean(
+      session.valid && session.userId && session.userId === room.ownerUserId
+    );
+    const rawName = typeof params.name === 'string' ? params.name.trim() : '';
+    const rawRoomPassword =
+      typeof params.roomPassword === 'string' ? params.roomPassword.trim() : '';
+
+    const check = this.validateNewPlayerEntry({
+      room,
+      session,
+      isOwnerSession,
+      rawName,
+      rawRoomPassword
+    });
+    if (!check.ok) {
+      return check;
+    }
+
+    return {
+      ok: true,
+      roomId: room.roomId,
+      ...(check.matchedRegisteredUser
+        ? {
+            matchedUser: {
+              displayName: check.matchedRegisteredUser.displayName,
+              avatar: check.matchedRegisteredUser.avatar
+            }
+          }
+        : {})
     };
   }
 
@@ -350,6 +513,8 @@ export class RoomManager {
       typeof payload.reconnectToken === 'string' ? payload.reconnectToken.trim() : '';
     const rawName = typeof payload.name === 'string' ? payload.name.trim() : '';
     const rawAvatar = typeof payload.avatar === 'string' ? payload.avatar.trim() : '';
+    const rawRoomPassword =
+      typeof payload.roomPassword === 'string' ? payload.roomPassword.trim() : '';
 
     let targetRoom: RoomRecord | undefined;
     if (inviteCode) {
@@ -424,44 +589,56 @@ export class RoomManager {
       return { ok: false, error: '请通过房主分享的邀请链接加入房间', code: 'INVITE_REQUIRED' };
     }
 
-    if (targetRoom.locked && !isOwnerSession) {
-      return { ok: false, error: '房间已锁定，暂不接受新玩家加入', code: 'ROOM_LOCKED' };
-    }
-
-    if (targetRoom.entryPolicy === 'registered' && !session.valid) {
-      return {
-        ok: false,
-        error: '该房间仅限注册玩家加入，请先登录账号',
-        code: 'AUTH_REQUIRED'
-      };
-    }
-
-    const mod = getGameModule(targetRoom.gameId);
-    if (targetRoom.players.length >= mod.meta.maxPlayers) {
-      return { ok: false, error: '房间人数已达上限', code: 'ROOM_FULL' };
+    const entryCheck = this.validateNewPlayerEntry({
+      room: targetRoom,
+      session,
+      isOwnerSession,
+      rawName,
+      rawRoomPassword
+    });
+    if (!entryCheck.ok) {
+      return entryCheck;
     }
 
     // 如果同一 socket 先前在其他房间，先解绑
     const prevRoom = this.detachSocket(socketId);
     const detachedRoom = prevRoom && prevRoom.roomId !== targetRoom.roomId ? prevRoom : null;
 
-    const forceAccountProfile = Boolean(session.valid && session.role !== 'admin');
-    const cleanName = forceAccountProfile
-      ? session.displayName?.trim().slice(0, 16) || generateRandomNickname()
-      : rawName.slice(0, 16) ||
-        session.displayName?.trim().slice(0, 16) ||
-        generateRandomNickname();
-    const cleanAvatar = forceAccountProfile
-      ? session.avatar?.trim().slice(0, 8) || pickRandomAvatar()
-      : rawAvatar.slice(0, 8) || session.avatar?.trim().slice(0, 8) || pickRandomAvatar();
+    const matchedUser = entryCheck.matchedRegisteredUser;
+    let playerUserId: string | null = null;
+    let cleanName: string;
+    let cleanAvatar: string;
+    let isGuest = true;
+
+    if (session.valid) {
+      const forceAccountProfile = session.role !== 'admin';
+      playerUserId = session.userId ?? null;
+      isGuest = false;
+      cleanName = forceAccountProfile
+        ? session.displayName?.trim().slice(0, 20) || generateRandomNickname()
+        : rawName.slice(0, 20) ||
+          session.displayName?.trim().slice(0, 20) ||
+          generateRandomNickname();
+      cleanAvatar = forceAccountProfile
+        ? session.avatar?.trim().slice(0, 8) || pickRandomAvatar()
+        : rawAvatar.slice(0, 8) || session.avatar?.trim().slice(0, 8) || pickRandomAvatar();
+    } else if (matchedUser) {
+      playerUserId = matchedUser.userId;
+      isGuest = false;
+      cleanName = matchedUser.displayName.trim().slice(0, 20) || generateRandomNickname();
+      cleanAvatar = matchedUser.avatar.trim().slice(0, 8) || pickRandomAvatar();
+    } else {
+      cleanName = rawName.slice(0, 20);
+      cleanAvatar = rawAvatar.slice(0, 8) || pickRandomAvatar();
+    }
 
     const newPlayer: PlayerRecord = {
       id: generatePlayerId(),
-      userId: session.valid ? (session.userId ?? null) : null,
+      userId: playerUserId,
       name: cleanName,
       avatar: cleanAvatar,
       isAdmin: isOwnerSession,
-      isGuest: !session.valid,
+      isGuest,
       ready: isOwnerSession,
       online: true,
       joinedAt: now,
@@ -612,6 +789,35 @@ export class RoomManager {
           ctx.room.entryPolicy === 'registered'
             ? '已关闭「允许游客」（仅注册玩家可进）'
             : '已开启「允许游客」'
+      }
+    };
+  }
+
+  updatePassword(
+    socketId: string,
+    password: string | null,
+    hasOwnerSession = true
+  ): RoomActionOutcome {
+    const ctx = this.requireAdmin(socketId, hasOwnerSession);
+    if ('ok' in ctx) return ctx;
+    const normalized = normalizeRoomPassword(password);
+    if (!normalized.ok) {
+      return { ok: false, error: normalized.error, code: 'INVALID_ROOM_PASSWORD' };
+    }
+    const hadPassword = Boolean(ctx.room.roomPassword);
+    ctx.room.roomPassword = normalized.value;
+    ctx.room.updatedAt = Date.now();
+    const message = normalized.value
+      ? hadPassword
+        ? '已更新房间密码'
+        : '已开启房间密码'
+      : '已关闭房间密码';
+    return {
+      ok: true,
+      room: ctx.room,
+      toast: {
+        level: 'info',
+        message
       }
     };
   }
@@ -1026,6 +1232,8 @@ export class RoomManager {
       title: room.title,
       phase: room.phase,
       locked: room.locked,
+      hasPassword: Boolean(room.roomPassword),
+      ...(isSelfAdmin ? { roomPassword: room.roomPassword } : {}),
       entryPolicy: room.entryPolicy,
       ownerUserId: room.ownerUserId,
       ownerName: room.ownerName,

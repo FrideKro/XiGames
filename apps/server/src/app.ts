@@ -273,7 +273,8 @@ const createRoomBodySchema = z.object({
   title: z.string().trim().max(32).optional(),
   gameId: z.string().refine(isValidGameId, '不支持的游戏类型'),
   config: z.record(z.unknown()).optional(),
-  entryPolicy: z.enum(['guest', 'registered']).optional()
+  entryPolicy: z.enum(['guest', 'registered']).optional(),
+  password: z.string().trim().max(20).nullable().optional()
 });
 
 const updateSiteSettingsBodySchema = z.object({
@@ -353,7 +354,13 @@ const joinRoomSocketSchema = z.object({
   roomId: z.string().max(64).optional(),
   name: z.string().max(64).optional(),
   avatar: z.string().max(32).optional(),
+  roomPassword: z.string().max(32).optional(),
   reconnectToken: z.string().max(128).optional()
+});
+
+const verifyInviteBodySchema = z.object({
+  name: z.string().max(64).optional(),
+  roomPassword: z.string().max(32).optional()
 });
 
 const updateProfileSocketSchema = z.object({
@@ -380,6 +387,10 @@ const toggleLockSocketSchema = z.object({
 
 const updateEntryPolicySocketSchema = z.object({
   entryPolicy: z.enum(['guest', 'registered'])
+});
+
+const updatePasswordSocketSchema = z.object({
+  password: z.string().trim().max(20).nullable()
 });
 
 const kickSocketSchema = z.object({
@@ -566,6 +577,15 @@ export async function createApp(options?: {
   }
 
   const roomManager = new RoomManager({
+    resolveRegisteredPlayer: (nickname) => {
+      const matched = userRepo.findActiveByNickname(nickname);
+      if (!matched) return null;
+      return {
+        userId: matched.id,
+        displayName: matched.displayName,
+        avatar: matched.avatar
+      };
+    },
     onBeforeRoomReset: (room) => {
       clearRoomTimer(room.roomId);
       persistRoomMatchRecord(room);
@@ -1424,7 +1444,8 @@ export async function createApp(options?: {
       ownerUserId: verified.userId,
       ownerName: verified.user.displayName,
       ownerRole: verified.role,
-      entryPolicy: parsed.data.entryPolicy
+      entryPolicy: parsed.data.entryPolicy,
+      password: parsed.data.password
     });
 
     if (!created.ok) {
@@ -1440,7 +1461,8 @@ export async function createApp(options?: {
       roomId: created.room.roomId,
       gameId: created.room.gameId,
       ownerUserId: verified.userId,
-      entryPolicy: created.room.entryPolicy
+      entryPolicy: created.room.entryPolicy,
+      hasPassword: Boolean(created.room.roomPassword)
     });
 
     return reply.code(201).send({
@@ -1450,6 +1472,7 @@ export async function createApp(options?: {
         title: created.room.title,
         gameId: created.room.gameId,
         entryPolicy: created.room.entryPolicy,
+        hasPassword: Boolean(created.room.roomPassword),
         ownerUserId: created.room.ownerUserId,
         ownerName: created.room.ownerName,
         inviteCode: created.room.inviteCode,
@@ -1743,7 +1766,61 @@ export async function createApp(options?: {
     }
     const { code } = req.params as { code: string };
     const session = auth.verifyRequest(req);
-    return roomManager.checkInvite(code, { valid: session.valid });
+    return roomManager.checkInvite(code, { valid: session.valid, userId: session.userId });
+  });
+
+  fastify.post('/api/invite/:code/verify', async (req, reply) => {
+    const ip = req.ip || 'unknown';
+    if (!consumeInviteQuota(ip)) {
+      return reply.code(429).send({
+        ok: false,
+        error: '校验过于频繁，请稍后再试',
+        code: 'RATE_LIMITED'
+      });
+    }
+    const parsed = verifyInviteBodySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: '请求参数无效',
+        code: 'INVALID_PAYLOAD'
+      });
+    }
+    const { code } = req.params as { code: string };
+    const session = auth.verifyRequest(req);
+    const verified = roomManager.verifyInviteEntry({
+      inviteCode: code,
+      session: session.valid
+        ? {
+            valid: true,
+            userId: session.userId,
+            displayName: session.user?.displayName,
+            avatar: session.user?.avatar,
+            role: session.role
+          }
+        : { valid: false },
+      name: parsed.data.name,
+      roomPassword: parsed.data.roomPassword
+    });
+
+    if (!verified.ok) {
+      const status =
+        verified.code === 'ROOM_NOT_FOUND'
+          ? 404
+          : verified.code === 'ROOM_LOCKED' ||
+              verified.code === 'ROOM_PASSWORD_REQUIRED' ||
+              verified.code === 'INVALID_ROOM_PASSWORD' ||
+              verified.code === 'REGISTERED_PLAYER_NOT_FOUND'
+            ? 403
+            : 400;
+      return reply.code(status).send(verified);
+    }
+
+    return {
+      ok: true,
+      roomId: verified.roomId,
+      ...(verified.matchedUser ? { matchedUser: verified.matchedUser } : {})
+    };
   });
 
   fastify.get('/robots.txt', async (_req, reply) => {
@@ -1913,6 +1990,29 @@ export async function createApp(options?: {
         const res = roomManager.updateEntryPolicy(
           socket.id,
           parsed.data.entryPolicy as RoomEntryPolicy,
+          hasValidHostSession()
+        );
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        ack({ ok: true, data: undefined });
+        broadcastRoomSnapshots(res.room);
+        broadcastToast(res.room, res.toast);
+      });
+    });
+
+    socket.on('room:update-password', (payload, rawAck) => {
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const parsed = updatePasswordSocketSchema.safeParse(payload);
+        if (!parsed.success) {
+          ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
+          return;
+        }
+        const res = roomManager.updatePassword(
+          socket.id,
+          parsed.data.password,
           hasValidHostSession()
         );
         if (!res.ok) {

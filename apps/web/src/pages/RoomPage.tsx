@@ -1,11 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   ArrowLeft,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Crown,
+  Dices,
+  KeyRound,
   Lock,
   Play,
   QrCode,
@@ -20,7 +22,12 @@ import {
   WifiOff
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { GameId, JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/shared';
+import {
+  generateRoomPassword,
+  type GameId,
+  type JoinRoomSuccess,
+  type RoomPublicSnapshot
+} from '@xigames/shared';
 import type {
   BluffClientState,
   CodenamesClientState,
@@ -75,14 +82,24 @@ const CodenamesView = lazy(() =>
 export function RoomPage() {
   const { roomId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const siteInitialized = useSiteStore((s) => s.initialized);
   const hideSite = useSiteStore((s) => s.hideSite);
   const authenticated = useSiteStore((s) => s.authenticated);
   const stealthActive = !siteInitialized || (hideSite && !authenticated);
 
+  const navState = (location.state as {
+    roomPassword?: string;
+    joinName?: string;
+    joinAvatar?: string;
+  } | null) ?? null;
+
   const initialInviteRef = useRef(searchParams.get('invite') || undefined);
   const initialShowQrRef = useRef(searchParams.get('showQr') === '1');
+  const initialRoomPasswordRef = useRef(navState?.roomPassword);
+  const initialJoinNameRef = useRef(navState?.joinName);
+  const initialJoinAvatarRef = useRef(navState?.joinAvatar);
   const setSearchParamsRef = useRef(setSearchParams);
   setSearchParamsRef.current = setSearchParams;
 
@@ -100,6 +117,8 @@ export function RoomPage() {
   const [qrOpen, setQrOpen] = useState(initialShowQrRef.current);
   const [switchModalOpen, setSwitchModalOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [passwordDraft, setPasswordDraft] = useState('');
   const [mobileRosterOpen, setMobileRosterOpen] = useState(false);
   const [confirmKickId, setConfirmKickId] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -139,6 +158,12 @@ export function RoomPage() {
     return () => window.clearTimeout(timer);
   }, [confirmKickId]);
 
+  useEffect(() => {
+    if (passwordOpen) {
+      setPasswordDraft(snapshot?.roomPassword || '');
+    }
+  }, [passwordOpen, snapshot?.roomPassword]);
+
   const isSelfAdmin = snapshot?.isSelfAdmin ?? false;
   useEffect(() => {
     if (!isSelfAdmin || games.length > 0) return;
@@ -162,6 +187,9 @@ export function RoomPage() {
       const profileLocked = siteState.authenticated && siteState.role !== 'admin';
       const inviteCode = initialInviteRef.current;
       const hadShowQr = initialShowQrRef.current;
+      const joinName = initialJoinNameRef.current ?? (siteState.authenticated ? profile?.name : undefined);
+      const joinAvatar = initialJoinAvatarRef.current ?? profile?.avatar;
+      const roomPassword = initialRoomPasswordRef.current;
       try {
         const res = await emitAck<JoinRoomSuccess>((ack) =>
           socket.emit(
@@ -170,8 +198,9 @@ export function RoomPage() {
               roomId,
               inviteCode,
               reconnectToken: savedToken,
-              name: profileLocked ? undefined : profile?.name,
-              avatar: profileLocked ? undefined : profile?.avatar
+              name: profileLocked ? undefined : joinName,
+              avatar: profileLocked ? undefined : joinAvatar,
+              roomPassword
             },
             ack
           )
@@ -180,7 +209,10 @@ export function RoomPage() {
         setSnapshot(res.snapshot);
         setJoinError('');
 
-        // 清理 URL 上的一次性参数，避免刷新时误触发或重建 Socket 连接
+        // 清理 URL 与一次性导航凭据，避免刷新时误触发或滞留敏感字段
+        initialRoomPasswordRef.current = undefined;
+        initialJoinNameRef.current = undefined;
+        initialJoinAvatarRef.current = undefined;
         if (inviteCode || hadShowQr) {
           initialInviteRef.current = undefined;
           initialShowQrRef.current = false;
@@ -339,6 +371,7 @@ export function RoomPage() {
   }
 
   if (joinError) {
+    const retryInviteCode = initialInviteRef.current;
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center safe-x safe-pt safe-pb text-center">
         <div className="cyber-card w-full rounded-3xl p-6">
@@ -346,24 +379,37 @@ export function RoomPage() {
           <p className="mb-5 text-sm" style={{ color: 'var(--accent-danger)' }}>
             {joinError}
           </p>
-          {!stealthActive && (
-            <div className="flex flex-wrap justify-center gap-3">
+          <div className="flex flex-wrap justify-center gap-3">
+            {retryInviteCode && (
               <Link
-                to="/"
-                className="inline-flex min-h-10 items-center justify-center rounded-xl border px-4 py-2 text-sm transition active:scale-98"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-              >
-                返回首页
-              </Link>
-              <Link
-                to="/admin"
+                to={`/j/${encodeURIComponent(retryInviteCode)}`}
                 className="inline-flex min-h-10 items-center justify-center rounded-xl px-4 py-2 text-sm transition active:scale-98"
                 style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
               >
-                前往控制台
+                返回重新填写
               </Link>
-            </div>
-          )}
+            )}
+            {!stealthActive && (
+              <>
+                <Link
+                  to="/"
+                  className="inline-flex min-h-10 items-center justify-center rounded-xl border px-4 py-2 text-sm transition active:scale-98"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  返回首页
+                </Link>
+                {!retryInviteCode && (
+                  <Link
+                    to="/admin"
+                    className="inline-flex min-h-10 items-center justify-center rounded-xl px-4 py-2 text-sm transition active:scale-98"
+                    style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+                  >
+                    前往控制台
+                  </Link>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -414,7 +460,16 @@ export function RoomPage() {
                     style={{ borderColor: 'var(--accent-gold)', color: 'var(--accent-gold)' }}
                   >
                     <ShieldCheck className="h-3 w-3" />
-                    仅注册玩家
+                    不允许游客
+                  </span>
+                )}
+                {snapshot.hasPassword && (
+                  <span
+                    className="hidden xs:inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs shrink-0"
+                    style={{ borderColor: 'var(--accent-primary)', color: 'var(--accent-primary)' }}
+                  >
+                    <KeyRound className="h-3 w-3" />
+                    密码保护
                   </span>
                 )}
               </div>
@@ -823,7 +878,110 @@ export function RoomPage() {
                           />
                         </span>
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextOpen = !passwordOpen;
+                          setPasswordOpen(nextOpen);
+                          if (nextOpen) {
+                            setPasswordDraft(snapshot.roomPassword || '');
+                          }
+                        }}
+                        className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
+                        style={{
+                          borderColor: snapshot.hasPassword
+                            ? 'var(--accent-primary)'
+                            : 'var(--border-subtle)',
+                          background: 'var(--bg-elevated)',
+                          color: 'var(--text-primary)'
+                        }}
+                      >
+                        <KeyRound
+                          className="h-3.5 w-3.5"
+                          style={{
+                            color: snapshot.hasPassword
+                              ? 'var(--accent-primary)'
+                              : 'var(--text-muted)'
+                          }}
+                        />
+                        <span>{snapshot.hasPassword ? '密码已开启' : '房间密码'}</span>
+                      </button>
                     </div>
+
+                    {passwordOpen && (
+                      <div
+                        className="space-y-2.5 rounded-2xl border p-3.5 short-landscape:p-3"
+                        style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                            {snapshot.hasPassword
+                              ? '新玩家入房需输入下方密码，清空并保存可关闭密码'
+                              : '当前未设密码，输入密码或点击随机生成后保存即可开启'}
+                          </div>
+                          {snapshot.hasPassword && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPasswordDraft('');
+                                void runSocketCommand((s, ack) =>
+                                  s.emit('room:update-password', { password: null }, ack)
+                                );
+                              }}
+                              className="inline-flex min-h-8 items-center rounded-lg border px-2.5 text-xs transition active:scale-95"
+                              style={{
+                                borderColor: 'var(--accent-danger)',
+                                color: 'var(--accent-danger)'
+                              }}
+                            >
+                              关闭密码
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            type="text"
+                            maxLength={20}
+                            autoComplete="off"
+                            value={passwordDraft}
+                            onChange={(e) => setPasswordDraft(e.target.value)}
+                            placeholder="1~20 位房间密码"
+                            aria-label="修改房间密码"
+                            className="cyber-input min-h-10 min-w-32 flex-1 rounded-xl px-3 py-1.5 font-mono text-sm tracking-wider"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setPasswordDraft(generateRoomPassword())}
+                            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs transition active:scale-95"
+                            style={{
+                              borderColor: 'var(--border-subtle)',
+                              background: 'var(--bg-surface)',
+                              color: 'var(--accent-primary)'
+                            }}
+                          >
+                            <Dices className="h-3.5 w-3.5" />
+                            <span>随机 6 位</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const clean = passwordDraft.trim();
+                              void runSocketCommand((s, ack) =>
+                                s.emit('room:update-password', { password: clean || null }, ack)
+                              );
+                            }}
+                            className="inline-flex min-h-10 shrink-0 items-center rounded-xl px-3.5 text-xs transition active:scale-95"
+                            style={{
+                              background: 'var(--accent-primary)',
+                              color: 'var(--text-inverse)'
+                            }}
+                          >
+                            保存密码
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {configOpen && (
                       <div
@@ -1079,6 +1237,8 @@ export function RoomPage() {
             inviteCode={snapshot.inviteCode}
             locked={snapshot.locked}
             entryPolicy={snapshot.entryPolicy}
+            hasPassword={snapshot.hasPassword}
+            roomPassword={snapshot.roomPassword}
             onToggleLock={() =>
               void runSocketCommand((s, ack) =>
                 s.emit('room:toggle-lock', { locked: !snapshot.locked }, ack)
@@ -1093,6 +1253,11 @@ export function RoomPage() {
                   },
                   ack
                 )
+              )
+            }
+            onUpdatePassword={(password) =>
+              void runSocketCommand((s, ack) =>
+                s.emit('room:update-password', { password }, ack)
               )
             }
             onResetInvite={() =>

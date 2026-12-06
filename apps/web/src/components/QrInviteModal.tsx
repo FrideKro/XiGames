@@ -1,7 +1,7 @@
-import type { RoomEntryPolicy } from '@xigames/shared';
+import { generateRoomPassword, type RoomEntryPolicy } from '@xigames/shared';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, Copy, Lock, RefreshCw, Unlock, Users } from 'lucide-react';
+import { Check, Copy, Dices, KeyRound, Lock, RefreshCw, Unlock, Users } from 'lucide-react';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { CopyFallbackModal } from './CopyFallbackModal';
 import { ModalSheet } from './ModalSheet';
@@ -12,8 +12,11 @@ interface QrInviteModalProps {
   inviteCode: string;
   locked: boolean;
   entryPolicy: RoomEntryPolicy;
+  hasPassword: boolean;
+  roomPassword?: string | null;
   onToggleLock: () => void;
   onToggleEntryPolicy: () => void;
+  onUpdatePassword: (password: string | null) => void;
   onResetInvite: () => void;
 }
 
@@ -23,14 +26,19 @@ export function QrInviteModal({
   inviteCode,
   locked,
   entryPolicy,
+  hasPassword,
+  roomPassword,
   onToggleLock,
   onToggleEntryPolicy,
+  onUpdatePassword,
   onResetInvite
 }: QrInviteModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
+  const [copiedPwd, setCopiedPwd] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [fallbackText, setFallbackText] = useState<string | null>(null);
+  const [fallbackTitle, setFallbackTitle] = useState('复制邀请链接');
 
   const inviteUrl =
     typeof window !== 'undefined'
@@ -65,7 +73,20 @@ export function QrInviteModal({
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } else {
+      setFallbackTitle('复制邀请链接');
       setFallbackText(inviteUrl);
+    }
+  };
+
+  const handleCopyPassword = async () => {
+    if (!roomPassword) return;
+    const success = await copyTextToClipboard(roomPassword);
+    if (success) {
+      setCopiedPwd(true);
+      setTimeout(() => setCopiedPwd(false), 1800);
+    } else {
+      setFallbackTitle('复制房间密码');
+      setFallbackText(roomPassword);
     }
   };
 
@@ -178,6 +199,92 @@ export function QrInviteModal({
               </span>
             </button>
 
+            <button
+              type="button"
+              role="switch"
+              aria-checked={hasPassword}
+              aria-label="房间密码"
+              onClick={() => onUpdatePassword(hasPassword ? null : generateRoomPassword())}
+              className="flex min-h-11 items-center justify-between gap-2 rounded-xl border py-2.5 px-3 text-xs xs:col-span-2 fold:col-span-1 short-landscape:col-span-1 transition active:scale-98"
+              style={{
+                borderColor: hasPassword ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                background: 'var(--bg-elevated)',
+                color: 'var(--text-primary)'
+              }}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <KeyRound
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{
+                    color: hasPassword ? 'var(--accent-primary)' : 'var(--text-muted)'
+                  }}
+                />
+                <span>房间密码</span>
+              </span>
+              <span
+                aria-hidden="true"
+                className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition"
+                style={{
+                  borderColor: hasPassword ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  background: hasPassword ? 'var(--accent-primary)' : 'var(--bg-input)'
+                }}
+              >
+                <span
+                  className="inline-block h-3.5 w-3.5 rounded-full transition-transform"
+                  style={{
+                    background: hasPassword ? 'var(--text-inverse)' : 'var(--text-primary)',
+                    transform: hasPassword ? 'translateX(16px)' : 'translateX(0)'
+                  }}
+                />
+              </span>
+            </button>
+
+            {hasPassword && roomPassword && (
+              <div
+                className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 xs:col-span-2 fold:col-span-1 short-landscape:col-span-1"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  background: 'var(--bg-input)'
+                }}
+              >
+                <span className="min-w-0 truncate font-mono text-sm tracking-wider select-all">
+                  {roomPassword}
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyPassword()}
+                    title="复制密码"
+                    aria-label="复制房间密码"
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2 text-xs transition active:scale-95"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)',
+                      color: 'var(--text-primary)'
+                    }}
+                  >
+                    {copiedPwd ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    <span>{copiedPwd ? '已复制' : '复制'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdatePassword(generateRoomPassword())}
+                    title="随机生成新 6 位密码"
+                    aria-label="随机生成新 6 位密码"
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2 text-xs transition active:scale-95"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)',
+                      color: 'var(--accent-primary)'
+                    }}
+                  >
+                    <Dices className="h-3 w-3" />
+                    <span>随机</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {!confirmReset ? (
               <button
                 type="button"
@@ -214,7 +321,7 @@ export function QrInviteModal({
 
       <CopyFallbackModal
         text={fallbackText}
-        title="复制邀请链接"
+        title={fallbackTitle}
         onClose={() => setFallbackText(null)}
       />
     </ModalSheet>

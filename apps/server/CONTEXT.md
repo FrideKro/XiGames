@@ -39,7 +39,8 @@ apps/server/src/
 | ---- | ---- | ---- |
 | `GET /api/health` | 公开 | 健康检查（Docker `HEALTHCHECK` 使用） |
 | `GET /api/games` | 公开（隐身模式需登录） | 返回 `GAME_LIST` 与每款游戏配置 Schema |
-| `GET /api/invite/:code` | 公开 | 校验 10 位邀请码状态（锁房/满员/房间标题/进房门槛/是否需登录） |
+| `GET /api/invite/:code` | 公开 | 校验 10 位邀请码状态（锁房/满员/房间标题/进房门槛/是否开启密码保护） |
+| `POST /api/invite/:code/verify` | 公开（IP 限流） | 预校验房间密码与未登录玩家昵称（不允许游客时校验匹配已注册启用玩家） |
 | `GET /api/auth/me`（别名 `/api/admin/me`） | 读取 Cookie | 检查当前账号登录态、角色与个人公开信息 |
 | `POST /api/auth/login`（别名 `/api/admin/login`） | 公开（IP 限流） | 校验超管或注册玩家账号口令并签发 `HttpOnly` Cookie |
 | `POST /api/auth/logout`（别名 `/api/admin/logout`） | 公开 | 吊销并清除 `xigames_admin` Cookie |
@@ -58,7 +59,7 @@ apps/server/src/
 
 ## Socket.IO 事件与异步 AI 钩子
 
-- **客户端 → 服务端（13 个 + 断连）**：`room:join`、`room:update-profile`、`room:toggle-ready`、`room:update-config`、`room:update-entry-policy`、`room:switch-game`、`room:toggle-lock`、`room:reset-invite`、`room:kick`、`room:start`、`room:restart`、`room:return-lobby`、`game:action`、`disconnect`
+- **客户端 → 服务端（14 个 + 断连）**：`room:join`、`room:update-profile`、`room:toggle-ready`、`room:update-config`、`room:update-entry-policy`、`room:update-password`、`room:switch-game`、`room:toggle-lock`、`room:reset-invite`、`room:kick`、`room:start`、`room:restart`、`room:return-lobby`、`game:action`、`disconnect`
 - **服务端 → 客户端（5 个）**：`room:snapshot`、`room:kicked`、`room:closed`、`room:toast`、`game:stream`
 - **异步 AI 钩子与定时调度（`src/app.ts`）**：`handleLaunchGame`（开局出题）、`syncRoomTimer`（一夜狼夜晚/讨论定时推进）、`triggerOnuwAiRecap`（一夜狼赛后复盘战报）、`handleTurtleSoupAsyncAction`（`ask-question` / `submit-guess` 流式裁判）、`handleTruthOrDareAsyncAction`（`pick-choice` / `reroll-prompt` 出题）
 

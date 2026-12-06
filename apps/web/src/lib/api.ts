@@ -89,6 +89,7 @@ export interface CreateRoomResponse {
     title: string;
     gameId: GameId;
     entryPolicy: RoomEntryPolicy;
+    hasPassword?: boolean;
     ownerUserId: string;
     ownerName: string;
     inviteCode: string;
@@ -184,6 +185,7 @@ export const api = {
     gameId: GameId;
     config?: Record<string, unknown>;
     entryPolicy?: RoomEntryPolicy;
+    password?: string | null;
   }): Promise<CreateRoomResponse> {
     return requestJson('/api/rooms', {
       method: 'POST',
@@ -197,6 +199,19 @@ export const api = {
   },
   checkInvite(code: string): Promise<InviteCheckResponse> {
     return requestJson(`/api/invite/${encodeURIComponent(code)}`);
+  },
+  verifyInvite(
+    code: string,
+    payload: { name?: string; roomPassword?: string }
+  ): Promise<{
+    ok: true;
+    roomId: string;
+    matchedUser?: { displayName: string; avatar: string };
+  }> {
+    return requestJson(`/api/invite/${encodeURIComponent(code)}/verify`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
   },
   listUsers(): Promise<{ ok: true; users: AuthUserPublic[] }> {
     return requestJson('/api/admin/users');

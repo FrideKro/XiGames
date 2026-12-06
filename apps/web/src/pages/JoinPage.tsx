@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowRight, Dices, Lock, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
+import { ArrowRight, Dices, KeyRound, Lock, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
 import {
   AVATAR_PRESETS,
   generateRandomNickname,
@@ -20,26 +20,22 @@ export function JoinPage() {
   const authenticated = useSiteStore((s) => s.authenticated);
   const role = useSiteStore((s) => s.role);
   const authUser = useSiteStore((s) => s.user);
-  const setAuthState = useSiteStore((s) => s.setAuthState);
   const stealthActive = !siteInitialized || (hideSite && !authenticated);
   const isProfileLocked = authenticated && role !== 'admin';
 
   const savedProfile = getSavedProfile();
-  const [name, setName] = useState(
-    savedProfile?.name || authUser?.displayName || generateRandomNickname()
-  );
+  const [name, setName] = useState(authenticated ? authUser?.displayName || '' : '');
   const [avatar, setAvatar] = useState(
-    savedProfile?.avatar || authUser?.avatar || pickRandomAvatar()
+    authenticated
+      ? authUser?.avatar || pickRandomAvatar()
+      : savedProfile?.avatar || pickRandomAvatar()
   );
+  const [roomPassword, setRoomPassword] = useState('');
   const [checking, setChecking] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [inviteInfo, setInviteInfo] = useState<InviteCheckResponse | null>(null);
   const [error, setError] = useState('');
-
-  // 当房间门槛为“仅注册玩家”且未登录时，页内就地登录状态
-  const [loginUsername, setLoginUsername] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [loginError, setLoginError] = useState('');
-  const [loggingIn, setLoggingIn] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   const fetchInvite = useCallback(async () => {
     setChecking(true);
@@ -65,45 +61,68 @@ export function JoinPage() {
   }, [fetchInvite]);
 
   useEffect(() => {
-    if (authUser && !savedProfile) {
-      setName(authUser.displayName);
+    if (authenticated && authUser) {
+      setName((prev) => prev || authUser.displayName);
       setAvatar(authUser.avatar);
     }
-  }, [authUser, savedProfile]);
+  }, [authenticated, authUser]);
 
-  const handleInlineLogin = async (e: FormEvent) => {
-    e.preventDefault();
-    setLoginError('');
-    setLoggingIn(true);
-    try {
-      const res = await api.adminLogin(loginUsername, loginPassword);
-      setAuthState(true, res.username, res.role, res.user);
-      setLoginPassword('');
-      setName(res.user.displayName);
-      setAvatar(res.user.avatar);
-      await fetchInvite();
-    } catch (err) {
-      setLoginError(err instanceof Error ? err.message : '登录失败');
-    } finally {
-      setLoggingIn(false);
-    }
-  };
+  const needPasswordInput = Boolean(inviteInfo?.hasPassword && !inviteInfo.isOwner);
+  const allowGuest = inviteInfo?.entryPolicy !== 'registered';
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!inviteInfo?.valid || !inviteInfo.roomId) return;
-    if (!isProfileLocked) {
-      const cleanName = name.trim() || generateRandomNickname();
-      saveProfile({ name: cleanName, avatar });
+    setSubmitError('');
+
+    const cleanName = name.trim();
+    const cleanPassword = roomPassword.trim();
+
+    if (!authenticated && !cleanName) {
+      setSubmitError('请先输入玩家昵称');
+      return;
     }
-    navigate(`/room/${inviteInfo.roomId}?invite=${encodeURIComponent(code)}`);
+    if (needPasswordInput && !cleanPassword) {
+      setSubmitError('请输入房间密码');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await api.verifyInvite(code, {
+        name: authenticated ? undefined : cleanName,
+        roomPassword: needPasswordInput ? cleanPassword : undefined
+      });
+      if (!authenticated && allowGuest) {
+        saveProfile({ name: cleanName, avatar });
+      }
+      navigate(`/room/${inviteInfo.roomId}?invite=${encodeURIComponent(code)}`, {
+        state: {
+          roomPassword: needPasswordInput ? cleanPassword : undefined,
+          joinName: authenticated ? (role === 'admin' ? cleanName || undefined : undefined) : cleanName,
+          joinAvatar: !authenticated && allowGuest ? avatar : undefined
+        }
+      });
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : '校验进房条件失败');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const displayName = isProfileLocked
     ? authUser?.displayName || '聚会玩家'
-    : name.trim() || '聚会玩家';
-  const effectiveAvatar = isProfileLocked ? authUser?.avatar || AVATAR_PRESETS[0] : avatar;
-  const identityLabel = authenticated ? `已登录账号 (${authUser?.displayName})` : '以游客身份入座';
+    : name.trim() || (authenticated ? authUser?.displayName || '聚会玩家' : '待输入昵称');
+  const effectiveAvatar = isProfileLocked
+    ? authUser?.avatar || AVATAR_PRESETS[0]
+    : !authenticated && !allowGuest
+      ? '🛡️'
+      : avatar;
+  const identityLabel = authenticated
+    ? `已登录账号 (${authUser?.displayName})`
+    : allowGuest
+      ? '以游客身份入座'
+      : '匹配已注册玩家入座';
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md fold:max-w-2xl short-landscape:max-w-3xl lg:max-w-3xl flex-col safe-x safe-pt safe-pb short-landscape:pt-2.5 short-landscape:pb-2.5">
@@ -163,88 +182,6 @@ export function JoinPage() {
               如果你之前已经在房间内但误清了浏览器缓存，请联系房主暂时解锁
             </p>
           </div>
-        ) : inviteInfo.requiresLogin ? (
-          <form
-            onSubmit={handleInlineLogin}
-            className="cyber-card-glow mx-auto w-full max-w-md short-landscape:max-w-xl rounded-3xl p-5 xs:p-6 short-landscape:rounded-2xl short-landscape:p-4"
-          >
-            <div className="mb-4 short-landscape:mb-3 flex items-center gap-3">
-              <div
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
-                style={{
-                  borderColor: 'var(--accent-gold)',
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--accent-gold)'
-                }}
-              >
-                <ShieldCheck className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <h1 className="truncate text-lg">{inviteInfo.roomTitle}</h1>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  该房间仅限注册玩家加入，请先登录账号
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3 short-landscape:space-y-2.5">
-              <div className="grid grid-cols-1 gap-3 short-landscape:grid-cols-2 short-landscape:gap-3">
-                <div>
-                  <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
-                    玩家昵称
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    autoComplete="username"
-                    value={loginUsername}
-                    onChange={(e) => setLoginUsername(e.target.value)}
-                    className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
-                    密码
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
-                  />
-                </div>
-              </div>
-
-              {loginError && (
-                <div
-                  className="rounded-xl border px-3 py-2 text-sm"
-                  style={{
-                    borderColor: 'var(--accent-danger)',
-                    color: 'var(--accent-danger)',
-                    background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)'
-                  }}
-                >
-                  {loginError}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={loggingIn}
-                className="mt-1 flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3 short-landscape:py-2.5 text-base transition active:scale-98 disabled:opacity-60"
-                style={{
-                  background: 'var(--accent-primary)',
-                  color: 'var(--text-inverse)'
-                }}
-              >
-                <span>{loggingIn ? '登录校验中...' : '登录并继续进房'}</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </form>
         ) : (
           <form
             onSubmit={handleSubmit}
@@ -264,7 +201,16 @@ export function JoinPage() {
                         style={{ borderColor: 'var(--accent-gold)', color: 'var(--accent-gold)' }}
                       >
                         <ShieldCheck className="h-3 w-3" />
-                        仅注册玩家
+                        不允许游客
+                      </span>
+                    )}
+                    {inviteInfo.hasPassword && (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 normal-case"
+                        style={{ borderColor: 'var(--accent-primary)', color: 'var(--accent-primary)' }}
+                      >
+                        <KeyRound className="h-3 w-3" />
+                        需房间密码
                       </span>
                     )}
                   </div>
@@ -354,83 +300,152 @@ export function JoinPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="mb-4 short-landscape:mb-2.5">
-                      <div
-                        className="mb-2 short-landscape:mb-1.5 text-sm short-landscape:text-xs"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        选择你的头像
+                    {(authenticated || allowGuest) && (
+                      <div className="mb-4 short-landscape:mb-2.5">
+                        <div
+                          className="mb-2 short-landscape:mb-1.5 text-sm short-landscape:text-xs"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          选择你的头像
+                        </div>
+                        <div className="grid grid-cols-4 xs:grid-cols-6 short-landscape:grid-cols-6 gap-2 short-landscape:gap-1.5">
+                          {AVATAR_PRESETS.map((item) => {
+                            const selected = avatar === item;
+                            return (
+                              <button
+                                key={item}
+                                type="button"
+                                onClick={() => setAvatar(item)}
+                                aria-pressed={selected}
+                                className="flex h-11 sm:h-12 short-landscape:h-10 items-center justify-center rounded-xl border text-xl short-landscape:text-lg transition active:scale-95"
+                                style={{
+                                  borderColor: selected
+                                    ? 'var(--accent-primary)'
+                                    : 'var(--border-subtle)',
+                                  background: selected
+                                    ? 'color-mix(in srgb, var(--accent-primary) 15%, var(--bg-elevated))'
+                                    : 'var(--bg-elevated)'
+                                }}
+                              >
+                                {item}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                      <div className="grid grid-cols-4 xs:grid-cols-6 short-landscape:grid-cols-6 gap-2 short-landscape:gap-1.5">
-                        {AVATAR_PRESETS.map((item) => {
-                          const selected = avatar === item;
-                          return (
-                            <button
-                              key={item}
-                              type="button"
-                              onClick={() => setAvatar(item)}
-                              aria-pressed={selected}
-                              className="flex h-11 sm:h-12 short-landscape:h-10 items-center justify-center rounded-xl border text-xl short-landscape:text-lg transition active:scale-95"
-                              style={{
-                                borderColor: selected
-                                  ? 'var(--accent-primary)'
-                                  : 'var(--border-subtle)',
-                                background: selected
-                                  ? 'color-mix(in srgb, var(--accent-primary) 15%, var(--bg-elevated))'
-                                  : 'var(--bg-elevated)'
-                              }}
-                            >
-                              {item}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    )}
 
-                    <div className="mb-5 short-landscape:mb-3">
+                    {!authenticated && !allowGuest && (
+                      <div
+                        className="mb-4 short-landscape:mb-2.5 rounded-2xl border p-3.5 text-xs leading-relaxed"
+                        style={{
+                          borderColor: 'var(--accent-gold)',
+                          background: 'color-mix(in srgb, var(--accent-gold) 8%, var(--bg-elevated))',
+                          color: 'var(--text-primary)'
+                        }}
+                      >
+                        该房间不允许游客加入，请输入你在系统中已注册的玩家昵称，匹配成功后将使用你的注册身份与头像入座
+                      </div>
+                    )}
+
+                    <div className="mb-4 short-landscape:mb-3">
                       <label
+                        htmlFor="join-nickname-input"
                         className="mb-1.5 short-landscape:mb-1 block text-sm short-landscape:text-xs"
                         style={{ color: 'var(--text-muted)' }}
                       >
-                        聚会昵称
+                        玩家昵称
                       </label>
                       <div className="flex gap-2">
                         <input
+                          id="join-nickname-input"
                           type="text"
                           required
-                          maxLength={16}
+                          maxLength={20}
                           value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
-                          placeholder="输入大家认识你的名字"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setName(generateRandomNickname())}
-                          title="随机昵称"
-                          aria-label="随机生成昵称"
-                          className="flex min-h-11 min-w-11 short-landscape:min-h-10 short-landscape:min-w-10 shrink-0 items-center justify-center rounded-xl border px-3 transition active:scale-95"
-                          style={{
-                            borderColor: 'var(--border-subtle)',
-                            background: 'var(--bg-elevated)'
+                          onChange={(e) => {
+                            setName(e.target.value);
+                            if (submitError) setSubmitError('');
                           }}
-                        >
-                          <Dices className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
-                        </button>
+                          className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
+                          placeholder={
+                            !authenticated && !allowGuest
+                              ? '请输入已注册的玩家昵称'
+                              : '请先输入玩家昵称'
+                          }
+                        />
+                        {allowGuest && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setName(generateRandomNickname());
+                              if (submitError) setSubmitError('');
+                            }}
+                            title="随机昵称"
+                            aria-label="随机生成昵称"
+                            className="flex min-h-11 min-w-11 short-landscape:min-h-10 short-landscape:min-w-10 shrink-0 items-center justify-center rounded-xl border px-3 transition active:scale-95"
+                            style={{
+                              borderColor: 'var(--border-subtle)',
+                              background: 'var(--bg-elevated)'
+                            }}
+                          >
+                            <Dices className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </>
                 )}
 
+                {needPasswordInput && (
+                  <div className="mb-4 short-landscape:mb-3">
+                    <label
+                      htmlFor="join-room-password-input"
+                      className="mb-1.5 short-landscape:mb-1 block text-sm short-landscape:text-xs"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      房间密码
+                    </label>
+                    <input
+                      id="join-room-password-input"
+                      type="text"
+                      required
+                      autoComplete="off"
+                      maxLength={20}
+                      value={roomPassword}
+                      onChange={(e) => {
+                        setRoomPassword(e.target.value);
+                        if (submitError) setSubmitError('');
+                      }}
+                      className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2.5 short-landscape:py-2 font-mono text-sm tracking-wider"
+                      placeholder="请输入房主设置的房间密码"
+                    />
+                  </div>
+                )}
+
+                {submitError && (
+                  <div
+                    className="mb-4 rounded-xl border px-3 py-2 text-sm"
+                    style={{
+                      borderColor: 'var(--accent-danger)',
+                      color: 'var(--accent-danger)',
+                      background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)'
+                    }}
+                  >
+                    {submitError}
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  className="flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3.5 short-landscape:py-2.5 text-base transition active:scale-98"
+                  disabled={submitting}
+                  className="flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3.5 short-landscape:py-2.5 text-base transition active:scale-98 disabled:opacity-60"
                   style={{
                     background: 'var(--accent-primary)',
                     color: 'var(--text-inverse)'
                   }}
                 >
-                  <span>进入房间</span>
+                  <span>{submitting ? '校验中...' : '进入房间'}</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>

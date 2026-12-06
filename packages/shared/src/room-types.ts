@@ -40,6 +40,8 @@ export interface RoomPublicSnapshot<TClientGameState = unknown> {
   title: string;
   phase: RoomPhase;
   locked: boolean;
+  hasPassword: boolean;
+  roomPassword?: string | null;
   entryPolicy: RoomEntryPolicy;
   ownerUserId: string;
   ownerName: string;
@@ -62,6 +64,8 @@ export interface InviteCheckResponse {
   ownerName?: string;
   entryPolicy?: RoomEntryPolicy;
   requiresLogin?: boolean;
+  hasPassword?: boolean;
+  isOwner?: boolean;
   gameId?: GameId;
   gameName?: string;
   playerCount?: number;
@@ -75,6 +79,7 @@ export interface AdminRoomSummary {
   ownerUserId: string;
   ownerName: string;
   entryPolicy: RoomEntryPolicy;
+  hasPassword: boolean;
   gameId: GameId;
   gameName: string;
   phase: RoomPhase;
@@ -136,4 +141,8 @@ export function generateRandomNickname(): string {
 
 export function pickRandomAvatar(): string {
   return AVATAR_PRESETS[Math.floor(Math.random() * AVATAR_PRESETS.length)] ?? '🦊';
+}
+
+export function generateRoomPassword(): string {
+  return String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
 }

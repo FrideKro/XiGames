@@ -1,4 +1,4 @@
-import type { RoomEntryPolicy } from '@xigames/shared';
+import { generateRoomPassword, type RoomEntryPolicy } from '@xigames/shared';
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,6 +6,8 @@ import {
   Check,
   ChevronRight,
   Clock,
+  Dices,
+  KeyRound,
   RefreshCw,
   Sparkles,
   Users
@@ -33,6 +35,8 @@ export function CreateRoomConfigPage() {
 
   const [entryPolicy, setEntryPolicy] = useState<RoomEntryPolicy>('guest');
   const allowGuest = entryPolicy === 'guest';
+  const [passwordEnabled, setPasswordEnabled] = useState(false);
+  const [roomPassword, setRoomPassword] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
 
@@ -60,13 +64,25 @@ export function CreateRoomConfigPage() {
   const handleCreateRoom = async (e: FormEvent) => {
     e.preventDefault();
     setCreateError('');
+    const cleanPassword = roomPassword.trim();
+    if (passwordEnabled) {
+      if (!cleanPassword) {
+        setCreateError('请输入房间密码，或点击随机生成 6 位数字密码');
+        return;
+      }
+      if (/\s/.test(cleanPassword)) {
+        setCreateError('房间密码不能包含空格');
+        return;
+      }
+    }
     setCreating(true);
     try {
       const res = await api.createRoom({
         title: roomTitle.trim() || undefined,
         gameId: currentGameId,
         config: gameConfig,
-        entryPolicy
+        entryPolicy,
+        password: passwordEnabled ? cleanPassword : null
       });
       recordRecentGameId(currentGameId);
       clearDraft(currentGameId);
@@ -278,6 +294,84 @@ export function CreateRoomConfigPage() {
                 }}
               />
             </button>
+          </div>
+
+          <div
+            className="space-y-3 rounded-2xl border px-4 py-3 short-landscape:py-2.5"
+            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <KeyRound
+                    className="h-4 w-4 shrink-0"
+                    style={{
+                      color: passwordEnabled ? 'var(--accent-primary)' : 'var(--text-muted)'
+                    }}
+                  />
+                  <span className="text-sm">房间密码</span>
+                </div>
+                <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {passwordEnabled
+                    ? '开启后新玩家进入房间需输入此密码（房主本人免输）'
+                    : '默认关闭，好友凭邀请链接即可直接进房'}
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={passwordEnabled}
+                aria-label="房间密码"
+                onClick={() => {
+                  const next = !passwordEnabled;
+                  setPasswordEnabled(next);
+                  if (next && !roomPassword.trim()) {
+                    setRoomPassword(generateRoomPassword());
+                  }
+                }}
+                className="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition"
+                style={{
+                  borderColor: passwordEnabled ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  background: passwordEnabled ? 'var(--accent-primary)' : 'var(--bg-input)'
+                }}
+              >
+                <span
+                  className="inline-block h-5 w-5 rounded-full transition-transform"
+                  style={{
+                    background: passwordEnabled ? 'var(--text-inverse)' : 'var(--text-primary)',
+                    transform: passwordEnabled ? 'translateX(20px)' : 'translateX(0)'
+                  }}
+                />
+              </button>
+            </div>
+
+            {passwordEnabled && (
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  maxLength={20}
+                  autoComplete="off"
+                  value={roomPassword}
+                  onChange={(e) => setRoomPassword(e.target.value)}
+                  placeholder="输入 1~20 位房间密码"
+                  aria-label="房间密码内容"
+                  className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2 short-landscape:py-1.5 font-mono text-sm tracking-wider"
+                />
+                <button
+                  type="button"
+                  onClick={() => setRoomPassword(generateRoomPassword())}
+                  className="inline-flex min-h-11 short-landscape:min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs transition active:scale-95"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    background: 'var(--bg-surface)',
+                    color: 'var(--accent-primary)'
+                  }}
+                >
+                  <Dices className="h-4 w-4" />
+                  <span>随机 6 位</span>
+                </button>
+              </div>
+            )}
           </div>
 
           <div>
