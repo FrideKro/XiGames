@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router';
 import { StealthLoginView } from './components/StealthLoginView';
+import { registerServiceWorker, unregisterServiceWorker } from './lib/pwa';
 import { HomePage } from './pages/HomePage';
 import { useSiteStore } from './stores/siteStore';
 
@@ -51,9 +52,10 @@ function SiteHeadSync() {
       document.title = '';
       document
         .querySelectorAll(
-          'link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"], link[rel="manifest"], meta[name="apple-mobile-web-app-title"]'
+          'link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"], link[rel="manifest"], meta[name="apple-mobile-web-app-title"], meta[name="apple-mobile-web-app-capable"], meta[name="mobile-web-app-capable"], meta[name="apple-mobile-web-app-status-bar-style"]'
         )
         .forEach((el) => el.remove());
+      unregisterServiceWorker();
       return;
     }
 
@@ -64,6 +66,13 @@ function SiteHeadSync() {
       iconLink.type = 'image/svg+xml';
       iconLink.href = '/favicon.svg';
       document.head.appendChild(iconLink);
+    }
+    if (!document.querySelector('link[rel="apple-touch-icon"]')) {
+      const appleIconLink = document.createElement('link');
+      appleIconLink.rel = 'apple-touch-icon';
+      appleIconLink.sizes = '180x180';
+      appleIconLink.href = '/apple-touch-icon.png';
+      document.head.appendChild(appleIconLink);
     }
     if (!document.querySelector('link[rel="manifest"]')) {
       const manifestLink = document.createElement('link');
@@ -77,6 +86,7 @@ function SiteHeadSync() {
       appTitleMeta.content = '嘻游宝盒';
       document.head.appendChild(appTitleMeta);
     }
+    registerServiceWorker();
   }, [authenticated, hideSite, initialized]);
 
   return null;

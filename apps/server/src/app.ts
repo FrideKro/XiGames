@@ -347,7 +347,10 @@ function buildStealthIndexHtml(rawHtml: string): string {
       /<link\b[^>]*\brel=["'](?:icon|shortcut icon|apple-touch-icon|manifest)["'][^>]*>\s*/gi,
       ''
     )
-    .replace(/<meta\b[^>]*\bname=["']apple-mobile-web-app-title["'][^>]*>\s*/gi, '')
+    .replace(
+      /<meta\b[^>]*\bname=["'](?:apple-mobile-web-app-title|apple-mobile-web-app-capable|mobile-web-app-capable|apple-mobile-web-app-status-bar-style)["'][^>]*>\s*/gi,
+      ''
+    )
     .replace(/<title>[\s\S]*?<\/title>/i, '<title></title>');
 
   if (!/<meta\b[^>]*\bname=["']robots["'][^>]*>/i.test(html)) {
@@ -2851,7 +2854,8 @@ export async function createApp(options?: {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         } else if (
           normalizedPath.endsWith('/index.html') ||
-          normalizedPath.endsWith('/manifest.webmanifest')
+          normalizedPath.endsWith('/manifest.webmanifest') ||
+          normalizedPath.endsWith('/sw.js')
         ) {
           res.setHeader('Cache-Control', 'no-cache');
         }
@@ -2861,29 +2865,26 @@ export async function createApp(options?: {
     fastify.get('/', (req, reply) => sendIndexHtml(req, reply));
     fastify.get('/index.html', (req, reply) => sendIndexHtml(req, reply));
 
-    fastify.get('/manifest.webmanifest', (req, reply) => {
-      const hidden = siteSettingsRepo.isSiteHidden();
-      const isAdmin = hidden ? auth.verifyRequest(req).valid : false;
-      appendVaryHeader(reply, 'Cookie');
-      if (hidden && !isAdmin) {
-        reply.header('Cache-Control', 'no-store');
-        return reply.code(404).send({ ok: false, error: 'Not Found' });
-      }
-      reply.header('Cache-Control', 'no-cache');
-      return reply.sendFile('manifest.webmanifest');
-    });
+    const registerStealthGuardedStatic = (routePath: string, fileName: string) => {
+      fastify.get(routePath, (req, reply) => {
+        const hidden = siteSettingsRepo.isSiteHidden();
+        const isAdmin = hidden ? auth.verifyRequest(req).valid : false;
+        appendVaryHeader(reply, 'Cookie');
+        if (hidden && !isAdmin) {
+          reply.header('Cache-Control', 'no-store');
+          return reply.code(404).send({ ok: false, error: 'Not Found' });
+        }
+        reply.header('Cache-Control', 'no-cache');
+        return reply.sendFile(fileName);
+      });
+    };
 
-    fastify.get('/favicon.svg', (req, reply) => {
-      const hidden = siteSettingsRepo.isSiteHidden();
-      const isAdmin = hidden ? auth.verifyRequest(req).valid : false;
-      appendVaryHeader(reply, 'Cookie');
-      if (hidden && !isAdmin) {
-        reply.header('Cache-Control', 'no-store');
-        return reply.code(404).send({ ok: false, error: 'Not Found' });
-      }
-      reply.header('Cache-Control', 'no-cache');
-      return reply.sendFile('favicon.svg');
-    });
+    registerStealthGuardedStatic('/manifest.webmanifest', 'manifest.webmanifest');
+    registerStealthGuardedStatic('/sw.js', 'sw.js');
+    registerStealthGuardedStatic('/favicon.svg', 'favicon.svg');
+    registerStealthGuardedStatic('/apple-touch-icon.png', 'apple-touch-icon.png');
+    registerStealthGuardedStatic('/pwa-192x192.png', 'pwa-192x192.png');
+    registerStealthGuardedStatic('/pwa-512x512.png', 'pwa-512x512.png');
 
     fastify.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/') || req.url.startsWith('/socket.io/')) {

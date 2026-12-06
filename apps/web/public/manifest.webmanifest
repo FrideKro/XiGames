@@ -1,9 +1,12 @@
 {
+  "id": "/",
   "name": "嘻游宝盒 · XiGames",
   "short_name": "嘻游宝盒",
   "description": "扫码开盒，好友开局 — 面向多人线下聚会场景的扫码即玩 Web 桌游宝盒",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#090d16",
   "theme_color": "#090d16",
   "icons": [
@@ -11,6 +14,18 @@
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
     }
   ]
