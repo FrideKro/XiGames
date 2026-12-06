@@ -1,11 +1,11 @@
-import { Lock, PlusCircle, RefreshCw, ShieldCheck, Sparkles, Trash2, Users } from 'lucide-react';
+import { Lock, PlusCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAdminContext } from './AdminLayout';
 
 export function AdminRoomsPage() {
   const navigate = useNavigate();
-  const { user, role, rooms, roomScope, setRoomScope, stats, dataLoaded, refreshData, deleteRoom } =
+  const { user, role, rooms, roomScope, setRoomScope, dataLoaded, refreshData, deleteRoom } =
     useAdminContext();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -23,36 +23,6 @@ export function AdminRoomsPage() {
 
   return (
     <div className="space-y-5 short-landscape:space-y-3">
-      {stats && (
-        <section className="cyber-card flex flex-col gap-2 fold:flex-row short-landscape:flex-row fold:items-center short-landscape:items-center fold:justify-between short-landscape:justify-between rounded-2xl px-4 py-3 short-landscape:py-2.5 text-sm short-landscape:text-xs">
-          <div className="flex items-center gap-2">
-            <Sparkles
-              className="h-4 w-4 shrink-0"
-              style={{ color: stats.ai.configured ? 'var(--accent-gold)' : 'var(--text-muted)' }}
-            />
-            <span style={{ color: 'var(--text-muted)' }}>
-              AI 服务：
-              <span className="ml-1 break-all" style={{ color: 'var(--text-primary)' }}>
-                {stats.ai.configured
-                  ? `已连接 (${stats.ai.model})`
-                  : '未配置 Key（自动使用内置词库）'}
-              </span>
-            </span>
-          </div>
-          <div style={{ color: 'var(--text-muted)' }}>
-            题库沉淀：卧底{' '}
-            <span style={{ color: 'var(--text-primary)' }}>{stats.wordPairs.total}</span> · 海龟汤{' '}
-            <span style={{ color: 'var(--text-primary)' }}>{stats.turtleSoups.total}</span> · 瞎掰王{' '}
-            <span style={{ color: 'var(--text-primary)' }}>{stats.bluffQuestions.total}</span> ·
-            真心话{' '}
-            <span style={{ color: 'var(--text-primary)' }}>{stats.truthOrDarePrompts.total}</span> ·
-            禁忌词 <span style={{ color: 'var(--text-primary)' }}>{stats.tabooCards.total}</span> ·
-            行动代号{' '}
-            <span style={{ color: 'var(--text-primary)' }}>{stats.codenamesWords.total}</span>
-          </div>
-        </section>
-      )}
-
       <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
         <div className="mb-4 short-landscape:mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>

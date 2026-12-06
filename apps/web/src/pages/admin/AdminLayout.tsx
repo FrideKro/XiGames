@@ -23,7 +23,7 @@ import {
 } from 'react-router';
 import { StealthLoginView } from '../../components/StealthLoginView';
 import { ThemeSwitcher } from '../../components/ThemeSwitcher';
-import { type AdminStatsResponse, api, type GameCatalogItem } from '../../lib/api';
+import { api, type GameCatalogItem } from '../../lib/api';
 import { useSiteStore } from '../../stores/siteStore';
 
 export interface AdminOutletContext {
@@ -33,7 +33,6 @@ export interface AdminOutletContext {
   rooms: AdminRoomSummary[];
   roomScope: 'mine' | 'all';
   setRoomScope: (scope: 'mine' | 'all') => void;
-  stats: AdminStatsResponse | null;
   loadingData: boolean;
   dataLoaded: boolean;
   refreshData: (overrideScope?: 'mine' | 'all') => Promise<void>;
@@ -86,7 +85,6 @@ export function AdminLayout() {
   const [games, setGames] = useState<GameCatalogItem[]>([]);
   const [rooms, setRooms] = useState<AdminRoomSummary[]>([]);
   const [roomScope, setRoomScopeState] = useState<'mine' | 'all'>('mine');
-  const [stats, setStats] = useState<AdminStatsResponse | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -106,14 +104,12 @@ export function AdminLayout() {
         overrideRole !== undefined ? overrideRole : useSiteStore.getState().role;
       const targetScope = effectiveRole === 'admin' ? (overrideScope ?? roomScope) : 'mine';
       try {
-        const [gamesRes, roomsRes, statsRes] = await Promise.all([
+        const [gamesRes, roomsRes] = await Promise.all([
           api.getGames(),
-          api.listAdminRooms(targetScope),
-          effectiveRole === 'admin' ? api.getAdminStats() : Promise.resolve(null)
+          api.listAdminRooms(targetScope)
         ]);
         setGames(gamesRes.games);
         setRooms(roomsRes.rooms);
-        setStats(statsRes);
         loadedOnceRef.current = true;
         setDataLoaded(true);
       } finally {
@@ -181,7 +177,6 @@ export function AdminLayout() {
     await api.adminLogout();
     setAuthState(false, null, null, null);
     setRooms([]);
-    setStats(null);
     setRoomScopeState('mine');
     loadedOnceRef.current = false;
     setDataLoaded(false);
@@ -226,7 +221,6 @@ export function AdminLayout() {
       rooms,
       roomScope,
       setRoomScope,
-      stats,
       loadingData,
       dataLoaded,
       refreshData,
@@ -252,7 +246,6 @@ export function AdminLayout() {
       setConfigDraft,
       setRoomScope,
       setTitleDraft,
-      stats,
       titleDrafts
     ]
   );
@@ -271,7 +264,7 @@ export function AdminLayout() {
     ];
     if (role === 'admin') {
       items.push({ to: '/admin/users', label: '用户管理', icon: Users });
-      items.push({ to: '/admin/settings', label: '站点设置', icon: Settings });
+      items.push({ to: '/admin/settings', label: '系统设置', icon: Settings });
     }
     return items;
   }, [role, rooms.length]);
@@ -537,7 +530,7 @@ export function AdminLayout() {
                   })}
                 >
                   <Settings className="h-4 w-4 shrink-0" />
-                  <span>站点设置</span>
+                  <span>系统设置</span>
                 </NavLink>
               </div>
             )}
