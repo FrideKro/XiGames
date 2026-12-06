@@ -25,7 +25,7 @@ const rawEnvSchema = z.object({
   DATABASE_PATH: z.string().trim().min(1).default('./data/xigames.sqlite'),
   AI_BASE_URL: z.string().trim().default('https://api.deepseek.com/v1'),
   AI_API_KEY: z.string().trim().default(''),
-  AI_MODEL: z.string().trim().default('deepseek-chat'),
+  AI_MODEL: z.string().trim().default('deepseek-flash'),
   AI_DISABLE_THINKING: z
     .string()
     .trim()
@@ -40,8 +40,8 @@ const rawEnvSchema = z.object({
 
 export type TrustProxyConfig = boolean | number | string | string[];
 
+const DEFAULT_ADMIN_PASSWORD = 'admin@Password';
 const PLACEHOLDER_PASSWORDS = new Set(['change-me-please', 'admin123']);
-const PLACEHOLDER_SESSION_SECRET = 'replace-with-a-long-random-secret';
 
 export function parseTrustProxy(
   raw: string | undefined,
@@ -81,7 +81,7 @@ export interface ServerEnv {
   trustProxy: TrustProxyConfig;
   adminUsername: string;
   adminPassword: string;
-  adminPasswordIsDefaultDev: boolean;
+  adminPasswordIsDefault: boolean;
   adminSessionSecret: string;
   adminSessionSecretIsEphemeral: boolean;
   databasePath: string;
@@ -110,14 +110,11 @@ export function loadServerEnv(overrides: Record<string, string | undefined> = {}
 
   const trimmedPassword = parsed.ADMIN_PASSWORD?.trim() ?? '';
   let adminPassword = trimmedPassword;
-  let adminPasswordIsDefaultDev = false;
+  let adminPasswordIsDefault = false;
 
   if (!adminPassword) {
-    if (parsed.NODE_ENV === 'production') {
-      throw new Error('生产环境必须配置环境变量 ADMIN_PASSWORD，禁止以空密码或默认密码启动。');
-    }
-    adminPassword = 'admin123';
-    adminPasswordIsDefaultDev = true;
+    adminPassword = DEFAULT_ADMIN_PASSWORD;
+    adminPasswordIsDefault = true;
   } else if (
     parsed.NODE_ENV === 'production' &&
     (PLACEHOLDER_PASSWORDS.has(adminPassword) || adminPassword.length < 8)
@@ -126,9 +123,7 @@ export function loadServerEnv(overrides: Record<string, string | undefined> = {}
   }
 
   const trimmedSecret = parsed.ADMIN_SESSION_SECRET?.trim() ?? '';
-  const isPlaceholderSecret = trimmedSecret === PLACEHOLDER_SESSION_SECRET;
-  const hasValidSecret =
-    trimmedSecret.length >= 16 && !(parsed.NODE_ENV === 'production' && isPlaceholderSecret);
+  const hasValidSecret = trimmedSecret.length >= 16;
   const adminSessionSecretIsEphemeral = !hasValidSecret;
   const adminSessionSecret = hasValidSecret ? trimmedSecret : randomBytes(32).toString('hex');
 
@@ -140,7 +135,7 @@ export function loadServerEnv(overrides: Record<string, string | undefined> = {}
     trustProxy: parseTrustProxy(parsed.TRUST_PROXY, parsed.NODE_ENV),
     adminUsername: parsed.ADMIN_USERNAME,
     adminPassword,
-    adminPasswordIsDefaultDev,
+    adminPasswordIsDefault,
     adminSessionSecret,
     adminSessionSecretIsEphemeral,
     databasePath: parsed.DATABASE_PATH,

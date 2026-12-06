@@ -29,7 +29,7 @@ cp .env.example .env
 pnpm dev
 ```
 
-访问 `http://localhost:5173/admin` 使用 `.env` 中配置的 `ADMIN_USERNAME`（默认 `admin`）与 `ADMIN_PASSWORD`（未配置时开发环境默认 `admin123`）登录并创建房间
+访问 `http://localhost:5173/admin` 使用 `.env` 中配置的唯一管理员 `ADMIN_USERNAME`（默认 `admin`）与初始密码 `ADMIN_PASSWORD`（未配置时默认 `admin@Password`，登录后可在个人资料页修改）登录并创建房间
 
 ## 生产部署（Docker）
 

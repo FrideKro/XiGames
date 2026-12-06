@@ -9,7 +9,7 @@
 #
 # 镜像：ghcr.io/<owner>/<repo>:<tag>（CI 在 v* tag 时构建推送）
 #
-# 行为：把 scripts/deploy-prod.sh 与 docker-compose.yml 分发到生产机
+# 行为：把 scripts/deploy-prod.sh 与 docker-compose.yaml 分发到生产机
 #       （默认 /opt/xigames）覆盖，校验 compose 后执行部署
 #       （登录 GHCR → 拉镜像 → 重启 → 健康检查 → 失败自动回滚）
 #
@@ -122,12 +122,12 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | ssh $SSH_ARGS -p "${PROD_SSH_PORT:-22}" \
             "${PROD_SSH_USER:-root}@${PROD_HOST}" \
             "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
-      - name: 分发部署脚本与 docker-compose.yml
+      - name: 分发部署脚本与 docker-compose.yaml
         run: |
           # shellcheck disable=SC2086
           scp $SSH_ARGS -P "${PROD_SSH_PORT:-22}" \
             scripts/deploy-prod.sh \
-            docker-compose.yml \
+            docker-compose.yaml \
             "${PROD_SSH_USER:-root}@${PROD_HOST}:${PROD_COMPOSE_DIR:-/opt/xigames}/"
       - name: 校验 compose 并执行部署
         run: |

@@ -19,13 +19,13 @@ cp .env.example .env
 | `NODE_ENV` | `production` | 生产环境固定为 `production`（Docker Compose 已内置） |
 | `PUBLIC_ORIGIN` | `https://games.example.com` | **生产建议强配**，用于校验跨域 Origin 白名单并准确生成邀请短链与二维码；生产环境管理员 Cookie 默认开启 `Secure`（仅当显式配置 `http://` 时关闭） |
 | `TRUST_PROXY` | `1`（或网关内网 IP / CIDR） | 反向代理信任策略：`production` 默认 `1`（仅信最外层 1 跳代理，防伪造 `X-Forwarded-For`）；支持 `loopback`、`linklocal`、`uniquelocal`、内网 IP 或 CIDR（逗号分隔）。**若无反向代理直连公网，必须显式设置 `TRUST_PROXY=false`** |
-| `ADMIN_USERNAME` | `admin` | 管理员账号，默认 `admin` |
-| `ADMIN_PASSWORD` | `StrongPass!2026` | **生产环境必填**（长度 ≥ 8 且禁止示例占位密码），未设置或强度不足将拒绝启动 |
-| `ADMIN_SESSION_SECRET` | 32 位以上随机字符串 | 长度 ≥ 16（推荐 `openssl rand -hex 32`）；未设置、不足 16 位或使用示例占位符时每次重启将随机生成，导致已登录 Cookie 失效 |
+| `ADMIN_USERNAME` | `admin` | 全站唯一管理员账号，默认 `admin` |
+| `ADMIN_PASSWORD` | `admin@Password` | 可选，仅作初始密码写入（未设置时默认 `admin@Password`），后续可在页面修改 |
+| `ADMIN_SESSION_SECRET` | 32 位以上随机字符串 | 可选（推荐 `openssl rand -hex 32`）；未设置或不足 16 位时每次重启将随机生成临时密钥，导致已登录 Cookie 失效 |
 | `DATABASE_PATH` | `/app/data/xigames.sqlite` | SQLite 持久化路径（Docker Compose 已内置 `/app/data/xigames.sqlite`） |
 | `AI_BASE_URL` | `https://api.deepseek.com/v1` | OpenAI 兼容接口地址 |
 | `AI_API_KEY` | `sk-xxxx` | 服务端统一 AI Key（留空则自动全部走本地精选词库/题库） |
-| `AI_MODEL` | `deepseek-chat` | 使用的模型名称 |
+| `AI_MODEL` | `deepseek-flash` | 使用的模型名称 |
 | `AI_DISABLE_THINKING` | `false` | 设为 `true` 时请求体附带 `thinking: { type: "disabled" }`，用于关闭部分推理模型默认思考输出（严格 OpenAI 上游保持 `false`） |
 | `AI_TIMEOUT_MS` | `15000` | 单次 AI 请求超时时间（毫秒，范围 `1000`–`120000`，默认 `15000`） |
 
@@ -44,7 +44,7 @@ docker compose up -d --build
 
 默认仅监听 `127.0.0.1:3000`（推荐由宿主机 Nginx / Caddy 终结 HTTPS 后转发）。
 
-> **容器最小权限与隔离说明**：`Dockerfile` 运行阶段仅安装 `@xigames/server...` 生产依赖，并以非特权用户 `node` 运行；`/app` 代码与静态产物目录对运行用户保持只读，仅 `/app/data` 数据卷目录归属 `node` 可写。`docker-compose.yml` 默认启用 `cap_drop: ALL`、`no-new-privileges:true`、`pids_limit: 256` 与 `mem_limit: 512m`。
+> **容器最小权限与隔离说明**：`Dockerfile` 运行阶段仅安装 `@xigames/server...` 生产依赖，并以非特权用户 `node` 运行；`/app` 代码与静态产物目录对运行用户保持只读，仅 `/app/data` 数据卷目录归属 `node` 可写。`docker-compose.yaml` 默认启用 `cap_drop: ALL`、`no-new-privileges:true`、`pids_limit: 256` 与 `mem_limit: 512m`。
 
 ### 查看日志与健康状态
 
@@ -72,7 +72,7 @@ docker compose stop xigames && cp ./data/xigames.sqlite ./data/xigames.sqlite.ba
 除源码构建外，推送 `v*` tag 后 GitHub Actions 会构建并推送镜像至 `ghcr.io/<owner>/<repo>`，可通过 [`scripts/deploy-prod.sh`](../scripts/deploy-prod.sh) 或手动触发工作流 [`.github/workflows/deploy.yaml`](../.github/workflows/deploy.yaml) 执行安全上线：
 
 - **自动健康检查与失败回滚**：升级前记录旧容器的不可变镜像 ID；`docker compose up -d xigames` 或健康检查失败时，自动打 `rollback-<时间戳>` 标签回滚至旧镜像，部署成功后仅保留最近 3 个回滚镜像
-- **前置检查**：脚本会前置校验 `.env` 中存在非空的 `ADMIN_PASSWORD` 与 `ADMIN_SESSION_SECRET`，避免容器启动后才报错
+- **前置检查**：脚本会前置校验 `.env` 文件存在与 `docker compose config -q` 语法有效
 - **手动触发 `Deploy Prod` 所需仓库 Secrets**：
   - `PROD_HOST`、`PROD_SSH_PRIVATE_KEY`、`PROD_SSH_HOST_KEY`（必填，严格校验主机指纹）
   - `PROD_SSH_USER`（可选，默认 `root`）、`PROD_SSH_PORT`（可选，默认 `22`）、`PROD_COMPOSE_DIR`（可选，默认 `/opt/xigames`）
@@ -140,7 +140,7 @@ games.example.com {
 ## 4. 上线前自检清单
 
 1. 访问 `https://你的域名/` 确认页面显示欢迎引导（不暴露任何房间列表）
-2. 访问 `https://你的域名/admin` 使用 `.env` 中的 `ADMIN_USERNAME` 与 `ADMIN_PASSWORD` 登录，进入「系统设置」确认「AI 服务」状态与「沉淀词库」计数
+2. 访问 `https://你的域名/admin` 使用 `.env` 中的唯一管理员 `ADMIN_USERNAME` 与初始密码 `ADMIN_PASSWORD` 登录（首次登录后可在「个人资料」页修改密码），进入「系统设置」确认「AI 服务」状态与「沉淀词库」计数
 3. 创建一个《谁是卧底》房间，使用手机微信扫二维码进房：
    - 测试长按词卡防窥
    - 切出微信聊天 10 秒后切回页面，确认自动重连且原座位保留

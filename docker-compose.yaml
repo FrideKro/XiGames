@@ -1,6 +1,6 @@
 services:
   xigames:
-    image: ${IMAGE_NAME:-localhost/xigames}:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-ghcr.io/fridekro/xigames}:${IMAGE_TAG:-latest}
     build: .
     container_name: xigames
     restart: unless-stopped

@@ -20,23 +20,13 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
-if [ ! -f docker-compose.yml ] && [ -f ../docker-compose.yml ]; then
+if [ ! -f docker-compose.yaml ] && [ -f ../docker-compose.yaml ]; then
   cd ..
 fi
 
 if [ ! -f .env ]; then
   echo "!!! 未找到 .env（$PWD/.env）"
   echo "    请先参考 .env.example 与 docs/deployment.md 准备生产配置"
-  exit 1
-fi
-
-# 生产模式强制校验 ADMIN_PASSWORD 与 ADMIN_SESSION_SECRET，避免启动即崩溃
-if ! grep -qE '^ADMIN_PASSWORD=.+' .env; then
-  echo "!!! .env 缺少非空的 ADMIN_PASSWORD，请补全后再部署"
-  exit 1
-fi
-if ! grep -qE '^ADMIN_SESSION_SECRET=.+' .env; then
-  echo "!!! .env 缺少非空的 ADMIN_SESSION_SECRET，请补全后再部署"
   exit 1
 fi
 
@@ -47,7 +37,7 @@ env_value() {
   sed -n "s/^$1=//p" .env | tail -1
 }
 export IMAGE_NAME="${IMAGE_NAME:-$(env_value IMAGE_NAME)}"
-IMAGE_NAME="${IMAGE_NAME:-localhost/xigames}"
+IMAGE_NAME="${IMAGE_NAME:-ghcr.io/fridekro/xigames}"
 export IMAGE_TAG="${IMAGE_TAG:-$(env_value IMAGE_TAG)}"
 IMAGE_TAG="${IMAGE_TAG:-latest}"
 

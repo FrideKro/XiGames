@@ -35,12 +35,12 @@ pnpm build                            # 按 shared → games → server → web 
 
 - 运行配置仅存于本地未入库 `.env`，变量定义见 [.env.example](.env.example)；严禁将真实密钥、密码或 `.env` 内容写入代码、测试或文档
 - 关键变量：`ADMIN_USERNAME`、`ADMIN_PASSWORD`、`ADMIN_SESSION_SECRET`、`DATABASE_PATH`、`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`、`PUBLIC_ORIGIN`
-- 非生产环境未配置 `ADMIN_PASSWORD` 时由 `apps/server/src/config/env.ts` 自动回退临时开发口令；`NODE_ENV=production` 强制必填
+- 未配置 `ADMIN_PASSWORD` 时由 `apps/server/src/config/env.ts` 自动回退默认初始密码 `admin@Password`（可在页面个人资料修改）
 
 ## 禁止（未经明确要求）
 
 - 改动 SQLite 表结构、`packages/shared` 公共协议结构或 Socket 事件名
-- 升级核心依赖、修改 `Dockerfile` / `docker-compose.yml` / `pnpm-workspace.yaml`
+- 升级核心依赖、修改 `Dockerfile` / `docker-compose.yaml` / `pnpm-workspace.yaml`
 - 改动顶层目录结构、重命名公共包名或破坏向后兼容的路由
 - 删除已有游戏玩法、重写稳定模块或引入未使用的依赖
 
