@@ -374,12 +374,6 @@ export class AdminAuthService {
     }
 
     const trimmed = username.trim();
-    if (this.verifyCredentials(trimmed, password)) {
-      const root = this.userRepo.ensureRootAdmin(this.env.adminUsername, this.env.adminPassword);
-      this.userRepo.touchLastLogin(root.id);
-      return { ok: true, user: this.userRepo.findById(root.id) ?? root };
-    }
-
     const found = this.userRepo.findByUsername(trimmed);
     if (!found) {
       // 不存在账号仍执行假哈希校验抹平 scrypt 耗时差

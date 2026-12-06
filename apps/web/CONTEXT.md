@@ -28,8 +28,8 @@ apps/web/src/
 | `/admin/create` | [src/pages/admin/CreateGameSelectPage.tsx](src/pages/admin/CreateGameSelectPage.tsx) | 建房第一步：选择游戏 |
 | `/admin/create/:gameId` | [src/pages/admin/CreateRoomConfigPage.tsx](src/pages/admin/CreateRoomConfigPage.tsx) | 建房第二步：房间标题、允许游客开关、房间密码（可随机 6 位数字）、参数配置与创建 |
 | `/admin/records` | [src/pages/admin/GameRecordsPage.tsx](src/pages/admin/GameRecordsPage.tsx) | 游戏对局记录筛选、结果摘要列表与详情复盘弹窗 |
-| `/admin/profile` | [src/pages/admin/ProfilePage.tsx](src/pages/admin/ProfilePage.tsx) | 个人资料展示与自助修改密码（普通玩家固定仅支持修改密码） |
-| `/admin/users` | [src/pages/admin/AdminUsersPage.tsx](src/pages/admin/AdminUsersPage.tsx) | 管理员统一创建、搜索、编辑昵称与头像（支持中文与图片头像）、启用/禁用与重置玩家密码 |
+| `/admin/profile` | [src/pages/admin/ProfilePage.tsx](src/pages/admin/ProfilePage.tsx) | 个人资料展示与自助修改密码（唯一管理员可改资料与密码，普通玩家仅支持修改密码） |
+| `/admin/users` | [src/pages/admin/AdminUsersPage.tsx](src/pages/admin/AdminUsersPage.tsx) | 管理员统一创建、搜索、点击玩家进入编辑弹窗维护昵称与头像（支持中文与图片头像）、启用/禁用、重置密码与删除账号 |
 | `/admin/settings` | [src/pages/admin/AdminSettingsPage.tsx](src/pages/admin/AdminSettingsPage.tsx) | 系统设置（隐藏站点开关、AI 服务状态与沉淀词库统计，仅管理员可见） |
 | `/j/:code` | [src/pages/JoinPage.tsx](src/pages/JoinPage.tsx) | 校验邀请码、输入玩家昵称（不允许游客时匹配已注册玩家）与房间密码、预校验并入房 |
 | `/s/:code` | [src/pages/ShareLandingPage.tsx](src/pages/ShareLandingPage.tsx) | 免登录只读战报分享落地页（展示单局复盘或时段总榜、趣味成就与对局流水） |

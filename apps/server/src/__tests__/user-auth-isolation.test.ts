@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import type {
   AdminRoomSummary,
@@ -691,6 +694,108 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
     } finally {
       pool.disconnectAll();
       await app.close();
+    }
+  });
+
+  it('禁止创建或提升其他管理员，ADMIN_PASSWORD 仅作初始密码且修改后重启不覆盖', async () => {
+    const tempDir = mkdtempSync(path.join(tmpdir(), 'xigames-single-admin-'));
+    const dbPath = path.join(tempDir, 'test.sqlite');
+
+    try {
+      const app1 = await createApp({
+        envOverrides: {
+          ...createTestEnv(),
+          DATABASE_PATH: dbPath
+        }
+      });
+      await app1.start();
+
+      let updatedCookie = '';
+      try {
+        const adminCookie = await loginAs(app1.baseUrl, 'admin', 'admin-password-123');
+
+        // 1. 禁止创建管理员账号
+        const createAdminRes = await fetch(`${app1.baseUrl}/api/admin/users`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie: adminCookie },
+          body: JSON.stringify({
+            username: '二号超管',
+            password: 'second-admin-pass',
+            role: 'admin'
+          })
+        });
+        assert.equal(createAdminRes.status, 403);
+        const createAdminBody = (await createAdminRes.json()) as { code?: string };
+        assert.equal(createAdminBody.code, 'ROLE_CHANGE_FORBIDDEN');
+
+        // 2. 创建普通玩家并验证禁止提权为管理员
+        const createPlayerRes = await fetch(`${app1.baseUrl}/api/admin/users`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie: adminCookie },
+          body: JSON.stringify({
+            username: '小陈',
+            password: 'player-pass-123'
+          })
+        });
+        assert.equal(createPlayerRes.status, 201);
+        const { user: player } = (await createPlayerRes.json()) as { user: AuthUserPublic };
+
+        const promoteRes = await fetch(`${app1.baseUrl}/api/admin/users/${player.id}`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json', cookie: adminCookie },
+          body: JSON.stringify({ role: 'admin' })
+        });
+        assert.equal(promoteRes.status, 403);
+        const promoteBody = (await promoteRes.json()) as { code?: string };
+        assert.equal(promoteBody.code, 'ROLE_CHANGE_FORBIDDEN');
+
+        // 3. 唯一管理员通过个人资料页修改密码，旧初始密码立即失效
+        const changePwdRes = await fetch(`${app1.baseUrl}/api/auth/profile`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json', cookie: adminCookie },
+          body: JSON.stringify({
+            currentPassword: 'admin-password-123',
+            newPassword: 'new-admin-password-456'
+          })
+        });
+        assert.equal(changePwdRes.status, 200);
+        updatedCookie = (changePwdRes.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+        assert.ok(updatedCookie.startsWith('xigames_admin='));
+
+        const oldLoginRes = await fetch(`${app1.baseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ username: 'admin', password: 'admin-password-123' })
+        });
+        assert.equal(oldLoginRes.status, 401);
+
+        await loginAs(app1.baseUrl, 'admin', 'new-admin-password-456');
+      } finally {
+        await app1.close();
+      }
+
+      // 4. 携带原 ADMIN_PASSWORD 重启应用，已修改的密码不会被覆盖
+      const app2 = await createApp({
+        envOverrides: {
+          ...createTestEnv(),
+          DATABASE_PATH: dbPath
+        }
+      });
+      await app2.start();
+      try {
+        const oldLoginAfterRestart = await fetch(`${app2.baseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ username: 'admin', password: 'admin-password-123' })
+        });
+        assert.equal(oldLoginAfterRestart.status, 401);
+
+        await loginAs(app2.baseUrl, 'admin', 'new-admin-password-456');
+      } finally {
+        await app2.close();
+      }
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
     }
   });
 });

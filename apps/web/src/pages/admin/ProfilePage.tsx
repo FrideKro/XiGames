@@ -12,8 +12,6 @@ import {
 import { fileToAvatarDataUrl } from '../../lib/avatarImage';
 import { useSiteStore } from '../../stores/siteStore';
 
-const ROOT_ADMIN_USER_ID = 'usr_root_admin';
-
 export function ProfilePage() {
   const user = useSiteStore((s) => s.user);
   const role = useSiteStore((s) => s.role);
@@ -66,8 +64,6 @@ export function ProfilePage() {
       active = false;
     };
   }, [user]);
-
-  const isRootAdmin = user?.id === ROOT_ADMIN_USER_ID;
 
   const handleSelectImage = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -152,7 +148,7 @@ export function ProfilePage() {
           <h1 className="text-lg">个人资料</h1>
           <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
             玩家昵称：{user?.displayName || user?.username} · 身份：
-            {isRootAdmin ? '内置超级管理员' : user?.role === 'admin' ? '管理员' : '注册玩家'}
+            {user?.role === 'admin' ? '管理员' : '注册玩家'}
           </div>
         </div>
       </div>
@@ -267,49 +263,43 @@ export function ProfilePage() {
             <span>修改登录密码（不改请留空）</span>
           </div>
 
-          {isRootAdmin ? (
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              内置超级管理员口令由服务端环境变量配置托管，不支持在页面中修改
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 short-landscape:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
-                  当前密码
-                </label>
-                <input
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
-                  新密码（至少 6 位）
-                </label>
-                <input
-                  type="password"
-                  minLength={6}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
-                  确认新密码
-                </label>
-                <input
-                  type="password"
-                  minLength={6}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
-                />
-              </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 short-landscape:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
+                当前密码
+              </label>
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
+              />
             </div>
-          )}
+            <div>
+              <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
+                新密码（至少 6 位）
+              </label>
+              <input
+                type="password"
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
+                确认新密码
+              </label>
+              <input
+                type="password"
+                minLength={6}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
         </div>
 
         {error && (

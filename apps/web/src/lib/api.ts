@@ -222,7 +222,6 @@ export const api = {
     displayName?: string;
     avatar?: string;
     avatarData?: string | null;
-    role?: UserRole;
   }): Promise<{ ok: true; user: AuthUserPublic }> {
     return requestJson('/api/admin/users', {
       method: 'POST',
@@ -236,7 +235,6 @@ export const api = {
       displayName?: string;
       avatar?: string;
       avatarData?: string | null;
-      role?: UserRole;
       status?: UserStatus;
       password?: string;
     }

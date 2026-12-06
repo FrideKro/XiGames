@@ -1330,7 +1330,13 @@ export async function createApp(options?: {
     }
     const created = userRepo.createUser(parsed.data);
     if (!created.ok) {
-      return reply.code(created.code === 'USERNAME_EXISTS' ? 409 : 400).send(created);
+      const status =
+        created.code === 'USERNAME_EXISTS'
+          ? 409
+          : created.code === 'ROLE_CHANGE_FORBIDDEN'
+            ? 403
+            : 400;
+      return reply.code(status).send(created);
     }
     auditLog('info', 'admin_user_created', {
       ip: req.ip || 'unknown',
@@ -1355,7 +1361,7 @@ export async function createApp(options?: {
       const code =
         updated.code === 'USER_NOT_FOUND'
           ? 404
-          : updated.code === 'ROOT_ADMIN_PROTECTED'
+          : updated.code === 'ROOT_ADMIN_PROTECTED' || updated.code === 'ROLE_CHANGE_FORBIDDEN'
             ? 403
             : updated.code === 'USERNAME_EXISTS'
               ? 409

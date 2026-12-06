@@ -134,6 +134,7 @@ export class UserRepo {
   private readonly findActiveByNicknameStmt: PreparedStmt;
   private readonly listAllStmt: PreparedStmt;
   private readonly insertStmt: PreparedStmt;
+  private readonly demoteOtherAdminsStmt: PreparedStmt;
   private readonly updateRootAdminStmt: PreparedStmt;
   private readonly updateProfileStmt: PreparedStmt;
   private readonly updateAvatarDataStmt: PreparedStmt;
@@ -157,9 +158,14 @@ export class UserRepo {
         id, username, display_name, avatar, password_hash, role, status, token_version, created_at, updated_at, last_login_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
+    this.demoteOtherAdminsStmt = db.prepare(`
+      UPDATE users
+      SET role = 'user', token_version = token_version + 1, updated_at = ?
+      WHERE role = 'admin' AND id != ?
+    `);
     this.updateRootAdminStmt = db.prepare(`
       UPDATE users
-      SET username = ?, password_hash = ?, role = 'admin', status = 'active', updated_at = ?
+      SET username = ?, role = 'admin', status = 'active', updated_at = ?
       WHERE id = ?
     `);
     this.updateProfileStmt = db.prepare(`
@@ -186,38 +192,28 @@ export class UserRepo {
     this.deleteByIdStmt = db.prepare('DELETE FROM users WHERE id = ?');
   }
 
-  ensureRootAdmin(username: string, password: string): UserRecord {
+  ensureRootAdmin(username: string, initialPassword: string): UserRecord {
     const now = Date.now();
     const cleanUsername = username.trim() || 'admin';
-    const existingById = this.findById(ROOT_ADMIN_USER_ID);
-    const passwordHash = hashPassword(password);
+    this.demoteOtherAdminsStmt.run(now, ROOT_ADMIN_USER_ID);
 
+    const existingById = this.findById(ROOT_ADMIN_USER_ID);
     if (existingById) {
       // 若环境变量管理员账号改名且与其它用户重名，先清理重名冲突避免 UNIQUE 失败
       const collision = this.findByUsername(cleanUsername);
       if (collision && collision.id !== ROOT_ADMIN_USER_ID) {
         this.deleteByIdStmt.run(collision.id);
       }
-      this.updateRootAdminStmt.run(cleanUsername, passwordHash, now, ROOT_ADMIN_USER_ID);
+      this.updateRootAdminStmt.run(cleanUsername, now, ROOT_ADMIN_USER_ID);
       return this.findById(ROOT_ADMIN_USER_ID)!;
     }
 
-    const existingByName = this.findByUsername(cleanUsername);
-    if (existingByName) {
-      this.adminUpdateStmt.run(
-        existingByName.username,
-        existingByName.displayName,
-        existingByName.avatar,
-        'admin',
-        'active',
-        existingByName.tokenVersion,
-        now,
-        existingByName.id
-      );
-      this.updatePasswordStmt.run(passwordHash, now, existingByName.id);
-      return this.findById(existingByName.id)!;
+    const collision = this.findByUsername(cleanUsername);
+    if (collision) {
+      this.deleteByIdStmt.run(collision.id);
     }
 
+    const passwordHash = hashPassword(initialPassword);
     this.insertStmt.run(
       ROOT_ADMIN_USER_ID,
       cleanUsername,
@@ -291,10 +287,18 @@ export class UserRepo {
       return avatarCheck;
     }
 
+    if (params.role === 'admin') {
+      return {
+        ok: false,
+        error: '仅允许创建普通玩家账号，管理员仅由 ADMIN_USERNAME 唯一指定',
+        code: 'ROLE_CHANGE_FORBIDDEN'
+      };
+    }
+
     const now = Date.now();
     const id = generateUserId();
     const avatar = (params.avatar?.trim() || pickRandomAvatar()).slice(0, 8);
-    const role: UserRole = params.role === 'admin' ? 'admin' : 'user';
+    const role: UserRole = 'user';
     const passwordHash = hashPassword(params.password);
 
     this.insertStmt.run(
@@ -373,13 +377,6 @@ export class UserRepo {
     const now = Date.now();
 
     if (patch.newPassword !== undefined && patch.newPassword.length > 0) {
-      if (existing.id === ROOT_ADMIN_USER_ID) {
-        return {
-          ok: false,
-          error: '内置超级管理员密码由服务端环境变量托管，不可在此修改',
-          code: 'ROOT_ADMIN_PASSWORD_LOCKED'
-        };
-      }
       if (
         !patch.currentPassword ||
         !verifyPasswordHash(patch.currentPassword, existing.passwordHash)
@@ -445,19 +442,27 @@ export class UserRepo {
       return { ok: false, error: '用户不存在', code: 'USER_NOT_FOUND' };
     }
 
+    if (patch.role !== undefined && patch.role !== existing.role) {
+      return {
+        ok: false,
+        error: '系统仅允许唯一管理员，不支持调整账号角色',
+        code: 'ROLE_CHANGE_FORBIDDEN'
+      };
+    }
+
     if (existing.id === ROOT_ADMIN_USER_ID) {
-      if (patch.status === 'disabled' || patch.role === 'user') {
+      if (patch.status === 'disabled') {
         return {
           ok: false,
-          error: '内置超级管理员不可降权或禁用',
+          error: '唯一管理员不可禁用',
           code: 'ROOT_ADMIN_PROTECTED'
         };
       }
       if (patch.password !== undefined && patch.password.length > 0) {
         return {
           ok: false,
-          error: '内置超级管理员密码由服务端环境变量托管',
-          code: 'ROOT_ADMIN_PASSWORD_LOCKED'
+          error: '请前往个人资料页验证原密码后修改管理员密码',
+          code: 'ROOT_ADMIN_PROTECTED'
         };
       }
     }
@@ -473,7 +478,7 @@ export class UserRepo {
       ) {
         return {
           ok: false,
-          error: '内置超级管理员账号由服务端环境变量托管',
+          error: '唯一管理员账号由服务端环境变量托管',
           code: 'ROOT_ADMIN_PROTECTED'
         };
       }
@@ -544,7 +549,7 @@ export class UserRepo {
     actorUserId: string
   ): { ok: true } | { ok: false; error: string; code: string } {
     if (userId === ROOT_ADMIN_USER_ID) {
-      return { ok: false, error: '内置超级管理员不可删除', code: 'ROOT_ADMIN_PROTECTED' };
+      return { ok: false, error: '唯一管理员不可删除', code: 'ROOT_ADMIN_PROTECTED' };
     }
     if (userId === actorUserId) {
       return { ok: false, error: '不能删除当前正在登录的账号', code: 'CANNOT_DELETE_SELF' };

@@ -44,9 +44,9 @@ apps/server/src/
 | `GET /api/auth/me`（别名 `/api/admin/me`） | 读取 Cookie | 检查当前账号登录态、角色与个人公开信息 |
 | `POST /api/auth/login`（别名 `/api/admin/login`） | 公开（IP 限流） | 校验超管或注册玩家账号口令并签发 `HttpOnly` Cookie |
 | `POST /api/auth/logout`（别名 `/api/admin/logout`） | 公开 | 吊销并清除 `xigames_admin` Cookie |
-| `PATCH /api/auth/profile` | 需登录 | 管理员修改个人资料或密码；普通玩家固定仅支持修改密码（改密触发失败限流并轮换会话） |
+| `PATCH /api/auth/profile` | 需登录 | 唯一管理员修改个人资料或密码；普通玩家固定仅支持修改密码（改密触发失败限流并轮换会话） |
 | `GET /api/users/avatars` | 需登录 | 按 `ids`（最多 50 个）批量获取自定义头像图片与版本号 |
-| `GET /api/admin/users`、`POST /api/admin/users`、`PATCH/DELETE /api/admin/users/:userId` | 需管理员角色 | 统一创建、搜索、维护玩家昵称/头像（支持中文与自定义图片）、角色调整、禁用/启用、重置密码与删除玩家账号 |
+| `GET /api/admin/users`、`POST /api/admin/users`、`PATCH/DELETE /api/admin/users/:userId` | 需管理员角色 | 统一创建、搜索、维护普通玩家昵称/头像（支持中文与自定义图片）、禁用/启用、重置密码与删除玩家账号（仅 `ADMIN_USERNAME` 为唯一管理员） |
 | `GET /api/rooms`（别名 `/api/admin/rooms`） | 需登录 | 列出当前用户名下活跃房间（管理员传 `?scope=all` 可查看全站） |
 | `GET /api/admin/stats` | 需管理员角色 | 统计 AI 状态与题库总量、内置/AI 占比 |
 | `GET /api/admin/settings`、`PATCH /api/admin/settings` | 需管理员角色 | 读取与更新系统级设置（含 `hideSite` 开关） |

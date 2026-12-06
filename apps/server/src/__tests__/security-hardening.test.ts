@@ -46,7 +46,19 @@ async function httpGetRaw(
 }
 
 describe('安全加固基线回归测试', () => {
-  it('生产环境配置校验应拦截弱口令/占位密钥，并正确解析 TRUST_PROXY', () => {
+  it('生产环境未配口令/密钥时自动回退默认值，并正确解析 TRUST_PROXY', () => {
+    const prodDefault = loadServerEnv({
+      NODE_ENV: 'production',
+      ADMIN_PASSWORD: '',
+      ADMIN_SESSION_SECRET: '',
+      TRUST_PROXY: ''
+    });
+    assert.equal(prodDefault.adminPassword, 'admin@Password');
+    assert.equal(prodDefault.adminPasswordIsDefault, true);
+    assert.equal(prodDefault.trustProxy, 1);
+    assert.equal(prodDefault.adminSessionSecretIsEphemeral, true);
+    assert.equal(prodDefault.adminSessionSecret.length, 64);
+
     assert.throws(
       () =>
         loadServerEnv({
@@ -64,16 +76,6 @@ describe('安全加固基线回归测试', () => {
         }),
       /ADMIN_PASSWORD/
     );
-
-    const prodDefault = loadServerEnv({
-      NODE_ENV: 'production',
-      ADMIN_PASSWORD: 'StrongParty!2026',
-      ADMIN_SESSION_SECRET: 'replace-with-a-long-random-secret',
-      TRUST_PROXY: ''
-    });
-    assert.equal(prodDefault.trustProxy, 1);
-    assert.equal(prodDefault.adminSessionSecretIsEphemeral, true);
-    assert.notEqual(prodDefault.adminSessionSecret, 'replace-with-a-long-random-secret');
 
     assert.equal(
       loadServerEnv({
