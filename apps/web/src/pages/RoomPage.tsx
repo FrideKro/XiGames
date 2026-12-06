@@ -89,11 +89,12 @@ export function RoomPage() {
   const authenticated = useSiteStore((s) => s.authenticated);
   const stealthActive = !siteInitialized || (hideSite && !authenticated);
 
-  const navState = (location.state as {
-    roomPassword?: string;
-    joinName?: string;
-    joinAvatar?: string;
-  } | null) ?? null;
+  const navState =
+    (location.state as {
+      roomPassword?: string;
+      joinName?: string;
+      joinAvatar?: string;
+    } | null) ?? null;
 
   const initialInviteRef = useRef(searchParams.get('invite') || undefined);
   const initialShowQrRef = useRef(searchParams.get('showQr') === '1');
@@ -187,7 +188,8 @@ export function RoomPage() {
       const profileLocked = siteState.authenticated && siteState.role !== 'admin';
       const inviteCode = initialInviteRef.current;
       const hadShowQr = initialShowQrRef.current;
-      const joinName = initialJoinNameRef.current ?? (siteState.authenticated ? profile?.name : undefined);
+      const joinName =
+        initialJoinNameRef.current ?? (siteState.authenticated ? profile?.name : undefined);
       const joinAvatar = initialJoinAvatarRef.current ?? profile?.avatar;
       const roomPassword = initialRoomPasswordRef.current;
       try {
@@ -912,7 +914,10 @@ export function RoomPage() {
                     {passwordOpen && (
                       <div
                         className="space-y-2.5 rounded-2xl border p-3.5 short-landscape:p-3"
-                        style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-elevated)'
+                        }}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -1256,9 +1261,7 @@ export function RoomPage() {
               )
             }
             onUpdatePassword={(password) =>
-              void runSocketCommand((s, ack) =>
-                s.emit('room:update-password', { password }, ack)
-              )
+              void runSocketCommand((s, ack) => s.emit('room:update-password', { password }, ack))
             }
             onResetInvite={() =>
               void runSocketCommand<{ inviteCode: string }>((s, ack) =>

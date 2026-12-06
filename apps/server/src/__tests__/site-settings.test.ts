@@ -428,11 +428,14 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
       assert.equal(adminUpdate.ok, true);
 
       // 5. 管理员可在用户管理中修改玩家昵称与头像，改名后需凭新昵称登录
-      const adminEditUserRes = await fetch(`${app.baseUrl}/api/admin/users/${createdBody.user.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', cookie: adminCookie },
-        body: JSON.stringify({ username: '一二号玩家', avatar: '🐼' })
-      });
+      const adminEditUserRes = await fetch(
+        `${app.baseUrl}/api/admin/users/${createdBody.user.id}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', cookie: adminCookie },
+          body: JSON.stringify({ username: '一二号玩家', avatar: '🐼' })
+        }
+      );
       assert.equal(adminEditUserRes.status, 200);
       const editedBody = (await adminEditUserRes.json()) as {
         ok: true;

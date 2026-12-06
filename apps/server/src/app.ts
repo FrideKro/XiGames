@@ -307,8 +307,18 @@ const createUserBodySchema = z.object({
 });
 
 const adminUpdateUserBodySchema = z.object({
-  username: z.string().trim().min(1, '玩家昵称不能为空').max(20, '玩家昵称最多 20 个字符').optional(),
-  displayName: z.string().trim().min(1, '玩家昵称不能为空').max(20, '玩家昵称最多 20 个字符').optional(),
+  username: z
+    .string()
+    .trim()
+    .min(1, '玩家昵称不能为空')
+    .max(20, '玩家昵称最多 20 个字符')
+    .optional(),
+  displayName: z
+    .string()
+    .trim()
+    .min(1, '玩家昵称不能为空')
+    .max(20, '玩家昵称最多 20 个字符')
+    .optional(),
   avatar: z.string().trim().min(1).max(8).optional(),
   avatarData: z
     .string()
@@ -1266,11 +1276,7 @@ export async function createApp(options?: {
         auth.recordPasswordChangeFailure(verified.userId);
       }
       const status =
-        updated.code === 'WRONG_PASSWORD'
-          ? 403
-          : updated.code === 'USERNAME_EXISTS'
-            ? 409
-            : 400;
+        updated.code === 'WRONG_PASSWORD' ? 403 : updated.code === 'USERNAME_EXISTS' ? 409 : 400;
       return reply.code(status).send(updated);
     }
 

@@ -99,7 +99,11 @@ export function JoinPage() {
       navigate(`/room/${inviteInfo.roomId}?invite=${encodeURIComponent(code)}`, {
         state: {
           roomPassword: needPasswordInput ? cleanPassword : undefined,
-          joinName: authenticated ? (role === 'admin' ? cleanName || undefined : undefined) : cleanName,
+          joinName: authenticated
+            ? role === 'admin'
+              ? cleanName || undefined
+              : undefined
+            : cleanName,
           joinAvatar: !authenticated && allowGuest ? avatar : undefined
         }
       });
@@ -207,7 +211,10 @@ export function JoinPage() {
                     {inviteInfo.hasPassword && (
                       <span
                         className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 normal-case"
-                        style={{ borderColor: 'var(--accent-primary)', color: 'var(--accent-primary)' }}
+                        style={{
+                          borderColor: 'var(--accent-primary)',
+                          color: 'var(--accent-primary)'
+                        }}
                       >
                         <KeyRound className="h-3 w-3" />
                         需房间密码
@@ -340,7 +347,8 @@ export function JoinPage() {
                         className="mb-4 short-landscape:mb-2.5 rounded-2xl border p-3.5 text-xs leading-relaxed"
                         style={{
                           borderColor: 'var(--accent-gold)',
-                          background: 'color-mix(in srgb, var(--accent-gold) 8%, var(--bg-elevated))',
+                          background:
+                            'color-mix(in srgb, var(--accent-gold) 8%, var(--bg-elevated))',
                           color: 'var(--text-primary)'
                         }}
                       >

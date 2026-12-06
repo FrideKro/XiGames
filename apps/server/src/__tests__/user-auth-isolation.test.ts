@@ -271,11 +271,7 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       // 同一已注册玩家在线时重复加入被拒
       const dupBobSocket = await pool.connect(app.baseUrl);
       const dupBobRes = await emitAck<JoinRoomSuccess>((ack) =>
-        dupBobSocket.emit(
-          'room:join',
-          { inviteCode: aliceRoom.room.inviteCode, name: 'bob' },
-          ack
-        )
+        dupBobSocket.emit('room:join', { inviteCode: aliceRoom.room.inviteCode, name: 'bob' }, ack)
       );
       assert.equal(dupBobRes.ok, false);
       if (!dupBobRes.ok) assert.equal(dupBobRes.code, 'PLAYER_ALREADY_IN_ROOM');

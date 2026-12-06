@@ -373,9 +373,7 @@ export class RoomManager {
     isOwnerSession: boolean;
     rawName: string;
     rawRoomPassword: string;
-  }):
-    | { ok: true; matchedRegisteredUser: RegisteredPlayerMatch | null }
-    | RoomOperationError {
+  }): { ok: true; matchedRegisteredUser: RegisteredPlayerMatch | null } | RoomOperationError {
     const { room, session, isOwnerSession, rawName, rawRoomPassword } = params;
 
     if (room.locked && !isOwnerSession) {
