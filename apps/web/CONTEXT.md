@@ -30,7 +30,7 @@ apps/web/src/
 | `/admin/records` | [src/pages/admin/GameRecordsPage.tsx](src/pages/admin/GameRecordsPage.tsx) | 游戏对局记录筛选、结果摘要列表与详情复盘弹窗 |
 | `/admin/profile` | [src/pages/admin/ProfilePage.tsx](src/pages/admin/ProfilePage.tsx) | 个人默认昵称/头像设置与自助修改密码 |
 | `/admin/users` | [src/pages/admin/AdminUsersPage.tsx](src/pages/admin/AdminUsersPage.tsx) | 管理员统一创建、搜索、启用/禁用与重置玩家密码 |
-| `/admin/settings` | [src/pages/admin/AdminSettingsPage.tsx](src/pages/admin/AdminSettingsPage.tsx) | 系统设置（隐藏站点开关、AI 服务状态与沉淀词库统计，仅管理员可见） |
+| `/admin/settings` | [src/pages/admin/AdminSettingsPage.tsx](src/pages/admin/AdminSettingsPage.tsx) | 系统设置（隐藏站点开关、禁止玩家修改个人资料开关、AI 服务状态与沉淀词库统计，仅管理员可见） |
 | `/j/:code` | [src/pages/JoinPage.tsx](src/pages/JoinPage.tsx) | 校验 10 位邀请码、按允许游客开关校验登录/就地登录、设置昵称/头像并入房 |
 | `/s/:code` | [src/pages/ShareLandingPage.tsx](src/pages/ShareLandingPage.tsx) | 免登录只读战报分享落地页（展示单局复盘或时段总榜、趣味成就与对局流水） |
 | `/room/:roomId` | [src/pages/RoomPage.tsx](src/pages/RoomPage.tsx) | 大厅准备、房主控制面板（含允许游客开关）、断线重连与游戏视图分发 |
@@ -74,7 +74,7 @@ apps/web/src/
 - 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（主题、昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID）
 - 头像与交互工具：[src/lib/avatarImage.ts](src/lib/avatarImage.ts)、[src/lib/avatarCache.ts](src/lib/avatarCache.ts)、[src/lib/clipboard.ts](src/lib/clipboard.ts)、[src/lib/shareReport.ts](src/lib/shareReport.ts)、[src/lib/useBodyScrollLock.ts](src/lib/useBodyScrollLock.ts)、[src/lib/useFocusTrap.ts](src/lib/useFocusTrap.ts)
 - 主题 Store：[src/stores/themeStore.ts](src/stores/themeStore.ts)（同步 `document.documentElement[data-theme]`）
-- 站点 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态与 `hideSite` 状态）
+- 站点 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态、`hideSite` 与 `lockPlayerProfile` 状态）
 - 样式与构建：[src/styles/themes.css](src/styles/themes.css)、[src/styles/index.css](src/styles/index.css)、[vite.config.ts](vite.config.ts)、[public/manifest.webmanifest](public/manifest.webmanifest)
 
 ## 常见开发任务

@@ -158,6 +158,9 @@ export function RoomPage() {
     const performJoin = async () => {
       const savedToken = getRoomToken(roomId) ?? undefined;
       const profile = getSavedProfile();
+      const siteState = useSiteStore.getState();
+      const profileLocked =
+        siteState.lockPlayerProfile && siteState.authenticated && siteState.role !== 'admin';
       const inviteCode = initialInviteRef.current;
       const hadShowQr = initialShowQrRef.current;
       try {
@@ -168,8 +171,8 @@ export function RoomPage() {
               roomId,
               inviteCode,
               reconnectToken: savedToken,
-              name: profile?.name,
-              avatar: profile?.avatar
+              name: profileLocked ? undefined : profile?.name,
+              avatar: profileLocked ? undefined : profile?.avatar
             },
             ack
           )

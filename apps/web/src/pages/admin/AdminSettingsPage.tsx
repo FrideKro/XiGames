@@ -1,4 +1,4 @@
-import { Database, EyeOff, RefreshCw, Sparkles } from 'lucide-react';
+import { Database, EyeOff, Lock, RefreshCw, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router';
 import { type AdminStatsResponse, api } from '../../lib/api';
@@ -26,10 +26,12 @@ const WORD_BANK_ITEMS: Array<{ key: WordBankStatKey; label: string }> = [
 export function AdminSettingsPage() {
   const role = useSiteStore((s) => s.role);
   const hideSite = useSiteStore((s) => s.hideSite);
+  const lockPlayerProfile = useSiteStore((s) => s.lockPlayerProfile);
   const setHideSite = useSiteStore((s) => s.setHideSite);
+  const setLockPlayerProfile = useSiteStore((s) => s.setLockPlayerProfile);
 
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [savingKey, setSavingKey] = useState<'hideSite' | 'lockPlayerProfile' | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -47,6 +49,7 @@ export function AdminSettingsPage() {
       .then((res) => {
         if (!active) return;
         setHideSite(res.settings.hideSite);
+        setLockPlayerProfile(res.settings.lockPlayerProfile);
       })
       .catch((err) => {
         if (!active) return;
@@ -73,7 +76,7 @@ export function AdminSettingsPage() {
     return () => {
       active = false;
     };
-  }, [role, setHideSite]);
+  }, [role, setHideSite, setLockPlayerProfile]);
 
   const handleRefreshStats = useCallback(async () => {
     if (statsLoading || refreshingStats) return;
@@ -110,14 +113,15 @@ export function AdminSettingsPage() {
   }
 
   const handleToggleHideSite = async () => {
-    if (saving || loading) return;
+    if (savingKey !== null || loading) return;
     const nextValue = !hideSite;
-    setSaving(true);
+    setSavingKey('hideSite');
     setError('');
     setNotice('');
     try {
       const res = await api.updateAdminSettings({ hideSite: nextValue });
       setHideSite(res.settings.hideSite);
+      setLockPlayerProfile(res.settings.lockPlayerProfile);
       setNotice(
         res.settings.hideSite
           ? '已开启隐藏站点，对外仅显示极简登录页'
@@ -126,7 +130,29 @@ export function AdminSettingsPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存设置失败');
     } finally {
-      setSaving(false);
+      setSavingKey(null);
+    }
+  };
+
+  const handleToggleLockPlayerProfile = async () => {
+    if (savingKey !== null || loading) return;
+    const nextValue = !lockPlayerProfile;
+    setSavingKey('lockPlayerProfile');
+    setError('');
+    setNotice('');
+    try {
+      const res = await api.updateAdminSettings({ lockPlayerProfile: nextValue });
+      setHideSite(res.settings.hideSite);
+      setLockPlayerProfile(res.settings.lockPlayerProfile);
+      setNotice(
+        res.settings.lockPlayerProfile
+          ? '已禁止普通玩家修改头像与昵称'
+          : '已允许玩家自主修改头像与昵称'
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '保存设置失败');
+    } finally {
+      setSavingKey(null);
     }
   };
 
@@ -136,57 +162,110 @@ export function AdminSettingsPage() {
         <div className="mb-4 short-landscape:mb-3">
           <h1 className="text-lg">系统设置</h1>
           <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-            管理站点访问入口、AI 服务状态与各游戏沉淀词库
+            管理站点访问、玩家权限、AI 服务状态与各游戏沉淀词库
           </p>
         </div>
 
-        <div
-          className="flex flex-col gap-4 rounded-2xl border p-4 short-landscape:p-3.5 sm:flex-row short-landscape:flex-row sm:items-center short-landscape:items-center sm:justify-between short-landscape:justify-between"
-          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-        >
-          <div className="min-w-0 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <EyeOff className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-              <span className="text-base">隐藏站点</span>
-              <span
-                className="rounded-full border px-2.5 py-0.5 text-xs"
-                style={{
-                  borderColor: hideSite ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                  color: hideSite ? 'var(--accent-primary)' : 'var(--text-muted)',
-                  background: hideSite
-                    ? 'color-mix(in srgb, var(--accent-primary) 12%, transparent)'
-                    : 'transparent'
-                }}
-              >
-                {loading ? '读取中...' : hideSite ? '已开启' : '未开启'}
-              </span>
+        <div className="space-y-3">
+          <div
+            className="flex flex-col gap-4 rounded-2xl border p-4 short-landscape:p-3.5 sm:flex-row short-landscape:flex-row sm:items-center short-landscape:items-center sm:justify-between short-landscape:justify-between"
+            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+          >
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <EyeOff className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                <span className="text-base">隐藏站点</span>
+                <span
+                  className="rounded-full border px-2.5 py-0.5 text-xs"
+                  style={{
+                    borderColor: hideSite ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                    color: hideSite ? 'var(--accent-primary)' : 'var(--text-muted)',
+                    background: hideSite
+                      ? 'color-mix(in srgb, var(--accent-primary) 12%, transparent)'
+                      : 'transparent'
+                  }}
+                >
+                  {loading ? '读取中...' : hideSite ? '已开启' : '未开启'}
+                </span>
+              </div>
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                开启后完全不对外展示首页、站点标题、图标与公开目录，未登录访问默认仅显示极简登录页；已分享邀请链接的好友仍可正常扫码进房游玩
+              </p>
             </div>
-            <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              开启后完全不对外展示首页、站点标题、图标与公开目录，未登录访问默认仅显示极简登录页；已分享邀请链接的好友仍可正常扫码进房游玩
-            </p>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={hideSite}
+              aria-label="隐藏站点"
+              disabled={loading || savingKey !== null}
+              onClick={() => void handleToggleHideSite()}
+              className="relative inline-flex h-7 w-12 shrink-0 items-center self-end rounded-full border p-0.5 transition active:scale-95 disabled:opacity-60 sm:self-center short-landscape:self-center"
+              style={{
+                borderColor: hideSite ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                background: hideSite ? 'var(--accent-primary)' : 'var(--bg-input)'
+              }}
+            >
+              <span
+                className="inline-block h-5 w-5 rounded-full transition-transform"
+                style={{
+                  background: hideSite ? 'var(--text-inverse)' : 'var(--text-primary)',
+                  transform: hideSite ? 'translateX(20px)' : 'translateX(0)'
+                }}
+              />
+            </button>
           </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={hideSite}
-            aria-label="隐藏站点"
-            disabled={loading || saving}
-            onClick={() => void handleToggleHideSite()}
-            className="relative inline-flex h-9 w-16 shrink-0 items-center self-end rounded-full border p-1 transition active:scale-95 disabled:opacity-60 sm:self-center short-landscape:self-center"
-            style={{
-              borderColor: hideSite ? 'var(--accent-primary)' : 'var(--border-subtle)',
-              background: hideSite ? 'var(--accent-primary)' : 'var(--bg-input)'
-            }}
+          <div
+            className="flex flex-col gap-4 rounded-2xl border p-4 short-landscape:p-3.5 sm:flex-row short-landscape:flex-row sm:items-center short-landscape:items-center sm:justify-between short-landscape:justify-between"
+            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
           >
-            <span
-              className="inline-block h-7 w-7 rounded-full transition-transform"
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Lock className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                <span className="text-base">禁止玩家修改个人资料</span>
+                <span
+                  className="rounded-full border px-2.5 py-0.5 text-xs"
+                  style={{
+                    borderColor: lockPlayerProfile
+                      ? 'var(--accent-primary)'
+                      : 'var(--border-subtle)',
+                    color: lockPlayerProfile ? 'var(--accent-primary)' : 'var(--text-muted)',
+                    background: lockPlayerProfile
+                      ? 'color-mix(in srgb, var(--accent-primary) 12%, transparent)'
+                      : 'transparent'
+                  }}
+                >
+                  {loading ? '读取中...' : lockPlayerProfile ? '已开启' : '未开启'}
+                </span>
+              </div>
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                开启后普通玩家将无法自行修改头像与昵称（含个人资料页及入房时），仍可自助修改登录密码；默认开启
+              </p>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={lockPlayerProfile}
+              aria-label="禁止玩家修改个人资料"
+              disabled={loading || savingKey !== null}
+              onClick={() => void handleToggleLockPlayerProfile()}
+              className="relative inline-flex h-7 w-12 shrink-0 items-center self-end rounded-full border p-0.5 transition active:scale-95 disabled:opacity-60 sm:self-center short-landscape:self-center"
               style={{
-                background: hideSite ? 'var(--text-inverse)' : 'var(--text-primary)',
-                transform: hideSite ? 'translateX(28px)' : 'translateX(0)'
+                borderColor: lockPlayerProfile ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                background: lockPlayerProfile ? 'var(--accent-primary)' : 'var(--bg-input)'
               }}
-            />
-          </button>
+            >
+              <span
+                className="inline-block h-5 w-5 rounded-full transition-transform"
+                style={{
+                  background: lockPlayerProfile ? 'var(--text-inverse)' : 'var(--text-primary)',
+                  transform: lockPlayerProfile ? 'translateX(20px)' : 'translateX(0)'
+                }}
+              />
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -286,13 +365,19 @@ export function AdminSettingsPage() {
               >
                 <div className="flex items-center justify-between gap-3 sm:block">
                   <div style={{ color: 'var(--text-muted)' }}>模型名称</div>
-                  <div className="mt-0.5 font-mono break-all" style={{ color: 'var(--text-primary)' }}>
+                  <div
+                    className="mt-0.5 font-mono break-all"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
                     {stats.ai.model}
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-3 sm:block">
                   <div style={{ color: 'var(--text-muted)' }}>接口地址</div>
-                  <div className="mt-0.5 font-mono break-all" style={{ color: 'var(--text-primary)' }}>
+                  <div
+                    className="mt-0.5 font-mono break-all"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
                     {stats.ai.baseUrl}
                   </div>
                 </div>
@@ -311,8 +396,8 @@ export function AdminSettingsPage() {
 
           {stats && (
             <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              共 <span style={{ color: 'var(--text-primary)' }}>{bankSummary.totalEntries}</span> 条 ·
-              AI 沉淀{' '}
+              共 <span style={{ color: 'var(--text-primary)' }}>{bankSummary.totalEntries}</span> 条
+              · AI 沉淀{' '}
               <span style={{ color: 'var(--accent-gold)' }}>{bankSummary.totalAiEntries}</span> 条
             </div>
           )}
@@ -349,7 +434,10 @@ export function AdminSettingsPage() {
                   <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
                     {item.label}
                   </div>
-                  <div className="mt-1.5 font-mono text-lg" style={{ color: 'var(--accent-primary)' }}>
+                  <div
+                    className="mt-1.5 font-mono text-lg"
+                    style={{ color: 'var(--accent-primary)' }}
+                  >
                     {entry.total}
                   </div>
                   <div className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>

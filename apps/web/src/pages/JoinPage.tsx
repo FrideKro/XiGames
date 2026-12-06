@@ -18,9 +18,12 @@ export function JoinPage() {
   const siteInitialized = useSiteStore((s) => s.initialized);
   const hideSite = useSiteStore((s) => s.hideSite);
   const authenticated = useSiteStore((s) => s.authenticated);
+  const role = useSiteStore((s) => s.role);
   const authUser = useSiteStore((s) => s.user);
+  const lockPlayerProfile = useSiteStore((s) => s.lockPlayerProfile);
   const setAuthState = useSiteStore((s) => s.setAuthState);
   const stealthActive = !siteInitialized || (hideSite && !authenticated);
+  const isProfileLocked = authenticated && role !== 'admin' && lockPlayerProfile;
 
   const savedProfile = getSavedProfile();
   const [name, setName] = useState(
@@ -90,12 +93,17 @@ export function JoinPage() {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!inviteInfo?.valid || !inviteInfo.roomId) return;
-    const cleanName = name.trim() || generateRandomNickname();
-    saveProfile({ name: cleanName, avatar });
+    if (!isProfileLocked) {
+      const cleanName = name.trim() || generateRandomNickname();
+      saveProfile({ name: cleanName, avatar });
+    }
     navigate(`/room/${inviteInfo.roomId}?invite=${encodeURIComponent(code)}`);
   };
 
-  const displayName = name.trim() || '聚会玩家';
+  const displayName = isProfileLocked
+    ? authUser?.displayName || '聚会玩家'
+    : name.trim() || '聚会玩家';
+  const effectiveAvatar = isProfileLocked ? authUser?.avatar || AVATAR_PRESETS[0] : avatar;
   const identityLabel = authenticated ? `已登录账号 (${authUser?.displayName})` : '以游客身份入座';
 
   return (
@@ -286,7 +294,7 @@ export function JoinPage() {
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-2xl"
                     style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-input)' }}
                   >
-                    {avatar}
+                    {effectiveAvatar}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm">{displayName}</div>
@@ -311,7 +319,7 @@ export function JoinPage() {
                     className="mb-2 short-landscape:mb-1.5 flex h-16 w-16 short-landscape:h-12 short-landscape:w-12 items-center justify-center rounded-2xl border text-4xl short-landscape:text-2xl"
                     style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-input)' }}
                   >
-                    {avatar}
+                    {effectiveAvatar}
                   </div>
                   <div className="max-w-full truncate text-base short-landscape:text-sm">
                     {displayName}
@@ -326,71 +334,94 @@ export function JoinPage() {
               </div>
 
               <div>
-                <div className="mb-4 short-landscape:mb-2.5">
+                {isProfileLocked ? (
                   <div
-                    className="mb-2 short-landscape:mb-1.5 text-sm short-landscape:text-xs"
-                    style={{ color: 'var(--text-muted)' }}
+                    className="mb-5 short-landscape:mb-3 rounded-2xl border p-4 text-sm"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
                   >
-                    选择你的头像
+                    <div className="mb-1.5 flex items-center gap-2">
+                      <Lock
+                        className="h-4 w-4 shrink-0"
+                        style={{ color: 'var(--accent-primary)' }}
+                      />
+                      <span>个人资料已锁定</span>
+                    </div>
+                    <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                      当前已开启资料锁定，将使用账号头像与昵称直接入座
+                    </p>
                   </div>
-                  <div className="grid grid-cols-4 xs:grid-cols-6 short-landscape:grid-cols-6 gap-2 short-landscape:gap-1.5">
-                    {AVATAR_PRESETS.map((item) => {
-                      const selected = avatar === item;
-                      return (
+                ) : (
+                  <>
+                    <div className="mb-4 short-landscape:mb-2.5">
+                      <div
+                        className="mb-2 short-landscape:mb-1.5 text-sm short-landscape:text-xs"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        选择你的头像
+                      </div>
+                      <div className="grid grid-cols-4 xs:grid-cols-6 short-landscape:grid-cols-6 gap-2 short-landscape:gap-1.5">
+                        {AVATAR_PRESETS.map((item) => {
+                          const selected = avatar === item;
+                          return (
+                            <button
+                              key={item}
+                              type="button"
+                              onClick={() => setAvatar(item)}
+                              aria-pressed={selected}
+                              className="flex h-11 sm:h-12 short-landscape:h-10 items-center justify-center rounded-xl border text-xl short-landscape:text-lg transition active:scale-95"
+                              style={{
+                                borderColor: selected
+                                  ? 'var(--accent-primary)'
+                                  : 'var(--border-subtle)',
+                                background: selected
+                                  ? 'color-mix(in srgb, var(--accent-primary) 15%, var(--bg-elevated))'
+                                  : 'var(--bg-elevated)'
+                              }}
+                            >
+                              {item}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="mb-5 short-landscape:mb-3">
+                      <label
+                        className="mb-1.5 short-landscape:mb-1 block text-sm short-landscape:text-xs"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        聚会昵称
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          required
+                          maxLength={16}
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
+                          placeholder="输入大家认识你的名字"
+                        />
                         <button
-                          key={item}
                           type="button"
-                          onClick={() => setAvatar(item)}
-                          aria-pressed={selected}
-                          className="flex h-11 sm:h-12 short-landscape:h-10 items-center justify-center rounded-xl border text-xl short-landscape:text-lg transition active:scale-95"
+                          onClick={() => setName(generateRandomNickname())}
+                          title="随机昵称"
+                          aria-label="随机生成昵称"
+                          className="flex min-h-11 min-w-11 short-landscape:min-h-10 short-landscape:min-w-10 shrink-0 items-center justify-center rounded-xl border px-3 transition active:scale-95"
                           style={{
-                            borderColor: selected
-                              ? 'var(--accent-primary)'
-                              : 'var(--border-subtle)',
-                            background: selected
-                              ? 'color-mix(in srgb, var(--accent-primary) 15%, var(--bg-elevated))'
-                              : 'var(--bg-elevated)'
+                            borderColor: 'var(--border-subtle)',
+                            background: 'var(--bg-elevated)'
                           }}
                         >
-                          {item}
+                          <Dices className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
                         </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="mb-5 short-landscape:mb-3">
-                  <label
-                    className="mb-1.5 short-landscape:mb-1 block text-sm short-landscape:text-xs"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    聚会昵称
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      required
-                      maxLength={16}
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
-                      placeholder="输入大家认识你的名字"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setName(generateRandomNickname())}
-                      title="随机昵称"
-                      aria-label="随机生成昵称"
-                      className="flex min-h-11 min-w-11 short-landscape:min-h-10 short-landscape:min-w-10 shrink-0 items-center justify-center rounded-xl border px-3 transition active:scale-95"
-                      style={{
-                        borderColor: 'var(--border-subtle)',
-                        background: 'var(--bg-elevated)'
-                      }}
-                    >
-                      <Dices className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
-                    </button>
-                  </div>
-                </div>
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 <button
                   type="submit"

@@ -284,6 +284,14 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       });
       assert.equal(badProfile.status, 403);
 
+      // 管理员关闭资料锁定后，carol 可同时改名与改密
+      const unlockRes = await fetch(`${app.baseUrl}/api/admin/settings`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ lockPlayerProfile: false })
+      });
+      assert.equal(unlockRes.status, 200);
+
       const goodProfile = await fetch(`${app.baseUrl}/api/auth/profile`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json', cookie: carolCookie1 },
@@ -374,6 +382,13 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       assert.equal(dave.avatarVersion, 0);
 
       const daveCookie = await loginAs(app.baseUrl, 'dave', 'dave-password-123');
+
+      const unlockRes = await fetch(`${app.baseUrl}/api/admin/settings`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ lockPlayerProfile: false })
+      });
+      assert.equal(unlockRes.status, 200);
 
       // 非法协议/格式头像拒绝 400
       const invalidAvatar = await fetch(`${app.baseUrl}/api/auth/profile`, {

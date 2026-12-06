@@ -323,6 +323,7 @@ export class RoomManager {
     socketId: string;
     session?: RoomSessionContext | null;
     isAdminSession?: boolean;
+    lockPlayerProfile?: boolean;
   }):
     | {
         ok: true;
@@ -445,10 +446,17 @@ export class RoomManager {
     const prevRoom = this.detachSocket(socketId);
     const detachedRoom = prevRoom && prevRoom.roomId !== targetRoom.roomId ? prevRoom : null;
 
-    const cleanName =
-      rawName.slice(0, 16) || session.displayName?.trim().slice(0, 16) || generateRandomNickname();
-    const cleanAvatar =
-      rawAvatar.slice(0, 8) || session.avatar?.trim().slice(0, 8) || pickRandomAvatar();
+    const forceAccountProfile = Boolean(
+      params.lockPlayerProfile && session.valid && session.role !== 'admin'
+    );
+    const cleanName = forceAccountProfile
+      ? session.displayName?.trim().slice(0, 16) || generateRandomNickname()
+      : rawName.slice(0, 16) ||
+        session.displayName?.trim().slice(0, 16) ||
+        generateRandomNickname();
+    const cleanAvatar = forceAccountProfile
+      ? session.avatar?.trim().slice(0, 8) || pickRandomAvatar()
+      : rawAvatar.slice(0, 8) || session.avatar?.trim().slice(0, 8) || pickRandomAvatar();
 
     const newPlayer: PlayerRecord = {
       id: generatePlayerId(),

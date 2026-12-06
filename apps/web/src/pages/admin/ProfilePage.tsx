@@ -1,5 +1,5 @@
 import { AVATAR_PRESETS } from '@xigames/shared';
-import { Check, ImagePlus, KeyRound, RotateCcw } from 'lucide-react';
+import { Check, ImagePlus, KeyRound, Lock, RotateCcw } from 'lucide-react';
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
 import { UserAvatar } from '../../components/UserAvatar';
 import { api } from '../../lib/api';
@@ -16,8 +16,12 @@ const ROOT_ADMIN_USER_ID = 'usr_root_admin';
 
 export function ProfilePage() {
   const user = useSiteStore((s) => s.user);
+  const role = useSiteStore((s) => s.role);
+  const lockPlayerProfile = useSiteStore((s) => s.lockPlayerProfile);
   const setUser = useSiteStore((s) => s.setUser);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const isProfileLocked = lockPlayerProfile && role !== 'admin';
 
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [avatar, setAvatar] = useState(user?.avatar ?? AVATAR_PRESETS[0]);
@@ -91,6 +95,11 @@ export function ProfilePage() {
     setError('');
     setNotice('');
 
+    if (isProfileLocked && !newPassword.trim()) {
+      setError('请输入新密码');
+      return;
+    }
+
     if (newPassword && newPassword !== confirmPassword) {
       setError('两次输入的新密码不一致');
       return;
@@ -98,13 +107,20 @@ export function ProfilePage() {
 
     setSaving(true);
     try {
-      const res = await api.updateSelfProfile({
-        displayName: displayName.trim(),
-        avatar,
-        ...(avatarDataDirty ? { avatarData } : {}),
-        ...(newPassword ? { currentPassword, newPassword } : {})
-      });
-      if (avatarDataDirty) {
+      const res = await api.updateSelfProfile(
+        isProfileLocked
+          ? {
+              currentPassword,
+              newPassword
+            }
+          : {
+              displayName: displayName.trim(),
+              avatar,
+              ...(avatarDataDirty ? { avatarData } : {}),
+              ...(newPassword ? { currentPassword, newPassword } : {})
+            }
+      );
+      if (!isProfileLocked && avatarDataDirty) {
         const nextVersion = res.user.avatarVersion ?? 0;
         const nextCache = putAvatar(loadAvatarCache(), res.user.id, nextVersion, avatarData);
         saveAvatarCache(nextCache);
@@ -114,7 +130,9 @@ export function ProfilePage() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setNotice(newPassword ? '资料与密码已更新' : '个人资料已保存');
+      setNotice(
+        isProfileLocked ? '登录密码已更新' : newPassword ? '资料与密码已更新' : '个人资料已保存'
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存资料失败');
     } finally {
@@ -141,70 +159,89 @@ export function ProfilePage() {
       </div>
 
       <form onSubmit={handleSaveProfile} className="space-y-5 short-landscape:space-y-3.5">
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-sm" style={{ color: 'var(--text-muted)' }}>
-              默认头像（入房时自动带入）
-            </label>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={(e) => void handleSelectImage(e)}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-              >
-                <ImagePlus className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
-                <span>上传图片头像</span>
-              </button>
-              {avatarData && (
+        {isProfileLocked && (
+          <div
+            className="flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-xs"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              background: 'var(--bg-elevated)',
+              color: 'var(--text-muted)'
+            }}
+          >
+            <Lock className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+            <span>当前已开启资料锁定，头像与昵称不可自行修改，仍可修改登录密码</span>
+          </div>
+        )}
+
+        {!isProfileLocked && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                默认头像（入房时自动带入）
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleSelectImage(e)}
+                  className="hidden"
+                />
                 <button
                   type="button"
-                  onClick={handleClearImageAvatar}
+                  onClick={() => fileInputRef.current?.click()}
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
-                  <span>恢复表情头像</span>
+                  <ImagePlus className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
+                  <span>上传图片头像</span>
                 </button>
-              )}
+                {avatarData && (
+                  <button
+                    type="button"
+                    onClick={handleClearImageAvatar}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
+                    <span>恢复表情头像</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 xs:grid-cols-6 sm:grid-cols-12 short-landscape:grid-cols-6 gap-2">
+              {AVATAR_PRESETS.map((av) => {
+                const selected = !avatarData && avatar === av;
+                return (
+                  <button
+                    key={av}
+                    type="button"
+                    onClick={() => {
+                      setAvatar(av);
+                      if (avatarData !== null) {
+                        setAvatarData(null);
+                        setAvatarDataDirty(true);
+                      }
+                    }}
+                    className="flex min-h-11 h-11 items-center justify-center rounded-xl border text-xl transition active:scale-95"
+                    style={{
+                      borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      background: selected
+                        ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
+                        : 'var(--bg-elevated)'
+                    }}
+                  >
+                    {av}
+                  </button>
+                );
+              })}
             </div>
           </div>
-
-          <div className="grid grid-cols-4 xs:grid-cols-6 sm:grid-cols-12 short-landscape:grid-cols-6 gap-2">
-            {AVATAR_PRESETS.map((av) => {
-              const selected = !avatarData && avatar === av;
-              return (
-                <button
-                  key={av}
-                  type="button"
-                  onClick={() => {
-                    setAvatar(av);
-                    if (avatarData !== null) {
-                      setAvatarData(null);
-                      setAvatarDataDirty(true);
-                    }
-                  }}
-                  className="flex min-h-11 h-11 items-center justify-center rounded-xl border text-xl transition active:scale-95"
-                  style={{
-                    borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                    background: selected
-                      ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
-                      : 'var(--bg-elevated)'
-                  }}
-                >
-                  {av}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        )}
 
         <div>
           <label className="mb-1.5 block text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -212,11 +249,13 @@ export function ProfilePage() {
           </label>
           <input
             type="text"
-            required
+            required={!isProfileLocked}
+            readOnly={isProfileLocked}
+            disabled={isProfileLocked}
             maxLength={20}
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            className="cyber-input min-h-11 short-landscape:min-h-10 w-full max-w-md rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
+            className={`cyber-input min-h-11 short-landscape:min-h-10 w-full max-w-md rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm${isProfileLocked ? ' opacity-70 cursor-not-allowed' : ''}`}
           />
         </div>
 
@@ -307,7 +346,7 @@ export function ProfilePage() {
           style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
         >
           <Check className="h-4 w-4" />
-          <span>{saving ? '保存中...' : '保存设置'}</span>
+          <span>{saving ? '保存中...' : isProfileLocked ? '修改密码' : '保存设置'}</span>
         </button>
       </form>
     </section>

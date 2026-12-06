@@ -26,6 +26,7 @@ export interface GameCatalogItem {
 
 export interface SiteSettings {
   hideSite: boolean;
+  lockPlayerProfile: boolean;
 }
 
 export interface AdminMeResponse {
@@ -34,6 +35,7 @@ export interface AdminMeResponse {
   role: UserRole | null;
   user: AuthUserPublic | null;
   hideSite: boolean;
+  lockPlayerProfile: boolean;
 }
 
 export interface LoginResponse {

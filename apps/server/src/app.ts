@@ -276,9 +276,14 @@ const createRoomBodySchema = z.object({
   entryPolicy: z.enum(['guest', 'registered']).optional()
 });
 
-const updateSiteSettingsBodySchema = z.object({
-  hideSite: z.boolean()
-});
+const updateSiteSettingsBodySchema = z
+  .object({
+    hideSite: z.boolean().optional(),
+    lockPlayerProfile: z.boolean().optional()
+  })
+  .refine((data) => data.hideSite !== undefined || data.lockPlayerProfile !== undefined, {
+    message: '至少需要提供一项设置参数'
+  });
 
 const updateSelfProfileBodySchema = z.object({
   displayName: z.string().trim().min(1, '昵称不能为空').max(20).optional(),
@@ -1053,7 +1058,8 @@ export async function createApp(options?: {
       username: verified.username ?? null,
       role: verified.role ?? null,
       user: verified.user ?? null,
-      hideSite: siteSettingsRepo.isSiteHidden()
+      hideSite: siteSettingsRepo.isSiteHidden(),
+      lockPlayerProfile: siteSettingsRepo.isPlayerProfileLocked()
     };
   };
 
@@ -1077,10 +1083,11 @@ export async function createApp(options?: {
         error: parsed.error.issues[0]?.message ?? '设置参数无效'
       });
     }
-    const settings = siteSettingsRepo.updateSettings({ hideSite: parsed.data.hideSite });
+    const settings = siteSettingsRepo.updateSettings(parsed.data);
     auditLog('info', 'admin_site_settings_updated', {
       ip: req.ip || 'unknown',
-      hideSite: settings.hideSite
+      hideSite: settings.hideSite,
+      lockPlayerProfile: settings.lockPlayerProfile
     });
     return { ok: true, settings };
   });
@@ -1200,6 +1207,18 @@ export async function createApp(options?: {
       return reply.code(400).send({
         ok: false,
         error: parsed.error.issues[0]?.message ?? '资料参数无效'
+      });
+    }
+
+    const isEditingProfile =
+      parsed.data.displayName !== undefined ||
+      parsed.data.avatar !== undefined ||
+      parsed.data.avatarData !== undefined;
+    if (isEditingProfile && verified.role !== 'admin' && siteSettingsRepo.isPlayerProfileLocked()) {
+      return reply.code(403).send({
+        ok: false,
+        error: '系统当前禁止修改头像与昵称',
+        code: 'PROFILE_EDIT_LOCKED'
       });
     }
 
@@ -1781,6 +1800,7 @@ export async function createApp(options?: {
         const joined = roomManager.joinRoom({
           payload: parsed.data,
           socketId: socket.id,
+          lockPlayerProfile: siteSettingsRepo.isPlayerProfileLocked(),
           session: s.valid
             ? {
                 valid: true,
@@ -1819,6 +1839,11 @@ export async function createApp(options?: {
         const parsed = updateProfileSocketSchema.safeParse(payload);
         if (!parsed.success) {
           ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
+          return;
+        }
+        const s = getSocketSession();
+        if (siteSettingsRepo.isPlayerProfileLocked() && !(s.valid && s.role === 'admin')) {
+          ack({ ok: false, error: '系统当前禁止修改头像与昵称', code: 'PROFILE_EDIT_LOCKED' });
           return;
         }
         const res = roomManager.updateProfile(socket.id, parsed.data.name, parsed.data.avatar);
