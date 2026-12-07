@@ -1,4 +1,4 @@
-FROM node:24.22-slim AS builder
+FROM node:26.14-slim AS builder
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
@@ -20,7 +20,7 @@ COPY apps ./apps
 
 RUN pnpm build
 
-FROM node:24.22-slim AS runner
+FROM node:26.14-slim AS runner
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
