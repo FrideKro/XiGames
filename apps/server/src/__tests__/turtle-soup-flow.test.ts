@@ -107,7 +107,6 @@ describe('《海龟汤》流式裁判与完整流程', () => {
       assert.equal(soupStats.builtinCount, 12);
 
       const { adminCookie, roomId, inviteCode } = await loginAndCreateSoupRoom(app.baseUrl, {
-        source: 'builtin',
         genre: 'urban',
         maxHints: 2
       });

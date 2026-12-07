@@ -203,7 +203,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
         body: JSON.stringify({
           title: '真心话夜聊局',
           gameId: 'truth-or-dare',
-          config: { relation: 'besties', intensity: 'mild', source: 'ai', allowAnySpin: false }
+          config: { relation: 'besties', intensity: 'mild', allowAnySpin: false }
         })
       });
       const created = (await createRes.json()) as {

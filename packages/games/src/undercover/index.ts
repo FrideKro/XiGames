@@ -39,7 +39,6 @@ export function parseUndercoverThemes(raw: string): string[] {
 export const undercoverConfigSchema = z.object({
   undercoverCount: z.number().int().min(1).max(3).default(1),
   blankCount: z.number().int().min(0).max(2).default(0),
-  wordSource: z.enum(['ai', 'builtin']).default('ai'),
   theme: z.string().trim().max(80).default(''),
   allowBlankGuess: z.boolean().default(true)
 });
@@ -410,15 +409,6 @@ export const undercoverConfigFields: GameConfigField[] = [
     min: 0,
     max: 2,
     step: 1
-  },
-  {
-    key: 'wordSource',
-    label: '词库来源',
-    type: 'select',
-    options: [
-      { label: 'AI 实时生成（本地兜底）', value: 'ai' },
-      { label: '仅本地精选词库', value: 'builtin' }
-    ]
   },
   {
     key: 'theme',

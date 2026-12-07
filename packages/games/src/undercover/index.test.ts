@@ -12,8 +12,7 @@ describe('undercoverModule', () => {
   it('发词后按玩家视角严格脱敏，仅返回个人词卡', () => {
     const config = undercoverModule.configSchema.parse({
       undercoverCount: 1,
-      blankCount: 0,
-      wordSource: 'builtin'
+      blankCount: 0
     });
     const state = undercoverModule.createInitialState({
       players: PLAYERS,
@@ -40,8 +39,7 @@ describe('undercoverModule', () => {
   it('投出全部卧底后平民阵营获胜并结算 revealedSummary', () => {
     const config = undercoverModule.configSchema.parse({
       undercoverCount: 1,
-      blankCount: 0,
-      wordSource: 'builtin'
+      blankCount: 0
     });
     let state = undercoverModule.createInitialState({
       players: PLAYERS,

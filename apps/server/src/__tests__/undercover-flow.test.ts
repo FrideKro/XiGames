@@ -81,7 +81,6 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       const { adminCookie, roomId, inviteCode } = await loginAndCreateRoom(app.baseUrl, {
         undercoverCount: 1,
         blankCount: 0,
-        wordSource: 'ai',
         theme: '美食'
       });
 
@@ -162,7 +161,6 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       const { adminCookie, roomId, inviteCode } = await loginAndCreateRoom(app.baseUrl, {
         undercoverCount: 1,
         blankCount: 0,
-        wordSource: 'ai',
         theme: '日常美食'
       });
 
@@ -220,7 +218,6 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       const { adminCookie, roomId, inviteCode } = await loginAndCreateRoom(app.baseUrl, {
         undercoverCount: 1,
         blankCount: 0,
-        wordSource: 'builtin',
         theme: '休闲饮品'
       });
 
@@ -388,7 +385,6 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       const { adminCookie, roomId, inviteCode } = await loginAndCreateRoom(app.baseUrl, {
         undercoverCount: 1,
         blankCount: 1,
-        wordSource: 'builtin',
         theme: '日常美食',
         allowBlankGuess: true
       });

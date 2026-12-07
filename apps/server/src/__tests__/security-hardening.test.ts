@@ -314,7 +314,7 @@ describe('安全加固基线回归测试', () => {
         body: JSON.stringify({
           title: '动作隔离测试',
           gameId: 'turtle-soup',
-          config: { source: 'builtin', genre: 'classic', maxHints: 2 }
+          config: { genre: 'classic', maxHints: 2 }
         })
       });
       const created = (await createRes.json()) as {
@@ -409,7 +409,6 @@ describe('安全加固基线回归测试', () => {
                 config: {
                   relation: 'friends',
                   intensity: 'mild',
-                  source: 'builtin',
                   allowAnySpin: true
                 }
               },
@@ -671,7 +670,7 @@ describe('安全加固基线回归测试', () => {
         body: JSON.stringify({
           title: '登出隔离测试',
           gameId: 'truth-or-dare',
-          config: { relation: 'friends', intensity: 'mild', source: 'builtin', allowAnySpin: false }
+          config: { relation: 'friends', intensity: 'mild', allowAnySpin: false }
         })
       });
       const created = (await createRes.json()) as {
@@ -829,7 +828,7 @@ describe('安全加固基线回归测试', () => {
         body: JSON.stringify({
           title: '房间A',
           gameId: 'turtle-soup',
-          config: { source: 'builtin' }
+          config: {}
         })
       });
       const roomA = ((await resA.json()) as { room: { roomId: string; inviteCode: string } }).room;
@@ -1018,7 +1017,14 @@ describe('安全加固基线回归测试', () => {
         AI_API_KEY: 'sk-mock-key',
         AI_MODEL: 'mock-model'
       },
-      aiFetcher: async () => {
+      aiFetcher: async (_input, init) => {
+        const bodyText = typeof init?.body === 'string' ? init.body : '';
+        if (!bodyText.includes('"stream":true')) {
+          return new Response(JSON.stringify({ error: 'skip-soup-ai-in-race-test' }), {
+            status: 503,
+            headers: { 'content-type': 'application/json' }
+          });
+        }
         callCount += 1;
         if (callCount === 1) {
           const encoder = new TextEncoder();
@@ -1080,7 +1086,7 @@ describe('安全加固基线回归测试', () => {
         body: JSON.stringify({
           title: 'AI竞态测试房',
           gameId: 'turtle-soup',
-          config: { source: 'builtin', genre: 'classic', maxHints: 2 }
+          config: { genre: 'classic', maxHints: 2 }
         })
       });
       const created = (await createRes.json()) as {
@@ -1193,8 +1199,7 @@ describe('安全加固基线回归测试', () => {
           config: {
             undercoverCount: 1,
             blankCount: 1,
-            allowBlankGuess: true,
-            wordSource: 'builtin'
+            allowBlankGuess: true
           }
         })
       });

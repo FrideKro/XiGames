@@ -275,7 +275,6 @@ describe('《行动代号》端到端联机流程、AI 检验、重连与战绩�
           title: '行动代号测试房',
           gameId: 'codenames',
           config: {
-            source: 'ai',
             theme: '科幻未来',
             teamAssignMode: 'lobby-setup',
             clueCheckMode: 'ai',
@@ -531,7 +530,6 @@ describe('《行动代号》端到端联机流程、AI 检验、重连与战绩�
           title: '行动代号限时测试',
           gameId: 'codenames',
           config: {
-            source: 'builtin',
             teamAssignMode: 'auto',
             clueCheckMode: 'local',
             turnSeconds: 1

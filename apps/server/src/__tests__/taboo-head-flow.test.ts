@@ -222,7 +222,6 @@ describe('《害你在心口难开》端到端集成测试', () => {
           gameConfig: {
             scene: '饭局聚餐',
             cardMode: 'mixed',
-            source: 'builtin',
             lives: 1,
             confirmRule: 'majority'
           }

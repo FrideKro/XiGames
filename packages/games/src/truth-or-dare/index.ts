@@ -4,7 +4,6 @@ import type { GameConfigField, GameModule } from '@xigames/shared';
 export const truthOrDareConfigSchema = z.object({
   relation: z.enum(['friends', 'besties', 'couple', 'drinking']).default('friends'),
   intensity: z.enum(['mild', 'spicy']).default('mild'),
-  source: z.enum(['ai', 'builtin']).default('ai'),
   allowAnySpin: z.boolean().default(false)
 });
 
@@ -117,7 +116,6 @@ export const truthOrDareModule: GameModule<
   defaultConfig: {
     relation: 'friends',
     intensity: 'mild',
-    source: 'ai',
     allowAnySpin: false
   },
 
@@ -141,15 +139,6 @@ export const truthOrDareModule: GameModule<
       options: [
         { label: '温和轻松（聚会通用）', value: 'mild' },
         { label: '刺激加码（高能热场）', value: 'spicy' }
-      ]
-    },
-    {
-      key: 'source',
-      label: '出题方式',
-      type: 'select',
-      options: [
-        { label: 'AI 实时定制（异常自动降级本地）', value: 'ai' },
-        { label: '仅内置精选 48 题', value: 'builtin' }
       ]
     },
     {

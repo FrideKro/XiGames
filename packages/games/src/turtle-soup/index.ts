@@ -93,7 +93,6 @@ export function parseTurtleSoupGenrePreference(raw: string): TurtleSoupGenrePref
 }
 
 export const turtleSoupConfigSchema = z.object({
-  source: z.enum(['builtin', 'ai']).default('ai'),
   genre: z.string().trim().max(80).default(''),
   maxHints: z.number().int().min(0).max(5).default(2)
 });
@@ -238,15 +237,6 @@ export const turtleSoupMeta: GameMeta = {
 };
 
 export const turtleSoupConfigFields: GameConfigField[] = [
-  {
-    key: 'source',
-    label: '题目来源',
-    type: 'select',
-    options: [
-      { label: 'AI 现编/题库混合', value: 'ai' },
-      { label: '仅本地精选汤库', value: 'builtin' }
-    ]
-  },
   {
     key: 'genre',
     label: '题材偏好',

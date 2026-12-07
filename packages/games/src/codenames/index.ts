@@ -36,7 +36,6 @@ export function parseCodenamesThemes(raw: string): string[] {
 }
 
 export const codenamesConfigSchema = z.object({
-  source: z.enum(['ai', 'builtin']).default('ai'),
   theme: z.string().trim().max(80).default(''),
   teamAssignMode: z.enum(['lobby-setup', 'auto']).default('lobby-setup'),
   clueCheckMode: z.enum(['local', 'ai', 'off']).default('local'),
@@ -533,7 +532,6 @@ export const codenamesModule: GameModule<
   },
   configSchema: codenamesConfigSchema,
   defaultConfig: {
-    source: 'ai',
     theme: '',
     teamAssignMode: 'lobby-setup',
     clueCheckMode: 'local',
@@ -541,16 +539,6 @@ export const codenamesModule: GameModule<
     allowExtraGuess: true
   },
   configFields: [
-    {
-      key: 'source',
-      label: '词板来源',
-      description: 'AI 优先按主题生成 25 个强关联词汇，不可用时自动降级本地精选题库',
-      type: 'select',
-      options: [
-        { label: 'AI 主题生成优先（自动降级本地）', value: 'ai' },
-        { label: '仅使用本地内置词库', value: 'builtin' }
-      ]
-    },
     {
       key: 'theme',
       label: '主题偏好',
@@ -630,8 +618,7 @@ export const codenamesModule: GameModule<
     const themeLabel =
       initSeed.themeLabel?.trim() ||
       (parsedThemes.length > 0 ? parsedThemes.join('、') : '任意主题');
-    const origin: CodenamesOrigin =
-      initSeed.origin ?? (parsedConfig.source === 'builtin' ? 'builtin' : 'ai-fallback');
+    const origin: CodenamesOrigin = initSeed.origin ?? 'ai-fallback';
 
     return {
       kind: 'codenames',

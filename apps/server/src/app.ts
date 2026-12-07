@@ -2322,7 +2322,6 @@ export async function createApp(options?: {
           const cfg = check.room.gameConfig as Partial<UndercoverConfig>;
           seed = await aiService.resolveUndercoverWordPair({
             roomId,
-            wordSource: cfg.wordSource === 'builtin' ? 'builtin' : 'ai',
             theme: typeof cfg.theme === 'string' ? cfg.theme : '',
             excludeWords: check.room.usedWordTerms,
             excludeKeys: check.room.usedWordPairKeys
@@ -2331,7 +2330,6 @@ export async function createApp(options?: {
           const cfg = check.room.gameConfig as Partial<TurtleSoupConfig>;
           seed = await aiService.resolveTurtleSoup({
             roomId,
-            source: cfg.source === 'builtin' ? 'builtin' : 'ai',
             genre: typeof cfg.genre === 'string' ? cfg.genre : '',
             excludeTitles: check.room.usedTurtleSoupTitles
           });
@@ -2353,7 +2351,6 @@ export async function createApp(options?: {
           seed = await aiService.resolveTabooCards({
             roomId,
             count: check.room.players.length * lives + 4,
-            source: cfg.source === 'builtin' ? 'builtin' : 'ai',
             sceneRaw: typeof cfg.scene === 'string' ? cfg.scene : '',
             cardMode: cfg.cardMode === 'word' || cfg.cardMode === 'action' ? cfg.cardMode : 'mixed',
             excludeContents: check.room.usedTabooCards
@@ -2362,7 +2359,6 @@ export async function createApp(options?: {
           const cfg = check.room.gameConfig as Partial<CodenamesConfig>;
           seed = await aiService.resolveCodenamesBoard({
             roomId,
-            source: cfg.source === 'builtin' ? 'builtin' : 'ai',
             themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
             excludeWords: check.room.usedCodenamesWords
           });
@@ -2370,7 +2366,6 @@ export async function createApp(options?: {
           const cfg = check.room.gameConfig as Partial<FakeArtistConfig>;
           seed = await aiService.resolveFakeArtistWord({
             roomId,
-            source: cfg.wordSource === 'builtin' ? 'builtin' : 'ai',
             categoryRaw: typeof cfg.category === 'string' ? cfg.category : '',
             excludeWords: check.room.usedFakeArtistWords
           });
@@ -2379,7 +2374,6 @@ export async function createApp(options?: {
           seed = await aiService.resolveDrawChainPrompts({
             roomId,
             count: check.room.players.length * 3,
-            source: cfg.promptSource === 'builtin' ? 'builtin' : 'ai',
             themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
             excludePrompts: check.room.usedDrawChainPrompts
           });
@@ -2691,7 +2685,6 @@ export async function createApp(options?: {
           choice,
           relation: todState.config.relation,
           intensity: todState.config.intensity,
-          source: todState.config.source,
           targetPlayerName: targetPlayer?.name,
           excludeContents: room.usedTruthOrDarePrompts
         });

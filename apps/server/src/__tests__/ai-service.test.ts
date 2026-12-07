@@ -115,7 +115,6 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
 
       const words = await ai.resolveUndercoverWordPair({
         roomId: 'test-room-off',
-        wordSource: 'ai',
         theme: '饮品',
         excludeWords: [],
         excludeKeys: new Set()
@@ -204,7 +203,6 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
 
       const words = await ai.resolveUndercoverWordPair({
         roomId: 'test-room-on',
-        wordSource: 'ai',
         theme: '饮品',
         excludeWords: [],
         excludeKeys: new Set()
@@ -297,7 +295,6 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
       const startedAt = Date.now();
       const words = await ai.resolveUndercoverWordPair({
         roomId: 'test-room-timeout',
-        wordSource: 'ai',
         theme: '日常饮品',
         excludeWords: [],
         excludeKeys: new Set()
@@ -399,7 +396,6 @@ describe('《谁是卧底》多主题与任意类型出词', () => {
 
       const words = await ai.resolveUndercoverWordPair({
         roomId: 'multi-theme-room',
-        wordSource: 'ai',
         theme: '日常美食、二次元动漫',
         excludeWords: [],
         excludeKeys: new Set()
@@ -417,7 +413,6 @@ describe('《谁是卧底》多主题与任意类型出词', () => {
 
       await ai.resolveUndercoverWordPair({
         roomId: 'any-theme-room',
-        wordSource: 'ai',
         theme: '',
         excludeWords: ['火影忍者'],
         excludeKeys: new Set()
@@ -524,7 +519,6 @@ describe('《海龟汤》多题材与任意题材出题', () => {
 
       const multiSoup = await ai.resolveTurtleSoup({
         roomId: 'soup-multi',
-        source: 'ai',
         genre: '本格推理、微恐脑洞',
         excludeTitles: new Set()
       });
@@ -534,7 +528,6 @@ describe('《海龟汤》多题材与任意题材出题', () => {
 
       const anySoup = await ai.resolveTurtleSoup({
         roomId: 'soup-any',
-        source: 'ai',
         genre: '',
         excludeTitles: new Set()
       });
@@ -543,7 +536,6 @@ describe('《海龟汤》多题材与任意题材出题', () => {
 
       const customSoup = await ai.resolveTurtleSoup({
         roomId: 'soup-custom',
-        source: 'ai',
         genre: '古风悬疑',
         excludeTitles: new Set()
       });
@@ -625,7 +617,6 @@ describe('《海龟汤》多题材与任意题材出题', () => {
 
       const board = await ai.resolveCodenamesBoard({
         roomId: 'cn-room-1',
-        source: 'ai',
         themeRaw: '科幻太空'
       });
       assert.equal(board.origin, 'ai');
@@ -657,7 +648,6 @@ describe('《海龟汤》多题材与任意题材出题', () => {
       const offlineAi = new AiService(offlineEnv, createTestRepos(db));
       const fallbackBoard = await offlineAi.resolveCodenamesBoard({
         roomId: 'cn-room-2',
-        source: 'ai',
         themeRaw: '美食餐饮'
       });
       assert.equal(fallbackBoard.origin, 'ai-fallback');
@@ -763,7 +753,6 @@ describe('《海龟汤》多题材与任意题材出题', () => {
       const pool = ['乒乓球', '羽毛球', '网球'];
       const res = await ai.resolveUndercoverWordPair({
         roomId: 'multi-group-room',
-        wordSource: 'ai',
         theme: '体育',
         excludeWords: [],
         excludeKeys: new Set()
@@ -811,7 +800,6 @@ describe('《海龟汤》多题材与任意题材出题', () => {
 
       const aiRes = await ai.resolveFakeArtistWord({
         roomId: 'room-fa-1',
-        source: 'ai',
         categoryRaw: '交通工具'
       });
       assert.equal(aiRes.word, '潜水艇');
@@ -826,7 +814,6 @@ describe('《海龟汤》多题材与任意题材出题', () => {
       const offlineAi = new AiService(offlineEnv, createTestRepos(db));
       const fallbackRes = await offlineAi.resolveFakeArtistWord({
         roomId: 'room-fa-2',
-        source: 'ai',
         categoryRaw: '动物'
       });
       assert.ok(fallbackRes.word.length > 0);

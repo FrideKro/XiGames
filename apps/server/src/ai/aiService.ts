@@ -657,15 +657,14 @@ export class AiService {
 
   async resolveUndercoverWordPair(params: {
     roomId: string;
-    wordSource: 'ai' | 'builtin';
     theme: string;
     excludeWords: string[];
     excludeKeys: Set<string>;
   }): Promise<ResolvedUndercoverWords> {
-    const { roomId, wordSource, theme, excludeWords, excludeKeys } = params;
+    const { roomId, theme, excludeWords, excludeKeys } = params;
 
-    if (wordSource !== 'ai' || !this.env.aiApiKey.trim()) {
-      return this.pickUndercoverFromRepo(theme, excludeKeys, excludeWords, 'builtin');
+    if (!this.env.aiApiKey.trim()) {
+      return this.pickUndercoverFromRepo(theme, excludeKeys, excludeWords, 'ai-fallback');
     }
 
     if (!this.consumeAiQuota(`gen:${roomId}`, MAX_GENERATION_PER_WINDOW)) {
@@ -786,14 +785,13 @@ export class AiService {
 
   async resolveTurtleSoup(params: {
     roomId: string;
-    source: 'ai' | 'builtin';
     genre: string;
     excludeTitles: Set<string>;
   }): Promise<ResolvedTurtleSoup> {
-    const { roomId, source, genre, excludeTitles } = params;
+    const { roomId, genre, excludeTitles } = params;
 
-    if (source !== 'ai' || !this.env.aiApiKey.trim()) {
-      return this.pickSoupFromRepo(genre, excludeTitles, 'builtin');
+    if (!this.env.aiApiKey.trim()) {
+      return this.pickSoupFromRepo(genre, excludeTitles, 'ai-fallback');
     }
 
     if (!this.consumeAiQuota(`gen:${roomId}`, MAX_GENERATION_PER_WINDOW)) {
@@ -1250,7 +1248,6 @@ export class AiService {
     choice: TruthOrDareChoice;
     relation: TruthOrDareRelation;
     intensity: TruthOrDareIntensity;
-    source: 'ai' | 'builtin';
     targetPlayerName?: string;
     excludeContents: Set<string>;
     allowPersist?: boolean;
@@ -1260,12 +1257,11 @@ export class AiService {
       choice,
       relation,
       intensity,
-      source,
       excludeContents,
       allowPersist = true
     } = params;
 
-    if (source === 'builtin' || !this.env.aiApiKey.trim()) {
+    if (!this.env.aiApiKey.trim()) {
       const picked = this.truthOrDarePrompts.pickPrompt({
         choice,
         relation,
@@ -1277,7 +1273,7 @@ export class AiService {
         relation,
         intensity,
         text: picked.content,
-        origin: 'builtin'
+        origin: 'ai-fallback'
       };
     }
 
@@ -1518,7 +1514,6 @@ export class AiService {
   async resolveTabooCards(params: {
     roomId: string;
     count: number;
-    source: 'ai' | 'builtin';
     sceneRaw: string;
     cardMode: TabooHeadConfig['cardMode'];
     excludeContents?: Set<string>;
@@ -1526,7 +1521,7 @@ export class AiService {
     const needed = Math.max(3, Math.min(28, params.count));
     const excludeContents = params.excludeContents ?? new Set<string>();
 
-    if (params.source === 'builtin' || !this.getStatus().configured) {
+    if (!this.getStatus().configured) {
       const cards = this.tabooCards.pickCards({
         count: needed,
         sceneRaw: params.sceneRaw,
@@ -1535,7 +1530,7 @@ export class AiService {
       });
       return {
         cards,
-        origin: params.source === 'builtin' ? 'builtin' : 'ai-fallback'
+        origin: 'ai-fallback'
       };
     }
 
@@ -1661,7 +1656,6 @@ export class AiService {
 
   async resolveCodenamesBoard(params: {
     roomId: string;
-    source: 'ai' | 'builtin';
     themeRaw: string;
     excludeWords?: Set<string>;
   }): Promise<CodenamesInitSeed> {
@@ -1669,7 +1663,7 @@ export class AiService {
     const themeLabel = themes.length > 0 ? themes.join('、') : '任意主题';
     const excludeWords = params.excludeWords ?? new Set<string>();
 
-    if (params.source === 'builtin' || !this.getStatus().configured) {
+    if (!this.getStatus().configured) {
       const words = this.codenamesWords.pickBoardWords({
         count: 25,
         themes,
@@ -1678,7 +1672,7 @@ export class AiService {
       return {
         words,
         themeLabel,
-        origin: params.source === 'builtin' ? 'builtin' : 'ai-fallback'
+        origin: 'ai-fallback'
       };
     }
 
@@ -2451,7 +2445,6 @@ export class AiService {
 
   async resolveFakeArtistWord(params: {
     roomId: string;
-    source: 'ai' | 'builtin';
     categoryRaw: string;
     excludeWords?: Set<string>;
   }): Promise<FakeArtistInitSeed> {
@@ -2465,8 +2458,8 @@ export class AiService {
         : { word: '长颈鹿', category: '动物', wordOrigin: origin };
     };
 
-    if (params.source === 'builtin' || !this.getStatus().configured) {
-      return pickLocal(params.source === 'builtin' ? 'builtin' : 'ai-fallback');
+    if (!this.getStatus().configured) {
+      return pickLocal('ai-fallback');
     }
 
     if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
@@ -2608,7 +2601,6 @@ export class AiService {
   async resolveDrawChainPrompts(params: {
     roomId: string;
     count: number;
-    source: 'ai' | 'builtin';
     themeRaw: string;
     excludePrompts?: Set<string>;
   }): Promise<DrawChainInitSeed> {
@@ -2661,8 +2653,8 @@ export class AiService {
       };
     };
 
-    if (params.source === 'builtin' || !this.getStatus().configured) {
-      return pickLocal(params.source === 'builtin' ? 'builtin' : 'ai-fallback');
+    if (!this.getStatus().configured) {
+      return pickLocal('ai-fallback');
     }
 
     if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {

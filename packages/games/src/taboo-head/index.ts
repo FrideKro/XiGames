@@ -101,7 +101,6 @@ export function parseTabooDisplayTokens(raw: string): string[] {
 export const tabooHeadConfigSchema = z.object({
   scene: z.string().trim().max(80).default(''),
   cardMode: z.enum(['mixed', 'word', 'action']).default('mixed'),
-  source: z.enum(['ai', 'builtin']).default('ai'),
   lives: z.number().int().min(1).max(3).default(1),
   confirmRule: z.enum(['majority', 'two', 'host']).default('majority')
 });
@@ -514,7 +513,6 @@ export const tabooHeadModule: GameModule<
   defaultConfig: {
     scene: '',
     cardMode: 'mixed',
-    source: 'ai',
     lives: 1,
     confirmRule: 'majority'
   },
@@ -536,15 +534,6 @@ export const tabooHeadModule: GameModule<
         { label: '词 + 动作混合（推荐）', value: 'mixed' },
         { label: '纯禁忌词（说话踩雷）', value: 'word' },
         { label: '纯禁忌动作（肢体踩雷）', value: 'action' }
-      ]
-    },
-    {
-      key: 'source',
-      label: '词库来源',
-      type: 'select',
-      options: [
-        { label: 'AI 智能生成（无 Key 自动降级本地库）', value: 'ai' },
-        { label: '仅内置精选词库', value: 'builtin' }
       ]
     },
     {

@@ -65,7 +65,6 @@ describe('《传话涂鸦》领域状态机', () => {
         roundMode: 'full',
         drawSeconds: 60,
         writeSeconds: 45,
-        promptSource: 'builtin',
         theme: ''
       },
       now: 1000,

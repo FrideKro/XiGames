@@ -49,7 +49,7 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
         body: JSON.stringify({
           title: '灵魂画手局',
           gameId: 'fake-artist',
-          config: { rounds: 1, turnSeconds: 0, allowFakeGuess: true, wordSource: 'builtin' }
+          config: { rounds: 1, turnSeconds: 0, allowFakeGuess: true }
         })
       });
       assert.equal(createRes.status, 201);

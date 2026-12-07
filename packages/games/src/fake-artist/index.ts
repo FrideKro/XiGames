@@ -59,7 +59,6 @@ export const fakeArtistConfigSchema = z.object({
   rounds: z.number().int().min(1).max(3).default(2),
   turnSeconds: z.number().int().min(0).max(90).default(30),
   allowFakeGuess: z.boolean().default(true),
-  wordSource: z.enum(['ai', 'builtin']).default('ai'),
   category: z.string().trim().max(80).default('')
 });
 
@@ -395,7 +394,6 @@ export const fakeArtistModule: GameModule<
     rounds: 2,
     turnSeconds: 30,
     allowFakeGuess: true,
-    wordSource: 'ai',
     category: ''
   },
 
@@ -422,15 +420,6 @@ export const fakeArtistModule: GameModule<
       label: '允许卧底反猜',
       description: '卧底被投出时有 1 次机会猜出绘画主题反杀获胜',
       type: 'boolean'
-    },
-    {
-      key: 'wordSource',
-      label: '题库来源',
-      type: 'select',
-      options: [
-        { label: 'AI 实时生成（无 Key 自动降级本地库）', value: 'ai' },
-        { label: '仅使用内置精选绘画库', value: 'builtin' }
-      ]
     },
     {
       key: 'category',

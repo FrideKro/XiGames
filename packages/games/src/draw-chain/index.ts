@@ -133,7 +133,6 @@ export const drawChainConfigSchema = z.object({
   roundMode: z.enum(['full', 'quick']).default('full'),
   drawSeconds: z.number().int().min(0).max(180).default(60),
   writeSeconds: z.number().int().min(0).max(120).default(45),
-  promptSource: z.enum(['ai', 'builtin']).default('ai'),
   theme: z.string().trim().max(80).default('')
 });
 
@@ -358,9 +357,7 @@ function parseSeed(
     const origin =
       obj.promptOrigin === 'ai' || obj.promptOrigin === 'builtin' || obj.promptOrigin === 'ai-fallback'
         ? obj.promptOrigin
-        : config.promptSource === 'builtin'
-          ? 'builtin'
-          : 'ai-fallback';
+        : 'ai-fallback';
     const themeLabel =
       typeof obj.themeLabel === 'string' && obj.themeLabel.trim()
         ? obj.themeLabel.trim()
@@ -375,7 +372,7 @@ function parseSeed(
 
   return {
     inspirations: fallbackPool.slice(0, needed),
-    promptOrigin: config.promptSource === 'builtin' ? 'builtin' : 'ai-fallback',
+    promptOrigin: 'ai-fallback',
     themeLabel: fallbackThemeLabel
   };
 }
@@ -594,7 +591,6 @@ export const drawChainModule: GameModule<
     roundMode: 'full',
     drawSeconds: 60,
     writeSeconds: 45,
-    promptSource: 'ai',
     theme: ''
   },
   configFields: [
@@ -625,16 +621,6 @@ export const drawChainModule: GameModule<
       min: 0,
       max: 120,
       step: 15
-    },
-    {
-      key: 'promptSource',
-      label: '灵感来源',
-      description: 'AI 实时生成脑洞短句（无 AI 时自动降级内置灵感库）',
-      type: 'select',
-      options: [
-        { label: 'AI 脑洞灵感（推荐）', value: 'ai' },
-        { label: '精选内置灵感库', value: 'builtin' }
-      ]
     },
     {
       key: 'theme',

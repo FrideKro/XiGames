@@ -53,7 +53,6 @@ describe('《传话涂鸦》端到端联机对局与防泄密回放流程', () =
             roundMode: 'full',
             drawSeconds: 0,
             writeSeconds: 0,
-            promptSource: 'builtin',
             theme: '动物整活'
           }
         })

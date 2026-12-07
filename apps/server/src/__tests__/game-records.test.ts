@@ -202,7 +202,7 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
         body: JSON.stringify({
           title: '暖场真心话',
           gameId: 'truth-or-dare',
-          config: { source: 'builtin', allowAnySpin: true }
+          config: { allowAnySpin: true }
         })
       });
       const { room } = (await roomRes.json()) as {

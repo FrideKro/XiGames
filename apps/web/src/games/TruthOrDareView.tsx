@@ -131,7 +131,7 @@ export function TruthOrDareView({
           style={{ color: 'var(--accent-gold)' }}
         >
           <Sparkles className="h-3.5 w-3.5" />
-          <span>{state.config.source === 'ai' ? 'AI 定制模式' : '精选内置库'}</span>
+          <span>AI 定制模式</span>
         </span>
       </div>
 
