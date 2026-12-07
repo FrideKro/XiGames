@@ -1,11 +1,13 @@
 import type { GameConfigField, GameId } from '@xigames/shared';
 import {
   CODENAMES_THEME_PRESETS,
+  FAKE_ARTIST_CATEGORY_PRESETS,
   TABOO_SCENE_PRESETS,
   TURTLE_SOUP_GENRE_LABELS,
   TURTLE_SOUP_GENRE_PRESETS,
   UNDERCOVER_THEME_PRESETS,
   parseCodenamesThemes,
+  parseFakeArtistCategories,
   parseTabooDisplayTokens,
   parseTurtleSoupGenrePreference,
   parseUndercoverThemes
@@ -50,6 +52,13 @@ const TEXT_FIELD_PRESETS: Partial<Record<GameId, Record<string, TextPresetConfig
       anyLabel: '任意主题',
       options: CODENAMES_THEME_PRESETS,
       parse: parseCodenamesThemes
+    }
+  },
+  'fake-artist': {
+    category: {
+      anyLabel: '任意大类',
+      options: FAKE_ARTIST_CATEGORY_PRESETS,
+      parse: parseFakeArtistCategories
     }
   }
 };

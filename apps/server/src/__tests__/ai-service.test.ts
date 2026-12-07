@@ -12,6 +12,8 @@ import { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
 import { TabooCardRepo } from '../db/tabooCardRepo.js';
 import { CodenamesWordRepo } from '../db/codenamesWordRepo.js';
 import { seedCodenamesWords } from '../db/seedCodenamesWords.js';
+import { FakeArtistWordRepo } from '../db/fakeArtistWordRepo.js';
+import { seedFakeArtistWords } from '../db/seedFakeArtistWords.js';
 import { AiService } from '../ai/aiService.js';
 
 function createTestRepos(db: AppDatabase) {
@@ -21,7 +23,8 @@ function createTestRepos(db: AppDatabase) {
     bluffQuestions: new BluffQuestionRepo(db),
     truthOrDarePrompts: new TruthOrDareRepo(db),
     tabooCards: new TabooCardRepo(db),
-    codenamesWords: new CodenamesWordRepo(db)
+    codenamesWords: new CodenamesWordRepo(db),
+    fakeArtistWords: new FakeArtistWordRepo(db)
   };
 }
 
@@ -773,6 +776,62 @@ describe('《海龟汤》多题材与任意题材出题', () => {
 
       const samples = new WordPairRepo(db).listRecentSamples(5);
       assert.equal(samples[0], '乒乓球/羽毛球/网球');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('AiService 应支持《卧底画画》AI 出词与无 Key 本地降级', async () => {
+    const db = new AppDatabase(':memory:');
+    seedFakeArtistWords(db);
+
+    try {
+      const env = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: 'sk-test-key',
+        AI_MODEL: 'gpt-test'
+      });
+
+      const ai = new AiService(env, createTestRepos(db), {
+        fetcher: async () =>
+          new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({ word: '潜水艇', category: '交通工具' })
+                  }
+                }
+              ]
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+      });
+
+      const aiRes = await ai.resolveFakeArtistWord({
+        roomId: 'room-fa-1',
+        source: 'ai',
+        categoryRaw: '交通工具'
+      });
+      assert.equal(aiRes.word, '潜水艇');
+      assert.equal(aiRes.category, '交通工具');
+      assert.equal(aiRes.wordOrigin, 'ai');
+
+      const offlineEnv = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
+      });
+      const offlineAi = new AiService(offlineEnv, createTestRepos(db));
+      const fallbackRes = await offlineAi.resolveFakeArtistWord({
+        roomId: 'room-fa-2',
+        source: 'ai',
+        categoryRaw: '动物'
+      });
+      assert.ok(fallbackRes.word.length > 0);
+      assert.equal(fallbackRes.category, '动物');
+      assert.equal(fallbackRes.wordOrigin, 'ai-fallback');
     } finally {
       db.close();
     }

@@ -954,5 +954,28 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'fake-artist') {
+    const fakeGuess =
+      r.fakeGuess && typeof r.fakeGuess === 'object'
+        ? (r.fakeGuess as { guess?: string; correct?: boolean })
+        : null;
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {typeof r.winReason === 'string' && <div>结算说明：{r.winReason}</div>}
+        <div>
+          主题：{typeof r.secretWord === 'string' ? r.secretWord : '未知'}（
+          {typeof r.category === 'string' ? r.category : '未知大类'}） · 卧底：
+          {typeof r.fakePlayerName === 'string' ? r.fakePlayerName : '未知'} · 共{' '}
+          {String(r.strokeCount ?? 0)} 笔
+        </div>
+        {fakeGuess?.guess && (
+          <div>
+            卧底反猜：「{fakeGuess.guess}」（{fakeGuess.correct ? '命中' : '未中'}）
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return null;
 }

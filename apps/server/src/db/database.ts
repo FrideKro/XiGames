@@ -108,6 +108,17 @@ export class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_codenames_words_theme ON codenames_words(theme, used_count, id);
       CREATE INDEX IF NOT EXISTS idx_codenames_words_used ON codenames_words(used_count, id);
 
+      CREATE TABLE IF NOT EXISTS fake_artist_words (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        word TEXT NOT NULL UNIQUE,
+        category TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'builtin',
+        used_count INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_fake_artist_words_category ON fake_artist_words(category, used_count, id);
+      CREATE INDEX IF NOT EXISTS idx_fake_artist_words_used ON fake_artist_words(used_count, id);
+
       CREATE TABLE IF NOT EXISTS revoked_admin_tokens (
         token_hash TEXT PRIMARY KEY,
         expires_at INTEGER NOT NULL

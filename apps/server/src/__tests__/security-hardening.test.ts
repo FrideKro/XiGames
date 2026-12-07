@@ -21,6 +21,7 @@ import { AppDatabase } from '../db/database.js';
 import { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
 import { TabooCardRepo } from '../db/tabooCardRepo.js';
 import { CodenamesWordRepo } from '../db/codenamesWordRepo.js';
+import { FakeArtistWordRepo } from '../db/fakeArtistWordRepo.js';
 import { TurtleSoupRepo } from '../db/turtleSoupRepo.js';
 import { WordPairRepo } from '../db/wordPairRepo.js';
 import { createSocketPool, emitAck, waitFor, type TestSocket } from './test-helpers.js';
@@ -488,7 +489,8 @@ describe('安全加固基线回归测试', () => {
           bluffQuestions: new BluffQuestionRepo(db),
           truthOrDarePrompts: new TruthOrDareRepo(db),
           tabooCards: new TabooCardRepo(db),
-          codenamesWords: new CodenamesWordRepo(db)
+          codenamesWords: new CodenamesWordRepo(db),
+          fakeArtistWords: new FakeArtistWordRepo(db)
         },
         {
           fetcher: async (_url, init) => {

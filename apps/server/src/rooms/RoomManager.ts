@@ -62,6 +62,7 @@ export interface RoomRecord {
   usedTruthOrDarePrompts: Set<string>;
   usedTabooCards: Set<string>;
   usedCodenamesWords: Set<string>;
+  usedFakeArtistWords: Set<string>;
   createdAt: number;
   updatedAt: number;
 }
@@ -288,6 +289,7 @@ export class RoomManager {
       usedTruthOrDarePrompts: new Set<string>(),
       usedTabooCards: new Set<string>(),
       usedCodenamesWords: new Set<string>(),
+      usedFakeArtistWords: new Set<string>(),
       createdAt: now,
       updatedAt: now
     };
@@ -991,6 +993,11 @@ export class RoomManager {
               addToBoundedSet(room.usedCodenamesWords, word.trim());
             }
           }
+        }
+      } else if (room.gameId === 'fake-artist') {
+        const s = seed as { word?: unknown };
+        if (typeof s.word === 'string' && s.word.trim()) {
+          addToBoundedSet(room.usedFakeArtistWords, s.word.trim());
         }
       }
     }

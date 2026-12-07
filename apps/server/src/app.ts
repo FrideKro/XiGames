@@ -33,6 +33,8 @@ import {
   type BluffConfig,
   type CodenamesConfig,
   type CodenamesServerState,
+  type FakeArtistConfig,
+  type FakeArtistServerState,
   type OneNightWerewolfServerState,
   type TabooHeadConfig,
   type TruthOrDareChoice,
@@ -46,11 +48,13 @@ import { ADMIN_COOKIE_NAME, AdminAuthService, type SessionVerifyResult } from '.
 import { loadServerEnv, type ServerEnv, type TrustProxyConfig } from './config/env.js';
 import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { CodenamesWordRepo } from './db/codenamesWordRepo.js';
+import { FakeArtistWordRepo } from './db/fakeArtistWordRepo.js';
 import { AppDatabase } from './db/database.js';
 import { GameRecordRepo, isValidStatsPeriod } from './db/gameRecordRepo.js';
 import { ShareLinkRepo } from './db/shareLinkRepo.js';
 import { seedBluffQuestions } from './db/seedBluffQuestions.js';
 import { seedCodenamesWords } from './db/seedCodenamesWords.js';
+import { seedFakeArtistWords } from './db/seedFakeArtistWords.js';
 import { seedTabooCards } from './db/seedTabooCards.js';
 import { seedTruthOrDarePrompts } from './db/seedTruthOrDare.js';
 import { seedTurtleSoups } from './db/seedTurtleSoups.js';
@@ -422,7 +426,8 @@ const expandWordBankBodySchema = z.object({
     'bluffQuestions',
     'truthOrDarePrompts',
     'tabooCards',
-    'codenamesWords'
+    'codenamesWords',
+    'fakeArtistWords'
   ]),
   count: z.number().int().min(1).max(35),
   theme: z.string().trim().max(80).optional(),
@@ -447,6 +452,7 @@ export interface AppInstance {
   truthOrDareRepo: TruthOrDareRepo;
   tabooCardRepo: TabooCardRepo;
   codenamesWordRepo: CodenamesWordRepo;
+  fakeArtistWordRepo: FakeArtistWordRepo;
   siteSettingsRepo: SiteSettingsRepo;
   aiService: AiService;
   port: number;
@@ -470,12 +476,14 @@ export async function createApp(options?: {
   seedTruthOrDarePrompts(database);
   seedTabooCards(database);
   seedCodenamesWords(database);
+  seedFakeArtistWords(database);
   const wordPairRepo = new WordPairRepo(database);
   const turtleSoupRepo = new TurtleSoupRepo(database);
   const bluffQuestionRepo = new BluffQuestionRepo(database);
   const truthOrDareRepo = new TruthOrDareRepo(database);
   const tabooCardRepo = new TabooCardRepo(database);
   const codenamesWordRepo = new CodenamesWordRepo(database);
+  const fakeArtistWordRepo = new FakeArtistWordRepo(database);
   const siteSettingsRepo = new SiteSettingsRepo(database);
   const userRepo = new UserRepo(database);
   const gameRecordRepo = new GameRecordRepo(database);
@@ -490,7 +498,8 @@ export async function createApp(options?: {
       bluffQuestions: bluffQuestionRepo,
       truthOrDarePrompts: truthOrDareRepo,
       tabooCards: tabooCardRepo,
-      codenamesWords: codenamesWordRepo
+      codenamesWords: codenamesWordRepo,
+      fakeArtistWords: fakeArtistWordRepo
     },
     {
       fetcher: options?.aiFetcher,
@@ -887,6 +896,54 @@ export async function createApp(options?: {
               type: 'timeout-turn',
               payload: { expectedTurnNumber, expectedStage }
             },
+            { expectedEpoch }
+          );
+          if (applied.ok) {
+            broadcastRoomSnapshots(applied.room);
+            broadcastToast(applied.room, applied.toast);
+            syncRoomTimer(applied.room);
+          }
+        }, delayMs);
+        timer.unref();
+        roomTimers.set(roomId, timer);
+      }
+      return;
+    }
+
+    if (room.gameId === 'fake-artist') {
+      const fa = room.gameState as FakeArtistServerState;
+      if (fa.stage === 'drawing' && typeof fa.turnEndsAt === 'number') {
+        const expectedRound = fa.currentRound;
+        const expectedTurnIndex = fa.currentTurnIndex;
+        const delayMs = Math.max(20, fa.turnEndsAt - Date.now());
+        const timer = setTimeout(() => {
+          if (roomTimers.get(roomId) !== timer) return;
+          roomTimers.delete(roomId);
+
+          const latestRoom = roomManager.getRoom(roomId);
+          if (
+            !latestRoom ||
+            latestRoom.phase !== 'playing' ||
+            latestRoom.gameId !== 'fake-artist' ||
+            latestRoom.sessionEpoch !== expectedEpoch
+          ) {
+            return;
+          }
+          const latestState = latestRoom.gameState as FakeArtistServerState | null;
+          if (
+            !latestState ||
+            latestState.stage !== 'drawing' ||
+            latestState.currentRound !== expectedRound ||
+            latestState.currentTurnIndex !== expectedTurnIndex
+          ) {
+            return;
+          }
+
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            { type: 'timeout-turn' },
             { expectedEpoch }
           );
           if (applied.ok) {
@@ -1452,7 +1509,8 @@ export async function createApp(options?: {
       bluffQuestions: bluffQuestionRepo.getStats(),
       truthOrDarePrompts: truthOrDareRepo.getStats(),
       tabooCards: tabooCardRepo.getStats(),
-      codenamesWords: codenamesWordRepo.getStats()
+      codenamesWords: codenamesWordRepo.getStats(),
+      fakeArtistWords: fakeArtistWordRepo.getStats()
     };
   });
 
@@ -2257,6 +2315,14 @@ export async function createApp(options?: {
             themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
             excludeWords: check.room.usedCodenamesWords
           });
+        } else if (expectedGameId === 'fake-artist') {
+          const cfg = check.room.gameConfig as Partial<FakeArtistConfig>;
+          seed = await aiService.resolveFakeArtistWord({
+            roomId,
+            source: cfg.wordSource === 'builtin' ? 'builtin' : 'ai',
+            categoryRaw: typeof cfg.category === 'string' ? cfg.category : '',
+            excludeWords: check.room.usedFakeArtistWords
+          });
         }
 
         const expected = { epoch: expectedEpoch, gameId: expectedGameId };
@@ -2775,7 +2841,8 @@ export async function createApp(options?: {
           (ctxCheck?.room.gameId === 'one-night-werewolf' &&
             (actionType === 'advance-night-step' || actionType === 'set-ai-recap')) ||
           (ctxCheck?.room.gameId === 'codenames' &&
-            (actionType === 'commit-clue' || actionType === 'timeout-turn'))
+            (actionType === 'commit-clue' || actionType === 'timeout-turn')) ||
+          (ctxCheck?.room.gameId === 'fake-artist' && actionType === 'timeout-turn')
         ) {
           ack({ ok: false, error: '不允许执行该内部操作', code: 'FORBIDDEN_ACTION' });
           return;
@@ -2974,6 +3041,7 @@ export async function createApp(options?: {
     truthOrDareRepo,
     tabooCardRepo,
     codenamesWordRepo,
+    fakeArtistWordRepo,
     siteSettingsRepo,
     aiService,
     get port() {

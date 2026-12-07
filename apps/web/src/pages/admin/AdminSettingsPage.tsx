@@ -1,5 +1,6 @@
 import {
   CODENAMES_THEME_PRESETS,
+  FAKE_ARTIST_CATEGORY_PRESETS,
   TABOO_SCENE_PRESETS,
   TURTLE_SOUP_GENRE_OPTIONS,
   UNDERCOVER_THEME_PRESETS
@@ -23,7 +24,8 @@ const WORD_BANK_ITEMS: Array<{ key: WordBankKey; label: string }> = [
   { key: 'bluffQuestions', label: '瞎掰王' },
   { key: 'truthOrDarePrompts', label: '真心话大冒险' },
   { key: 'tabooCards', label: '禁忌词' },
-  { key: 'codenamesWords', label: '行动代号' }
+  { key: 'codenamesWords', label: '行动代号' },
+  { key: 'fakeArtistWords', label: '卧底画画' }
 ];
 
 const EXPAND_COUNT_OPTIONS: Record<WordBankKey, number[]> = {
@@ -32,7 +34,8 @@ const EXPAND_COUNT_OPTIONS: Record<WordBankKey, number[]> = {
   bluffQuestions: [5, 8, 10],
   truthOrDarePrompts: [6, 10, 15],
   tabooCards: [8, 12, 20],
-  codenamesWords: [15, 25, 35]
+  codenamesWords: [15, 25, 35],
+  fakeArtistWords: [10, 15, 25]
 };
 
 const DEFAULT_EXPAND_COUNT: Record<WordBankKey, number> = {
@@ -41,7 +44,8 @@ const DEFAULT_EXPAND_COUNT: Record<WordBankKey, number> = {
   bluffQuestions: 8,
   truthOrDarePrompts: 10,
   tabooCards: 12,
-  codenamesWords: 25
+  codenamesWords: 25,
+  fakeArtistWords: 15
 };
 
 const TOD_RELATION_OPTIONS: Array<{
@@ -202,7 +206,8 @@ export function AdminSettingsPage() {
       expandTarget.key === 'wordPairs' ||
       expandTarget.key === 'turtleSoups' ||
       expandTarget.key === 'tabooCards' ||
-      expandTarget.key === 'codenamesWords'
+      expandTarget.key === 'codenamesWords' ||
+      expandTarget.key === 'fakeArtistWords'
     ) {
       const trimmedTheme = expandTheme.trim();
       if (trimmedTheme) payload.theme = trimmedTheme;
@@ -932,6 +937,49 @@ export function AdminSettingsPage() {
                   disabled={expanding}
                   onChange={(e) => setExpandTheme(e.target.value)}
                   placeholder="例如：科技互联网、脑洞奇幻"
+                  maxLength={80}
+                  className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                />
+              </div>
+            )}
+
+            {expandTarget.key === 'fakeArtistWords' && (
+              <div className="space-y-2">
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  大类偏好（可选，留空为综合大类）
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {FAKE_ARTIST_CATEGORY_PRESETS.map((preset) => {
+                    const selected = expandTheme
+                      .split(/[、,，/]+/)
+                      .map((s) => s.trim())
+                      .includes(preset);
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={expanding}
+                        onClick={() => handleToggleThemePreset(preset)}
+                        className="rounded-full border px-2.5 py-1 text-xs transition active:scale-95 disabled:opacity-60"
+                        style={{
+                          borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                          color: selected ? 'var(--accent-primary)' : 'var(--text-muted)',
+                          background: selected
+                            ? 'color-mix(in srgb, var(--accent-primary) 12%, transparent)'
+                            : 'var(--bg-elevated)'
+                        }}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  type="text"
+                  value={expandTheme}
+                  disabled={expanding}
+                  onChange={(e) => setExpandTheme(e.target.value)}
+                  placeholder="例如：动物、美食、交通工具"
                   maxLength={80}
                   className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                 />

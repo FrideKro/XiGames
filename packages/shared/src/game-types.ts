@@ -10,7 +10,8 @@ export type GameId =
   | 'truth-or-dare'
   | 'party-toolbox'
   | 'taboo-head'
-  | 'codenames';
+  | 'codenames'
+  | 'fake-artist';
 
 export interface GameConfigOption {
   label: string;

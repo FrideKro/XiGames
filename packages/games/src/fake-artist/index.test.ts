@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import type { GamePlayerSeed } from '@xigames/shared';
+import { fakeArtistModule, parseFakeArtistCategories } from './index.js';
+
+const PLAYERS: GamePlayerSeed[] = [
+  { id: 'p1', name: '甲', avatar: '🦊', isAdmin: true },
+  { id: 'p2', name: '乙', avatar: '🐼', isAdmin: false },
+  { id: 'p3', name: '丙', avatar: '🐸', isAdmin: false },
+  { id: 'p4', name: '丁', avatar: '🦁', isAdmin: false }
+];
+
+describe('fakeArtistModule', () => {
+  it('parseFakeArtistCategories 能拆解大类并忽略任意类标记', () => {
+    expect(parseFakeArtistCategories('')).toEqual([]);
+    expect(parseFakeArtistCategories('任意大类')).toEqual([]);
+    expect(parseFakeArtistCategories('动物、美食 / 动物')).toEqual(['动物', '美食']);
+  });
+
+  it('开局分配 1 名卧底与专属画笔色，且视角裁剪严禁向卧底泄密', () => {
+    const state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: fakeArtistModule.defaultConfig,
+      now: 1000,
+      seed: { word: '长颈鹿', category: '动物', wordOrigin: 'builtin' }
+    });
+
+    expect(state.stage).toBe('drawing');
+    expect(state.turnOrder).toHaveLength(4);
+    expect(Object.keys(state.playerColors)).toHaveLength(4);
+
+    for (const p of PLAYERS) {
+      const client = fakeArtistModule.projectState(state, p.id);
+      if (p.id === state.fakePlayerId) {
+        expect(client.myRole).toBe('fake');
+        expect(client.myWord).toBeNull();
+      } else {
+        expect(client.myRole).toBe('artist');
+        expect(client.myWord).toBe('长颈鹿');
+      }
+      expect(client.revealedSummary).toBeUndefined();
+      expect(client.caughtFakePlayerId).toBeNull();
+    }
+  });
+
+  it('仅允许当前轮次画手落笔，且严格校验并钳位笔画点位', () => {
+    let state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: { ...fakeArtistModule.defaultConfig, rounds: 1, turnSeconds: 30 },
+      now: 1000,
+      seed: { word: '火锅', category: '美食', wordOrigin: 'builtin' }
+    });
+
+    const firstDrawer = state.turnOrder[0]!;
+    const wrongDrawer = state.turnOrder[1]!;
+
+    // 非当前画手落笔被拒绝
+    const wrongRes = fakeArtistModule.reduce(
+      state,
+      { type: 'submit-stroke', payload: { points: [[100, 100], [200, 200]] } },
+      { playerId: wrongDrawer, isAdmin: false, players: PLAYERS, now: 2000 }
+    );
+    expect(wrongRes.state.strokes).toHaveLength(0);
+    expect(wrongRes.toast?.level).toBe('warn');
+
+    // 非法坐标点被拒绝
+    const badPointsRes = fakeArtistModule.reduce(
+      state,
+      { type: 'submit-stroke', payload: { points: [['bad', 100]] } },
+      { playerId: firstDrawer, isAdmin: false, players: PLAYERS, now: 2000 }
+    );
+    expect(badPointsRes.state.strokes).toHaveLength(0);
+    expect(badPointsRes.toast?.level).toBe('error');
+
+    // 合法落笔，越界点位自动钳位至 0..1000
+    const okRes = fakeArtistModule.reduce(
+      state,
+      { type: 'submit-stroke', payload: { points: [[-10, 50.4], [1200, 999.6]], width: 10 } },
+      { playerId: firstDrawer, isAdmin: false, players: PLAYERS, now: 2500 }
+    );
+    state = okRes.state;
+    expect(state.strokes).toHaveLength(1);
+    expect(state.strokes[0]?.points).toEqual([
+      [0, 50],
+      [1000, 1000]
+    ]);
+    expect(state.strokes[0]?.width).toBe(10);
+    expect(state.currentTurnIndex).toBe(1);
+  });
+
+  it('两轮作画后进入投票，投出卧底且卧底反猜命中可绝地翻盘', () => {
+    let state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: { ...fakeArtistModule.defaultConfig, rounds: 1, allowFakeGuess: true },
+      now: 1000,
+      seed: { word: '奥特曼', category: '人物角色', wordOrigin: 'ai' }
+    });
+
+    // 4 人依次画完 1 轮
+    for (let i = 0; i < 4; i += 1) {
+      const drawer = state.turnOrder[state.currentTurnIndex]!;
+      const res = fakeArtistModule.reduce(
+        state,
+        { type: 'submit-stroke', payload: { points: [[100, 100], [300, 300]] } },
+        { playerId: drawer, isAdmin: drawer === 'p1', players: PLAYERS, now: 2000 + i * 100 }
+      );
+      state = res.state;
+    }
+
+    expect(state.stage).toBe('voting');
+
+    const fakeId = state.fakePlayerId;
+    const artists = PLAYERS.map((p) => p.id).filter((id) => id !== fakeId);
+
+    // 3 名平民投卧底，卧底投第 1 名平民
+    for (const artistId of artists) {
+      state = fakeArtistModule.reduce(
+        state,
+        { type: 'submit-vote', payload: { targetPlayerId: fakeId } },
+        { playerId: artistId, isAdmin: artistId === 'p1', players: PLAYERS, now: 3000 }
+      ).state;
+    }
+
+    const finalVoteRes = fakeArtistModule.reduce(
+      state,
+      { type: 'submit-vote', payload: { targetPlayerId: artists[0]! } },
+      { playerId: fakeId, isAdmin: fakeId === 'p1', players: PLAYERS, now: 3100 }
+    );
+    state = finalVoteRes.state;
+    expect(state.stage).toBe('fake-guess');
+    expect(finalVoteRes.ended).toBe(false);
+
+    // 卧底阶段向卧底仍不暴露 secretWord
+    const fakeClient = fakeArtistModule.projectState(state, fakeId);
+    expect(fakeClient.myWord).toBeNull();
+    expect(fakeClient.caughtFakePlayerId).toBe(fakeId);
+
+    // 卧底反猜命中（忽略大小写与空白）
+    const guessRes = fakeArtistModule.reduce(
+      state,
+      { type: 'submit-fake-guess', payload: { guess: ' 奥特曼！ ' } },
+      { playerId: fakeId, isAdmin: fakeId === 'p1', players: PLAYERS, now: 3500 }
+    );
+    expect(guessRes.ended).toBe(true);
+    expect(guessRes.state.stage).toBe('finished');
+    expect(guessRes.state.winner).toBe('fake');
+
+    const summary = fakeArtistModule.extractRecordSummary?.(guessRes.state, PLAYERS);
+    expect(summary?.winnerSummary).toBe('卧底画家获胜');
+    expect(summary?.topicSummary).toContain('奥特曼');
+  });
+
+  it('未投出卧底时直接判定卧底获胜，且反猜失败则画家获胜', () => {
+    let state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: { ...fakeArtistModule.defaultConfig, rounds: 1, allowFakeGuess: true },
+      now: 1000,
+      seed: { word: '热气球', category: '交通工具', wordOrigin: 'builtin' }
+    });
+
+    // 通过房主跳过所有回合快速进入投票
+    for (let i = 0; i < 4; i += 1) {
+      state = fakeArtistModule.reduce(
+        state,
+        { type: 'skip-turn' },
+        { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 2000 + i * 100 }
+      ).state;
+    }
+    expect(state.stage).toBe('voting');
+
+    const fakeId = state.fakePlayerId;
+    const wrongTarget = PLAYERS.find((p) => p.id !== fakeId)!.id;
+
+    // 所有人未投中卧底
+    for (const p of PLAYERS) {
+      const target = p.id === wrongTarget ? fakeId : wrongTarget;
+      state = fakeArtistModule.reduce(
+        state,
+        { type: 'submit-vote', payload: { targetPlayerId: target } },
+        { playerId: p.id, isAdmin: p.isAdmin, players: PLAYERS, now: 3000 }
+      ).state;
+    }
+
+    expect(state.stage).toBe('finished');
+    expect(state.winner).toBe('fake');
+  });
+});

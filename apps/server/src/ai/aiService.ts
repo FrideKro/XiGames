@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   ONUW_ROLE_META,
   parseCodenamesThemes,
+  parseFakeArtistCategories,
   parseTabooDisplayTokens,
   parseTabooScenePreference,
   parseTurtleSoupGenrePreference,
@@ -9,6 +10,7 @@ import {
   TABOO_SCENE_LABELS,
   validateCodenamesClueLocal,
   type CodenamesInitSeed,
+  type FakeArtistInitSeed,
   type OnuwNightEvent,
   type OnuwRole,
   type OnuwTeam,
@@ -23,6 +25,7 @@ import {
 import type { ServerEnv } from '../config/env.js';
 import type { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
 import type { CodenamesWordRepo } from '../db/codenamesWordRepo.js';
+import type { FakeArtistWordRepo } from '../db/fakeArtistWordRepo.js';
 import type { BluffQuestionCategory } from '../db/seedBluffQuestions.js';
 import type { SoupGenre } from '../db/seedTurtleSoups.js';
 import type { TabooCardRepo } from '../db/tabooCardRepo.js';
@@ -101,7 +104,8 @@ export type WordBankKey =
   | 'bluffQuestions'
   | 'truthOrDarePrompts'
   | 'tabooCards'
-  | 'codenamesWords';
+  | 'codenamesWords'
+  | 'fakeArtistWords';
 
 export interface ExpandWordBankParams {
   bank: WordBankKey;
@@ -206,6 +210,23 @@ const aiCodenamesWordsSchema = z.object({
 const aiCodenamesClueCheckSchema = z.object({
   valid: z.boolean(),
   reason: z.string().trim().max(120).optional()
+});
+
+const aiFakeArtistWordSchema = z.object({
+  word: z.string().trim().min(1).max(16),
+  category: z.string().trim().min(1).max(20)
+});
+
+const aiFakeArtistWordListSchema = z.object({
+  words: z
+    .array(
+      z.object({
+        word: z.string().trim().min(1).max(16),
+        category: z.string().trim().min(1).max(20)
+      })
+    )
+    .min(1)
+    .max(30)
 });
 
 const aiWordPairListSchema = z.object({
@@ -378,6 +399,7 @@ export class AiService {
   private readonly truthOrDarePrompts: TruthOrDareRepo;
   private readonly tabooCards: TabooCardRepo;
   private readonly codenamesWords: CodenamesWordRepo;
+  private readonly fakeArtistWords: FakeArtistWordRepo;
   private readonly fetcher: typeof fetch;
   private readonly timeoutMs: number;
   private readonly hasExplicitTimeout: boolean;
@@ -392,6 +414,7 @@ export class AiService {
       truthOrDarePrompts: TruthOrDareRepo;
       tabooCards: TabooCardRepo;
       codenamesWords: CodenamesWordRepo;
+      fakeArtistWords: FakeArtistWordRepo;
     },
     options?: { fetcher?: typeof fetch; timeoutMs?: number }
   ) {
@@ -402,6 +425,7 @@ export class AiService {
     this.truthOrDarePrompts = repos.truthOrDarePrompts;
     this.tabooCards = repos.tabooCards;
     this.codenamesWords = repos.codenamesWords;
+    this.fakeArtistWords = repos.fakeArtistWords;
     this.fetcher = options?.fetcher ?? fetch;
     this.timeoutMs = options?.timeoutMs ?? env.aiTimeoutMs;
     this.hasExplicitTimeout = options?.timeoutMs !== undefined;
@@ -1836,6 +1860,8 @@ export class AiService {
           return await this.expandTabooCards(params, expandTimeoutMs);
         case 'codenamesWords':
           return await this.expandCodenamesWords(params, expandTimeoutMs);
+        case 'fakeArtistWords':
+          return await this.expandFakeArtistWords(params, expandTimeoutMs);
       }
     } catch (err) {
       if (err instanceof AiServiceError) {
@@ -2415,6 +2441,162 @@ export class AiService {
       duplicateCount,
       preview,
       stats: this.codenamesWords.getStats()
+    };
+  }
+
+  // -------------------- 《卧底画画》AI 出词与扩库 --------------------
+
+  async resolveFakeArtistWord(params: {
+    roomId: string;
+    source: 'ai' | 'builtin';
+    categoryRaw: string;
+    excludeWords?: Set<string>;
+  }): Promise<FakeArtistInitSeed> {
+    const categories = parseFakeArtistCategories(params.categoryRaw);
+    const excludeWords = params.excludeWords ?? new Set<string>();
+
+    const pickLocal = (origin: 'builtin' | 'ai-fallback'): FakeArtistInitSeed => {
+      const picked = this.fakeArtistWords.pickWord({ categories, excludeWords });
+      return picked
+        ? { word: picked.word, category: picked.category, wordOrigin: origin }
+        : { word: '长颈鹿', category: '动物', wordOrigin: origin };
+    };
+
+    if (params.source === 'builtin' || !this.getStatus().configured) {
+      return pickLocal(params.source === 'builtin' ? 'builtin' : 'ai-fallback');
+    }
+
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return pickLocal('ai-fallback');
+    }
+
+    const catDesc =
+      categories.length > 0
+        ? `指定大类：${categories.map((c) => sanitizePromptInput(c, 20)).join('、')}`
+        : '大类不限（动物、美食、日常物品、人物角色、建筑地标、交通工具、自然植物、运动娱乐等均可）';
+    const avoidList = Array.from(excludeWords).slice(-20);
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: 200,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是桌游《卧底画画 (A Fake Artist Goes to New York)》的出题策划师。请生成 1 个适合多人用“每人只画一笔”接力绘制的中文具象绘画词条。严格输出纯 JSON：{"word":"...","category":"..."}。要求：1. word 为 2-6 字具象可画的事物或角色（如长颈鹿、火锅、奥特曼、热气球），不要抽象概念；2. category 为简洁大类（如动物、美食、人物角色、日常物品）；3. 仅输出 JSON，不要 Markdown 代码块或额外解释。'
+          },
+          {
+            role: 'user',
+            content: [
+              catDesc,
+              avoidList.length > 0 ? `避开以下已用过的词：${avoidList.join('、')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = aiFakeArtistWordSchema.parse(extractJsonValue(content));
+      const cleanWord = parsed.word.trim();
+      const cleanCat = parsed.category.trim();
+      if (!cleanWord || excludeWords.has(cleanWord)) {
+        return pickLocal('ai-fallback');
+      }
+
+      this.fakeArtistWords.insertAiWords([{ word: cleanWord, category: cleanCat }]);
+      this.fakeArtistWords.markUsed([cleanWord]);
+      return {
+        word: cleanWord,
+        category: cleanCat,
+        wordOrigin: 'ai'
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 卧底画画 AI 出词失败，已降级本地精选库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return pickLocal('ai-fallback');
+    }
+  }
+
+  private async expandFakeArtistWords(
+    params: ExpandWordBankParams,
+    timeoutMs: number
+  ): Promise<ExpandWordBankResult> {
+    const requestedCount = Math.max(5, Math.min(30, Math.floor(params.count)));
+    const safeTheme = sanitizePromptInput(params.theme ?? '', 80);
+    const categories = parseFakeArtistCategories(safeTheme);
+    const catDesc =
+      categories.length > 0
+        ? `指定大类：${categories.join('、')}`
+        : '大类不限（涵盖动物、美食、日常物品、人物角色、建筑地标、交通工具、自然植物、运动娱乐）';
+    const recentWords = this.fakeArtistWords.listRecentWords(40);
+
+    const content = await this.requestChatCompletion({
+      temperature: 0.9,
+      maxTokens: 1100,
+      timeoutMs,
+      messages: [
+        {
+          role: 'system',
+          content:
+            '你是桌游《卧底画画 (A Fake Artist Goes to New York)》出题策划师。请批量生成适合“每人只画一笔”接力绘制的具象中文绘画词条。严格输出纯 JSON：{"words":[{"word":"...","category":"..."},...]}。要求：1. 每个 word 为 2-6 字具体、有鲜明轮廓特征的事物或角色，避免抽象概念；2. category 为简洁大类（2-4 字）；3. 所有词互不重复；4. 仅输出 JSON，不要 Markdown 代码块或额外解释。'
+        },
+        {
+          role: 'user',
+          content: [
+            `请一次性生成 ${requestedCount} 个不同的绘画词条。`,
+            catDesc,
+            recentWords.length > 0 ? `避开以下已有词条：${recentWords.join('、')}` : ''
+          ]
+            .filter(Boolean)
+            .join('\n')
+        }
+      ]
+    });
+
+    const parsed = aiFakeArtistWordListSchema.parse(extractJsonValue(content));
+    const batchSeen = new Set<string>();
+    const preview: string[] = [];
+    let generatedCount = 0;
+    let insertedCount = 0;
+    let duplicateCount = 0;
+
+    for (const item of parsed.words) {
+      if (generatedCount >= requestedCount) break;
+      const cleanWord = item.word.trim();
+      const cleanCat = item.category.trim() || '日常物品';
+      if (!cleanWord || cleanWord.length > 16 || /\s/.test(cleanWord)) continue;
+      generatedCount += 1;
+
+      if (batchSeen.has(cleanWord)) {
+        duplicateCount += 1;
+        continue;
+      }
+      batchSeen.add(cleanWord);
+
+      const savedCount = this.fakeArtistWords.insertAiWords(
+        [{ word: cleanWord, category: cleanCat }],
+        { initialUsedCount: 0 }
+      );
+      if (savedCount > 0) {
+        insertedCount += 1;
+        preview.push(`${cleanWord}（${cleanCat}）`);
+      } else {
+        duplicateCount += 1;
+      }
+    }
+
+    return {
+      bank: 'fakeArtistWords',
+      requestedCount,
+      generatedCount,
+      insertedCount,
+      duplicateCount,
+      preview,
+      stats: this.fakeArtistWords.getStats()
     };
   }
 }

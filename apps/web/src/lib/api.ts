@@ -80,6 +80,11 @@ export interface AdminStatsResponse {
     builtinCount: number;
     aiCount: number;
   };
+  fakeArtistWords: {
+    total: number;
+    builtinCount: number;
+    aiCount: number;
+  };
 }
 
 export type WordBankKey =
@@ -88,7 +93,8 @@ export type WordBankKey =
   | 'bluffQuestions'
   | 'truthOrDarePrompts'
   | 'tabooCards'
-  | 'codenamesWords';
+  | 'codenamesWords'
+  | 'fakeArtistWords';
 
 export interface ExpandWordBankPayload {
   bank: WordBankKey;
