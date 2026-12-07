@@ -87,6 +87,52 @@ export interface ResolvedOnuwRecap {
   origin: 'ai' | 'local';
 }
 
+export type WordBankKey =
+  | 'wordPairs'
+  | 'turtleSoups'
+  | 'bluffQuestions'
+  | 'truthOrDarePrompts'
+  | 'tabooCards'
+  | 'codenamesWords';
+
+export interface ExpandWordBankParams {
+  bank: WordBankKey;
+  count: number;
+  theme?: string;
+  questionType?: 'mixed' | 'rare-word' | 'trivia';
+  choice?: 'mixed' | 'truth' | 'dare';
+  relation?: 'all' | TruthOrDareRelation;
+  intensity?: 'mixed' | TruthOrDareIntensity;
+  cardMode?: TabooHeadConfig['cardMode'];
+}
+
+export interface ExpandWordBankResult {
+  bank: WordBankKey;
+  requestedCount: number;
+  generatedCount: number;
+  insertedCount: number;
+  duplicateCount: number;
+  preview: string[];
+  stats: {
+    total: number;
+    builtinCount: number;
+    aiCount: number;
+  };
+}
+
+export class AiServiceError extends Error {
+  readonly code: 'AI_NOT_CONFIGURED' | 'AI_RATE_LIMITED' | 'AI_UPSTREAM_ERROR';
+
+  constructor(
+    code: 'AI_NOT_CONFIGURED' | 'AI_RATE_LIMITED' | 'AI_UPSTREAM_ERROR',
+    message: string
+  ) {
+    super(message);
+    this.name = 'AiServiceError';
+    this.code = code;
+  }
+}
+
 const aiWordPairSchema = z.object({
   civilianWord: z.string().trim().min(1).max(16),
   undercoverWord: z.string().trim().min(1).max(16),
@@ -141,6 +187,25 @@ const aiCodenamesWordsSchema = z.object({
 const aiCodenamesClueCheckSchema = z.object({
   valid: z.boolean(),
   reason: z.string().trim().max(120).optional()
+});
+
+const aiWordPairListSchema = z.object({
+  pairs: z.array(aiWordPairSchema).min(1).max(20)
+});
+
+const aiTurtleSoupListSchema = z.object({
+  soups: z.array(aiTurtleSoupSchema).min(1).max(8)
+});
+
+const aiTruthOrDareBatchItemSchema = z.object({
+  content: z.string().trim().min(6).max(120),
+  choice: z.enum(['truth', 'dare']).optional(),
+  relation: z.enum(['friends', 'besties', 'couple', 'drinking']).optional(),
+  intensity: z.enum(['mild', 'spicy']).optional()
+});
+
+const aiTruthOrDareListSchema = z.object({
+  prompts: z.array(aiTruthOrDareBatchItemSchema).min(1).max(20)
 });
 
 const TOD_RELATION_DESC: Record<TruthOrDareRelation, string> = {
@@ -296,6 +361,7 @@ export class AiService {
   private readonly codenamesWords: CodenamesWordRepo;
   private readonly fetcher: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly hasExplicitTimeout: boolean;
   private readonly rateBuckets = new Map<string, number[]>();
 
   constructor(
@@ -319,6 +385,7 @@ export class AiService {
     this.codenamesWords = repos.codenamesWords;
     this.fetcher = options?.fetcher ?? fetch;
     this.timeoutMs = options?.timeoutMs ?? env.aiTimeoutMs;
+    this.hasExplicitTimeout = options?.timeoutMs !== undefined;
   }
 
   getStatus(): { configured: boolean; model: string; baseUrl: string } {
@@ -403,6 +470,7 @@ export class AiService {
     messages: Array<{ role: 'system' | 'user'; content: string }>;
     temperature?: number;
     maxTokens?: number;
+    timeoutMs?: number;
   }): Promise<string> {
     const baseUrl = this.env.aiBaseUrl.replace(/\/+$/, '');
     const response = await this.fetcher(`${baseUrl}/chat/completions`, {
@@ -418,7 +486,7 @@ export class AiService {
         messages: params.messages,
         ...(this.env.aiDisableThinking ? { thinking: { type: 'disabled' } } : {})
       }),
-      signal: AbortSignal.timeout(this.timeoutMs)
+      signal: AbortSignal.timeout(params.timeoutMs ?? this.timeoutMs)
     });
 
     if (!response.ok) {
@@ -1707,5 +1775,617 @@ export class AiService {
       );
       return { valid: true, degraded: true };
     }
+  }
+
+  // -------------------- 管理员手动批量扩展沉淀词库 --------------------
+
+  async expandWordBank(params: ExpandWordBankParams): Promise<ExpandWordBankResult> {
+    if (!this.getStatus().configured) {
+      throw new AiServiceError('AI_NOT_CONFIGURED', 'AI 服务未配置 Key，无法扩展词库');
+    }
+    if (!this.consumeAiQuota(`admin:expand:${params.bank}`, MAX_GENERATION_PER_WINDOW)) {
+      throw new AiServiceError('AI_RATE_LIMITED', 'AI 扩展请求过于频繁，请稍后再试');
+    }
+
+    const expandTimeoutMs = this.hasExplicitTimeout
+      ? this.timeoutMs
+      : Math.max(this.timeoutMs, 45_000);
+
+    try {
+      switch (params.bank) {
+        case 'wordPairs':
+          return await this.expandUndercoverWordPairs(params, expandTimeoutMs);
+        case 'turtleSoups':
+          return await this.expandTurtleSoups(params, expandTimeoutMs);
+        case 'bluffQuestions':
+          return await this.expandBluffQuestions(params, expandTimeoutMs);
+        case 'truthOrDarePrompts':
+          return await this.expandTruthOrDarePrompts(params, expandTimeoutMs);
+        case 'tabooCards':
+          return await this.expandTabooCards(params, expandTimeoutMs);
+        case 'codenamesWords':
+          return await this.expandCodenamesWords(params, expandTimeoutMs);
+      }
+    } catch (err) {
+      if (err instanceof AiServiceError) {
+        throw err;
+      }
+      throw new AiServiceError(
+        'AI_UPSTREAM_ERROR',
+        err instanceof Error ? `AI 扩展词库失败：${err.message}` : 'AI 扩展词库失败'
+      );
+    }
+  }
+
+  private async expandUndercoverWordPairs(
+    params: ExpandWordBankParams,
+    timeoutMs: number
+  ): Promise<ExpandWordBankResult> {
+    const requestedCount = Math.max(1, Math.min(15, Math.floor(params.count)));
+    const safeTheme = sanitizePromptInput(params.theme ?? '', 80);
+    const parsedThemes = parseUndercoverThemes(safeTheme);
+    const themeLabel =
+      parsedThemes.length > 0 ? parsedThemes.join('、') : '日常聚会热门（题材不限、丰富多样）';
+    const recentSamples = this.wordPairs.listRecentSamples(30);
+
+    const content = await this.requestChatCompletion({
+      temperature: 0.9,
+      maxTokens: Math.min(2000, 260 + requestedCount * 110),
+      timeoutMs,
+      messages: [
+        {
+          role: 'system',
+          content: [
+            '你是中文聚会游戏《谁是卧底》的出题官。',
+            '请批量生成适合多人线下聚会描述博弈的近似词对。',
+            '要求：',
+            '1. 每组两个词必须属于同一大类、日常常见且容易混淆，但存在可以含蓄描述的差异。',
+            '2. 每个词控制在 2 到 10 个汉字或常见英文单词内，禁止两个词完全相同或互相包含。',
+            '3. 所有词对互不重复，且直接输出合法 JSON，不要额外解释：',
+            '{"pairs":[{"civilianWord":"平民词","undercoverWord":"卧底词","category":"所属分类"}]}'
+          ].join('\n')
+        },
+        {
+          role: 'user',
+          content: [
+            `请一次性生成 ${requestedCount} 组不同的近似词对。`,
+            `出题主题偏好：${themeLabel}`,
+            recentSamples.length > 0
+              ? `请避开以下最近词库中已有的词对：${recentSamples.join('；')}`
+              : ''
+          ]
+            .filter(Boolean)
+            .join('\n')
+        }
+      ]
+    });
+
+    const parsed = aiWordPairListSchema.parse(extractJsonValue(content));
+    const batchKeys = new Set<string>();
+    const preview: string[] = [];
+    let generatedCount = 0;
+    let insertedCount = 0;
+    let duplicateCount = 0;
+
+    for (const item of parsed.pairs) {
+      if (generatedCount >= requestedCount) break;
+      const w1 = item.civilianWord.trim();
+      const w2 = item.undercoverWord.trim();
+      if (!w1 || !w2 || w1.toLowerCase() === w2.toLowerCase() || w1.includes(w2) || w2.includes(w1)) {
+        continue;
+      }
+      generatedCount += 1;
+      const key = makePairKey(w1, w2);
+      if (batchKeys.has(key)) {
+        duplicateCount += 1;
+        continue;
+      }
+      batchKeys.add(key);
+
+      const saved = this.wordPairs.saveAiWordPair({
+        civilianWord: w1,
+        undercoverWord: w2,
+        category: item.category,
+        theme: parsedThemes[0] || item.category,
+        initialUsedCount: 0
+      });
+      if (saved) {
+        insertedCount += 1;
+        preview.push(`${w1} / ${w2}（${item.category}）`);
+      } else {
+        duplicateCount += 1;
+      }
+    }
+
+    return {
+      bank: 'wordPairs',
+      requestedCount,
+      generatedCount,
+      insertedCount,
+      duplicateCount,
+      preview,
+      stats: this.wordPairs.getStats()
+    };
+  }
+
+  private async expandTurtleSoups(
+    params: ExpandWordBankParams,
+    timeoutMs: number
+  ): Promise<ExpandWordBankResult> {
+    const requestedCount = Math.max(1, Math.min(5, Math.floor(params.count)));
+    const safeGenre = sanitizePromptInput(params.theme ?? '', 80);
+    const pref = parseTurtleSoupGenrePreference(safeGenre);
+    const genreLabels: Record<SoupGenre, string> = {
+      classic: '本格推理（严密逻辑反转）',
+      urban: '都市日常（生活细节暗藏真相）',
+      thriller: '微恐脑洞（毛骨悚然但科学合理）',
+      comedy: '搞笑反转（意外沙雕结局）'
+    };
+    const targetsDesc = [
+      ...pref.genres.map((g) => genreLabels[g]),
+      ...pref.customThemes
+    ];
+    const genreInstruction =
+      targetsDesc.length > 0
+        ? `题材偏好：${targetsDesc.join('、')}`
+        : '题材不限（请混合本格推理、都市日常、微恐脑洞、搞笑反转，保持风格多样）';
+    const defaultGenre: SoupGenre = pref.genres[0] ?? 'classic';
+    const recentTitles = this.turtleSoups.listRecentTitles(25);
+
+    const content = await this.requestChatCompletion({
+      temperature: 0.9,
+      maxTokens: 2600,
+      timeoutMs,
+      messages: [
+        {
+          role: 'system',
+          content: [
+            '你是中文情境猜谜游戏《海龟汤》的出题官。',
+            '请批量创作逻辑严密、适合朋友聚会用“是/否/无关”逐步推理出的原创海龟汤。',
+            '严格输出合法 JSON：',
+            '{"soups":[{"title":"汤名","surface":"40-150字悬念汤面","truth":"60-220字完整逻辑自洽汤底","keyClues":["关键线索1","关键线索2","关键线索3"],"genre":"classic|urban|thriller|comedy"}]}'
+          ].join('\n')
+        },
+        {
+          role: 'user',
+          content: [
+            `请一次性创作 ${requestedCount} 道相互独立、不雷同的海龟汤。`,
+            genreInstruction,
+            recentTitles.length > 0
+              ? `请避开以下已有汤名及相似故事：${recentTitles.join('、')}`
+              : ''
+          ]
+            .filter(Boolean)
+            .join('\n')
+        }
+      ]
+    });
+
+    const parsed = aiTurtleSoupListSchema.parse(extractJsonValue(content));
+    const batchTitles = new Set<string>();
+    const preview: string[] = [];
+    let generatedCount = 0;
+    let insertedCount = 0;
+    let duplicateCount = 0;
+
+    for (const item of parsed.soups) {
+      if (generatedCount >= requestedCount) break;
+      const cleanTitle = item.title.trim();
+      if (!cleanTitle) continue;
+      generatedCount += 1;
+
+      if (batchTitles.has(cleanTitle)) {
+        duplicateCount += 1;
+        continue;
+      }
+      batchTitles.add(cleanTitle);
+
+      const saved = this.turtleSoups.saveAiSoup({
+        title: cleanTitle,
+        surface: item.surface,
+        truth: item.truth,
+        keyClues: item.keyClues,
+        genre: item.genre ?? defaultGenre,
+        initialUsedCount: 0
+      });
+      if (saved) {
+        insertedCount += 1;
+        preview.push(`《${cleanTitle}》`);
+      } else {
+        duplicateCount += 1;
+      }
+    }
+
+    return {
+      bank: 'turtleSoups',
+      requestedCount,
+      generatedCount,
+      insertedCount,
+      duplicateCount,
+      preview,
+      stats: this.turtleSoups.getStats()
+    };
+  }
+
+  private async expandBluffQuestions(
+    params: ExpandWordBankParams,
+    timeoutMs: number
+  ): Promise<ExpandWordBankResult> {
+    const requestedCount = Math.max(1, Math.min(10, Math.floor(params.count)));
+    const questionType = params.questionType ?? 'mixed';
+    const typeInstruction =
+      questionType === 'rare-word'
+        ? '全部为冷门汉字/生僻古汉语词义猜想'
+        : questionType === 'trivia'
+          ? '全部为真实存在但非常反常识的冷知识问答'
+          : '混合冷门生僻词释义和离谱冷知识问答';
+    const recentQuestions = this.bluffQuestions.listRecentQuestions(25);
+
+    const content = await this.requestChatCompletion({
+      temperature: 0.9,
+      maxTokens: 1600,
+      timeoutMs,
+      messages: [
+        {
+          role: 'system',
+          content: [
+            '你是聚会游戏《瞎掰王》的出题官。',
+            '请生成让普通人第一眼不知道答案、极适合大家胡编乱造混水摸鱼的冷门真题。',
+            '真实答案必须客观真实且精简自然（10-28字，口吻像普通人写的解释，不要太像百科词条）。',
+            '严格输出合法 JSON：',
+            '{"questions":[{"promptTitle":"生僻古词释义或离谱冷知识","question":"题干","realAnswer":"精简真实答案","questionType":"rare-word或trivia"}]}'
+          ].join('\n')
+        },
+        {
+          role: 'user',
+          content: [
+            `请生成 ${requestedCount} 道题目，题型要求：${typeInstruction}。`,
+            recentQuestions.length > 0
+              ? `避开以下已有题目：${recentQuestions.slice(0, 15).join(' | ')}`
+              : ''
+          ]
+            .filter(Boolean)
+            .join('\n')
+        }
+      ]
+    });
+
+    const parsed = aiBluffListSchema.parse(extractJsonValue(content));
+    const batchSeen = new Set<string>();
+    const preview: string[] = [];
+    let generatedCount = 0;
+    let insertedCount = 0;
+    let duplicateCount = 0;
+
+    for (const item of parsed.questions) {
+      if (generatedCount >= requestedCount) break;
+      const cleanQuestion = item.question.trim();
+      if (!cleanQuestion) continue;
+      generatedCount += 1;
+
+      if (batchSeen.has(cleanQuestion)) {
+        duplicateCount += 1;
+        continue;
+      }
+      batchSeen.add(cleanQuestion);
+
+      const resolvedType: BluffQuestionCategory =
+        questionType === 'mixed' ? item.questionType : questionType;
+      const saved = this.bluffQuestions.saveAiQuestion({
+        promptTitle: item.promptTitle,
+        question: cleanQuestion,
+        realAnswer: item.realAnswer,
+        questionType: resolvedType,
+        initialUsedCount: 0
+      });
+      if (saved) {
+        insertedCount += 1;
+        preview.push(cleanQuestion);
+      } else {
+        duplicateCount += 1;
+      }
+    }
+
+    return {
+      bank: 'bluffQuestions',
+      requestedCount,
+      generatedCount,
+      insertedCount,
+      duplicateCount,
+      preview,
+      stats: this.bluffQuestions.getStats()
+    };
+  }
+
+  private async expandTruthOrDarePrompts(
+    params: ExpandWordBankParams,
+    timeoutMs: number
+  ): Promise<ExpandWordBankResult> {
+    const requestedCount = Math.max(1, Math.min(15, Math.floor(params.count)));
+    const choicePref = params.choice ?? 'mixed';
+    const relationPref = params.relation ?? 'all';
+    const intensityPref = params.intensity ?? 'mixed';
+
+    const choiceDesc =
+      choicePref === 'truth'
+        ? '全部为真心话（choice="truth"）'
+        : choicePref === 'dare'
+          ? '全部为大冒险（choice="dare"）'
+          : '真心话与大冒险均衡混合';
+    const relationDesc =
+      relationPref === 'all'
+        ? '聚会关系请均衡覆盖 friends（普通朋友）、besties（死党）、couple（情侣）、drinking（酒局）'
+        : `聚会关系限定为 ${relationPref}：${TOD_RELATION_DESC[relationPref]}`;
+    const intensityDesc =
+      intensityPref === 'mixed'
+        ? '尺度混合 mild（温和轻松）与 spicy（刺激加码）'
+        : `尺度限定为 ${intensityPref}：${TOD_INTENSITY_DESC[intensityPref]}`;
+    const recentContents = this.truthOrDarePrompts.listRecentContents(25);
+
+    const content = await this.requestChatCompletion({
+      temperature: 0.92,
+      maxTokens: 1600,
+      timeoutMs,
+      messages: [
+        {
+          role: 'system',
+          content: [
+            '你是线下聚会游戏《真心话大冒险》的创意主持人。',
+            '请批量出自然、好玩、现场能立刻执行且不尴尬的题目。',
+            '每道题 15-65 字，禁止低俗、危险或伤害他人自尊的内容；使用通用第二人称“你”，禁止写具体昵称。',
+            '严格输出合法 JSON：',
+            '{"prompts":[{"content":"题目正文","choice":"truth|dare","relation":"friends|besties|couple|drinking","intensity":"mild|spicy"}]}'
+          ].join('\n')
+        },
+        {
+          role: 'user',
+          content: [
+            `请一次性生成 ${requestedCount} 道互不重复的题目。`,
+            `题型要求：${choiceDesc}`,
+            relationDesc,
+            intensityDesc,
+            recentContents.length > 0
+              ? `避免重复以下已有题目：${recentContents.slice(0, 15).join(' | ')}`
+              : ''
+          ]
+            .filter(Boolean)
+            .join('\n')
+        }
+      ]
+    });
+
+    const parsed = aiTruthOrDareListSchema.parse(extractJsonValue(content));
+    const batchSeen = new Set<string>();
+    const preview: string[] = [];
+    const relationsPool: TruthOrDareRelation[] = ['friends', 'besties', 'couple', 'drinking'];
+    let generatedCount = 0;
+    let insertedCount = 0;
+    let duplicateCount = 0;
+
+    for (const [idx, item] of parsed.prompts.entries()) {
+      if (generatedCount >= requestedCount) break;
+      const cleanContent = item.content.trim();
+      if (!cleanContent) continue;
+      generatedCount += 1;
+
+      if (batchSeen.has(cleanContent)) {
+        duplicateCount += 1;
+        continue;
+      }
+      batchSeen.add(cleanContent);
+
+      const resolvedChoice: TruthOrDareChoice =
+        choicePref === 'mixed' ? (item.choice ?? (idx % 2 === 0 ? 'truth' : 'dare')) : choicePref;
+      const resolvedRelation: TruthOrDareRelation =
+        relationPref === 'all'
+          ? (item.relation ?? relationsPool[idx % relationsPool.length]!)
+          : relationPref;
+      const resolvedIntensity: TruthOrDareIntensity =
+        intensityPref === 'mixed' ? (item.intensity ?? 'mild') : intensityPref;
+
+      const saved = this.truthOrDarePrompts.saveAiPrompt({
+        choice: resolvedChoice,
+        relation: resolvedRelation,
+        intensity: resolvedIntensity,
+        content: cleanContent,
+        initialUsedCount: 0
+      });
+      if (saved) {
+        insertedCount += 1;
+        preview.push(`[${resolvedChoice === 'truth' ? '真心话' : '大冒险'}] ${cleanContent}`);
+      } else {
+        duplicateCount += 1;
+      }
+    }
+
+    return {
+      bank: 'truthOrDarePrompts',
+      requestedCount,
+      generatedCount,
+      insertedCount,
+      duplicateCount,
+      preview,
+      stats: this.truthOrDarePrompts.getStats()
+    };
+  }
+
+  private async expandTabooCards(
+    params: ExpandWordBankParams,
+    timeoutMs: number
+  ): Promise<ExpandWordBankResult> {
+    const requestedCount = Math.max(1, Math.min(20, Math.floor(params.count)));
+    const safeScene = sanitizePromptInput(params.theme ?? '', 80);
+    const cardMode = params.cardMode ?? 'mixed';
+    const pref = parseTabooScenePreference(safeScene);
+    const displayScenes = parseTabooDisplayTokens(safeScene);
+    const sceneDesc =
+      displayScenes.length > 0
+        ? `聚焦场景：${displayScenes.join('、')}`
+        : '适用场景：日常聚会、饭局、酒局或朋友聊天均可自然触发';
+    const modeDesc =
+      cardMode === 'word'
+        ? '全部为禁忌词/口头禅（例如：说“我”字、说“真的吗”）'
+        : cardMode === 'action'
+          ? '全部为禁忌动作（例如：摸头发、喝水、跷二郎腿）'
+          : '禁忌词与禁忌动作大致各半混合';
+    const defaultSceneKey = pref.scenes[0] ?? pref.customScenes[0] ?? 'icebreaker';
+    const recentContents = this.tabooCards.listRecentContents(30);
+
+    const content = await this.requestChatCompletion({
+      temperature: 0.95,
+      maxTokens: 1800,
+      timeoutMs,
+      messages: [
+        {
+          role: 'system',
+          content:
+            '你是线下聚会游戏《害你在心口难开》的出题导演。请批量生成高触发率、好玩不冷场的中文禁忌卡。严格遵守 JSON 输出格式：{"cards":[{"content":"...","kind":"word"|"action","scene":"...","hint":"..."}]}。要求：1. content 简短好记（2-14 字），禁忌词以「说“...”」开头，禁忌动作描述具体可见肢体动作；2. 绝对避免生僻、无法在聚会中自然诱导的条目；3. hint 为 6-20 字的“如何诱导对方踩雷”小贴士；4. 所有条目互不重复，直接输出纯 JSON，不要代码块或额外解释。'
+        },
+        {
+          role: 'user',
+          content: [
+            `请一次性生成 ${requestedCount} 条不同的禁忌卡。`,
+            sceneDesc,
+            `类型要求：${modeDesc}`,
+            recentContents.length > 0
+              ? `避开以下已有条目：${recentContents.slice(0, 20).join('、')}`
+              : ''
+          ]
+            .filter(Boolean)
+            .join('\n')
+        }
+      ]
+    });
+
+    const parsed = aiTabooListSchema.parse(extractJsonValue(content));
+    const batchSeen = new Set<string>();
+    const preview: string[] = [];
+    let generatedCount = 0;
+    let insertedCount = 0;
+    let duplicateCount = 0;
+
+    for (const item of parsed.cards) {
+      if (generatedCount >= requestedCount) break;
+      const cleanContent = item.content.trim();
+      if (!cleanContent) continue;
+      generatedCount += 1;
+
+      if (batchSeen.has(cleanContent)) {
+        duplicateCount += 1;
+        continue;
+      }
+      batchSeen.add(cleanContent);
+
+      const kind: TabooCardKind =
+        cardMode === 'word' || cardMode === 'action' ? cardMode : item.kind;
+      const sceneVal =
+        item.scene && item.scene in TABOO_SCENE_LABELS ? item.scene : defaultSceneKey;
+      const savedCount = this.tabooCards.saveAiCards(
+        [
+          {
+            content: cleanContent,
+            kind,
+            scene: sceneVal,
+            hint: item.hint?.trim() || undefined
+          }
+        ],
+        { initialUsedCount: 0 }
+      );
+      if (savedCount > 0) {
+        insertedCount += 1;
+        preview.push(`[${kind === 'action' ? '动作' : '词'}] ${cleanContent}`);
+      } else {
+        duplicateCount += 1;
+      }
+    }
+
+    return {
+      bank: 'tabooCards',
+      requestedCount,
+      generatedCount,
+      insertedCount,
+      duplicateCount,
+      preview,
+      stats: this.tabooCards.getStats()
+    };
+  }
+
+  private async expandCodenamesWords(
+    params: ExpandWordBankParams,
+    timeoutMs: number
+  ): Promise<ExpandWordBankResult> {
+    const requestedCount = Math.max(5, Math.min(35, Math.floor(params.count)));
+    const safeTheme = sanitizePromptInput(params.theme ?? '', 80);
+    const themes = parseCodenamesThemes(safeTheme);
+    const themeLabel = themes.length > 0 ? themes.join('、') : '任意主题';
+    const themeDesc =
+      themes.length > 0
+        ? `指定主题：${themes.join('、')}`
+        : '主题不限（日常事物、自然地理、美食文化、科技娱乐、历史幻想等混搭）';
+    const recentWords = this.codenamesWords.listRecentWords(40);
+
+    const content = await this.requestChatCompletion({
+      temperature: 0.9,
+      maxTokens: 1200,
+      timeoutMs,
+      messages: [
+        {
+          role: 'system',
+          content:
+            '你是桌游《行动代号 (Codenames)》词板策划师。请生成适合一词串联联想的中文词语。严格输出纯 JSON：{"words":["词语1","词语2",...],"themeLabel":"..."}。要求：1. 每个词 2-4 字（最多 6 字），为具体名词或鲜明意象，避免生僻字、抽象虚词和包含空格/标点；2. 词与词之间保持适度的跨界联想张力；3. 所有词语互不重复；4. 仅输出 JSON，不要 Markdown 代码块或额外解释。'
+        },
+        {
+          role: 'user',
+          content: [
+            `请一次性生成 ${requestedCount} 个不同的词。`,
+            themeDesc,
+            recentWords.length > 0 ? `避开以下已有词语：${recentWords.join('、')}` : ''
+          ]
+            .filter(Boolean)
+            .join('\n')
+        }
+      ]
+    });
+
+    const parsed = aiCodenamesWordsSchema.parse(extractJsonValue(content));
+    const resolvedTheme = parsed.themeLabel?.trim() || themeLabel;
+    const batchSeen = new Set<string>();
+    const preview: string[] = [];
+    let generatedCount = 0;
+    let insertedCount = 0;
+    let duplicateCount = 0;
+
+    for (const raw of parsed.words) {
+      if (generatedCount >= requestedCount) break;
+      const clean = raw.trim();
+      if (!clean || clean.length > 8 || /\s/.test(clean)) continue;
+      generatedCount += 1;
+
+      if (batchSeen.has(clean)) {
+        duplicateCount += 1;
+        continue;
+      }
+      batchSeen.add(clean);
+
+      const savedCount = this.codenamesWords.insertAiWords([clean], resolvedTheme, {
+        initialUsedCount: 0
+      });
+      if (savedCount > 0) {
+        insertedCount += 1;
+        preview.push(clean);
+      } else {
+        duplicateCount += 1;
+      }
+    }
+
+    return {
+      bank: 'codenamesWords',
+      requestedCount,
+      generatedCount,
+      insertedCount,
+      duplicateCount,
+      preview,
+      stats: this.codenamesWords.getStats()
+    };
   }
 }

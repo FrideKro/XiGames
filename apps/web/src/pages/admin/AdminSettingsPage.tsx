@@ -1,26 +1,58 @@
-import { Database, EyeOff, RefreshCw, Sparkles } from 'lucide-react';
+import {
+  CODENAMES_THEME_PRESETS,
+  TABOO_SCENE_PRESETS,
+  TURTLE_SOUP_GENRE_OPTIONS,
+  UNDERCOVER_THEME_PRESETS
+} from '@xigames/games';
+import { Database, EyeOff, Loader2, RefreshCw, Sparkles, Wand2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router';
-import { type AdminStatsResponse, api } from '../../lib/api';
+import { ModalSheet } from '../../components/ModalSheet';
+import {
+  type AdminStatsResponse,
+  type ExpandWordBankPayload,
+  type ExpandWordBankResponse,
+  type WordBankKey,
+  api
+} from '../../lib/api';
 import { useSiteStore } from '../../stores/siteStore';
 
-type WordBankStatKey = keyof Pick<
-  AdminStatsResponse,
-  | 'wordPairs'
-  | 'turtleSoups'
-  | 'bluffQuestions'
-  | 'truthOrDarePrompts'
-  | 'tabooCards'
-  | 'codenamesWords'
->;
-
-const WORD_BANK_ITEMS: Array<{ key: WordBankStatKey; label: string }> = [
+const WORD_BANK_ITEMS: Array<{ key: WordBankKey; label: string }> = [
   { key: 'wordPairs', label: '谁是卧底' },
   { key: 'turtleSoups', label: '海龟汤' },
   { key: 'bluffQuestions', label: '瞎掰王' },
   { key: 'truthOrDarePrompts', label: '真心话大冒险' },
   { key: 'tabooCards', label: '禁忌词' },
   { key: 'codenamesWords', label: '行动代号' }
+];
+
+const EXPAND_COUNT_OPTIONS: Record<WordBankKey, number[]> = {
+  wordPairs: [5, 10, 15],
+  turtleSoups: [1, 3, 5],
+  bluffQuestions: [5, 8, 10],
+  truthOrDarePrompts: [6, 10, 15],
+  tabooCards: [8, 12, 20],
+  codenamesWords: [15, 25, 35]
+};
+
+const DEFAULT_EXPAND_COUNT: Record<WordBankKey, number> = {
+  wordPairs: 10,
+  turtleSoups: 3,
+  bluffQuestions: 8,
+  truthOrDarePrompts: 10,
+  tabooCards: 12,
+  codenamesWords: 25
+};
+
+const TOD_RELATION_OPTIONS: Array<{
+  value: NonNullable<ExpandWordBankPayload['relation']>;
+  label: string;
+}> = [
+  { value: 'all', label: '不限' },
+  { value: 'friends', label: '普通朋友' },
+  { value: 'besties', label: '熟人死党' },
+  { value: 'couple', label: '情侣升温' },
+  { value: 'drinking', label: '微醺酒局' }
 ];
 
 export function AdminSettingsPage() {
@@ -37,6 +69,23 @@ export function AdminSettingsPage() {
   const [statsLoading, setStatsLoading] = useState(true);
   const [refreshingStats, setRefreshingStats] = useState(false);
   const [statsError, setStatsError] = useState('');
+
+  const [expandTarget, setExpandTarget] = useState<{ key: WordBankKey; label: string } | null>(null);
+  const [expandCount, setExpandCount] = useState(10);
+  const [expandTheme, setExpandTheme] = useState('');
+  const [expandQuestionType, setExpandQuestionType] =
+    useState<NonNullable<ExpandWordBankPayload['questionType']>>('mixed');
+  const [expandChoice, setExpandChoice] =
+    useState<NonNullable<ExpandWordBankPayload['choice']>>('mixed');
+  const [expandRelation, setExpandRelation] =
+    useState<NonNullable<ExpandWordBankPayload['relation']>>('all');
+  const [expandIntensity, setExpandIntensity] =
+    useState<NonNullable<ExpandWordBankPayload['intensity']>>('mixed');
+  const [expandCardMode, setExpandCardMode] =
+    useState<NonNullable<ExpandWordBankPayload['cardMode']>>('mixed');
+  const [expanding, setExpanding] = useState(false);
+  const [expandError, setExpandError] = useState('');
+  const [expandResult, setExpandResult] = useState<ExpandWordBankResponse | null>(null);
 
   useEffect(() => {
     if (role !== 'admin') return;
@@ -108,6 +157,81 @@ export function AdminSettingsPage() {
   if (role !== 'admin') {
     return <Navigate to="/admin/rooms" replace />;
   }
+
+  const openExpandModal = (item: { key: WordBankKey; label: string }) => {
+    setExpandTarget(item);
+    setExpandCount(DEFAULT_EXPAND_COUNT[item.key]);
+    setExpandTheme('');
+    setExpandQuestionType('mixed');
+    setExpandChoice('mixed');
+    setExpandRelation('all');
+    setExpandIntensity('mixed');
+    setExpandCardMode('mixed');
+    setExpandError('');
+    setExpandResult(null);
+  };
+
+  const closeExpandModal = () => {
+    if (expanding) return;
+    setExpandTarget(null);
+  };
+
+  const handleToggleThemePreset = (token: string) => {
+    setExpandTheme((prev) => {
+      const parts = prev
+        .split(/[、,，/]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const exists = parts.includes(token);
+      const next = exists ? parts.filter((s) => s !== token) : [...parts, token];
+      return next.join('、');
+    });
+  };
+
+  const handleExpandSubmit = async () => {
+    if (!expandTarget || expanding) return;
+    setExpanding(true);
+    setExpandError('');
+
+    const payload: ExpandWordBankPayload = {
+      bank: expandTarget.key,
+      count: expandCount
+    };
+
+    if (
+      expandTarget.key === 'wordPairs' ||
+      expandTarget.key === 'turtleSoups' ||
+      expandTarget.key === 'tabooCards' ||
+      expandTarget.key === 'codenamesWords'
+    ) {
+      const trimmedTheme = expandTheme.trim();
+      if (trimmedTheme) payload.theme = trimmedTheme;
+    }
+
+    if (expandTarget.key === 'bluffQuestions') {
+      payload.questionType = expandQuestionType;
+    }
+
+    if (expandTarget.key === 'truthOrDarePrompts') {
+      payload.choice = expandChoice;
+      payload.relation = expandRelation;
+      payload.intensity = expandIntensity;
+    }
+
+    if (expandTarget.key === 'tabooCards') {
+      payload.cardMode = expandCardMode;
+    }
+
+    try {
+      const res = await api.expandWordBank(payload);
+      setExpandResult(res);
+      setStats((prev) => (prev ? { ...prev, [res.bank]: res.stats } : prev));
+    } catch (err) {
+      setExpandError(err instanceof Error ? err.message : '扩展词库失败');
+    } finally {
+      setExpanding(false);
+    }
+  };
 
   const handleToggleHideSite = async () => {
     if (saving || loading) return;
@@ -345,33 +469,575 @@ export function AdminSettingsPage() {
           <div className="grid grid-cols-2 gap-3 fold:grid-cols-3 short-landscape:grid-cols-3">
             {WORD_BANK_ITEMS.map((item) => {
               const entry = stats[item.key];
+              const canExpand = Boolean(stats.ai.configured);
               return (
                 <div
                   key={item.key}
-                  className="rounded-2xl border p-3.5"
+                  className="flex flex-col justify-between gap-3 rounded-2xl border p-3.5"
                   style={{
                     borderColor: 'var(--border-subtle)',
                     background: 'var(--bg-elevated)'
                   }}
                 >
-                  <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                    {item.label}
-                  </div>
-                  <div
-                    className="mt-1.5 font-mono text-lg"
-                    style={{ color: 'var(--accent-primary)' }}
-                  >
-                    {entry.total}
-                  </div>
-                  <div className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    内置 {entry.builtinCount} · AI {entry.aiCount}
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                        {item.label}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canExpand}
+                        onClick={() => openExpandModal(item)}
+                        title={canExpand ? `通过 AI 扩展${item.label}词库` : '请先配置 AI Key'}
+                        className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+                        style={{
+                          borderColor: canExpand ? 'var(--border-glow)' : 'var(--border-subtle)',
+                          color: canExpand ? 'var(--accent-primary)' : 'var(--text-muted)',
+                          background: canExpand
+                            ? 'color-mix(in srgb, var(--accent-primary) 10%, transparent)'
+                            : 'transparent'
+                        }}
+                      >
+                        <Wand2 className="h-3 w-3" />
+                        <span>扩展</span>
+                      </button>
+                    </div>
+                    <div
+                      className="mt-1.5 font-mono text-lg"
+                      style={{ color: 'var(--accent-primary)' }}
+                    >
+                      {entry.total}
+                    </div>
+                    <div className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      内置 {entry.builtinCount} · AI {entry.aiCount}
+                    </div>
                   </div>
                 </div>
               );
             })}
           </div>
         ) : null}
+
+        {stats && !stats.ai.configured && (
+          <p className="mt-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+            未配置 AI Key 时无法使用提前扩展词库功能
+          </p>
+        )}
       </section>
+
+      <ModalSheet
+        open={Boolean(expandTarget)}
+        onClose={closeExpandModal}
+        title={expandTarget ? `扩展「${expandTarget.label}」词库` : ''}
+        subtitle="通过 AI 批量生成并自动去重沉淀到本地词库，新词条将在后续对局中优先抽取"
+        disableBackdropClose={expanding}
+      >
+        {expandTarget && (
+          <div className="space-y-4">
+            {stats && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  background: 'var(--bg-elevated)',
+                  color: 'var(--text-muted)'
+                }}
+              >
+                <span>当前库存</span>
+                <span>
+                  共{' '}
+                  <span className="font-mono" style={{ color: 'var(--text-primary)' }}>
+                    {stats[expandTarget.key].total}
+                  </span>{' '}
+                  条（内置 {stats[expandTarget.key].builtinCount} · AI{' '}
+                  <span style={{ color: 'var(--accent-gold)' }}>
+                    {stats[expandTarget.key].aiCount}
+                  </span>
+                  ）
+                </span>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                本次扩展数量
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {EXPAND_COUNT_OPTIONS[expandTarget.key].map((num) => {
+                  const active = expandCount === num;
+                  return (
+                    <button
+                      key={num}
+                      type="button"
+                      disabled={expanding}
+                      onClick={() => setExpandCount(num)}
+                      className="min-h-10 rounded-xl border px-3 py-2 text-sm transition active:scale-95 disabled:opacity-60"
+                      style={{
+                        borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                        color: active ? 'var(--accent-primary)' : 'var(--text-primary)',
+                        background: active
+                          ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)'
+                          : 'var(--bg-elevated)'
+                      }}
+                    >
+                      {num} 条
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {expandTarget.key === 'wordPairs' && (
+              <div className="space-y-2">
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  主题偏好（可选，留空为随机热门）
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {UNDERCOVER_THEME_PRESETS.map((preset) => {
+                    const selected = expandTheme
+                      .split(/[、,，/]+/)
+                      .map((s) => s.trim())
+                      .includes(preset);
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={expanding}
+                        onClick={() => handleToggleThemePreset(preset)}
+                        className="rounded-full border px-2.5 py-1 text-xs transition active:scale-95 disabled:opacity-60"
+                        style={{
+                          borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                          color: selected ? 'var(--accent-primary)' : 'var(--text-muted)',
+                          background: selected
+                            ? 'color-mix(in srgb, var(--accent-primary) 12%, transparent)'
+                            : 'var(--bg-elevated)'
+                        }}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  type="text"
+                  value={expandTheme}
+                  disabled={expanding}
+                  onChange={(e) => setExpandTheme(e.target.value)}
+                  placeholder="例如：日常美食、二次元动漫"
+                  maxLength={80}
+                  className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                />
+              </div>
+            )}
+
+            {expandTarget.key === 'turtleSoups' && (
+              <div className="space-y-2">
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  题材偏好（可选，留空为混合题材）
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {TURTLE_SOUP_GENRE_OPTIONS.map((opt) => {
+                    const selected = expandTheme
+                      .split(/[、,，/]+/)
+                      .map((s) => s.trim())
+                      .includes(opt.label);
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        disabled={expanding}
+                        onClick={() => handleToggleThemePreset(opt.label)}
+                        className="rounded-full border px-2.5 py-1 text-xs transition active:scale-95 disabled:opacity-60"
+                        style={{
+                          borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                          color: selected ? 'var(--accent-primary)' : 'var(--text-muted)',
+                          background: selected
+                            ? 'color-mix(in srgb, var(--accent-primary) 12%, transparent)'
+                            : 'var(--bg-elevated)'
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  type="text"
+                  value={expandTheme}
+                  disabled={expanding}
+                  onChange={(e) => setExpandTheme(e.target.value)}
+                  placeholder="可输入自定义题材，如：校园怪谈"
+                  maxLength={80}
+                  className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                />
+              </div>
+            )}
+
+            {expandTarget.key === 'bluffQuestions' && (
+              <div className="space-y-2">
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  题型分布
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { value: 'mixed', label: '混合题型' },
+                      { value: 'rare-word', label: '生僻词释义' },
+                      { value: 'trivia', label: '离谱冷知识' }
+                    ] as const
+                  ).map((opt) => {
+                    const active = expandQuestionType === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        disabled={expanding}
+                        onClick={() => setExpandQuestionType(opt.value)}
+                        className="min-h-10 rounded-xl border px-2 py-2 text-xs transition active:scale-95 disabled:opacity-60"
+                        style={{
+                          borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                          color: active ? 'var(--accent-primary)' : 'var(--text-primary)',
+                          background: active
+                            ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)'
+                            : 'var(--bg-elevated)'
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {expandTarget.key === 'truthOrDarePrompts' && (
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    题型
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { value: 'mixed', label: '混合' },
+                        { value: 'truth', label: '真心话' },
+                        { value: 'dare', label: '大冒险' }
+                      ] as const
+                    ).map((opt) => {
+                      const active = expandChoice === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={expanding}
+                          onClick={() => setExpandChoice(opt.value)}
+                          className="min-h-9 rounded-xl border px-2 py-1.5 text-xs transition active:scale-95 disabled:opacity-60"
+                          style={{
+                            borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent-primary)' : 'var(--text-primary)',
+                            background: active
+                              ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)'
+                              : 'var(--bg-elevated)'
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    聚会关系
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {TOD_RELATION_OPTIONS.map((opt) => {
+                      const active = expandRelation === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={expanding}
+                          onClick={() => setExpandRelation(opt.value)}
+                          className="rounded-full border px-2.5 py-1 text-xs transition active:scale-95 disabled:opacity-60"
+                          style={{
+                            borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent-primary)' : 'var(--text-muted)',
+                            background: active
+                              ? 'color-mix(in srgb, var(--accent-primary) 12%, transparent)'
+                              : 'var(--bg-elevated)'
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    尺度档位
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { value: 'mixed', label: '混合' },
+                        { value: 'mild', label: '温和轻松' },
+                        { value: 'spicy', label: '刺激加码' }
+                      ] as const
+                    ).map((opt) => {
+                      const active = expandIntensity === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={expanding}
+                          onClick={() => setExpandIntensity(opt.value)}
+                          className="min-h-9 rounded-xl border px-2 py-1.5 text-xs transition active:scale-95 disabled:opacity-60"
+                          style={{
+                            borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent-primary)' : 'var(--text-primary)',
+                            background: active
+                              ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)'
+                              : 'var(--bg-elevated)'
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {expandTarget.key === 'tabooCards' && (
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    禁忌卡类型
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { value: 'mixed', label: '词+动作混合' },
+                        { value: 'word', label: '仅禁忌词' },
+                        { value: 'action', label: '仅禁忌动作' }
+                      ] as const
+                    ).map((opt) => {
+                      const active = expandCardMode === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={expanding}
+                          onClick={() => setExpandCardMode(opt.value)}
+                          className="min-h-9 rounded-xl border px-2 py-1.5 text-xs transition active:scale-95 disabled:opacity-60"
+                          style={{
+                            borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent-primary)' : 'var(--text-primary)',
+                            background: active
+                              ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)'
+                              : 'var(--bg-elevated)'
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    适用场景（可选，留空为通用聚会）
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {TABOO_SCENE_PRESETS.map((preset) => {
+                      const selected = expandTheme
+                        .split(/[、,，/]+/)
+                        .map((s) => s.trim())
+                        .includes(preset);
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          disabled={expanding}
+                          onClick={() => handleToggleThemePreset(preset)}
+                          className="rounded-full border px-2.5 py-1 text-xs transition active:scale-95 disabled:opacity-60"
+                          style={{
+                            borderColor: selected
+                              ? 'var(--accent-primary)'
+                              : 'var(--border-subtle)',
+                            color: selected ? 'var(--accent-primary)' : 'var(--text-muted)',
+                            background: selected
+                              ? 'color-mix(in srgb, var(--accent-primary) 12%, transparent)'
+                              : 'var(--bg-elevated)'
+                          }}
+                        >
+                          {preset}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    type="text"
+                    value={expandTheme}
+                    disabled={expanding}
+                    onChange={(e) => setExpandTheme(e.target.value)}
+                    placeholder="例如：饭局聚餐、熟人互损"
+                    maxLength={80}
+                    className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+            )}
+
+            {expandTarget.key === 'codenamesWords' && (
+              <div className="space-y-2">
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  主题偏好（可选，留空为综合主题）
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {CODENAMES_THEME_PRESETS.map((preset) => {
+                    const selected = expandTheme
+                      .split(/[、,，/]+/)
+                      .map((s) => s.trim())
+                      .includes(preset);
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={expanding}
+                        onClick={() => handleToggleThemePreset(preset)}
+                        className="rounded-full border px-2.5 py-1 text-xs transition active:scale-95 disabled:opacity-60"
+                        style={{
+                          borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                          color: selected ? 'var(--accent-primary)' : 'var(--text-muted)',
+                          background: selected
+                            ? 'color-mix(in srgb, var(--accent-primary) 12%, transparent)'
+                            : 'var(--bg-elevated)'
+                        }}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  type="text"
+                  value={expandTheme}
+                  disabled={expanding}
+                  onChange={(e) => setExpandTheme(e.target.value)}
+                  placeholder="例如：科技互联网、脑洞奇幻"
+                  maxLength={80}
+                  className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                />
+              </div>
+            )}
+
+            {expandError && (
+              <div
+                className="rounded-xl border px-3.5 py-2.5 text-sm"
+                style={{
+                  borderColor: 'var(--accent-danger)',
+                  color: 'var(--accent-danger)',
+                  background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)'
+                }}
+              >
+                {expandError}
+              </div>
+            )}
+
+            {expandResult && !expandError && (
+              <div
+                className="space-y-2.5 rounded-2xl border p-3.5"
+                style={{
+                  borderColor: 'var(--border-glow)',
+                  background: 'color-mix(in srgb, var(--accent-primary) 8%, transparent)'
+                }}
+              >
+                <div className="text-sm" style={{ color: 'var(--accent-primary)' }}>
+                  本次生成 {expandResult.generatedCount} 条，新增沉淀 {expandResult.insertedCount}{' '}
+                  条{expandResult.duplicateCount > 0 ? `，重复跳过 ${expandResult.duplicateCount} 条` : ''}
+                </div>
+
+                {expandResult.preview.length > 0 && (
+                  expandResult.bank === 'codenamesWords' ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {expandResult.preview.map((word) => (
+                        <span
+                          key={word}
+                          className="rounded-lg border px-2 py-0.5 text-xs"
+                          style={{
+                            borderColor: 'var(--border-subtle)',
+                            background: 'var(--bg-elevated)',
+                            color: 'var(--text-primary)'
+                          }}
+                        >
+                          {word}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <ul
+                      className="max-h-40 space-y-1 overflow-y-auto thin-scrollbar text-xs"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {expandResult.preview.map((item, idx) => (
+                        <li key={`${idx}-${item}`} className="truncate">
+                          · {item}
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={expanding}
+                onClick={closeExpandModal}
+                className="min-h-10 rounded-xl border px-4 py-2 text-sm transition active:scale-95 disabled:opacity-60"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  background: 'var(--bg-elevated)',
+                  color: 'var(--text-muted)'
+                }}
+              >
+                关闭
+              </button>
+              <button
+                type="button"
+                disabled={expanding}
+                onClick={() => void handleExpandSubmit()}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 py-2 text-sm transition active:scale-95 disabled:opacity-60"
+                style={{
+                  borderColor: 'var(--accent-primary)',
+                  background: 'var(--accent-primary)',
+                  color: 'var(--text-inverse)'
+                }}
+              >
+                {expanding ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>正在生成沉淀...</span>
+                  </>
+                ) : (
+                  <>
+                    <Wand2 className="h-4 w-4" />
+                    <span>{expandResult ? '继续扩展' : '开始扩展'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+      </ModalSheet>
     </div>
   );
 }

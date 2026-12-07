@@ -49,6 +49,7 @@ apps/server/src/
 | `GET /api/admin/users`、`POST /api/admin/users`、`PATCH/DELETE /api/admin/users/:userId` | 需管理员角色 | 统一创建、搜索、维护普通玩家昵称/头像（支持中文与自定义图片）、禁用/启用、重置密码与删除玩家账号（仅 `ADMIN_USERNAME` 为唯一管理员） |
 | `GET /api/rooms`（别名 `/api/admin/rooms`） | 需登录 | 列出当前用户名下活跃房间（管理员传 `?scope=all` 可查看全站） |
 | `GET /api/admin/stats` | 需管理员角色 | 统计 AI 状态与题库总量、内置/AI 占比 |
+| `POST /api/admin/wordbank/expand` | 需管理员角色 | 通过 AI 批量生成并去重预沉淀指定游戏的本地词库 |
 | `GET /api/admin/settings`、`PATCH /api/admin/settings` | 需管理员角色 | 读取与更新系统级设置（含 `hideSite` 开关） |
 | `POST /api/rooms`（别名 `/api/admin/rooms`） | 需登录 | 创建房间、指定进房门槛（`guest`/`registered`）并分配邀请码 |
 | `DELETE /api/rooms/:roomId`（别名 `/api/admin/rooms/:roomId`） | 房主或管理员 | 解散房间并广播 `room:closed` |

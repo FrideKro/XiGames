@@ -69,6 +69,7 @@ type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
 export class TabooCardRepo {
   private readonly selectAllStmt: PreparedStmt;
   private readonly selectByKindStmt: PreparedStmt;
+  private readonly selectRecentContentsStmt: PreparedStmt;
   private readonly incUsedStmt: PreparedStmt;
   private readonly insertAiStmt: PreparedStmt;
   private readonly pruneAiStmt: PreparedStmt;
@@ -89,6 +90,12 @@ export class TabooCardRepo {
        ORDER BY used_count ASC, id ASC
        LIMIT ?`
     );
+    this.selectRecentContentsStmt = db.prepare(
+      `SELECT content
+       FROM taboo_cards
+       ORDER BY created_at DESC, id DESC
+       LIMIT ?`
+    );
     this.incUsedStmt = db.prepare(
       'UPDATE taboo_cards SET used_count = used_count + 1 WHERE id = ?'
     );
@@ -101,7 +108,7 @@ export class TabooCardRepo {
         source,
         used_count,
         created_at
-      ) VALUES (?, ?, ?, ?, 'ai', 1, ?)`
+      ) VALUES (?, ?, ?, ?, 'ai', ?, ?)`
     );
     this.pruneAiStmt = db.prepare(
       `DELETE FROM taboo_cards
@@ -187,10 +194,12 @@ export class TabooCardRepo {
       kind: TabooCardKind;
       scene: string;
       hint?: string;
-    }>
+    }>,
+    options?: { initialUsedCount?: number }
   ): number {
     if (cards.length === 0) return 0;
     const now = Date.now();
+    const initialUsedCount = options?.initialUsedCount ?? 1;
     let inserted = 0;
 
     for (const card of cards) {
@@ -199,6 +208,7 @@ export class TabooCardRepo {
         card.kind,
         card.scene.trim() || 'icebreaker',
         (card.hint ?? '').trim(),
+        initialUsedCount,
         now
       );
       if (Number(res.changes ?? 0) > 0) {
@@ -210,6 +220,13 @@ export class TabooCardRepo {
       this.pruneAiStmt.run(MAX_AI_ROWS);
     }
     return inserted;
+  }
+
+  listRecentContents(limit = 30): string[] {
+    const rows = this.selectRecentContentsStmt.all(limit) as unknown as Array<{
+      content: string;
+    }>;
+    return rows.map((row) => row.content);
   }
 
   getStats(): { total: number; builtinCount: number; aiCount: number } {

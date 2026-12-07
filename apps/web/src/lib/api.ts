@@ -82,6 +82,40 @@ export interface AdminStatsResponse {
   };
 }
 
+export type WordBankKey =
+  | 'wordPairs'
+  | 'turtleSoups'
+  | 'bluffQuestions'
+  | 'truthOrDarePrompts'
+  | 'tabooCards'
+  | 'codenamesWords';
+
+export interface ExpandWordBankPayload {
+  bank: WordBankKey;
+  count: number;
+  theme?: string;
+  questionType?: 'mixed' | 'rare-word' | 'trivia';
+  choice?: 'mixed' | 'truth' | 'dare';
+  relation?: 'all' | 'friends' | 'besties' | 'couple' | 'drinking';
+  intensity?: 'mixed' | 'mild' | 'spicy';
+  cardMode?: 'mixed' | 'word' | 'action';
+}
+
+export interface ExpandWordBankResponse {
+  ok: true;
+  bank: WordBankKey;
+  requestedCount: number;
+  generatedCount: number;
+  insertedCount: number;
+  duplicateCount: number;
+  preview: string[];
+  stats: {
+    total: number;
+    builtinCount: number;
+    aiCount: number;
+  };
+}
+
 export interface CreateRoomResponse {
   ok: true;
   room: {
@@ -168,6 +202,12 @@ export const api = {
   },
   getAdminStats(): Promise<AdminStatsResponse> {
     return requestJson('/api/admin/stats');
+  },
+  expandWordBank(payload: ExpandWordBankPayload): Promise<ExpandWordBankResponse> {
+    return requestJson('/api/admin/wordbank/expand', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
   },
   getAdminSettings(): Promise<{ ok: true; settings: SiteSettings }> {
     return requestJson('/api/admin/settings');

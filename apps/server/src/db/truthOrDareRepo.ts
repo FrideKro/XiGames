@@ -52,6 +52,7 @@ type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
 export class TruthOrDareRepo {
   private readonly selectExactStmt: PreparedStmt;
   private readonly selectByChoiceStmt: PreparedStmt;
+  private readonly selectRecentContentsStmt: PreparedStmt;
   private readonly incUsedStmt: PreparedStmt;
   private readonly insertAiStmt: PreparedStmt;
   private readonly pruneAiStmt: PreparedStmt;
@@ -73,6 +74,12 @@ export class TruthOrDareRepo {
        ORDER BY used_count ASC, id ASC
        LIMIT ?`
     );
+    this.selectRecentContentsStmt = db.prepare(
+      `SELECT content
+       FROM truth_or_dare_prompts
+       ORDER BY created_at DESC, id DESC
+       LIMIT ?`
+    );
     this.incUsedStmt = db.prepare(
       'UPDATE truth_or_dare_prompts SET used_count = used_count + 1 WHERE id = ?'
     );
@@ -85,7 +92,7 @@ export class TruthOrDareRepo {
         source,
         used_count,
         created_at
-      ) VALUES (?, ?, ?, ?, 'ai', 1, ?)`
+      ) VALUES (?, ?, ?, ?, 'ai', ?, ?)`
     );
     this.pruneAiStmt = db.prepare(
       `DELETE FROM truth_or_dare_prompts
@@ -161,12 +168,14 @@ export class TruthOrDareRepo {
     relation: TruthOrDareRelation;
     intensity: TruthOrDareIntensity;
     content: string;
+    initialUsedCount?: number;
   }): boolean {
     const res = this.insertAiStmt.run(
       params.choice,
       params.relation,
       params.intensity,
       params.content.trim(),
+      params.initialUsedCount ?? 1,
       Date.now()
     );
     const inserted = Number(res.changes ?? 0) > 0;
@@ -174,6 +183,13 @@ export class TruthOrDareRepo {
       this.pruneAiStmt.run(MAX_AI_ROWS);
     }
     return inserted;
+  }
+
+  listRecentContents(limit = 30): string[] {
+    const rows = this.selectRecentContentsStmt.all(limit) as unknown as Array<{
+      content: string;
+    }>;
+    return rows.map((row) => row.content);
   }
 
   getStats(): { total: number; builtinCount: number; aiCount: number } {

@@ -61,6 +61,7 @@ export class BluffQuestionRepo {
   private readonly database: AppDatabase;
   private readonly selectByTypeStmt: PreparedStmt;
   private readonly selectAllStmt: PreparedStmt;
+  private readonly selectRecentQuestionsStmt: PreparedStmt;
   private readonly incUsedStmt: PreparedStmt;
   private readonly insertAiStmt: PreparedStmt;
   private readonly pruneAiStmt: PreparedStmt;
@@ -82,6 +83,12 @@ export class BluffQuestionRepo {
        ORDER BY used_count ASC, id ASC
        LIMIT ?`
     );
+    this.selectRecentQuestionsStmt = db.prepare(
+      `SELECT question
+       FROM bluff_questions
+       ORDER BY created_at DESC, id DESC
+       LIMIT ?`
+    );
     this.incUsedStmt = db.prepare(
       'UPDATE bluff_questions SET used_count = used_count + 1 WHERE id = ?'
     );
@@ -94,7 +101,7 @@ export class BluffQuestionRepo {
         source,
         used_count,
         created_at
-      ) VALUES (?, ?, ?, ?, 'ai', 1, ?)`
+      ) VALUES (?, ?, ?, ?, 'ai', ?, ?)`
     );
     this.pruneAiStmt = db.prepare(
       `DELETE FROM bluff_questions
@@ -183,12 +190,14 @@ export class BluffQuestionRepo {
     question: string;
     realAnswer: string;
     questionType: BluffQuestionCategory;
+    initialUsedCount?: number;
   }): boolean {
     const res = this.insertAiStmt.run(
       params.promptTitle.trim(),
       params.question.trim(),
       params.realAnswer.trim(),
       params.questionType,
+      params.initialUsedCount ?? 1,
       Date.now()
     );
     const inserted = Number(res.changes ?? 0) > 0;
@@ -196,6 +205,13 @@ export class BluffQuestionRepo {
       this.pruneAiStmt.run(MAX_AI_ROWS);
     }
     return inserted;
+  }
+
+  listRecentQuestions(limit = 30): string[] {
+    const rows = this.selectRecentQuestionsStmt.all(limit) as unknown as Array<{
+      question: string;
+    }>;
+    return rows.map((row) => row.question);
   }
 
   getStats(): { total: number; builtinCount: number; aiCount: number } {

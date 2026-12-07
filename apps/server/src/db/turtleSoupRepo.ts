@@ -69,6 +69,7 @@ type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
 export class TurtleSoupRepo {
   private readonly selectByGenreStmt: PreparedStmt;
   private readonly selectAllStmt: PreparedStmt;
+  private readonly selectRecentTitlesStmt: PreparedStmt;
   private readonly incUsedStmt: PreparedStmt;
   private readonly insertAiStmt: PreparedStmt;
   private readonly pruneAiStmt: PreparedStmt;
@@ -89,6 +90,12 @@ export class TurtleSoupRepo {
        ORDER BY used_count ASC, id ASC
        LIMIT ?`
     );
+    this.selectRecentTitlesStmt = db.prepare(
+      `SELECT title
+       FROM turtle_soups
+       ORDER BY created_at DESC, id DESC
+       LIMIT ?`
+    );
     this.incUsedStmt = db.prepare(
       'UPDATE turtle_soups SET used_count = used_count + 1 WHERE id = ?'
     );
@@ -102,7 +109,7 @@ export class TurtleSoupRepo {
         source,
         used_count,
         created_at
-      ) VALUES (?, ?, ?, ?, ?, 'ai', 1, ?)`
+      ) VALUES (?, ?, ?, ?, ?, 'ai', ?, ?)`
     );
     this.pruneAiStmt = db.prepare(
       `DELETE FROM turtle_soups
@@ -161,6 +168,7 @@ export class TurtleSoupRepo {
     truth: string;
     keyClues: string[];
     genre: SoupGenre;
+    initialUsedCount?: number;
   }): boolean {
     const res = this.insertAiStmt.run(
       params.title.trim(),
@@ -168,6 +176,7 @@ export class TurtleSoupRepo {
       params.truth.trim(),
       JSON.stringify(params.keyClues),
       params.genre,
+      params.initialUsedCount ?? 1,
       Date.now()
     );
     const inserted = Number(res.changes ?? 0) > 0;
@@ -175,6 +184,11 @@ export class TurtleSoupRepo {
       this.pruneAiStmt.run(MAX_AI_ROWS);
     }
     return inserted;
+  }
+
+  listRecentTitles(limit = 30): string[] {
+    const rows = this.selectRecentTitlesStmt.all(limit) as unknown as Array<{ title: string }>;
+    return rows.map((row) => row.title);
   }
 
   getStats(): { total: number; builtinCount: number; aiCount: number } {

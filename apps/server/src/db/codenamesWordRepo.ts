@@ -47,6 +47,7 @@ type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
 
 export class CodenamesWordRepo {
   private readonly selectAllStmt: PreparedStmt;
+  private readonly selectRecentWordsStmt: PreparedStmt;
   private readonly incUsedByWordStmt: PreparedStmt;
   private readonly insertAiStmt: PreparedStmt;
   private readonly pruneAiStmt: PreparedStmt;
@@ -60,6 +61,12 @@ export class CodenamesWordRepo {
        ORDER BY used_count ASC, id ASC
        LIMIT ?`
     );
+    this.selectRecentWordsStmt = db.prepare(
+      `SELECT word
+       FROM codenames_words
+       ORDER BY created_at DESC, id DESC
+       LIMIT ?`
+    );
     this.incUsedByWordStmt = db.prepare(
       'UPDATE codenames_words SET used_count = used_count + 1 WHERE word = ?'
     );
@@ -70,7 +77,7 @@ export class CodenamesWordRepo {
         source,
         used_count,
         created_at
-      ) VALUES (?, ?, 'ai', 1, ?)`
+      ) VALUES (?, ?, 'ai', ?, ?)`
     );
     this.pruneAiStmt = db.prepare(
       `DELETE FROM codenames_words
@@ -131,16 +138,21 @@ export class CodenamesWordRepo {
     return words;
   }
 
-  insertAiWords(words: string[], theme: string): number {
+  insertAiWords(
+    words: string[],
+    theme: string,
+    options?: { initialUsedCount?: number }
+  ): number {
     if (words.length === 0) return 0;
     const now = Date.now();
     const cleanTheme = theme.trim() || '自定义主题';
+    const initialUsedCount = options?.initialUsedCount ?? 1;
     let inserted = 0;
 
     for (const raw of words) {
       const cleanWord = raw.trim();
       if (!cleanWord) continue;
-      const res = this.insertAiStmt.run(cleanWord, cleanTheme, now);
+      const res = this.insertAiStmt.run(cleanWord, cleanTheme, initialUsedCount, now);
       if (Number(res.changes ?? 0) > 0) {
         inserted += 1;
       }
@@ -150,6 +162,11 @@ export class CodenamesWordRepo {
       this.pruneAiStmt.run(MAX_AI_ROWS);
     }
     return inserted;
+  }
+
+  listRecentWords(limit = 40): string[] {
+    const rows = this.selectRecentWordsStmt.all(limit) as unknown as Array<{ word: string }>;
+    return rows.map((row) => row.word);
   }
 
   markUsed(words: string[]): void {

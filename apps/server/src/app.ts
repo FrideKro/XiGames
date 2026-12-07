@@ -41,7 +41,7 @@ import {
   type TurtleSoupServerState,
   type UndercoverConfig
 } from '@xigames/games';
-import { AiService } from './ai/aiService.js';
+import { AiService, AiServiceError, type WordBankKey } from './ai/aiService.js';
 import { ADMIN_COOKIE_NAME, AdminAuthService, type SessionVerifyResult } from './auth/adminAuth.js';
 import { loadServerEnv, type ServerEnv, type TrustProxyConfig } from './config/env.js';
 import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
@@ -415,6 +415,24 @@ const gameActionSocketSchema = z.object({
   payload: z.unknown().optional()
 });
 
+const expandWordBankBodySchema = z.object({
+  bank: z.enum([
+    'wordPairs',
+    'turtleSoups',
+    'bluffQuestions',
+    'truthOrDarePrompts',
+    'tabooCards',
+    'codenamesWords'
+  ]),
+  count: z.number().int().min(1).max(35),
+  theme: z.string().trim().max(80).optional(),
+  questionType: z.enum(['mixed', 'rare-word', 'trivia']).optional(),
+  choice: z.enum(['mixed', 'truth', 'dare']).optional(),
+  relation: z.enum(['all', 'friends', 'besties', 'couple', 'drinking']).optional(),
+  intensity: z.enum(['mixed', 'mild', 'spicy']).optional(),
+  cardMode: z.enum(['mixed', 'word', 'action']).optional()
+});
+
 export interface AppInstance {
   env: ServerEnv;
   fastify: FastifyInstance;
@@ -486,6 +504,7 @@ export async function createApp(options?: {
   const socketSessionCheckers = new Map<string, () => SessionVerifyResult>();
   const launchingRooms = new Set<string>();
   const aiBusyRooms = new Set<string>();
+  const expandingWordBanks = new Set<WordBankKey>();
   const roomTimers = new Map<string, NodeJS.Timeout>();
   const socketConnectionsByIp = new Map<string, number>();
   const inviteAttempts = new Map<string, number[]>();
@@ -1435,6 +1454,50 @@ export async function createApp(options?: {
       tabooCards: tabooCardRepo.getStats(),
       codenamesWords: codenamesWordRepo.getStats()
     };
+  });
+
+  fastify.post('/api/admin/wordbank/expand', async (req, reply) => {
+    if (!requireAdminRole(req, reply)) return;
+
+    const parsed = expandWordBankBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? '扩展词库参数无效'
+      });
+    }
+
+    const { bank } = parsed.data;
+    if (expandingWordBanks.has(bank)) {
+      return reply.code(409).send({
+        ok: false,
+        error: '该词库正在扩展中，请稍候'
+      });
+    }
+
+    expandingWordBanks.add(bank);
+    try {
+      const result = await aiService.expandWordBank(parsed.data);
+      return {
+        ok: true,
+        ...result
+      };
+    } catch (err) {
+      if (err instanceof AiServiceError) {
+        const statusCode =
+          err.code === 'AI_NOT_CONFIGURED' ? 400 : err.code === 'AI_RATE_LIMITED' ? 429 : 502;
+        return reply.code(statusCode).send({
+          ok: false,
+          error: err.message
+        });
+      }
+      return reply.code(502).send({
+        ok: false,
+        error: err instanceof Error ? err.message : 'AI 扩展词库失败'
+      });
+    } finally {
+      expandingWordBanks.delete(bank);
+    }
   });
 
   const handleCreateRoom = async (

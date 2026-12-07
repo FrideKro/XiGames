@@ -54,6 +54,8 @@ type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
 export class WordPairRepo {
   private readonly selectByThemeStmt: PreparedStmt;
   private readonly selectAllStmt: PreparedStmt;
+  private readonly selectRecentStmt: PreparedStmt;
+  private readonly existsPairStmt: PreparedStmt;
   private readonly incUsedStmt: PreparedStmt;
   private readonly insertAiStmt: PreparedStmt;
   private readonly pruneAiStmt: PreparedStmt;
@@ -74,6 +76,18 @@ export class WordPairRepo {
        ORDER BY used_count ASC, id ASC
        LIMIT ?`
     );
+    this.selectRecentStmt = db.prepare(
+      `SELECT civilian_word, undercover_word
+       FROM word_pairs
+       ORDER BY created_at DESC, id DESC
+       LIMIT ?`
+    );
+    this.existsPairStmt = db.prepare(
+      `SELECT 1 FROM word_pairs
+       WHERE (LOWER(civilian_word) = LOWER(?) AND LOWER(undercover_word) = LOWER(?))
+          OR (LOWER(civilian_word) = LOWER(?) AND LOWER(undercover_word) = LOWER(?))
+       LIMIT 1`
+    );
     this.incUsedStmt = db.prepare('UPDATE word_pairs SET used_count = used_count + 1 WHERE id = ?');
     this.insertAiStmt = db.prepare(
       `INSERT OR IGNORE INTO word_pairs (
@@ -84,7 +98,7 @@ export class WordPairRepo {
         source,
         used_count,
         created_at
-      ) VALUES (?, ?, ?, ?, 'ai', 1, ?)`
+      ) VALUES (?, ?, ?, ?, 'ai', ?, ?)`
     );
     this.pruneAiStmt = db.prepare(
       `DELETE FROM word_pairs
@@ -150,12 +164,23 @@ export class WordPairRepo {
     undercoverWord: string;
     category: string;
     theme: string;
+    initialUsedCount?: number;
   }): boolean {
+    const w1 = params.civilianWord.trim();
+    const w2 = params.undercoverWord.trim();
+    if (!w1 || !w2) return false;
+
+    const existing = this.existsPairStmt.get(w1, w2, w2, w1);
+    if (existing) {
+      return false;
+    }
+
     const res = this.insertAiStmt.run(
-      params.civilianWord.trim(),
-      params.undercoverWord.trim(),
+      w1,
+      w2,
       params.category.trim(),
       params.theme.trim() || 'AI 自定义',
+      params.initialUsedCount ?? 1,
       Date.now()
     );
     const inserted = Number(res.changes ?? 0) > 0;
@@ -163,6 +188,14 @@ export class WordPairRepo {
       this.pruneAiStmt.run(MAX_AI_ROWS);
     }
     return inserted;
+  }
+
+  listRecentSamples(limit = 30): string[] {
+    const rows = this.selectRecentStmt.all(limit) as unknown as Array<{
+      civilian_word: string;
+      undercover_word: string;
+    }>;
+    return rows.map((row) => `${row.civilian_word}/${row.undercover_word}`);
   }
 
   getStats(): { total: number; builtinCount: number; aiCount: number } {
