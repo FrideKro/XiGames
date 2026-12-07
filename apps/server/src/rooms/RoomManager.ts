@@ -952,7 +952,10 @@ export class RoomManager {
 
     if (seed && typeof seed === 'object') {
       if (room.gameId === 'undercover') {
-        const s = seed as { civilianWord?: unknown; undercoverWord?: unknown };
+        const s = seed as { civilianWord?: unknown; undercoverWord?: unknown; groupKey?: unknown };
+        if (typeof s.groupKey === 'string' && s.groupKey.trim()) {
+          addToBoundedSet(room.usedWordPairKeys, s.groupKey.trim());
+        }
         if (typeof s.civilianWord === 'string' && typeof s.undercoverWord === 'string') {
           addToBoundedSet(room.usedWordPairKeys, makePairKey(s.civilianWord, s.undercoverWord));
           room.usedWordTerms = [...room.usedWordTerms, s.civilianWord, s.undercoverWord].slice(-40);

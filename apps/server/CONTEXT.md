@@ -72,7 +72,7 @@ apps/server/src/
 | `game_records` | `idx_game_records_owner_ended`、`idx_game_records_game_ended`、`idx_game_records_ended` | `src/db/gameRecordRepo.ts`（每局游戏汇总结果与题目/词条摘要） |
 | `game_record_players` | `idx_grp_record`、`idx_grp_user_record` | `src/db/gameRecordRepo.ts`（对局参与玩家席位、身份、胜负与得分明细） |
 | `share_links` | `idx_share_links_creator`、`idx_share_links_expires` | `src/db/shareLinkRepo.ts`（免登录战报分享短链与到期时间） |
-| `word_pairs` | `idx_word_pairs_theme`、`idx_word_pairs_used` | `src/db/wordPairRepo.ts` / `src/db/seedUndercoverWords.ts` |
+| `word_pairs` | `idx_word_pairs_theme`、`idx_word_pairs_used`、`idx_word_pairs_group_key` | `src/db/wordPairRepo.ts` / `src/db/seedUndercoverWords.ts`（支持多词组随机抽词与词组/词级防重） |
 | `turtle_soups` | `idx_turtle_soups_genre`、`idx_turtle_soups_genre_used`、`idx_turtle_soups_used` | `src/db/turtleSoupRepo.ts` / `src/db/seedTurtleSoups.ts` |
 | `bluff_questions` | `idx_bluff_questions_type`、`idx_bluff_questions_type_used`、`idx_bluff_questions_used` | `src/db/bluffQuestionRepo.ts` / `src/db/seedBluffQuestions.ts` |
 | `truth_or_dare_prompts` | `idx_tod_lookup`、`idx_tod_lookup_used`、`idx_tod_choice_used` | `src/db/truthOrDareRepo.ts` / `src/db/seedTruthOrDare.ts` |

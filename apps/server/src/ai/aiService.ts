@@ -28,13 +28,21 @@ import type { SoupGenre } from '../db/seedTurtleSoups.js';
 import type { TabooCardRepo } from '../db/tabooCardRepo.js';
 import type { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
 import type { TurtleSoupRepo } from '../db/turtleSoupRepo.js';
-import { makePairKey, type WordPairRepo } from '../db/wordPairRepo.js';
+import {
+  drawTwoWords,
+  hasOverlappingWords,
+  makeGroupKey,
+  makePairKey,
+  normalizeWordGroup,
+  type WordPairRepo
+} from '../db/wordPairRepo.js';
 
 export type ContentOrigin = 'ai' | 'builtin' | 'ai-fallback';
 
 export interface ResolvedUndercoverWords {
   civilianWord: string;
   undercoverWord: string;
+  groupKey?: string;
   category: string;
   wordOrigin: ContentOrigin;
 }
@@ -133,11 +141,22 @@ export class AiServiceError extends Error {
   }
 }
 
-const aiWordPairSchema = z.object({
-  civilianWord: z.string().trim().min(1).max(16),
-  undercoverWord: z.string().trim().min(1).max(16),
-  category: z.string().trim().min(1).max(20)
-});
+const aiWordPairSchema = z.union([
+  z.object({
+    words: z.array(z.string().trim().min(1).max(16)).min(2).max(6),
+    category: z.string().trim().min(1).max(20)
+  }),
+  z.object({
+    civilianWord: z.string().trim().min(1).max(16),
+    undercoverWord: z.string().trim().min(1).max(16),
+    category: z.string().trim().min(1).max(20)
+  })
+]);
+
+function extractWordsFromAiSchema(item: z.infer<typeof aiWordPairSchema>): string[] {
+  const raw = 'words' in item ? item.words : [item.civilianWord, item.undercoverWord];
+  return normalizeWordGroup(raw).slice(0, 6);
+}
 
 const aiTurtleSoupSchema = z.object({
   title: z.string().trim().min(2).max(24),
@@ -619,11 +638,11 @@ export class AiService {
     const { roomId, wordSource, theme, excludeWords, excludeKeys } = params;
 
     if (wordSource !== 'ai' || !this.env.aiApiKey.trim()) {
-      return this.pickUndercoverFromRepo(theme, excludeKeys, 'builtin');
+      return this.pickUndercoverFromRepo(theme, excludeKeys, excludeWords, 'builtin');
     }
 
     if (!this.consumeAiQuota(`gen:${roomId}`, MAX_GENERATION_PER_WINDOW)) {
-      return this.pickUndercoverFromRepo(theme, excludeKeys, 'ai-fallback');
+      return this.pickUndercoverFromRepo(theme, excludeKeys, excludeWords, 'ai-fallback');
     }
 
     try {
@@ -645,17 +664,17 @@ export class AiService {
 
       const content = await this.requestChatCompletion({
         temperature: 0.9,
-        maxTokens: 180,
+        maxTokens: 220,
         messages: [
           {
             role: 'system',
             content: [
               '你是中文聚会游戏《谁是卧底》的出题官。',
-              '请生成一组非常适合多人线下聚会描述博弈的近似词对。',
+              '请生成一组非常适合多人线下聚会描述博弈的近似词组（优先 3 到 4 个同系列近似词，如 ["乒乓球","羽毛球","网球"]，系统会从中随机抽 2 个配对）。',
               '要求：',
-              '1. 两个词必须属于同一大类、日常常见且容易混淆，但存在可以含蓄描述的差异。',
-              '2. 每个词长度控制在 2 到 10 个汉字或常见英文单词内，禁止两个词完全相同或互相包含。',
-              '3. 严格仅输出一行合法 JSON，格式：{"civilianWord":"平民词","undercoverWord":"卧底词","category":"所属分类"}'
+              '1. 组内词语必须属于同一大类、日常常见且容易混淆，但存在可以含蓄描述的差异。',
+              '2. 每个词长度控制在 2 到 10 个汉字或常见英文单词内，禁止任意两个词相同或互相包含。',
+              '3. 严格仅输出一行合法 JSON，格式：{"words":["词1","词2","词3"],"category":"所属分类"}'
             ].join('\n')
           },
           {
@@ -671,25 +690,34 @@ export class AiService {
       });
 
       const parsed = aiWordPairSchema.parse(extractJsonValue(content));
-      const w1 = parsed.civilianWord;
-      const w2 = parsed.undercoverWord;
-      if (w1.toLowerCase() === w2.toLowerCase() || w1.includes(w2) || w2.includes(w1)) {
-        throw new Error('AI 返回词对过于重合');
+      const words = extractWordsFromAiSchema(parsed);
+      if (words.length < 2 || hasOverlappingWords(words)) {
+        throw new Error('AI 返回词组过于重合');
       }
-      if (excludeKeys.has(makePairKey(w1, w2))) {
-        throw new Error('AI 返回词对与本房间历史重复');
+      const groupKey = makeGroupKey(words);
+      if (excludeKeys.has(groupKey)) {
+        throw new Error('AI 返回词组与本房间历史重复');
+      }
+      const excludeWordSet = new Set(excludeWords.map((w) => w.trim().toLowerCase()).filter(Boolean));
+      const freshWords = words.filter((w) => !excludeWordSet.has(w.toLowerCase()));
+      if (freshWords.length < 2) {
+        throw new Error('AI 返回词组包含本房间近期已用词');
+      }
+      const pair = drawTwoWords(freshWords);
+      if (!pair) {
+        throw new Error('AI 返回词组不足两个有效词');
       }
 
       this.wordPairs.saveAiWordPair({
-        civilianWord: w1,
-        undercoverWord: w2,
+        words,
         category: parsed.category,
         theme: chosenTheme || parsed.category
       });
 
       return {
-        civilianWord: w1,
-        undercoverWord: w2,
+        civilianWord: pair[0],
+        undercoverWord: pair[1],
+        groupKey,
         category: parsed.category,
         wordOrigin: 'ai'
       };
@@ -698,20 +726,22 @@ export class AiService {
         '[XiGames AI] 卧底出词失败，已降级至本地精选词库:',
         err instanceof Error ? err.message : String(err)
       );
-      return this.pickUndercoverFromRepo(theme, excludeKeys, 'ai-fallback');
+      return this.pickUndercoverFromRepo(theme, excludeKeys, excludeWords, 'ai-fallback');
     }
   }
 
   private pickUndercoverFromRepo(
     theme: string,
     excludeKeys: Set<string>,
+    excludeWords: string[],
     wordOrigin: ContentOrigin
   ): ResolvedUndercoverWords {
-    const picked = this.wordPairs.pickWordPair({ theme, excludeKeys });
+    const picked = this.wordPairs.pickWordPair({ theme, excludeKeys, excludeWords });
     if (picked) {
       return {
         civilianWord: picked.civilianWord,
         undercoverWord: picked.undercoverWord,
+        groupKey: picked.groupKey,
         category: picked.category,
         wordOrigin
       };
@@ -719,6 +749,7 @@ export class AiService {
     return {
       civilianWord: '珍珠奶茶',
       undercoverWord: '芝士奶盖',
+      groupKey: makePairKey('珍珠奶茶', '芝士奶盖'),
       category: '日常饮品',
       wordOrigin
     };
@@ -1830,28 +1861,28 @@ export class AiService {
 
     const content = await this.requestChatCompletion({
       temperature: 0.9,
-      maxTokens: Math.min(2000, 260 + requestedCount * 110),
+      maxTokens: Math.min(2200, 280 + requestedCount * 130),
       timeoutMs,
       messages: [
         {
           role: 'system',
           content: [
             '你是中文聚会游戏《谁是卧底》的出题官。',
-            '请批量生成适合多人线下聚会描述博弈的近似词对。',
+            '请批量生成适合多人线下聚会描述博弈的近似词组（每组优先 3 到 4 个同系列近似词，例如 ["乒乓球","羽毛球","网球"]，对局时会从中随机抽 2 个）。',
             '要求：',
-            '1. 每组两个词必须属于同一大类、日常常见且容易混淆，但存在可以含蓄描述的差异。',
-            '2. 每个词控制在 2 到 10 个汉字或常见英文单词内，禁止两个词完全相同或互相包含。',
-            '3. 所有词对互不重复，且直接输出合法 JSON，不要额外解释：',
-            '{"pairs":[{"civilianWord":"平民词","undercoverWord":"卧底词","category":"所属分类"}]}'
+            '1. 每组内词语必须属于同一大类、日常常见且容易混淆，但存在可以含蓄描述的差异。',
+            '2. 每个词控制在 2 到 10 个汉字或常见英文单词内，禁止组内任意两词相同或互相包含。',
+            '3. 所有词组互不重复，且直接输出合法 JSON，不要额外解释：',
+            '{"pairs":[{"words":["词1","词2","词3"],"category":"所属分类"}]}'
           ].join('\n')
         },
         {
           role: 'user',
           content: [
-            `请一次性生成 ${requestedCount} 组不同的近似词对。`,
+            `请一次性生成 ${requestedCount} 组不同的近似词组。`,
             `出题主题偏好：${themeLabel}`,
             recentSamples.length > 0
-              ? `请避开以下最近词库中已有的词对：${recentSamples.join('；')}`
+              ? `请避开以下最近词库中已有的词组：${recentSamples.join('；')}`
               : ''
           ]
             .filter(Boolean)
@@ -1869,13 +1900,12 @@ export class AiService {
 
     for (const item of parsed.pairs) {
       if (generatedCount >= requestedCount) break;
-      const w1 = item.civilianWord.trim();
-      const w2 = item.undercoverWord.trim();
-      if (!w1 || !w2 || w1.toLowerCase() === w2.toLowerCase() || w1.includes(w2) || w2.includes(w1)) {
+      const words = extractWordsFromAiSchema(item);
+      if (words.length < 2 || hasOverlappingWords(words)) {
         continue;
       }
       generatedCount += 1;
-      const key = makePairKey(w1, w2);
+      const key = makeGroupKey(words);
       if (batchKeys.has(key)) {
         duplicateCount += 1;
         continue;
@@ -1883,15 +1913,14 @@ export class AiService {
       batchKeys.add(key);
 
       const saved = this.wordPairs.saveAiWordPair({
-        civilianWord: w1,
-        undercoverWord: w2,
+        words,
         category: item.category,
         theme: parsedThemes[0] || item.category,
         initialUsedCount: 0
       });
       if (saved) {
         insertedCount += 1;
-        preview.push(`${w1} / ${w2}（${item.category}）`);
+        preview.push(`${words.join(' / ')}（${item.category}）`);
       } else {
         duplicateCount += 1;
       }

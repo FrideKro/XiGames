@@ -5,7 +5,7 @@ import { loadServerEnv } from '../config/env.js';
 import { AppDatabase } from '../db/database.js';
 import { seedTurtleSoups } from '../db/seedTurtleSoups.js';
 import { seedUndercoverWords } from '../db/seedUndercoverWords.js';
-import { makePairKey, WordPairRepo } from '../db/wordPairRepo.js';
+import { makeGroupKey, WordPairRepo } from '../db/wordPairRepo.js';
 import { TurtleSoupRepo } from '../db/turtleSoupRepo.js';
 import { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
 import { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
@@ -207,7 +207,10 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
         excludeKeys: new Set()
       });
       assert.equal(words.wordOrigin, 'ai');
-      assert.equal(words.civilianWord, '豆浆');
+      assert.deepEqual(
+        new Set([words.civilianWord, words.undercoverWord]),
+        new Set(['豆浆', '米浆'])
+      );
 
       const judge = await ai.judgeTurtleSoupQuestion({
         roomId: 'test-room-on',
@@ -341,7 +344,7 @@ describe('《谁是卧底》多主题与任意类型出词', () => {
           `意外命中非指定主题: ${picked.theme}`
         );
         pickedThemes.add(picked.theme);
-        excludeKeys.add(makePairKey(picked.civilianWord, picked.undercoverWord));
+        excludeKeys.add(picked.groupKey);
       }
       assert.equal(pickedThemes.size, 2, '多主题连续抽取应均衡覆盖所选主题');
 
@@ -665,6 +668,111 @@ describe('《海龟汤》多题材与任意题材出题', () => {
       });
       assert.equal(degradedCheck.valid, true);
       assert.equal(degradedCheck.degraded, true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('WordPairRepo 应支持多词组随机配对、整组防重与已用单词避让', () => {
+    const db = new AppDatabase(':memory:');
+    try {
+      const repo = new WordPairRepo(db);
+      assert.equal(
+        repo.saveAiWordPair({
+          words: ['乒乓球', '羽毛球', '网球'],
+          category: '球拍运动',
+          theme: '体育',
+          initialUsedCount: 0
+        }),
+        true
+      );
+      // 乱序同组词应被去重拒绝
+      assert.equal(
+        repo.saveAiWordPair({
+          words: ['网球', '乒乓球', '羽毛球'],
+          category: '球拍运动',
+          theme: '体育',
+          initialUsedCount: 0
+        }),
+        false
+      );
+      assert.equal(
+        repo.saveAiWordPair({
+          words: ['乒乓球', '台球', '斯诺克'],
+          category: '球类运动',
+          theme: '体育',
+          initialUsedCount: 0
+        }),
+        true
+      );
+
+      const first = repo.pickWordPair({ theme: '体育' });
+      assert.ok(first);
+      assert.equal(first.words.length, 3);
+      assert.notEqual(first.civilianWord, first.undercoverWord);
+      assert.ok(first.words.includes(first.civilianWord));
+      assert.ok(first.words.includes(first.undercoverWord));
+
+      // 整组防重 + 单词避让：第一组被 excludeKeys 排除，第二组虽含“乒乓球”但会避开它
+      const second = repo.pickWordPair({
+        theme: '体育',
+        excludeKeys: new Set([makeGroupKey(['乒乓球', '羽毛球', '网球'])]),
+        excludeWords: ['乒乓球']
+      });
+      assert.ok(second);
+      assert.equal(second.groupKey, makeGroupKey(['乒乓球', '台球', '斯诺克']));
+      assert.ok(second.civilianWord !== '乒乓球' && second.undercoverWord !== '乒乓球');
+      assert.deepEqual(new Set([second.civilianWord, second.undercoverWord]), new Set(['台球', '斯诺克']));
+    } finally {
+      db.close();
+    }
+  });
+
+  it('AiService 应支持生成与沉淀多词组格式并随机抽取两词开局', async () => {
+    const db = new AppDatabase(':memory:');
+    try {
+      const env = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: 'sk-mock-key',
+        AI_MODEL: 'mock-model'
+      });
+
+      const ai = new AiService(env, createTestRepos(db), {
+        fetcher: async () =>
+          new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      words: ['乒乓球', '羽毛球', '网球'],
+                      category: '球拍运动'
+                    })
+                  }
+                }
+              ]
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+      });
+
+      const pool = ['乒乓球', '羽毛球', '网球'];
+      const res = await ai.resolveUndercoverWordPair({
+        roomId: 'multi-group-room',
+        wordSource: 'ai',
+        theme: '体育',
+        excludeWords: [],
+        excludeKeys: new Set()
+      });
+      assert.equal(res.wordOrigin, 'ai');
+      assert.equal(res.groupKey, makeGroupKey(pool));
+      assert.ok(pool.includes(res.civilianWord));
+      assert.ok(pool.includes(res.undercoverWord));
+      assert.notEqual(res.civilianWord, res.undercoverWord);
+
+      const samples = new WordPairRepo(db).listRecentSamples(5);
+      assert.equal(samples[0], '乒乓球/羽毛球/网球');
     } finally {
       db.close();
     }

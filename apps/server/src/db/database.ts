@@ -28,6 +28,8 @@ export class AppDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         civilian_word TEXT NOT NULL,
         undercover_word TEXT NOT NULL,
+        words_json TEXT NOT NULL DEFAULT '[]',
+        group_key TEXT NOT NULL DEFAULT '',
         category TEXT NOT NULL,
         theme TEXT NOT NULL,
         source TEXT NOT NULL DEFAULT 'builtin',
@@ -197,10 +199,22 @@ export class AppDatabase {
       this.db.exec('ALTER TABLE users ADD COLUMN avatar_version INTEGER NOT NULL DEFAULT 0;');
     }
 
+    const wordPairCols = this.db
+      .prepare('PRAGMA table_info(word_pairs)')
+      .all() as Array<{ name: string }>;
+    const wordPairColSet = new Set(wordPairCols.map((c) => c.name));
+    if (!wordPairColSet.has('words_json')) {
+      this.db.exec("ALTER TABLE word_pairs ADD COLUMN words_json TEXT NOT NULL DEFAULT '[]';");
+    }
+    if (!wordPairColSet.has('group_key')) {
+      this.db.exec("ALTER TABLE word_pairs ADD COLUMN group_key TEXT NOT NULL DEFAULT '';");
+    }
+    this.db.exec('CREATE INDEX IF NOT EXISTS idx_word_pairs_group_key ON word_pairs(group_key);');
+
     const versionRow = this.db.prepare('PRAGMA user_version').get() as
       { user_version: number } | undefined;
-    if ((versionRow?.user_version ?? 0) < 3) {
-      this.db.exec('PRAGMA user_version = 3;');
+    if ((versionRow?.user_version ?? 0) < 4) {
+      this.db.exec('PRAGMA user_version = 4;');
     }
   }
 
