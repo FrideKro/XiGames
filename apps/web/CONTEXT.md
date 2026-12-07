@@ -11,7 +11,7 @@ apps/web/src/
 ├── main.tsx          # React 19 挂载入口
 ├── App.tsx           # BrowserRouter 路由表（含 /admin 嵌套路由）
 ├── pages/            # 首页、邀请入房、对局房与 admin/ 控制台页面
-├── games/            # 10 款内置游戏交互视图（*View.tsx）
+├── games/            # 11 款内置游戏交互视图（*View.tsx）
 ├── components/       # 跨页面/跨游戏复用的 UI 与防窥组件
 ├── lib/              # HTTP 客户端、Socket.IO 封装、localStorage 读写
 ├── stores/           # Zustand 全局状态（themeStore.ts）
@@ -67,6 +67,7 @@ apps/web/src/
 | `taboo-head` | [src/games/TabooHeadView.tsx](src/games/TabooHeadView.tsx) | `packages/games/src/taboo-head/index.ts` |
 | `codenames` | [src/games/CodenamesView.tsx](src/games/CodenamesView.tsx) | `packages/games/src/codenames/index.ts` |
 | `fake-artist` | [src/games/FakeArtistView.tsx](src/games/FakeArtistView.tsx) | `packages/games/src/fake-artist/index.ts` |
+| `draw-chain` | [src/games/DrawChainView.tsx](src/games/DrawChainView.tsx) | `packages/games/src/draw-chain/index.ts` |
 
 ## 基础封装与样式入口
 

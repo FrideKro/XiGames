@@ -63,6 +63,7 @@ export interface RoomRecord {
   usedTabooCards: Set<string>;
   usedCodenamesWords: Set<string>;
   usedFakeArtistWords: Set<string>;
+  usedDrawChainPrompts: Set<string>;
   createdAt: number;
   updatedAt: number;
 }
@@ -108,7 +109,8 @@ export function addToBoundedSet<T>(set: Set<T>, value: T, maxSize = 500): void {
 const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>> = {
   'turtle-soup': new Set(['record-qa', 'record-guess']),
   'truth-or-dare': new Set(['set-prompt']),
-  'one-night-werewolf': new Set(['advance-night-step', 'set-ai-recap'])
+  'one-night-werewolf': new Set(['advance-night-step', 'set-ai-recap']),
+  'draw-chain': new Set(['timeout-step'])
 };
 
 function normalizeRoomPassword(
@@ -290,6 +292,7 @@ export class RoomManager {
       usedTabooCards: new Set<string>(),
       usedCodenamesWords: new Set<string>(),
       usedFakeArtistWords: new Set<string>(),
+      usedDrawChainPrompts: new Set<string>(),
       createdAt: now,
       updatedAt: now
     };
@@ -998,6 +1001,15 @@ export class RoomManager {
         const s = seed as { word?: unknown };
         if (typeof s.word === 'string' && s.word.trim()) {
           addToBoundedSet(room.usedFakeArtistWords, s.word.trim());
+        }
+      } else if (room.gameId === 'draw-chain') {
+        const s = seed as { inspirations?: unknown[] };
+        if (Array.isArray(s.inspirations)) {
+          for (const prompt of s.inspirations) {
+            if (typeof prompt === 'string' && prompt.trim()) {
+              addToBoundedSet(room.usedDrawChainPrompts, prompt.trim());
+            }
+          }
         }
       }
     }

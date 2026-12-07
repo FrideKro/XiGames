@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import {
+  DRAW_CHAIN_BUILTIN_PROMPTS,
   ONUW_ROLE_META,
   parseCodenamesThemes,
+  parseDrawChainThemes,
   parseFakeArtistCategories,
   parseTabooDisplayTokens,
   parseTabooScenePreference,
@@ -10,6 +12,7 @@ import {
   TABOO_SCENE_LABELS,
   validateCodenamesClueLocal,
   type CodenamesInitSeed,
+  type DrawChainInitSeed,
   type FakeArtistInitSeed,
   type OnuwNightEvent,
   type OnuwRole,
@@ -2598,5 +2601,145 @@ export class AiService {
       preview,
       stats: this.fakeArtistWords.getStats()
     };
+  }
+
+  // -------------------- 《传话涂鸦》AI 脑洞灵感生成 --------------------
+
+  async resolveDrawChainPrompts(params: {
+    roomId: string;
+    count: number;
+    source: 'ai' | 'builtin';
+    themeRaw: string;
+    excludePrompts?: Set<string>;
+  }): Promise<DrawChainInitSeed> {
+    const requestedCount = Math.max(3, Math.min(30, Math.floor(params.count)));
+    const themes = parseDrawChainThemes(params.themeRaw);
+    const themeLabel = themes.length > 0 ? themes.join(' / ') : '综合脑洞';
+    const excludePrompts = params.excludePrompts ?? new Set<string>();
+
+    const pickLocal = (origin: 'builtin' | 'ai-fallback'): DrawChainInitSeed => {
+      const matched =
+        themes.length > 0
+          ? DRAW_CHAIN_BUILTIN_PROMPTS.filter((item) =>
+              themes.some((t) => item.theme.includes(t) || t.includes(item.theme))
+            )
+          : [...DRAW_CHAIN_BUILTIN_PROMPTS];
+
+      const primaryPool = matched.length >= requestedCount ? matched : [...DRAW_CHAIN_BUILTIN_PROMPTS];
+      const fresh = primaryPool
+        .map((item) => item.prompt)
+        .filter((p) => !excludePrompts.has(p));
+      const fallback = primaryPool.map((item) => item.prompt);
+
+      const shuffleList = (arr: string[]) => {
+        const copy = [...arr];
+        for (let i = copy.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = copy[i]!;
+          copy[i] = copy[j]!;
+          copy[j] = tmp;
+        }
+        return copy;
+      };
+
+      const picked = [...shuffleList(fresh)];
+      if (picked.length < requestedCount) {
+        const seen = new Set(picked);
+        for (const p of shuffleList(fallback)) {
+          if (picked.length >= requestedCount) break;
+          if (!seen.has(p)) {
+            seen.add(p);
+            picked.push(p);
+          }
+        }
+      }
+
+      return {
+        inspirations: picked.slice(0, requestedCount),
+        promptOrigin: origin,
+        themeLabel
+      };
+    };
+
+    if (params.source === 'builtin' || !this.getStatus().configured) {
+      return pickLocal(params.source === 'builtin' ? 'builtin' : 'ai-fallback');
+    }
+
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return pickLocal('ai-fallback');
+    }
+
+    const themeDesc =
+      themes.length > 0
+        ? `指定脑洞主题：${themes.map((t) => sanitizePromptInput(t, 20)).join('、')}`
+        : '主题不限（日常脑洞、动物整活、美食奇遇、科幻魔幻、职场校园、影视动漫等均可）';
+    const avoidList = Array.from(excludePrompts).slice(-20);
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.95,
+        maxTokens: 700,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是聚会游戏《传话涂鸦 (Gartic Phone)》的脑洞出题官。请生成一批画面感极强、自带喜感且适合涂鸦表达的中文短句。严格输出纯 JSON：{"prompts":["...","..."]}。要求：1. 每条短句 6-18 个字，有明确的“主体+动作/反差场景”（例如：戴墨镜的二哈在开跑车、奥特曼蹲在路边充电）；2. 避免纯抽象词汇，确保能画出来；3. 所有短句互不重复；4. 仅输出 JSON，不要 Markdown 代码块或额外解释。'
+          },
+          {
+            role: 'user',
+            content: [
+              `请生成 ${requestedCount} 条中文脑洞短句。`,
+              themeDesc,
+              avoidList.length > 0 ? `避开以下已用过的短句：${avoidList.join('；')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = z
+        .object({
+          prompts: z.array(z.string().trim().min(2).max(36)).min(1)
+        })
+        .parse(extractJsonValue(content));
+
+      const deduped: string[] = [];
+      const seen = new Set<string>(excludePrompts);
+      for (const raw of parsed.prompts) {
+        const clean = raw.replace(/\s+/g, ' ').trim();
+        if (!clean || clean.length > 36 || seen.has(clean)) continue;
+        seen.add(clean);
+        deduped.push(clean);
+        if (deduped.length >= requestedCount) break;
+      }
+
+      if (deduped.length === 0) {
+        return pickLocal('ai-fallback');
+      }
+
+      if (deduped.length < requestedCount) {
+        const localFill = pickLocal('ai-fallback');
+        for (const item of localFill.inspirations) {
+          if (deduped.length >= requestedCount) break;
+          if (!seen.has(item)) {
+            seen.add(item);
+            deduped.push(item);
+          }
+        }
+      }
+
+      return {
+        inspirations: deduped.slice(0, requestedCount),
+        promptOrigin: 'ai',
+        themeLabel
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 传话涂鸦 AI 灵感生成失败，已降级内置灵感库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return pickLocal('ai-fallback');
+    }
   }
 }

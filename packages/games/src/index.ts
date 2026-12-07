@@ -9,3 +9,4 @@ export * from './party-toolbox/index.js';
 export * from './taboo-head/index.js';
 export * from './codenames/index.js';
 export * from './fake-artist/index.js';
+export * from './draw-chain/index.js';

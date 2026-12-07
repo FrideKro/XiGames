@@ -31,6 +31,7 @@ import {
 import type {
   BluffClientState,
   CodenamesClientState,
+  DrawChainClientState,
   FakeArtistClientState,
   NumberBombClientState,
   OneNightWerewolfClientState,
@@ -81,6 +82,9 @@ const CodenamesView = lazy(() =>
 );
 const FakeArtistView = lazy(() =>
   import('../games/FakeArtistView').then((m) => ({ default: m.FakeArtistView }))
+);
+const DrawChainView = lazy(() =>
+  import('../games/DrawChainView').then((m) => ({ default: m.DrawChainView }))
 );
 
 export function RoomPage() {
@@ -1201,6 +1205,24 @@ export function RoomPage() {
                     (snapshot.gameState as { kind?: string }).kind === 'fake-artist' && (
                       <FakeArtistView
                         state={snapshot.gameState as FakeArtistClientState}
+                        players={snapshot.players}
+                        selfPlayerId={snapshot.selfPlayerId}
+                        isAdmin={isAdmin}
+                        onAction={(type, payload) =>
+                          runSocketCommand((s, ack) =>
+                            s.emit('game:action', { type, payload }, ack)
+                          )
+                        }
+                        onRestart={() =>
+                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
+                        }
+                      />
+                    )}
+
+                  {Boolean(snapshot.gameState) &&
+                    (snapshot.gameState as { kind?: string }).kind === 'draw-chain' && (
+                      <DrawChainView
+                        state={snapshot.gameState as DrawChainClientState}
                         players={snapshot.players}
                         selfPlayerId={snapshot.selfPlayerId}
                         isAdmin={isAdmin}

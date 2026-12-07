@@ -11,7 +11,8 @@ export type GameId =
   | 'party-toolbox'
   | 'taboo-head'
   | 'codenames'
-  | 'fake-artist';
+  | 'fake-artist'
+  | 'draw-chain';
 
 export interface GameConfigOption {
   label: string;

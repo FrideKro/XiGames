@@ -977,5 +977,30 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'draw-chain') {
+    const highlights = Array.isArray(r.chainHighlights)
+      ? (r.chainHighlights as Array<{
+          chainId?: string;
+          ownerName?: string;
+          startText?: string;
+          endText?: string;
+        }>)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          主题：{typeof r.themeLabel === 'string' ? r.themeLabel : '综合脑洞'} · 共{' '}
+          {String(r.totalSteps ?? 0)} 步 · 累计 {String(r.totalLikes ?? 0)} 个赞
+        </div>
+        {highlights.slice(0, 4).map((item, idx) => (
+          <div key={item.chainId ?? idx} className="truncate">
+            {item.ownerName ?? `链${idx + 1}`}：「{item.startText ?? ''}」→「
+            {item.endText ?? ''}」
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return null;
 }

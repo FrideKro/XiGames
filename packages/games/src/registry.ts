@@ -9,6 +9,7 @@ import { partyToolboxModule } from './party-toolbox/index.js';
 import { tabooHeadModule } from './taboo-head/index.js';
 import { codenamesModule } from './codenames/index.js';
 import { fakeArtistModule } from './fake-artist/index.js';
+import { drawChainModule } from './draw-chain/index.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
@@ -21,7 +22,8 @@ export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
   'party-toolbox': partyToolboxModule,
   'taboo-head': tabooHeadModule,
   codenames: codenamesModule,
-  'fake-artist': fakeArtistModule
+  'fake-artist': fakeArtistModule,
+  'draw-chain': drawChainModule
 };
 
 export const GAME_LIST: GameMeta[] = Object.values(GAME_REGISTRY).map((mod) => mod.meta);

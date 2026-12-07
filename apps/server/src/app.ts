@@ -33,6 +33,8 @@ import {
   type BluffConfig,
   type CodenamesConfig,
   type CodenamesServerState,
+  type DrawChainConfig,
+  type DrawChainServerState,
   type FakeArtistConfig,
   type FakeArtistServerState,
   type OneNightWerewolfServerState,
@@ -896,6 +898,55 @@ export async function createApp(options?: {
               type: 'timeout-turn',
               payload: { expectedTurnNumber, expectedStage }
             },
+            { expectedEpoch }
+          );
+          if (applied.ok) {
+            broadcastRoomSnapshots(applied.room);
+            broadcastToast(applied.room, applied.toast);
+            syncRoomTimer(applied.room);
+          }
+        }, delayMs);
+        timer.unref();
+        roomTimers.set(roomId, timer);
+      }
+      return;
+    }
+
+    if (room.gameId === 'draw-chain') {
+      const dc = room.gameState as DrawChainServerState;
+      if (
+        (dc.stage === 'prompt' || dc.stage === 'playing') &&
+        typeof dc.stepEndsAt === 'number'
+      ) {
+        const expectedStep = dc.currentStep;
+        const delayMs = Math.max(20, dc.stepEndsAt - Date.now());
+        const timer = setTimeout(() => {
+          if (roomTimers.get(roomId) !== timer) return;
+          roomTimers.delete(roomId);
+
+          const latestRoom = roomManager.getRoom(roomId);
+          if (
+            !latestRoom ||
+            latestRoom.phase !== 'playing' ||
+            latestRoom.gameId !== 'draw-chain' ||
+            latestRoom.sessionEpoch !== expectedEpoch
+          ) {
+            return;
+          }
+          const latestState = latestRoom.gameState as DrawChainServerState | null;
+          if (
+            !latestState ||
+            (latestState.stage !== 'prompt' && latestState.stage !== 'playing') ||
+            latestState.currentStep !== expectedStep
+          ) {
+            return;
+          }
+
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            { type: 'timeout-step' },
             { expectedEpoch }
           );
           if (applied.ok) {
@@ -2323,6 +2374,15 @@ export async function createApp(options?: {
             categoryRaw: typeof cfg.category === 'string' ? cfg.category : '',
             excludeWords: check.room.usedFakeArtistWords
           });
+        } else if (expectedGameId === 'draw-chain') {
+          const cfg = check.room.gameConfig as Partial<DrawChainConfig>;
+          seed = await aiService.resolveDrawChainPrompts({
+            roomId,
+            count: check.room.players.length * 3,
+            source: cfg.promptSource === 'builtin' ? 'builtin' : 'ai',
+            themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
+            excludePrompts: check.room.usedDrawChainPrompts
+          });
         }
 
         const expected = { epoch: expectedEpoch, gameId: expectedGameId };
@@ -2842,7 +2902,8 @@ export async function createApp(options?: {
             (actionType === 'advance-night-step' || actionType === 'set-ai-recap')) ||
           (ctxCheck?.room.gameId === 'codenames' &&
             (actionType === 'commit-clue' || actionType === 'timeout-turn')) ||
-          (ctxCheck?.room.gameId === 'fake-artist' && actionType === 'timeout-turn')
+          (ctxCheck?.room.gameId === 'fake-artist' && actionType === 'timeout-turn') ||
+          (ctxCheck?.room.gameId === 'draw-chain' && actionType === 'timeout-step')
         ) {
           ack({ ok: false, error: '不允许执行该内部操作', code: 'FORBIDDEN_ACTION' });
           return;
