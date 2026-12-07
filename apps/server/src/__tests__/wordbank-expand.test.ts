@@ -236,9 +236,21 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
         bank: WordBankKey;
         expectedInserted: number;
       }> = [
-        { payload: { bank: 'wordPairs', count: 2, theme: '饮品甜点' }, bank: 'wordPairs', expectedInserted: 2 },
-        { payload: { bank: 'turtleSoups', count: 1, theme: '都市日常' }, bank: 'turtleSoups', expectedInserted: 1 },
-        { payload: { bank: 'bluffQuestions', count: 1, questionType: 'rare-word' }, bank: 'bluffQuestions', expectedInserted: 1 },
+        {
+          payload: { bank: 'wordPairs', count: 2, theme: '饮品甜点' },
+          bank: 'wordPairs',
+          expectedInserted: 2
+        },
+        {
+          payload: { bank: 'turtleSoups', count: 1, theme: '都市日常' },
+          bank: 'turtleSoups',
+          expectedInserted: 1
+        },
+        {
+          payload: { bank: 'bluffQuestions', count: 1, questionType: 'rare-word' },
+          bank: 'bluffQuestions',
+          expectedInserted: 1
+        },
         {
           payload: {
             bank: 'truthOrDarePrompts',
@@ -250,8 +262,16 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
           bank: 'truthOrDarePrompts',
           expectedInserted: 2
         },
-        { payload: { bank: 'tabooCards', count: 2, cardMode: 'mixed', theme: '饭局聚餐' }, bank: 'tabooCards', expectedInserted: 2 },
-        { payload: { bank: 'codenamesWords', count: 5, theme: '科技互联网' }, bank: 'codenamesWords', expectedInserted: 5 }
+        {
+          payload: { bank: 'tabooCards', count: 2, cardMode: 'mixed', theme: '饭局聚餐' },
+          bank: 'tabooCards',
+          expectedInserted: 2
+        },
+        {
+          payload: { bank: 'codenamesWords', count: 5, theme: '科技互联网' },
+          bank: 'codenamesWords',
+          expectedInserted: 5
+        }
       ];
 
       for (const item of expandCases) {

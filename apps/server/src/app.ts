@@ -914,10 +914,7 @@ export async function createApp(options?: {
 
     if (room.gameId === 'draw-chain') {
       const dc = room.gameState as DrawChainServerState;
-      if (
-        (dc.stage === 'prompt' || dc.stage === 'playing') &&
-        typeof dc.stepEndsAt === 'number'
-      ) {
+      if ((dc.stage === 'prompt' || dc.stage === 'playing') && typeof dc.stepEndsAt === 'number') {
         const expectedStep = dc.currentStep;
         const delayMs = Math.max(20, dc.stepEndsAt - Date.now());
         const timer = setTimeout(() => {

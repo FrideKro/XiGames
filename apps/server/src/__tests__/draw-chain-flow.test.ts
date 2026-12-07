@@ -99,7 +99,10 @@ describe('《传话涂鸦》端到端联机对局与防泄密回放流程', () =
       assert.equal(startRes.ok, true);
 
       await waitFor(
-        () => getSnaps.every((fn) => (fn()?.gameState as DrawChainClientState | undefined)?.stage === 'prompt'),
+        () =>
+          getSnaps.every(
+            (fn) => (fn()?.gameState as DrawChainClientState | undefined)?.stage === 'prompt'
+          ),
         { timeoutMs: 3000 }
       );
 
@@ -119,7 +122,11 @@ describe('《传话涂鸦》端到端联机对局与防泄密回放流程', () =
 
       // Step 0: 写句 + 撤回 + 重提
       const submit0Host = await emitAck((ack) =>
-        host.emit('game:action', { type: 'submit-prompt', payload: { text: '猫主子在弹钢琴' } }, ack)
+        host.emit(
+          'game:action',
+          { type: 'submit-prompt', payload: { text: '猫主子在弹钢琴' } },
+          ack
+        )
       );
       assert.equal(submit0Host.ok, true);
       const unsubmit0 = await emitAck((ack) =>

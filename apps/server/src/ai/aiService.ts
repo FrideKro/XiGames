@@ -724,7 +724,9 @@ export class AiService {
       if (excludeKeys.has(groupKey)) {
         throw new Error('AI 返回词组与本房间历史重复');
       }
-      const excludeWordSet = new Set(excludeWords.map((w) => w.trim().toLowerCase()).filter(Boolean));
+      const excludeWordSet = new Set(
+        excludeWords.map((w) => w.trim().toLowerCase()).filter(Boolean)
+      );
       const freshWords = words.filter((w) => !excludeWordSet.has(w.toLowerCase()));
       if (freshWords.length < 2) {
         throw new Error('AI 返回词组包含本房间近期已用词');
@@ -1252,14 +1254,7 @@ export class AiService {
     excludeContents: Set<string>;
     allowPersist?: boolean;
   }): Promise<ResolvedTruthOrDarePrompt> {
-    const {
-      roomId,
-      choice,
-      relation,
-      intensity,
-      excludeContents,
-      allowPersist = true
-    } = params;
+    const { roomId, choice, relation, intensity, excludeContents, allowPersist = true } = params;
 
     if (!this.env.aiApiKey.trim()) {
       const picked = this.truthOrDarePrompts.pickPrompt({
@@ -1973,10 +1968,7 @@ export class AiService {
       thriller: '微恐脑洞（毛骨悚然但科学合理）',
       comedy: '搞笑反转（意外沙雕结局）'
     };
-    const targetsDesc = [
-      ...pref.genres.map((g) => genreLabels[g]),
-      ...pref.customThemes
-    ];
+    const targetsDesc = [...pref.genres.map((g) => genreLabels[g]), ...pref.customThemes];
     const genreInstruction =
       targetsDesc.length > 0
         ? `题材偏好：${targetsDesc.join('、')}`
@@ -2617,10 +2609,9 @@ export class AiService {
             )
           : [...DRAW_CHAIN_BUILTIN_PROMPTS];
 
-      const primaryPool = matched.length >= requestedCount ? matched : [...DRAW_CHAIN_BUILTIN_PROMPTS];
-      const fresh = primaryPool
-        .map((item) => item.prompt)
-        .filter((p) => !excludePrompts.has(p));
+      const primaryPool =
+        matched.length >= requestedCount ? matched : [...DRAW_CHAIN_BUILTIN_PROMPTS];
+      const fresh = primaryPool.map((item) => item.prompt).filter((p) => !excludePrompts.has(p));
       const fallback = primaryPool.map((item) => item.prompt);
 
       const shuffleList = (arr: string[]) => {

@@ -1,4 +1,4 @@
-import type { GameConfigField, GameMeta, GameModule } from '@xigames/shared';
+import type { GameModule } from '@xigames/shared';
 import { z } from 'zod';
 
 export const DRAW_CHAIN_THEME_PRESETS = [
@@ -355,7 +355,9 @@ function parseSeed(
     }
 
     const origin =
-      obj.promptOrigin === 'ai' || obj.promptOrigin === 'builtin' || obj.promptOrigin === 'ai-fallback'
+      obj.promptOrigin === 'ai' ||
+      obj.promptOrigin === 'builtin' ||
+      obj.promptOrigin === 'ai-fallback'
         ? obj.promptOrigin
         : 'ai-fallback';
     const themeLabel =
@@ -414,9 +416,7 @@ function sanitizeStrokes(rawStrokes: unknown, stepIndex: number): DrawChainStrok
     const rawColor = typeof obj.color === 'string' ? obj.color.trim().toUpperCase() : '#111827';
     const color = ALLOWED_PALETTE_HEX.has(rawColor) ? rawColor : '#111827';
     const rawWidth = Number(obj.width);
-    const width = Number.isFinite(rawWidth)
-      ? Math.max(2, Math.min(28, Math.round(rawWidth)))
-      : 8;
+    const width = Number.isFinite(rawWidth) ? Math.max(2, Math.min(28, Math.round(rawWidth))) : 8;
     const rawId = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 48) : '';
 
     result.push({
@@ -640,7 +640,10 @@ export const drawChainModule: GameModule<
     const playerInspirations: Record<string, string[]> = {};
     seatOrder.forEach((pid, idx) => {
       const start = idx * INSPIRATIONS_PER_PLAYER;
-      playerInspirations[pid] = parsedSeed.inspirations.slice(start, start + INSPIRATIONS_PER_PLAYER);
+      playerInspirations[pid] = parsedSeed.inspirations.slice(
+        start,
+        start + INSPIRATIONS_PER_PLAYER
+      );
     });
 
     const chains: DrawChainBook[] = seatOrder.map((pid, idx) => ({
@@ -1047,15 +1050,14 @@ export const drawChainModule: GameModule<
         const targetChain = state.chains[chainIdx];
         if (targetChain) {
           const previousEntry =
-            state.currentStep > 0 ? targetChain.entries[state.currentStep - 1] ?? null : null;
+            state.currentStep > 0 ? (targetChain.entries[state.currentStep - 1] ?? null) : null;
           myTask = {
             chainId: targetChain.id,
             stepIndex: state.currentStep,
             kind: stepKind,
             previousEntry,
             mySubmission: state.currentSubmissions[playerId] ?? null,
-            inspirations:
-              state.currentStep === 0 ? state.playerInspirations[playerId] ?? [] : []
+            inspirations: state.currentStep === 0 ? (state.playerInspirations[playerId] ?? []) : []
           };
         }
       }
@@ -1157,11 +1159,7 @@ export const drawChainModule: GameModule<
       const isTopArtist = awards.topArtistIds.includes(p.id);
       const isTopWriter = awards.topWriterIds.includes(p.id);
       const isWinner = maxLikes > 0 ? likes === maxLikes : true;
-      const roleLabel = isTopArtist
-        ? '灵魂画手'
-        : isTopWriter
-          ? '脑洞文案王'
-          : '传话画手';
+      const roleLabel = isTopArtist ? '灵魂画手' : isTopWriter ? '脑洞文案王' : '传话画手';
 
       return {
         playerSeatId: p.id,

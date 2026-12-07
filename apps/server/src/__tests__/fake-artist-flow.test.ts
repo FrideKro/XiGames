@@ -108,7 +108,9 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
       });
 
       // 验证防窥：恰好 1 名卧底 myWord 为 null，其余 3 名平民有相同主题词
-      const firstStates = joinedList.map((_j, idx) => getSnaps[idx]?.()?.gameState as FakeArtistClientState);
+      const firstStates = joinedList.map(
+        (_j, idx) => getSnaps[idx]?.()?.gameState as FakeArtistClientState
+      );
       const fakeStates = firstStates.filter((s) => s.myRole === 'fake');
       const artistStates = firstStates.filter((s) => s.myRole === 'artist');
       assert.equal(fakeStates.length, 1);
@@ -138,12 +140,20 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
           'game:action',
           {
             type: 'submit-stroke',
-            payload: { points: [[100, 100], [200, 200]], width: 8 }
+            payload: {
+              points: [
+                [100, 100],
+                [200, 200]
+              ],
+              width: 8
+            }
           },
           ack
         )
       );
-      await waitFor(() => (getSnaps[0]?.()?.gameState as FakeArtistClientState).strokes.length === 0);
+      await waitFor(
+        () => (getSnaps[0]?.()?.gameState as FakeArtistClientState).strokes.length === 0
+      );
 
       // 4 名玩家按顺序完成 1 轮作画
       for (let step = 0; step < 4; step += 1) {
@@ -217,7 +227,9 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
         assert.equal(voteRes.ok, true);
       }
 
-      await waitFor(() => (getSnaps[0]?.()?.gameState as FakeArtistClientState).stage === 'fake-guess');
+      await waitFor(
+        () => (getSnaps[0]?.()?.gameState as FakeArtistClientState).stage === 'fake-guess'
+      );
 
       // 卧底精准反猜命中主题，绝地翻盘
       const fakeSock = playerSocketMap.get(fakePlayerId)!;
@@ -234,7 +246,8 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
       assert.equal(guessRes.ok, true);
 
       await waitFor(() => getSnaps[0]?.()?.phase === 'ended');
-      const endSnap = getSnaps[0]?.()!;
+      const endSnap = getSnaps[0]?.();
+      assert.ok(endSnap);
       const endState = endSnap.gameState as FakeArtistClientState;
       assert.equal(endState.stage, 'finished');
       assert.equal(endState.revealedSummary?.winner, 'fake');

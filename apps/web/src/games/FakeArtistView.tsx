@@ -69,7 +69,10 @@ function buildSmoothSvgPath(points: Array<[number, number]>): string {
   return d;
 }
 
-function downsamplePoints(points: Array<[number, number]>, maxPoints = 240): Array<[number, number]> {
+function downsamplePoints(
+  points: Array<[number, number]>,
+  maxPoints = 240
+): Array<[number, number]> {
   if (points.length <= maxPoints) return points;
   const result: Array<[number, number]> = [points[0]!];
   const step = (points.length - 1) / (maxPoints - 1);
@@ -250,8 +253,7 @@ export function FakeArtistView({
     setFakeGuessInput('');
   };
 
-  const visibleStrokes =
-    replayCount !== null ? state.strokes.slice(0, replayCount) : state.strokes;
+  const visibleStrokes = replayCount !== null ? state.strokes.slice(0, replayCount) : state.strokes;
 
   const canInspectStrokes = state.stage === 'voting' || state.stage === 'finished';
 
@@ -338,9 +340,7 @@ export function FakeArtistView({
               )}
               <button
                 type="button"
-                onClick={() =>
-                  setReplayCount((prev) => (prev === null ? 0 : null))
-                }
+                onClick={() => setReplayCount((prev) => (prev === null ? 0 : null))}
                 className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs"
                 style={{
                   borderColor: 'var(--border-subtle)',
@@ -383,7 +383,7 @@ export function FakeArtistView({
                 style={{
                   borderColor:
                     isActiveDrawer || isHighlighted
-                      ? colorInfo?.hex ?? 'var(--accent-primary)'
+                      ? (colorInfo?.hex ?? 'var(--accent-primary)')
                       : 'var(--border-subtle)',
                   background:
                     isActiveDrawer || isHighlighted
@@ -548,7 +548,7 @@ export function FakeArtistView({
                   className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition disabled:opacity-45"
                   style={{
                     borderColor: isSelected
-                      ? colorInfo?.hex ?? 'var(--accent-primary)'
+                      ? (colorInfo?.hex ?? 'var(--accent-primary)')
                       : 'var(--border-subtle)',
                     background: isSelected
                       ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
@@ -669,7 +669,10 @@ export function FakeArtistView({
             style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
           >
             <div>
-              绘画主题：<span style={{ color: 'var(--accent-gold)' }}>{state.revealedSummary.secretWord}</span>
+              绘画主题：
+              <span style={{ color: 'var(--accent-gold)' }}>
+                {state.revealedSummary.secretWord}
+              </span>
             </div>
             <div>
               卧底画家：

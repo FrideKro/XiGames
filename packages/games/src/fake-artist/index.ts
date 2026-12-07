@@ -1,4 +1,4 @@
-import type { GameConfigField, GameMeta, GameModule } from '@xigames/shared';
+import type { GameModule } from '@xigames/shared';
 import { z } from 'zod';
 
 export const FAKE_ARTIST_CATEGORY_PRESETS = [
@@ -193,7 +193,12 @@ function normalizeGuess(text: string): string {
 function parseSeed(seed: unknown): FakeArtistInitSeed | null {
   if (!seed || typeof seed !== 'object') return null;
   const s = seed as Partial<FakeArtistInitSeed>;
-  if (typeof s.word === 'string' && s.word.trim() && typeof s.category === 'string' && s.category.trim()) {
+  if (
+    typeof s.word === 'string' &&
+    s.word.trim() &&
+    typeof s.category === 'string' &&
+    s.category.trim()
+  ) {
     return {
       word: s.word.trim(),
       category: s.category.trim(),
@@ -229,7 +234,10 @@ function advanceDrawingTurn(
   nextStrokes: FakeArtistStroke[],
   now: number,
   toast?: { level: 'info' | 'warn' | 'error' | 'success'; message: string }
-): { state: FakeArtistServerState; toast?: { level: 'info' | 'warn' | 'error' | 'success'; message: string } } {
+): {
+  state: FakeArtistServerState;
+  toast?: { level: 'info' | 'warn' | 'error' | 'success'; message: string };
+} {
   const nextTurnIndex = state.currentTurnIndex + 1;
   if (nextTurnIndex < state.turnOrder.length) {
     return {
@@ -356,7 +364,12 @@ function sanitizePoints(rawPoints: unknown): Array<[number, number]> | null {
     if (!Array.isArray(pt) || pt.length !== 2) return null;
     const x = pt[0];
     const y = pt[1];
-    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
+    if (
+      typeof x !== 'number' ||
+      typeof y !== 'number' ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y)
+    ) {
       return null;
     }
     normalized.push([
@@ -652,7 +665,8 @@ export const fakeArtistModule: GameModule<
 
   projectState(state, playerId) {
     const isFake = playerId === state.fakePlayerId;
-    const isFinished = state.stage === 'finished' && state.winner !== null && state.voteSummary !== null;
+    const isFinished =
+      state.stage === 'finished' && state.winner !== null && state.voteSummary !== null;
 
     return {
       kind: 'fake-artist',
@@ -674,7 +688,9 @@ export const fakeArtistModule: GameModule<
       votedPlayerIds: Object.keys(state.votes),
       myVoteTargetId: state.votes[playerId] ?? null,
       caughtFakePlayerId:
-        state.stage === 'fake-guess' || isFinished ? state.voteSummary?.caughtFakePlayerId ?? null : null,
+        state.stage === 'fake-guess' || isFinished
+          ? (state.voteSummary?.caughtFakePlayerId ?? null)
+          : null,
       voteSummary: state.stage === 'fake-guess' || isFinished ? state.voteSummary : null,
       revealedSummary: isFinished
         ? {
@@ -695,8 +711,7 @@ export const fakeArtistModule: GameModule<
     }
 
     const fakePlayer = players.find((p) => p.id === state.fakePlayerId);
-    const winnerSummary =
-      state.winner === 'artists' ? '画家阵营获胜' : '卧底画家获胜';
+    const winnerSummary = state.winner === 'artists' ? '画家阵营获胜' : '卧底画家获胜';
 
     const playerRows = players.map((p) => {
       const isFake = p.id === state.fakePlayerId;

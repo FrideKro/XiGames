@@ -138,11 +138,7 @@ export class CodenamesWordRepo {
     return words;
   }
 
-  insertAiWords(
-    words: string[],
-    theme: string,
-    options?: { initialUsedCount?: number }
-  ): number {
+  insertAiWords(words: string[], theme: string, options?: { initialUsedCount?: number }): number {
     if (words.length === 0) return 0;
     const now = Date.now();
     const cleanTheme = theme.trim() || '自定义主题';

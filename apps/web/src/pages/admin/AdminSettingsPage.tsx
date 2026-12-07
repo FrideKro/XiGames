@@ -74,7 +74,9 @@ export function AdminSettingsPage() {
   const [refreshingStats, setRefreshingStats] = useState(false);
   const [statsError, setStatsError] = useState('');
 
-  const [expandTarget, setExpandTarget] = useState<{ key: WordBankKey; label: string } | null>(null);
+  const [expandTarget, setExpandTarget] = useState<{ key: WordBankKey; label: string } | null>(
+    null
+  );
   const [expandCount, setExpandCount] = useState(10);
   const [expandTheme, setExpandTheme] = useState('');
   const [expandQuestionType, setExpandQuestionType] =
@@ -1009,11 +1011,14 @@ export function AdminSettingsPage() {
               >
                 <div className="text-sm" style={{ color: 'var(--accent-primary)' }}>
                   本次生成 {expandResult.generatedCount} 条，新增沉淀 {expandResult.insertedCount}{' '}
-                  条{expandResult.duplicateCount > 0 ? `，重复跳过 ${expandResult.duplicateCount} 条` : ''}
+                  条
+                  {expandResult.duplicateCount > 0
+                    ? `，重复跳过 ${expandResult.duplicateCount} 条`
+                    : ''}
                 </div>
 
-                {expandResult.preview.length > 0 && (
-                  expandResult.bank === 'codenamesWords' ? (
+                {expandResult.preview.length > 0 &&
+                  (expandResult.bank === 'codenamesWords' ? (
                     <div className="flex flex-wrap gap-1.5">
                       {expandResult.preview.map((word) => (
                         <span
@@ -1040,8 +1045,7 @@ export function AdminSettingsPage() {
                         </li>
                       ))}
                     </ul>
-                  )
-                )}
+                  ))}
               </div>
             )}
 

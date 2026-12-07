@@ -210,9 +210,9 @@ export class AppDatabase {
       this.db.exec('ALTER TABLE users ADD COLUMN avatar_version INTEGER NOT NULL DEFAULT 0;');
     }
 
-    const wordPairCols = this.db
-      .prepare('PRAGMA table_info(word_pairs)')
-      .all() as Array<{ name: string }>;
+    const wordPairCols = this.db.prepare('PRAGMA table_info(word_pairs)').all() as Array<{
+      name: string;
+    }>;
     const wordPairColSet = new Set(wordPairCols.map((c) => c.name));
     if (!wordPairColSet.has('words_json')) {
       this.db.exec("ALTER TABLE word_pairs ADD COLUMN words_json TEXT NOT NULL DEFAULT '[]';");

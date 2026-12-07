@@ -320,9 +320,7 @@ export function seedUndercoverWords(database: AppDatabase): number {
   let inserted = 0;
   for (const item of BUILTIN_UNDERCOVER_PAIRS) {
     const words = normalizeWordGroup(
-      item.words && item.words.length >= 2
-        ? item.words
-        : [item.civilianWord, item.undercoverWord]
+      item.words && item.words.length >= 2 ? item.words : [item.civilianWord, item.undercoverWord]
     );
     const wordsJson = JSON.stringify(words);
     const groupKey = makeGroupKey(words);

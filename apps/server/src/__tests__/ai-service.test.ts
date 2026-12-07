@@ -715,7 +715,10 @@ describe('《海龟汤》多题材与任意题材出题', () => {
       assert.ok(second);
       assert.equal(second.groupKey, makeGroupKey(['乒乓球', '台球', '斯诺克']));
       assert.ok(second.civilianWord !== '乒乓球' && second.undercoverWord !== '乒乓球');
-      assert.deepEqual(new Set([second.civilianWord, second.undercoverWord]), new Set(['台球', '斯诺克']));
+      assert.deepEqual(
+        new Set([second.civilianWord, second.undercoverWord]),
+        new Set(['台球', '斯诺克'])
+      );
     } finally {
       db.close();
     }

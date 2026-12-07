@@ -84,7 +84,10 @@ function buildSmoothSvgPath(points: Array<[number, number]>): string {
   return d;
 }
 
-function downsamplePoints(points: Array<[number, number]>, maxPoints = 150): Array<[number, number]> {
+function downsamplePoints(
+  points: Array<[number, number]>,
+  maxPoints = 150
+): Array<[number, number]> {
   if (points.length <= maxPoints) return points;
   const result: Array<[number, number]> = [points[0]!];
   const step = (points.length - 1) / (maxPoints - 1);
@@ -101,13 +104,7 @@ function renderStrokeElement(stroke: DrawChainStroke) {
   if (stroke.points.length === 1) {
     const [x, y] = stroke.points[0]!;
     return (
-      <circle
-        key={stroke.id}
-        cx={x}
-        cy={y}
-        r={Math.max(2, stroke.width / 2)}
-        fill={stroke.color}
-      />
+      <circle key={stroke.id} cx={x} cy={y} r={Math.max(2, stroke.width / 2)} fill={stroke.color} />
     );
   }
   return (
@@ -247,8 +244,14 @@ function VectorDrawingCanvas({
     if (!svg) return null;
     const rect = svg.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
-    const x = Math.max(0, Math.min(1000, Math.round(((e.clientX - rect.left) / rect.width) * 1000)));
-    const y = Math.max(0, Math.min(1000, Math.round(((e.clientY - rect.top) / rect.height) * 1000)));
+    const x = Math.max(
+      0,
+      Math.min(1000, Math.round(((e.clientX - rect.left) / rect.width) * 1000))
+    );
+    const y = Math.max(
+      0,
+      Math.min(1000, Math.round(((e.clientY - rect.top) / rect.height) * 1000))
+    );
     return [x, y];
   }
 
@@ -322,10 +325,7 @@ function VectorDrawingCanvas({
                 }}
               >
                 {c.hex === '#FFFFFF' && (
-                  <Eraser
-                    className="mx-auto h-3.5 w-3.5"
-                    style={{ color: '#64748B' }}
-                  />
+                  <Eraser className="mx-auto h-3.5 w-3.5" style={{ color: '#64748B' }} />
                 )}
               </button>
             );
@@ -400,7 +400,10 @@ function VectorDrawingCanvas({
       </div>
 
       {/* 撤销 / 清空 / 笔画数 */}
-      <div className="flex items-center justify-between gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+      <div
+        className="flex items-center justify-between gap-2 text-xs"
+        style={{ color: 'var(--text-muted)' }}
+      >
         <span>
           笔画 {strokes.length}/{MAX_STROKES}
         </span>
@@ -632,7 +635,10 @@ export function DrawChainView({
 
         {(state.stage === 'prompt' || state.stage === 'playing') && (
           <div className="mt-3 space-y-2">
-            <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
+            <div
+              className="flex items-center justify-between text-xs"
+              style={{ color: 'var(--text-muted)' }}
+            >
               <span>
                 已提交进度：{submittedCount}/{totalParticipants} 人
               </span>
@@ -773,7 +779,8 @@ export function DrawChainView({
                             style={{
                               borderColor: 'var(--accent-primary)',
                               color: 'var(--accent-primary)',
-                              background: 'color-mix(in srgb, var(--accent-primary) 10%, transparent)'
+                              background:
+                                'color-mix(in srgb, var(--accent-primary) 10%, transparent)'
                             }}
                           >
                             填入输入框
@@ -781,7 +788,13 @@ export function DrawChainView({
                         </div>
                       </div>
                       <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                        「{state.myTask.inspirations[inspirationIndex % state.myTask.inspirations.length]}」
+                        「
+                        {
+                          state.myTask.inspirations[
+                            inspirationIndex % state.myTask.inspirations.length
+                          ]
+                        }
+                        」
                       </div>
                     </div>
                   )}
@@ -821,7 +834,10 @@ export function DrawChainView({
                       background: 'color-mix(in srgb, var(--accent-primary) 10%, transparent)'
                     }}
                   >
-                    <div className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--accent-primary)' }}>
+                    <div
+                      className="flex items-center gap-1.5 text-xs"
+                      style={{ color: 'var(--accent-primary)' }}
+                    >
                       <Palette className="h-3.5 w-3.5" />
                       <span>请把下面这句话画出来</span>
                     </div>
@@ -903,7 +919,10 @@ export function DrawChainView({
         <div className="space-y-4">
           <div className="cyber-card-glow rounded-2xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-base" style={{ color: 'var(--accent-gold)' }}>
+              <div
+                className="flex items-center gap-1.5 text-base"
+                style={{ color: 'var(--accent-gold)' }}
+              >
                 <Flame className="h-4 w-4" />
                 <span>公屏回放秀 · 灵魂变形记</span>
               </div>
@@ -1018,7 +1037,10 @@ export function DrawChainView({
           {/* 荣誉榜 */}
           <div className="cyber-card-glow rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-base" style={{ color: 'var(--accent-gold)' }}>
+              <div
+                className="flex items-center gap-1.5 text-base"
+                style={{ color: 'var(--accent-gold)' }}
+              >
                 <Award className="h-4 w-4" />
                 <span>本局荣誉榜</span>
               </div>
@@ -1040,8 +1062,8 @@ export function DrawChainView({
                 </div>
                 <div className="text-sm" style={{ color: 'var(--accent-primary)' }}>
                   {(state.awards?.topArtistIds ?? []).length > 0
-                    ? state.awards!.topArtistIds
-                        .map((id) => playerMap.get(id)?.name ?? '未知玩家')
+                    ? state
+                        .awards!.topArtistIds.map((id) => playerMap.get(id)?.name ?? '未知玩家')
                         .join('、')
                     : '暂无获赞画作'}
                 </div>
@@ -1058,8 +1080,8 @@ export function DrawChainView({
                 </div>
                 <div className="text-sm" style={{ color: 'var(--accent-gold)' }}>
                   {(state.awards?.topWriterIds ?? []).length > 0
-                    ? state.awards!.topWriterIds
-                        .map((id) => playerMap.get(id)?.name ?? '未知玩家')
+                    ? state
+                        .awards!.topWriterIds.map((id) => playerMap.get(id)?.name ?? '未知玩家')
                         .join('、')
                     : '暂无获赞文案'}
                 </div>

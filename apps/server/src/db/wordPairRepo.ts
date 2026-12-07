@@ -87,7 +87,11 @@ export function drawTwoWords(
   return [pool[firstIdx]!, pool[secondIdx]!];
 }
 
-function parseWordsJson(raw: string | null | undefined, fallbackA: string, fallbackB: string): string[] {
+function parseWordsJson(
+  raw: string | null | undefined,
+  fallbackA: string,
+  fallbackB: string
+): string[] {
   if (raw && raw.trim() && raw.trim() !== '[]') {
     try {
       const parsed = JSON.parse(raw) as unknown;
@@ -240,14 +244,11 @@ export class WordPairRepo {
     const freshWordGroup =
       excludeWordSet.size > 0
         ? notUsedGroup.filter(
-            (item) =>
-              item.words.filter((w) => !excludeWordSet.has(w.toLowerCase())).length >= 2
+            (item) => item.words.filter((w) => !excludeWordSet.has(w.toLowerCase())).length >= 2
           )
         : notUsedGroup;
 
-    const chosen =
-      pickFromMinUsedTier(freshWordGroup) ??
-      pickFromMinUsedTier(notUsedGroup);
+    const chosen = pickFromMinUsedTier(freshWordGroup) ?? pickFromMinUsedTier(notUsedGroup);
     if (!chosen) return null;
     return { row: chosen.row, words: chosen.words };
   }

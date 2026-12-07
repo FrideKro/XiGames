@@ -56,7 +56,15 @@ describe('fakeArtistModule', () => {
     // 非当前画手落笔被拒绝
     const wrongRes = fakeArtistModule.reduce(
       state,
-      { type: 'submit-stroke', payload: { points: [[100, 100], [200, 200]] } },
+      {
+        type: 'submit-stroke',
+        payload: {
+          points: [
+            [100, 100],
+            [200, 200]
+          ]
+        }
+      },
       { playerId: wrongDrawer, isAdmin: false, players: PLAYERS, now: 2000 }
     );
     expect(wrongRes.state.strokes).toHaveLength(0);
@@ -74,7 +82,16 @@ describe('fakeArtistModule', () => {
     // 合法落笔，越界点位自动钳位至 0..1000
     const okRes = fakeArtistModule.reduce(
       state,
-      { type: 'submit-stroke', payload: { points: [[-10, 50.4], [1200, 999.6]], width: 10 } },
+      {
+        type: 'submit-stroke',
+        payload: {
+          points: [
+            [-10, 50.4],
+            [1200, 999.6]
+          ],
+          width: 10
+        }
+      },
       { playerId: firstDrawer, isAdmin: false, players: PLAYERS, now: 2500 }
     );
     state = okRes.state;
@@ -100,7 +117,15 @@ describe('fakeArtistModule', () => {
       const drawer = state.turnOrder[state.currentTurnIndex]!;
       const res = fakeArtistModule.reduce(
         state,
-        { type: 'submit-stroke', payload: { points: [[100, 100], [300, 300]] } },
+        {
+          type: 'submit-stroke',
+          payload: {
+            points: [
+              [100, 100],
+              [300, 300]
+            ]
+          }
+        },
         { playerId: drawer, isAdmin: drawer === 'p1', players: PLAYERS, now: 2000 + i * 100 }
       );
       state = res.state;
