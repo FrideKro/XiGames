@@ -1,21 +1,18 @@
 services:
   xigames:
-    image: ${IMAGE_NAME:-ghcr.io/fridekro/xigames}:${IMAGE_TAG:-latest}
+    container_name: XiGames
+    image: ghcr.io/fridekro/xigames:latest
     build: .
-    container_name: xigames
     restart: unless-stopped
+    ports:
+      - '3000:3000'
+    volumes:
+      - ./data:/app/data
     env_file:
       - path: .env
         required: false
     environment:
       NODE_ENV: production
-      HOST: 0.0.0.0
-      PORT: 3000
-      DATABASE_PATH: /app/data/xigames.sqlite
-    ports:
-      - '127.0.0.1:${PORT:-3000}:3000'
-    volumes:
-      - ./data:/app/data
     security_opt:
       - no-new-privileges:true
     cap_drop:

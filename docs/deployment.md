@@ -22,7 +22,6 @@ cp .env.example .env
 | `ADMIN_USERNAME` | `admin` | 全站唯一管理员账号，默认 `admin` |
 | `ADMIN_PASSWORD` | `admin@Password` | 可选，仅作初始密码写入（未设置时默认 `admin@Password`），后续可在页面修改 |
 | `ADMIN_SESSION_SECRET` | 32 位以上随机字符串 | 可选（推荐 `openssl rand -hex 32`）；未设置或不足 16 位时每次重启将随机生成临时密钥，导致已登录 Cookie 失效 |
-| `DATABASE_PATH` | `/app/data/xigames.sqlite` | SQLite 持久化路径（Docker Compose 已内置 `/app/data/xigames.sqlite`） |
 | `AI_BASE_URL` | `https://api.deepseek.com/v1` | 主节点 OpenAI 兼容接口地址 |
 | `AI_API_KEY` | `sk-xxxx` | 主节点 AI Key（主备均留空则自动全部走本地精选词库/题库） |
 | `AI_MODEL` | `deepseek-flash` | 主节点使用的模型名称 |
@@ -34,7 +33,7 @@ cp .env.example .env
 | `AI_FAILOVER_THRESHOLD` | `2` | 主节点连续失败多少次触发熔断冷却（范围 `1`–`20`，默认 `2`） |
 | `AI_FAILOVER_COOLDOWN_MS` | `60000` | 主节点冷却时间（毫秒，范围 `1000`–`3600000`，默认 `60000`，到期后自动探活回切） |
 
-宿主机默认仅映射 `127.0.0.1:3000`（可在 `.env` 中通过 `PORT` 调整宿主机监听端口）
+宿主机默认映射 `3000:3000`（如需调整宿主机端口，直接修改 `docker-compose.yaml` 中的 `ports` 映射即可；公网部署且使用宿主机反向代理时，建议改为 `'127.0.0.1:3000:3000'` 以避免 3000 端口绕过反代直接暴露外网）
 
 ---
 
@@ -44,10 +43,10 @@ cp .env.example .env
 
 ```bash
 mkdir -p data
-docker compose up -d --build
+docker compose up -d --no-build   # 拉取预构建镜像启动（本地源码构建请加 --build）
 ```
 
-默认仅监听 `127.0.0.1:3000`（推荐由宿主机 Nginx / Caddy 终结 HTTPS 后转发）。
+默认监听宿主机 `3000` 端口（推荐由宿主机 Nginx / Caddy 终结 HTTPS 后转发，并将 `ports` 收敛为 `'127.0.0.1:3000:3000'`）。
 
 > **容器最小权限与隔离说明**：`Dockerfile` 运行阶段仅安装 `@xigames/server...` 生产依赖，并以非特权用户 `node` 运行；`/app` 代码与静态产物目录对运行用户保持只读，仅 `/app/data` 数据卷目录归属 `node` 可写。`docker-compose.yaml` 默认启用 `cap_drop: ALL`、`no-new-privileges:true`、`pids_limit: 256` 与 `mem_limit: 512m`。
 
@@ -62,7 +61,10 @@ curl -fsS http://127.0.0.1:3000/api/health
 ### 更新发版与数据备份
 
 ```bash
-# 拉取新代码后重新构建重启（./data 题库数据卷会保留）
+# 拉取最新镜像并重启（./data 题库数据卷会保留）
+docker compose pull && docker compose up -d --no-build
+
+# 若需从本地源码重新构建并重启
 git pull && docker compose up -d --build
 
 # 在线安全备份（SQLite WAL 模式下推荐，避免直接复制遗漏 -wal/-shm）
@@ -72,15 +74,9 @@ sqlite3 ./data/xigames.sqlite ".backup './data/xigames.sqlite.bak.$(date +%F)'"
 docker compose stop xigames && cp ./data/xigames.sqlite ./data/xigames.sqlite.bak.$(date +%F) && docker compose start xigames
 ```
 
-### GHCR 镜像发布与自动回滚部署（CI/CD）
+### GHCR 预构建镜像
 
-除源码构建外，推送 `v*` tag 后 GitHub Actions 会构建并推送镜像至 `ghcr.io/<owner>/<repo>`，可通过 [`scripts/deploy-prod.sh`](../scripts/deploy-prod.sh) 或手动触发工作流 [`.github/workflows/deploy.yaml`](../.github/workflows/deploy.yaml) 执行安全上线：
-
-- **自动健康检查与失败回滚**：升级前记录旧容器的不可变镜像 ID；`docker compose up -d xigames` 或健康检查失败时，自动打 `rollback-<时间戳>` 标签回滚至旧镜像，部署成功后仅保留最近 3 个回滚镜像
-- **前置检查**：脚本会前置校验 `.env` 文件存在与 `docker compose config -q` 语法有效
-- **手动触发 `Deploy Prod` 所需仓库 Secrets**：
-  - `PROD_HOST`、`PROD_SSH_PRIVATE_KEY`、`PROD_SSH_HOST_KEY`（必填，严格校验主机指纹）
-  - `PROD_SSH_USER`（可选，默认 `root`）、`PROD_SSH_PORT`（可选，默认 `22`）、`PROD_COMPOSE_DIR`（可选，默认 `/opt/xigames`）
+推送 `v*` tag 后 GitHub Actions 会构建并推送镜像至 `ghcr.io/<owner>/<repo>`，升级时直接执行 `docker compose pull && docker compose up -d --no-build` 即可
 
 ---
 

@@ -33,13 +33,49 @@ pnpm dev
 
 ## 生产部署（Docker）
 
+无需克隆源码或预先配置 `.env`，开箱即用（默认管理员 `admin` / `admin@Password`，AI 留空时自动使用本地词库）
+
+### 方式一：Docker Compose 预构建镜像（推荐）
+
+新建目录并保存以下 `docker-compose.yaml`（按需取消注释 `environment` 及其子项）：
+
+```yaml
+services:
+  xigames:
+    container_name: XiGames
+    image: ghcr.io/fridekro/xigames:latest
+    restart: unless-stopped
+    ports:
+      - '3000:3000' # 公网搭配宿主机反代时建议改为 '127.0.0.1:3000:3000'
+    volumes:
+      - ./data:/app/data
+    # environment:
+      # ADMIN_PASSWORD: change-to-strong-password
+      # ADMIN_SESSION_SECRET: change-to-32-char-random-secret
+      # PUBLIC_ORIGIN: https://games.example.com
+      # AI_BASE_URL: https://api.deepseek.com/v1
+      # AI_API_KEY: sk-xxxx
+      # AI_MODEL: deepseek-flash
+```
+
 ```bash
-cp .env.example .env   # 务必设置强口令 ADMIN_PASSWORD 与 ADMIN_SESSION_SECRET
+mkdir -p data
+docker compose up -d
+
+# 后续更新镜像
+docker compose pull && docker compose up -d
+```
+
+### 方式二：本地源码构建部署
+
+在仓库根目录执行（基于 `docker-compose.yaml` 中的 `build: .`）：
+
+```bash
 mkdir -p data
 docker compose up -d --build
 ```
 
-完整反代（Nginx / Caddy HTTPS + WebSocket）配置与自检步骤见 [生产部署指南](./docs/deployment.md)
+完整反代（Nginx / Caddy HTTPS + WebSocket）、安全加固参数与 `.env` 全量配置说明见 [生产部署指南](./docs/deployment.md)
 
 ## 常用命令
 
