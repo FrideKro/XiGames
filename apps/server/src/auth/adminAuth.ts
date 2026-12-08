@@ -20,7 +20,6 @@ const MAX_FAILURES = 10;
 const MAX_ACCT_IP_FAILURES = 10;
 const MAX_ACCT_FAILURES = 20;
 const MAX_IP_FAILURES = 30;
-const MAX_GLOBAL_FAILURES = 40;
 const MAX_ATTEMPT_ENTRIES = 10_000;
 const PASSWORD_CHANGE_MAX_FAILURES = 5;
 const PASSWORD_CHANGE_LOCK_MS = 15 * 60 * 1000;
@@ -82,7 +81,6 @@ export class AdminAuthService {
   private readonly userRepo?: UserRepo;
   private readonly attempts = new Map<string, LoginAttemptRecord>();
   private readonly passwordChangeAttempts = new Map<string, LoginAttemptRecord>();
-  private globalAttempt: LoginAttemptRecord = { failures: 0, windowStart: 0, lockedUntil: 0 };
   private readonly revokedTokenHashes = new Map<string, number>();
   private readonly insertRevokedStmt?: PreparedStmt;
   private readonly selectRevokedStmt?: PreparedStmt;
@@ -233,13 +231,6 @@ export class AdminAuthService {
     now = Date.now(),
     username?: string
   ): { allowed: boolean; retryAfterSec?: number } {
-    if (this.globalAttempt.lockedUntil > now) {
-      return {
-        allowed: false,
-        retryAfterSec: Math.ceil((this.globalAttempt.lockedUntil - now) / 1000)
-      };
-    }
-
     const keys = [`ip:${ip}`];
     const normalizedUser = username?.trim().toLowerCase();
     if (normalizedUser) {
@@ -253,20 +244,6 @@ export class AdminAuthService {
   }
 
   recordFailure(ip: string, now = Date.now(), username?: string): void {
-    if (
-      this.globalAttempt.windowStart === 0 ||
-      now - this.globalAttempt.windowStart > RATE_WINDOW_MS
-    ) {
-      this.globalAttempt = { failures: 1, windowStart: now, lockedUntil: 0 };
-    } else {
-      const globalFailures = this.globalAttempt.failures + 1;
-      this.globalAttempt = {
-        failures: globalFailures,
-        windowStart: this.globalAttempt.windowStart,
-        lockedUntil: globalFailures >= MAX_GLOBAL_FAILURES ? now + LOCK_DURATION_MS : 0
-      };
-    }
-
     const normalizedUser = username?.trim().toLowerCase();
     if (normalizedUser) {
       this.recordBucketFailure(

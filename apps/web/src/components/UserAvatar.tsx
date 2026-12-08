@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { UserCircle } from 'lucide-react';
 
 interface UserAvatarProps {
@@ -13,11 +14,18 @@ export function UserAvatar({
   alt = '用户头像',
   className = 'h-12 w-12 rounded-2xl text-2xl'
 }: UserAvatarProps) {
-  if (imageSrc) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageSrc]);
+
+  if (imageSrc && !imgFailed && imageSrc.startsWith('data:image/')) {
     return (
       <img
         src={imageSrc}
         alt={alt}
+        onError={() => setImgFailed(true)}
         className={`shrink-0 border object-cover ${className}`}
         style={{ borderColor: 'var(--border-glow)' }}
       />

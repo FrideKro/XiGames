@@ -12,7 +12,9 @@ import {
   formatStatsWechatReport,
   getPeriodLabel
 } from '../lib/shareReport';
-import { RecordResultSnippet } from './admin/GameRecordsPage';
+import { useTransientFlag } from '../hooks/useTransientFlag';
+import { useSiteStore } from '../stores/siteStore';
+import { RecordResultSnippet } from '../components/RecordResultSnippet';
 
 function formatTime(ts: number): string {
   try {
@@ -39,8 +41,12 @@ export function ShareLandingPage() {
   const [payload, setPayload] = useState<PublicSharePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [copied, triggerCopied] = useTransientFlag();
   const [fallbackText, setFallbackText] = useState<string | null>(null);
+  const siteInitialized = useSiteStore((s) => s.initialized);
+  const hideSite = useSiteStore((s) => s.hideSite);
+  const authenticated = useSiteStore((s) => s.authenticated);
+  const stealthActive = !siteInitialized || (hideSite && !authenticated);
 
   useEffect(() => {
     if (!code) {
@@ -78,8 +84,7 @@ export function ShareLandingPage() {
 
     const ok = await copyTextToClipboard(text);
     if (ok) {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      triggerCopied();
     } else {
       setFallbackText(text);
     }
@@ -132,15 +137,17 @@ export function ShareLandingPage() {
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
               请联系创建战报的朋友重新分享最新链接
             </p>
-            <div className="pt-2">
-              <Link
-                to="/"
-                className="inline-flex min-h-10 items-center rounded-xl border px-4 py-2 text-xs"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-              >
-                返回首页
-              </Link>
-            </div>
+            {!stealthActive && (
+              <div className="pt-2">
+                <Link
+                  to="/"
+                  className="inline-flex min-h-10 items-center rounded-xl border px-4 py-2 text-xs"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  返回首页
+                </Link>
+              </div>
+            )}
           </section>
         ) : payload.record ? (
           <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 space-y-4">

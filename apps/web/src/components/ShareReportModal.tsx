@@ -1,6 +1,6 @@
 import type { ShareExpiryMode, ShareLinkItem, StatsPeriod } from '@xigames/shared';
 import { Check, Copy, Link2, Trash2 } from 'lucide-react';
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { getPeriodLabel } from '../lib/shareReport';
@@ -72,11 +72,27 @@ export function ShareReportModal({
   const buildShareUrl = (code: string) =>
     typeof window !== 'undefined' ? `${window.location.origin}/s/${code}` : `/s/${code}`;
 
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleCopyUrl = async (id: string, url: string) => {
     const ok = await copyTextToClipboard(url);
     if (ok) {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
       setCopiedId(id);
-      window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedId((prev) => (prev === id ? null : prev));
+      }, 1800);
     } else {
       setFallbackText(url);
     }

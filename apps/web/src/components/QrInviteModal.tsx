@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check, Copy, Dices, KeyRound, Lock, RefreshCw, Unlock, Users } from 'lucide-react';
 import { copyTextToClipboard } from '../lib/clipboard';
+import { useTransientFlag } from '../hooks/useTransientFlag';
 import { CopyFallbackModal } from './CopyFallbackModal';
 import { ModalSheet } from './ModalSheet';
 
@@ -34,8 +35,8 @@ export function QrInviteModal({
   onResetInvite
 }: QrInviteModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [copiedPwd, setCopiedPwd] = useState(false);
+  const [copied, triggerCopied] = useTransientFlag();
+  const [copiedPwd, triggerCopiedPwd] = useTransientFlag();
   const [confirmReset, setConfirmReset] = useState(false);
   const [fallbackText, setFallbackText] = useState<string | null>(null);
   const [fallbackTitle, setFallbackTitle] = useState('复制邀请链接');
@@ -70,8 +71,7 @@ export function QrInviteModal({
   const handleCopy = async () => {
     const success = await copyTextToClipboard(inviteUrl);
     if (success) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      triggerCopied();
     } else {
       setFallbackTitle('复制邀请链接');
       setFallbackText(inviteUrl);
@@ -82,8 +82,7 @@ export function QrInviteModal({
     if (!roomPassword) return;
     const success = await copyTextToClipboard(roomPassword);
     if (success) {
-      setCopiedPwd(true);
-      setTimeout(() => setCopiedPwd(false), 1800);
+      triggerCopiedPwd();
     } else {
       setFallbackTitle('复制房间密码');
       setFallbackText(roomPassword);

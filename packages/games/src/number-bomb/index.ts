@@ -287,7 +287,7 @@ export const numberBombModule: GameModule<
           action.payload && typeof action.payload === 'object'
             ? (action.payload as { value?: unknown }).value
             : undefined;
-        const guess = typeof rawVal === 'number' ? rawVal : Number(rawVal);
+        const guess = typeof rawVal === 'number' && Number.isFinite(rawVal) ? rawVal : Number.NaN;
 
         if (!Number.isInteger(guess) || guess < state.minBound || guess > state.maxBound) {
           return {

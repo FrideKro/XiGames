@@ -1,4 +1,4 @@
-import { useState, type PointerEvent } from 'react';
+import { useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Eye, EyeOff, ShieldAlert } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -34,15 +34,36 @@ export function SecretCard({
     setPeeking(false);
   };
 
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      setPeeking(true);
+    }
+  };
+
+  const handleKeyUp = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      setPeeking(false);
+    }
+  };
+
   return (
     <motion.div
       layout
+      role="button"
+      tabIndex={0}
+      aria-label={`${title}，按住或按住空格查看底牌`}
+      aria-pressed={peeking}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerRelease}
       onPointerCancel={handlePointerRelease}
       onLostPointerCapture={() => setPeeking(false)}
+      onKeyDown={handleKeyDown}
+      onKeyUp={handleKeyUp}
+      onBlur={() => setPeeking(false)}
       onContextMenu={(e) => e.preventDefault()}
-      className="cyber-card-glow relative select-none overflow-hidden rounded-2xl p-4 xs:p-5 sm:p-6 short-landscape:p-3.5 text-center transition touch-none cursor-pointer"
+      className="cyber-card-glow relative select-none overflow-hidden rounded-2xl p-4 xs:p-5 sm:p-6 short-landscape:p-3.5 text-center transition touch-none cursor-pointer focus:outline-none focus-visible:ring-2"
       style={{
         borderColor: peeking ? 'var(--accent-primary)' : 'var(--border-glow)'
       }}

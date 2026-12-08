@@ -1469,6 +1469,28 @@ describe('安全加固基线回归测试', () => {
         body: JSON.stringify({ username: 'bob', password: 'bob-password-123' })
       });
       assert.equal(acctBlocked.status, 429);
+
+      // 45 次不同 IP + 不同不存在账号失败登录不应触发全站全局锁死，其他正常账号仍可登录
+      for (let i = 0; i < 45; i += 1) {
+        const res = await fetch(`${app.baseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-forwarded-for': `198.18.0.${i + 1}`
+          },
+          body: JSON.stringify({ username: `nonexistent_${i}`, password: 'bad-password' })
+        });
+        assert.equal(res.status, 401);
+      }
+      const adminOkRes = await fetch(`${app.baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': '198.18.1.200'
+        },
+        body: JSON.stringify({ username: 'admin', password: 'test-password' })
+      });
+      assert.equal(adminOkRes.status, 200);
     } finally {
       await app.close();
     }

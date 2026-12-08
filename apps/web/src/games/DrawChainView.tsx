@@ -4,7 +4,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Cpu,
   Database,
   Eraser,
@@ -12,9 +11,6 @@ import {
   Heart,
   Lock,
   Palette,
-  Pause,
-  PenTool,
-  Play,
   RefreshCw,
   RotateCcw,
   Send,
@@ -30,7 +26,9 @@ import {
   type DrawChainEntry,
   type DrawChainStroke
 } from '@xigames/games';
+import { CountdownBadge } from '../components/CountdownBadge';
 import { UserAvatar } from '../components/UserAvatar';
+import { renderStrokeElement, VectorDrawingCard } from './draw-chain/VectorDrawingCard';
 
 interface DrawChainViewProps {
   state: DrawChainClientState;
@@ -59,31 +57,6 @@ function promptOriginBadge(origin: DrawChainClientState['promptOrigin']) {
   return { label: '精选内置灵感', icon: Cpu, color: 'var(--accent-primary)' };
 }
 
-function buildSmoothSvgPath(points: Array<[number, number]>): string {
-  if (points.length === 0) return '';
-  if (points.length === 1) {
-    const [x, y] = points[0]!;
-    return `M ${x} ${y} L ${x} ${y}`;
-  }
-  if (points.length === 2) {
-    const [x0, y0] = points[0]!;
-    const [x1, y1] = points[1]!;
-    return `M ${x0} ${y0} L ${x1} ${y1}`;
-  }
-
-  let d = `M ${points[0]![0]} ${points[0]![1]}`;
-  for (let i = 1; i < points.length - 1; i += 1) {
-    const [cx, cy] = points[i]!;
-    const [nx, ny] = points[i + 1]!;
-    const mx = Math.round((cx + nx) / 2);
-    const my = Math.round((cy + ny) / 2);
-    d += ` Q ${cx} ${cy} ${mx} ${my}`;
-  }
-  const last = points[points.length - 1]!;
-  d += ` L ${last[0]} ${last[1]}`;
-  return d;
-}
-
 function downsamplePoints(
   points: Array<[number, number]>,
   maxPoints = 150
@@ -98,128 +71,6 @@ function downsamplePoints(
   }
   result.push(points[points.length - 1]!);
   return result;
-}
-
-function renderStrokeElement(stroke: DrawChainStroke) {
-  if (stroke.points.length === 1) {
-    const [x, y] = stroke.points[0]!;
-    return (
-      <circle key={stroke.id} cx={x} cy={y} r={Math.max(2, stroke.width / 2)} fill={stroke.color} />
-    );
-  }
-  return (
-    <path
-      key={stroke.id}
-      d={buildSmoothSvgPath(stroke.points)}
-      fill="none"
-      stroke={stroke.color}
-      strokeWidth={stroke.width}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  );
-}
-
-function VectorDrawingCard({
-  strokes,
-  timedOut,
-  compact = false
-}: {
-  strokes?: DrawChainStroke[];
-  timedOut?: boolean;
-  compact?: boolean;
-}) {
-  const list = strokes ?? [];
-  const [replayCount, setReplayCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (replayCount === null) return;
-    if (replayCount >= list.length) {
-      const doneTimer = setTimeout(() => setReplayCount(null), 900);
-      return () => clearTimeout(doneTimer);
-    }
-    const timer = setTimeout(() => {
-      setReplayCount((prev) => (prev === null ? null : prev + 1));
-    }, 260);
-    return () => clearTimeout(timer);
-  }, [replayCount, list.length]);
-
-  if (list.length === 0) {
-    return (
-      <div
-        className="flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-2xl border p-4 text-center"
-        style={{
-          borderColor: 'var(--border-subtle)',
-          background: 'var(--bg-elevated)',
-          color: 'var(--text-muted)'
-        }}
-      >
-        <PenTool className="h-6 w-6 opacity-60" />
-        <div className="text-sm">{timedOut ? '超时未作画（空白画布）' : '暂无笔画内容'}</div>
-      </div>
-    );
-  }
-
-  const visibleList = replayCount === null ? list : list.slice(0, replayCount);
-
-  return (
-    <div className="space-y-2">
-      <div
-        className={`relative mx-auto aspect-square w-full overflow-hidden rounded-2xl border ${
-          compact ? 'max-w-[300px]' : 'max-w-[420px]'
-        }`}
-        style={{
-          borderColor: 'var(--border-subtle)',
-          background: '#FFFFFF'
-        }}
-      >
-        <svg viewBox="0 0 1000 1000" className="h-full w-full select-none">
-          <defs>
-            <pattern id="dc-readonly-grid" width="100" height="100" patternUnits="userSpaceOnUse">
-              <path
-                d="M 100 0 L 0 0 0 100"
-                fill="none"
-                stroke="#E5E7EB"
-                strokeWidth="1.5"
-                strokeOpacity="0.6"
-              />
-            </pattern>
-          </defs>
-          <rect width="1000" height="1000" fill="#FFFFFF" />
-          <rect width="1000" height="1000" fill="url(#dc-readonly-grid)" />
-          {visibleList.map((stroke) => renderStrokeElement(stroke))}
-        </svg>
-      </div>
-      {list.length > 1 && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => setReplayCount(replayCount === null ? 0 : null)}
-            className="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition active:scale-95"
-            style={{
-              borderColor: 'var(--border-subtle)',
-              background: 'var(--bg-elevated)',
-              color: 'var(--text-muted)'
-            }}
-          >
-            {replayCount === null ? (
-              <>
-                <Play className="h-3.5 w-3.5" />
-                <span>回放笔画 ({list.length} 笔)</span>
-              </>
-            ) : (
-              <>
-                <Pause className="h-3.5 w-3.5" />
-                <span>
-                  回放中 ({Math.min(replayCount, list.length)}/{list.length})
-                </span>
-              </>
-            )}
-          </button>
-        </div>
-      )}
-    </div>
-  );
 }
 
 function VectorDrawingCanvas({
@@ -453,20 +304,11 @@ export function DrawChainView({
   const [textInput, setTextInput] = useState('');
   const [inspirationIndex, setInspirationIndex] = useState(0);
   const [draftStrokes, setDraftStrokes] = useState<DrawChainStroke[]>([]);
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [finishedChainIdx, setFinishedChainIdx] = useState(0);
 
   const playerMap = new Map(players.map((p) => [p.id, p]));
   const originInfo = promptOriginBadge(state.promptOrigin);
   const OriginIcon = originInfo.icon;
-
-  // 倒计时刷新
-  useEffect(() => {
-    if ((state.stage !== 'prompt' && state.stage !== 'playing') || !state.stepEndsAt) return;
-    setNowMs(Date.now());
-    const timer = setInterval(() => setNowMs(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, [state.stage, state.stepEndsAt]);
 
   // 切换步数时重置本地草稿
   useEffect(() => {
@@ -474,9 +316,6 @@ export function DrawChainView({
     setDraftStrokes([]);
     setInspirationIndex(0);
   }, [state.currentStep, state.stage]);
-
-  const remainSeconds =
-    state.stepEndsAt !== null ? Math.max(0, Math.ceil((state.stepEndsAt - nowMs) / 1000)) : null;
 
   const isSubmitted = Boolean(state.myTask?.mySubmission);
   const submittedCount = state.submittedPlayerIds.length;
@@ -615,20 +454,7 @@ export function DrawChainView({
                     ? '看句画画'
                     : '看画猜词'}
               </span>
-              {remainSeconds !== null && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1"
-                  style={{
-                    borderColor:
-                      remainSeconds <= 10 ? 'var(--accent-pink)' : 'var(--border-subtle)',
-                    background: 'var(--bg-elevated)',
-                    color: remainSeconds <= 10 ? 'var(--accent-pink)' : 'var(--accent-primary)'
-                  }}
-                >
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>{remainSeconds}s</span>
-                </span>
-              )}
+              <CountdownBadge endsAt={state.stepEndsAt} />
             </div>
           )}
         </div>

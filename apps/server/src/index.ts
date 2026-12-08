@@ -7,7 +7,7 @@ console.log(`[XiGames] Server listening on http://${app.env.host}:${app.port}`);
 console.log(`[XiGames] Admin username: "${app.env.adminUsername}"`);
 if (app.env.adminPasswordIsDefault) {
   console.warn(
-    '[XiGames] WARNING: ADMIN_PASSWORD 未设置，已回退默认初始密码 "admin@Password"，首次登录后建议尽快修改！'
+    '[XiGames] WARNING: ADMIN_PASSWORD 未设置，当前使用默认初始密码（见 .env.example），首次登录后建议尽快修改！'
   );
 }
 if (app.env.adminSessionSecretIsEphemeral && app.env.nodeEnv === 'production') {

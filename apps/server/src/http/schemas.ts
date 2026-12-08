@@ -1,0 +1,151 @@
+import { z } from 'zod';
+import { isValidGameId } from '@xigames/games';
+
+export const loginBodySchema = z.object({
+  username: z.string().trim().min(1, '请输入玩家昵称').max(64, '玩家昵称长度超出限制'),
+  password: z.string().min(1, '请输入密码').max(256, '密码长度超出限制')
+});
+
+export const createRoomBodySchema = z.object({
+  title: z.string().trim().max(32).optional(),
+  gameId: z.string().refine(isValidGameId, '不支持的游戏类型'),
+  config: z.record(z.unknown()).optional(),
+  entryPolicy: z.enum(['guest', 'registered']).optional(),
+  password: z.string().trim().max(20).nullable().optional()
+});
+
+export const updateSiteSettingsBodySchema = z.object({
+  hideSite: z.boolean()
+});
+
+export const updateSelfProfileBodySchema = z.object({
+  displayName: z.string().trim().min(1, '昵称不能为空').max(20).optional(),
+  avatar: z.string().trim().min(1).max(8).optional(),
+  avatarData: z
+    .string()
+    .max(48 * 1024, '头像图片体积过大')
+    .nullable()
+    .optional(),
+  currentPassword: z.string().max(256).optional(),
+  newPassword: z.string().min(6, '新密码至少 6 位').max(128).optional()
+});
+
+export const createUserBodySchema = z.object({
+  username: z.string().trim().min(1, '请输入玩家昵称').max(20, '玩家昵称最多 20 个字符'),
+  password: z.string().min(6, '密码至少 6 位').max(128),
+  displayName: z.string().trim().max(20).optional(),
+  avatar: z.string().trim().max(8).optional(),
+  avatarData: z
+    .string()
+    .max(48 * 1024, '头像图片体积过大')
+    .nullable()
+    .optional(),
+  role: z.enum(['admin', 'user']).optional()
+});
+
+export const adminUpdateUserBodySchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(1, '玩家昵称不能为空')
+    .max(20, '玩家昵称最多 20 个字符')
+    .optional(),
+  displayName: z
+    .string()
+    .trim()
+    .min(1, '玩家昵称不能为空')
+    .max(20, '玩家昵称最多 20 个字符')
+    .optional(),
+  avatar: z.string().trim().min(1).max(8).optional(),
+  avatarData: z
+    .string()
+    .max(48 * 1024, '头像图片体积过大')
+    .nullable()
+    .optional(),
+  role: z.enum(['admin', 'user']).optional(),
+  status: z.enum(['active', 'disabled']).optional(),
+  password: z.string().min(6, '密码至少 6 位').max(128).optional()
+});
+
+export const createShareBodySchema = z.object({
+  title: z.string().trim().max(48).optional(),
+  period: z.enum(['today', 'month', 'all']).default('all'),
+  scope: z.enum(['mine', 'all']).default('mine'),
+  recordId: z.string().trim().min(1).max(64).nullable().optional(),
+  includeLeaderboard: z.boolean().default(true),
+  includeRecords: z.boolean().default(true),
+  includeAchievements: z.boolean().default(true),
+  expiryMode: z.enum(['today', '7d', '30d', 'forever']).default('7d')
+});
+
+export const joinRoomSocketSchema = z.object({
+  inviteCode: z.string().max(64).optional(),
+  roomId: z.string().max(64).optional(),
+  name: z.string().max(64).optional(),
+  avatar: z.string().max(32).optional(),
+  roomPassword: z.string().max(32).optional(),
+  reconnectToken: z.string().max(128).optional()
+});
+
+export const verifyInviteBodySchema = z.object({
+  name: z.string().max(64).optional(),
+  roomPassword: z.string().max(32).optional()
+});
+
+export const updateProfileSocketSchema = z.object({
+  name: z.string().max(64),
+  avatar: z.string().max(32).optional().default('')
+});
+
+export const toggleReadySocketSchema = z.object({
+  ready: z.boolean()
+});
+
+export const updateConfigSocketSchema = z.object({
+  config: z.record(z.unknown())
+});
+
+export const switchGameSocketSchema = z.object({
+  gameId: z.string().refine(isValidGameId, '未知游戏类型'),
+  config: z.record(z.unknown()).optional()
+});
+
+export const toggleLockSocketSchema = z.object({
+  locked: z.boolean()
+});
+
+export const updateEntryPolicySocketSchema = z.object({
+  entryPolicy: z.enum(['guest', 'registered'])
+});
+
+export const updatePasswordSocketSchema = z.object({
+  password: z.string().trim().max(20).nullable()
+});
+
+export const kickSocketSchema = z.object({
+  targetPlayerId: z.string().min(1).max(64)
+});
+
+export const gameActionSocketSchema = z.object({
+  type: z.string().min(1).max(64),
+  payload: z.unknown().optional()
+});
+
+export const expandWordBankBodySchema = z.object({
+  bank: z.enum([
+    'wordPairs',
+    'turtleSoups',
+    'bluffQuestions',
+    'truthOrDarePrompts',
+    'tabooCards',
+    'codenamesWords',
+    'fakeArtistWords'
+  ]),
+  count: z.number().int().min(1).max(35),
+  theme: z.string().trim().max(80).optional(),
+  questionType: z.enum(['mixed', 'rare-word', 'trivia']).optional(),
+  choice: z.enum(['mixed', 'truth', 'dare']).optional(),
+  relation: z.enum(['all', 'friends', 'besties', 'couple', 'drinking']).optional(),
+  intensity: z.enum(['mixed', 'mild', 'spicy']).optional(),
+  cardMode: z.enum(['mixed', 'word', 'action']).optional()
+});

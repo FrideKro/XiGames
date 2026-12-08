@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Award,
   CheckCircle2,
@@ -131,16 +131,16 @@ export function TurtleSoupView({
   const isInvestigating = state.stage === 'investigating';
   const solver = state.solvedByPlayerId ? playerMap.get(state.solvedByPlayerId) : undefined;
 
-  const scrollQaToBottom = () => {
+  const scrollQaToBottom = useCallback(() => {
     const el = qaListRef.current;
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  };
+  }, []);
 
   useEffect(() => {
     scrollQaToBottom();
-  }, [state.qaLog.length]);
+  }, [scrollQaToBottom, state.qaLog.length]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();

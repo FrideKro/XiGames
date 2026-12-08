@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { StealthLoginView } from './components/StealthLoginView';
 import { registerServiceWorker, unregisterServiceWorker } from './lib/pwa';
 import { HomePage } from './pages/HomePage';
@@ -118,35 +119,39 @@ export function App() {
   }, []);
 
   return (
-    <BrowserRouter>
-      <SiteHeadSync />
-      <Suspense
-        fallback={
-          <div
-            className="flex min-h-dvh items-center justify-center safe-x text-sm"
-            style={{ color: 'var(--text-muted)' }}
-          />
-        }
-      >
-        <Routes>
-          <Route path="/" element={<RootEntry />} />
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route index element={<AdminIndexRedirect />} />
-            <Route path="rooms" element={<AdminRoomsPage />} />
-            <Route path="create" element={<CreateGameSelectPage />} />
-            <Route path="create/:gameId" element={<CreateRoomConfigPage />} />
-            <Route path="records" element={<GameRecordsPage />} />
-            <Route path="profile" element={<ProfilePage />} />
-            <Route path="users" element={<AdminUsersPage />} />
-            <Route path="settings" element={<AdminSettingsPage />} />
-            <Route path="*" element={<Navigate to="/admin" replace />} />
-          </Route>
-          <Route path="/j/:code" element={<JoinPage />} />
-          <Route path="/s/:code" element={<ShareLandingPage />} />
-          <Route path="/room/:roomId" element={<RoomPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <SiteHeadSync />
+        <Suspense
+          fallback={
+            <div
+              className="flex min-h-dvh items-center justify-center safe-x text-sm"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              页面加载中...
+            </div>
+          }
+        >
+          <Routes>
+            <Route path="/" element={<RootEntry />} />
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<AdminIndexRedirect />} />
+              <Route path="rooms" element={<AdminRoomsPage />} />
+              <Route path="create" element={<CreateGameSelectPage />} />
+              <Route path="create/:gameId" element={<CreateRoomConfigPage />} />
+              <Route path="records" element={<GameRecordsPage />} />
+              <Route path="profile" element={<ProfilePage />} />
+              <Route path="users" element={<AdminUsersPage />} />
+              <Route path="settings" element={<AdminSettingsPage />} />
+              <Route path="*" element={<Navigate to="/admin" replace />} />
+            </Route>
+            <Route path="/j/:code" element={<JoinPage />} />
+            <Route path="/s/:code" element={<ShareLandingPage />} />
+            <Route path="/room/:roomId" element={<RoomPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }

@@ -28,19 +28,6 @@ import {
   type JoinRoomSuccess,
   type RoomPublicSnapshot
 } from '@xigames/shared';
-import type {
-  BluffClientState,
-  CodenamesClientState,
-  DrawChainClientState,
-  FakeArtistClientState,
-  NumberBombClientState,
-  OneNightWerewolfClientState,
-  PartyToolboxClientState,
-  TabooHeadClientState,
-  TruthOrDareClientState,
-  TurtleSoupClientState,
-  UndercoverClientState
-} from '@xigames/games';
 import type { CodenamesActionOutcome } from '../games/CodenamesView';
 import { api, type GameCatalogItem } from '../lib/api';
 import { createRoomSocket, emitAck, type TypedSocket } from '../lib/socket';
@@ -51,40 +38,10 @@ import { ModalSheet } from '../components/ModalSheet';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { useSiteStore } from '../stores/siteStore';
 import type { ActiveStreamState, StreamListener } from '../games/TurtleSoupView';
+import { RoomGameStage } from './room/RoomGameStage';
 
 const QrInviteModal = lazy(() =>
   import('../components/QrInviteModal').then((m) => ({ default: m.QrInviteModal }))
-);
-const BluffView = lazy(() => import('../games/BluffView').then((m) => ({ default: m.BluffView })));
-const NumberBombView = lazy(() =>
-  import('../games/NumberBombView').then((m) => ({ default: m.NumberBombView }))
-);
-const PartyToolboxView = lazy(() =>
-  import('../games/PartyToolboxView').then((m) => ({ default: m.PartyToolboxView }))
-);
-const TruthOrDareView = lazy(() =>
-  import('../games/TruthOrDareView').then((m) => ({ default: m.TruthOrDareView }))
-);
-const TurtleSoupView = lazy(() =>
-  import('../games/TurtleSoupView').then((m) => ({ default: m.TurtleSoupView }))
-);
-const UndercoverView = lazy(() =>
-  import('../games/UndercoverView').then((m) => ({ default: m.UndercoverView }))
-);
-const OneNightWerewolfView = lazy(() =>
-  import('../games/OneNightWerewolfView').then((m) => ({ default: m.OneNightWerewolfView }))
-);
-const TabooHeadView = lazy(() =>
-  import('../games/TabooHeadView').then((m) => ({ default: m.TabooHeadView }))
-);
-const CodenamesView = lazy(() =>
-  import('../games/CodenamesView').then((m) => ({ default: m.CodenamesView }))
-);
-const FakeArtistView = lazy(() =>
-  import('../games/FakeArtistView').then((m) => ({ default: m.FakeArtistView }))
-);
-const DrawChainView = lazy(() =>
-  import('../games/DrawChainView').then((m) => ({ default: m.DrawChainView }))
 );
 
 export function RoomPage() {
@@ -173,23 +130,33 @@ export function RoomPage() {
     }
   }, [passwordOpen, snapshot?.roomPassword]);
 
-  const isSelfAdmin = snapshot?.isSelfAdmin ?? false;
   useEffect(() => {
-    if (!isSelfAdmin || games.length > 0) return;
+    if (games.length > 0) return;
     api
       .getGames()
       .then((res) => setGames(res.games))
       .catch(() => {
         // ignore
       });
-  }, [games.length, isSelfAdmin]);
+  }, [games.length]);
 
   useEffect(() => {
-    if (!roomId) return;
+    if (!roomId || !siteInitialized) return;
+
+    let cancelled = false;
+    let permanentlyClosed = false;
+    let joinSeq = 0;
+
+    setSnapshot(null);
+    setJoinError('');
+    setClosedMessage('');
+    setConnected(false);
+
     const socket = createRoomSocket();
     socketRef.current = socket;
 
     const performJoin = async () => {
+      const seq = ++joinSeq;
       const savedToken = getRoomToken(roomId) ?? undefined;
       const profile = getSavedProfile();
       const siteState = useSiteStore.getState();
@@ -215,11 +182,11 @@ export function RoomPage() {
             ack
           )
         );
+        if (cancelled || seq !== joinSeq) return;
         saveRoomToken(roomId, res.reconnectToken);
         setSnapshot(res.snapshot);
         setJoinError('');
 
-        // 清理 URL 与一次性导航凭据，避免刷新时误触发或滞留敏感字段
         initialRoomPasswordRef.current = undefined;
         initialJoinNameRef.current = undefined;
         initialJoinAvatarRef.current = undefined;
@@ -229,7 +196,11 @@ export function RoomPage() {
           setSearchParamsRef.current({}, { replace: true });
         }
       } catch (err) {
+        if (cancelled || seq !== joinSeq) return;
         const msg = err instanceof Error ? err.message : '加入房间失败';
+        if (savedToken && /失效|不存在|邀请|登录态|重连/.test(msg)) {
+          clearRoomToken(roomId);
+        }
         setJoinError(msg);
       }
     };
@@ -242,19 +213,29 @@ export function RoomPage() {
     };
 
     socket.on('connect', () => {
+      if (cancelled || permanentlyClosed) return;
       setConnected(true);
       void performJoin();
     });
 
+    socket.on('connect_error', (err) => {
+      if (cancelled || permanentlyClosed) return;
+      setConnected(false);
+      setJoinError((prev) => prev || `连接房间失败：${err?.message || '网络不可用'}`);
+    });
+
     socket.on('disconnect', () => {
+      if (cancelled) return;
       setConnected(false);
     });
 
     socket.on('room:snapshot', (next) => {
+      if (cancelled) return;
       setSnapshot(next);
     });
 
     socket.on('game:stream', (payload) => {
+      if (cancelled) return;
       if (payload.status === 'done') {
         notifyStreamListeners(null);
       } else {
@@ -268,28 +249,35 @@ export function RoomPage() {
     });
 
     socket.on('room:toast', (msg) => {
+      if (cancelled) return;
       showToast(msg.level, msg.message);
     });
 
     socket.on('room:kicked', ({ reason }) => {
+      if (cancelled) return;
+      permanentlyClosed = true;
       clearRoomToken(roomId);
       setClosedMessage(reason);
+      socket.disconnect();
     });
 
     socket.on('room:closed', ({ reason }) => {
+      if (cancelled) return;
+      permanentlyClosed = true;
       clearRoomToken(roomId);
       setClosedMessage(reason);
+      socket.disconnect();
     });
 
     socket.connect();
 
     const handleWakeReconnect = () => {
-      if (document.visibilityState === 'visible' && !socket.connected) {
+      if (!permanentlyClosed && document.visibilityState === 'visible' && !socket.connected) {
         socket.connect();
       }
     };
     const handleOnline = () => {
-      if (!socket.connected) {
+      if (!permanentlyClosed && !socket.connected) {
         socket.connect();
       }
     };
@@ -298,13 +286,14 @@ export function RoomPage() {
     window.addEventListener('online', handleOnline);
 
     return () => {
+      cancelled = true;
       document.removeEventListener('visibilitychange', handleWakeReconnect);
       window.removeEventListener('online', handleOnline);
       notifyStreamListeners(null);
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [roomId, showToast]);
+  }, [roomId, showToast, siteInitialized]);
 
   const currentGameCatalog = useMemo(
     () => games.find((g) => g.meta.id === snapshot?.gameId),
@@ -543,6 +532,30 @@ export function RoomPage() {
       )}
 
       <div className="mx-auto w-full max-w-2xl fold:max-w-5xl short-landscape:max-w-5xl xl:max-w-7xl safe-x pt-4 short-landscape:pt-2.5 safe-pb-lg short-landscape:pb-4">
+        {!connected && (
+          <div
+            role="alert"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs"
+            style={{
+              borderColor: 'var(--accent-gold)',
+              background: 'color-mix(in srgb, var(--accent-gold) 12%, transparent)',
+              color: 'var(--text-primary)'
+            }}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <WifiOff className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
+              网络连接暂时中断，正在自动重连中（重连期间操作可能无法送达）
+            </span>
+            <button
+              type="button"
+              onClick={() => socketRef.current?.connect()}
+              className="underline"
+              style={{ color: 'var(--accent-primary)' }}
+            >
+              立即重连
+            </button>
+          </div>
+        )}
         {/* 响应式桌游主工作区：short-landscape 与 fold+ 双栏侧边栏，竖屏手机单栏 */}
         <div className="grid grid-cols-1 gap-4 fold:grid-cols-[232px_minmax(0,1fr)] md:grid-cols-[260px_minmax(0,1fr)] lg:grid-cols-[292px_minmax(0,1fr)] xl:grid-cols-[316px_minmax(0,1fr)] short-landscape:grid-cols-[216px_minmax(0,1fr)] fold:items-start short-landscape:items-start fold:gap-5 short-landscape:gap-3 lg:gap-6">
           {/* 玩家席位区 */}
@@ -1041,202 +1054,16 @@ export function RoomPage() {
               </section>
             ) : (
               <section className="space-y-4">
-                <Suspense
-                  fallback={
-                    <div
-                      className="cyber-card rounded-3xl p-6 text-center text-sm"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      正在加载游戏视图...
-                    </div>
+                <RoomGameStage
+                  snapshot={snapshot}
+                  isAdmin={isAdmin}
+                  subscribeStream={subscribeStream}
+                  onAction={(type, payload) =>
+                    runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
                   }
-                >
-                  {Boolean(snapshot.gameState) &&
-                    (snapshot.gameState as { kind?: string }).kind === 'undercover' && (
-                      <UndercoverView
-                        state={snapshot.gameState as UndercoverClientState}
-                        players={snapshot.players}
-                        selfPlayerId={snapshot.selfPlayerId}
-                        isAdmin={isAdmin}
-                        onAction={(type, payload) =>
-                          void runSocketCommand((s, ack) =>
-                            s.emit('game:action', { type, payload }, ack)
-                          )
-                        }
-                        onRestart={() =>
-                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                        }
-                      />
-                    )}
-
-                  {Boolean(snapshot.gameState) &&
-                    (snapshot.gameState as { kind?: string }).kind === 'one-night-werewolf' && (
-                      <OneNightWerewolfView
-                        state={snapshot.gameState as OneNightWerewolfClientState}
-                        players={snapshot.players}
-                        selfPlayerId={snapshot.selfPlayerId}
-                        isAdmin={isAdmin}
-                        onAction={(type, payload) =>
-                          void runSocketCommand((s, ack) =>
-                            s.emit('game:action', { type, payload }, ack)
-                          )
-                        }
-                        onRestart={() =>
-                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                        }
-                      />
-                    )}
-
-                  {Boolean(snapshot.gameState) &&
-                    (snapshot.gameState as { kind?: string }).kind === 'turtle-soup' && (
-                      <TurtleSoupView
-                        state={snapshot.gameState as TurtleSoupClientState}
-                        players={snapshot.players}
-                        isAdmin={isAdmin}
-                        subscribeStream={subscribeStream}
-                        onAction={(type, payload) =>
-                          runSocketCommand((s, ack) =>
-                            s.emit('game:action', { type, payload }, ack)
-                          )
-                        }
-                        onRestart={() =>
-                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                        }
-                      />
-                    )}
-
-                  {Boolean(snapshot.gameState) &&
-                    (snapshot.gameState as { kind?: string }).kind === 'bluff' && (
-                      <BluffView
-                        state={snapshot.gameState as BluffClientState}
-                        players={snapshot.players}
-                        isAdmin={isAdmin}
-                        onAction={(type, payload) =>
-                          runSocketCommand((s, ack) =>
-                            s.emit('game:action', { type, payload }, ack)
-                          )
-                        }
-                        onRestart={() =>
-                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                        }
-                      />
-                    )}
-
-                  {Boolean(snapshot.gameState) &&
-                    (snapshot.gameState as { kind?: string }).kind === 'number-bomb' && (
-                      <NumberBombView
-                        state={snapshot.gameState as NumberBombClientState}
-                        players={snapshot.players}
-                        selfPlayerId={snapshot.selfPlayerId}
-                        isAdmin={isAdmin}
-                        onAction={(type, payload) =>
-                          runSocketCommand((s, ack) =>
-                            s.emit('game:action', { type, payload }, ack)
-                          )
-                        }
-                        onRestart={() =>
-                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                        }
-                      />
-                    )}
-
-                  {Boolean(snapshot.gameState) &&
-                    (snapshot.gameState as { kind?: string }).kind === 'truth-or-dare' && (
-                      <TruthOrDareView
-                        state={snapshot.gameState as TruthOrDareClientState}
-                        players={snapshot.players}
-                        selfPlayerId={snapshot.selfPlayerId}
-                        isAdmin={isAdmin}
-                        onAction={(type, payload) =>
-                          runSocketCommand((s, ack) =>
-                            s.emit('game:action', { type, payload }, ack)
-                          )
-                        }
-                      />
-                    )}
-
-                  {Boolean(snapshot.gameState) &&
-                    (snapshot.gameState as { kind?: string }).kind === 'party-toolbox' && (
-                      <PartyToolboxView
-                        state={snapshot.gameState as PartyToolboxClientState}
-                        players={snapshot.players}
-                        isAdmin={isAdmin}
-                        onAction={(type, payload) =>
-                          runSocketCommand((s, ack) =>
-                            s.emit('game:action', { type, payload }, ack)
-                          )
-                        }
-                      />
-                    )}
-
-                  {Boolean(snapshot.gameState) &&
-                    (snapshot.gameState as { kind?: string }).kind === 'taboo-head' && (
-                      <TabooHeadView
-                        state={snapshot.gameState as TabooHeadClientState}
-                        players={snapshot.players}
-                        selfPlayerId={snapshot.selfPlayerId}
-                        isAdmin={isAdmin}
-                        onAction={(type, payload) =>
-                          void runSocketCommand((s, ack) =>
-                            s.emit('game:action', { type, payload }, ack)
-                          )
-                        }
-                        onRestart={() =>
-                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                        }
-                      />
-                    )}
-
-                  {Boolean(snapshot.gameState) &&
-                    (snapshot.gameState as { kind?: string }).kind === 'codenames' && (
-                      <CodenamesView
-                        state={snapshot.gameState as CodenamesClientState}
-                        players={snapshot.players}
-                        selfPlayerId={snapshot.selfPlayerId}
-                        isAdmin={isAdmin}
-                        onAction={runCodenamesAction}
-                        onRestart={() =>
-                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                        }
-                      />
-                    )}
-
-                  {Boolean(snapshot.gameState) &&
-                    (snapshot.gameState as { kind?: string }).kind === 'fake-artist' && (
-                      <FakeArtistView
-                        state={snapshot.gameState as FakeArtistClientState}
-                        players={snapshot.players}
-                        selfPlayerId={snapshot.selfPlayerId}
-                        isAdmin={isAdmin}
-                        onAction={(type, payload) =>
-                          runSocketCommand((s, ack) =>
-                            s.emit('game:action', { type, payload }, ack)
-                          )
-                        }
-                        onRestart={() =>
-                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                        }
-                      />
-                    )}
-
-                  {Boolean(snapshot.gameState) &&
-                    (snapshot.gameState as { kind?: string }).kind === 'draw-chain' && (
-                      <DrawChainView
-                        state={snapshot.gameState as DrawChainClientState}
-                        players={snapshot.players}
-                        selfPlayerId={snapshot.selfPlayerId}
-                        isAdmin={isAdmin}
-                        onAction={(type, payload) =>
-                          runSocketCommand((s, ack) =>
-                            s.emit('game:action', { type, payload }, ack)
-                          )
-                        }
-                        onRestart={() =>
-                          void runSocketCommand((s, ack) => s.emit('room:restart', ack))
-                        }
-                      />
-                    )}
-                </Suspense>
+                  onCodenamesAction={runCodenamesAction}
+                  onRestart={() => void runSocketCommand((s, ack) => s.emit('room:restart', ack))}
+                />
 
                 {isAdmin && (
                   <div className="flex flex-col xs:flex-row gap-2 fold:hidden short-landscape:hidden">

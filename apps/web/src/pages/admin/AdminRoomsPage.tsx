@@ -5,8 +5,17 @@ import { useAdminContext } from './AdminLayout';
 
 export function AdminRoomsPage() {
   const navigate = useNavigate();
-  const { user, role, rooms, roomScope, setRoomScope, dataLoaded, refreshData, deleteRoom } =
-    useAdminContext();
+  const {
+    user,
+    role,
+    rooms,
+    roomScope,
+    setRoomScope,
+    dataLoaded,
+    dataError,
+    refreshData,
+    deleteRoom
+  } = useAdminContext();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -95,6 +104,22 @@ export function AdminRoomsPage() {
             </Link>
           </div>
         </div>
+
+        {dataError && (
+          <div
+            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+            style={{
+              borderColor: 'var(--accent-danger)',
+              color: 'var(--accent-danger)',
+              background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)'
+            }}
+          >
+            <span>{dataError}</span>
+            <button type="button" onClick={() => void refreshData()} className="underline">
+              重试
+            </button>
+          </div>
+        )}
 
         {!dataLoaded ? (
           <div className="py-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>

@@ -305,7 +305,8 @@ export const partyToolboxModule: GameModule<
       case 'adjust-score': {
         const p = (action.payload ?? {}) as { entryId?: unknown; delta?: unknown; note?: unknown };
         const entryId = typeof p.entryId === 'string' ? p.entryId : '';
-        const delta = typeof p.delta === 'number' ? p.delta : Number(p.delta);
+        const delta =
+          typeof p.delta === 'number' && Number.isFinite(p.delta) ? p.delta : Number.NaN;
         if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 10000) {
           return { state, toast: { level: 'warn', message: '分值调整须为 ±10000 以内的非零整数' } };
         }
@@ -354,7 +355,8 @@ export const partyToolboxModule: GameModule<
         };
         const fromId = typeof p.fromEntryId === 'string' ? p.fromEntryId : '';
         const toId = typeof p.toEntryId === 'string' ? p.toEntryId : '';
-        const amount = typeof p.amount === 'number' ? p.amount : Number(p.amount);
+        const amount =
+          typeof p.amount === 'number' && Number.isFinite(p.amount) ? p.amount : Number.NaN;
 
         if (!fromId || !toId || fromId === toId) {
           return { state, toast: { level: 'warn', message: '请选择不同的转出方与接收方' } };

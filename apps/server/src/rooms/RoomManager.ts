@@ -106,12 +106,18 @@ export function addToBoundedSet<T>(set: Set<T>, value: T, maxSize = 500): void {
   set.add(value);
 }
 
-const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>> = {
+export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>> = {
   'turtle-soup': new Set(['record-qa', 'record-guess']),
   'truth-or-dare': new Set(['set-prompt']),
-  'one-night-werewolf': new Set(['advance-night-step', 'set-ai-recap']),
+  'one-night-werewolf': new Set(['advance-night-step', 'set-ai-recap', 'auto-start-voting']),
+  codenames: new Set(['commit-clue', 'timeout-turn']),
+  'fake-artist': new Set(['timeout-turn']),
   'draw-chain': new Set(['timeout-step'])
 };
+
+export function isInternalOnlyAction(gameId: GameId, actionType: string): boolean {
+  return Boolean(INTERNAL_ONLY_ACTIONS[gameId]?.has(actionType));
+}
 
 function normalizeRoomPassword(
   raw: string | null | undefined
@@ -381,6 +387,14 @@ export class RoomManager {
   }): { ok: true; matchedRegisteredUser: RegisteredPlayerMatch | null } | RoomOperationError {
     const { room, session, isOwnerSession, rawName, rawRoomPassword } = params;
 
+    if (room.phase === 'playing' && !isOwnerSession && room.gameId !== 'party-toolbox') {
+      return {
+        ok: false,
+        error: '游戏正在进行中，暂不允许新玩家中途加入',
+        code: 'GAME_IN_PROGRESS'
+      };
+    }
+
     if (room.locked && !isOwnerSession) {
       return { ok: false, error: '房间已锁定，暂不接受新玩家加入', code: 'ROOM_LOCKED' };
     }
@@ -590,6 +604,52 @@ export class RoomManager {
 
     if (!hasValidInvite && !isOwnerSession) {
       return { ok: false, error: '请通过房主分享的邀请链接加入房间', code: 'INVITE_REQUIRED' };
+    }
+
+    // 2.1 若为已登录普通玩家（非管理员多终端场景），且房间内已有同 userId 座位，直接复用/接管原座位
+    if (session.valid && session.userId && session.role !== 'admin') {
+      const sameUserSeat = targetRoom.players.find((p) => p.userId === session.userId);
+      if (sameUserSeat) {
+        if (sameUserSeat.isAdmin && !isOwnerSession) {
+          return {
+            ok: false,
+            error: '房主重连需要有效的房主登录态',
+            code: 'ADMIN_SESSION_REQUIRED'
+          };
+        }
+        const oldSocketId = sameUserSeat.socketId;
+        if (oldSocketId && oldSocketId !== socketId) {
+          this.socketToPlayer.delete(oldSocketId);
+        }
+        const prevRoom = this.detachSocket(socketId);
+        const detachedRoom = prevRoom && prevRoom.roomId !== targetRoom.roomId ? prevRoom : null;
+
+        sameUserSeat.socketId = socketId;
+        sameUserSeat.online = true;
+        if (isOwnerSession) {
+          sameUserSeat.isAdmin = true;
+        }
+        targetRoom.updatedAt = now;
+        this.socketToPlayer.set(socketId, {
+          roomId: targetRoom.roomId,
+          playerId: sameUserSeat.id
+        });
+
+        return {
+          ok: true,
+          room: targetRoom,
+          replacedSocketId: oldSocketId && oldSocketId !== socketId ? oldSocketId : null,
+          detachedRoom,
+          result: {
+            roomId: targetRoom.roomId,
+            playerId: sameUserSeat.id,
+            reconnectToken: sameUserSeat.reconnectToken,
+            snapshot: this.buildSnapshotForPlayer(targetRoom, sameUserSeat.id, {
+              isAdminSessionValid: isOwnerSession
+            })
+          }
+        };
+      }
     }
 
     const entryCheck = this.validateNewPlayerEntry({

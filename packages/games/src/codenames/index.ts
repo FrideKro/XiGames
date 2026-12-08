@@ -205,7 +205,8 @@ export type CodenamesAction =
   | {
       type: 'timeout-turn';
       payload: { expectedTurnNumber: number; expectedStage: 'clue' | 'guess' };
-    };
+    }
+  | { type: 'force-skip-turn'; payload?: Record<string, never> };
 
 const FALLBACK_BOARD_WORDS = [
   '苹果',
@@ -1156,6 +1157,24 @@ export const codenamesModule: GameModule<
         toast: {
           level: 'warn',
           message: `${getTeamLabel(prevTeam)}回合超时，已自动轮换至${getTeamLabel(nextTeam)}`
+        }
+      };
+    }
+
+    if (action.type === 'force-skip-turn') {
+      if (!isAdmin) {
+        return { state, toast: { level: 'warn', message: '只有房主可以强制跳过当前回合' } };
+      }
+      if (state.stage !== 'clue' && state.stage !== 'guess') {
+        return { state, toast: { level: 'warn', message: '当前阶段无需跳过回合' } };
+      }
+      const prevTeam = state.currentTeam;
+      const nextTeam = getOtherTeam(prevTeam);
+      return {
+        state: switchToOpponentClue(state, now),
+        toast: {
+          level: 'warn',
+          message: `房主已跳过${getTeamLabel(prevTeam)}本回合，轮换至${getTeamLabel(nextTeam)}`
         }
       };
     }

@@ -1,8 +1,10 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useBodyScrollLock } from '../lib/useBodyScrollLock';
 import { useFocusTrap } from '../lib/useFocusTrap';
+
+const openModalStack: string[] = [];
 
 export interface ModalSheetProps {
   open: boolean;
@@ -28,23 +30,33 @@ export function ModalSheet({
   children
 }: ModalSheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const modalId = useId();
 
   useBodyScrollLock(open);
   useFocusTrap(open, panelRef);
 
   useEffect(() => {
     if (!open) return;
+    openModalStack.push(modalId);
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !disableBackdropClose) {
-        onClose();
+        const topId = openModalStack[openModalStack.length - 1];
+        if (topId === modalId) {
+          e.stopPropagation();
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      const idx = openModalStack.lastIndexOf(modalId);
+      if (idx >= 0) {
+        openModalStack.splice(idx, 1);
+      }
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [disableBackdropClose, onClose, open]);
+  }, [disableBackdropClose, modalId, onClose, open]);
 
   if (!open) return null;
 

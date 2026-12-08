@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from '
 import {
   Award,
   Check,
-  Clock,
   Cpu,
   Database,
   Palette,
@@ -16,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import type { FakeArtistClientState, FakeArtistStroke } from '@xigames/games';
+import { CountdownBadge } from '../components/CountdownBadge';
 import { SecretCard } from '../components/SecretCard';
 import { UserAvatar } from '../components/UserAvatar';
 
@@ -129,7 +129,6 @@ export function FakeArtistView({
   const [activePoints, setActivePoints] = useState<Array<[number, number]>>([]);
   const [brushWidth, setBrushWidth] = useState<number>(10);
   const [submittingStroke, setSubmittingStroke] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [highlightPlayerId, setHighlightPlayerId] = useState<string | null>(null);
   const [replayCount, setReplayCount] = useState<number | null>(null);
   const [fakeGuessInput, setFakeGuessInput] = useState('');
@@ -142,16 +141,6 @@ export function FakeArtistView({
     state.stage === 'drawing' && state.currentDrawerId === selfPlayerId && !submittingStroke;
   const currentDrawer = state.currentDrawerId ? playerMap.get(state.currentDrawerId) : undefined;
   const selfColor = state.playerColors[selfPlayerId]?.hex ?? '#00C2FF';
-
-  // 单笔倒计时每秒刷新
-  useEffect(() => {
-    if (state.stage !== 'drawing' || !state.turnEndsAt) return;
-    setNowMs(Date.now());
-    const timer = setInterval(() => {
-      setNowMs(Date.now());
-    }, 500);
-    return () => clearInterval(timer);
-  }, [state.stage, state.turnEndsAt]);
 
   // 切换回合或阶段时重置本地拖拽草稿
   useEffect(() => {
@@ -177,11 +166,6 @@ export function FakeArtistView({
     }, 550);
     return () => clearTimeout(stepTimer);
   }, [replayCount, state.strokes.length]);
-
-  const remainingSec =
-    state.stage === 'drawing' && state.turnEndsAt
-      ? Math.max(0, Math.ceil((state.turnEndsAt - nowMs) / 1000))
-      : null;
 
   const toNormalizedPoint = (clientX: number, clientY: number): [number, number] | null => {
     const svg = svgRef.current;
@@ -278,21 +262,11 @@ export function FakeArtistView({
                   : '对局结束'}
           </span>
           <span>大类：{state.category}</span>
-          {remainingSec !== null && (
-            <span
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs"
-              style={{
-                background:
-                  remainingSec <= 8
-                    ? 'color-mix(in srgb, var(--accent-danger) 18%, transparent)'
-                    : 'var(--bg-elevated)',
-                color: remainingSec <= 8 ? 'var(--accent-danger)' : 'var(--text-primary)'
-              }}
-            >
-              <Clock className="h-3.5 w-3.5" />
-              <span>{remainingSec}s</span>
-            </span>
-          )}
+          <CountdownBadge
+            endsAt={state.stage === 'drawing' ? state.turnEndsAt : null}
+            warnThresholdSec={8}
+            variant="chip"
+          />
         </div>
 
         <div

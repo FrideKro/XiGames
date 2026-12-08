@@ -35,6 +35,7 @@ export interface AdminOutletContext {
   setRoomScope: (scope: 'mine' | 'all') => void;
   loadingData: boolean;
   dataLoaded: boolean;
+  dataError: string;
   refreshData: (overrideScope?: 'mine' | 'all') => Promise<void>;
   deleteRoom: (roomId: string) => Promise<void>;
   configDrafts: Partial<Record<GameId, Record<string, unknown>>>;
@@ -88,7 +89,10 @@ export function AdminLayout() {
   const [loadingData, setLoadingData] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [dataError, setDataError] = useState('');
   const loadedOnceRef = useRef(false);
+  const refreshAbortRef = useRef<AbortController | null>(null);
+  const refreshSeqRef = useRef(0);
 
   const [configDrafts, setConfigDrafts] = useState<
     Partial<Record<GameId, Record<string, unknown>>>
@@ -97,35 +101,49 @@ export function AdminLayout() {
 
   const refreshData = useCallback(
     async (overrideScope?: 'mine' | 'all', overrideRole?: UserRole | null) => {
+      refreshAbortRef.current?.abort();
+      const controller = new AbortController();
+      refreshAbortRef.current = controller;
+      const seq = ++refreshSeqRef.current;
+
       if (!loadedOnceRef.current) {
         setLoadingData(true);
       }
+      setDataError('');
       const effectiveRole =
         overrideRole !== undefined ? overrideRole : useSiteStore.getState().role;
       const targetScope = effectiveRole === 'admin' ? (overrideScope ?? roomScope) : 'mine';
       try {
         const [gamesRes, roomsRes] = await Promise.all([
           api.getGames(),
-          api.listAdminRooms(targetScope)
+          api.listAdminRooms(targetScope, controller.signal)
         ]);
+        if (controller.signal.aborted || seq !== refreshSeqRef.current) return;
         setGames(gamesRes.games);
         setRooms(roomsRes.rooms);
         loadedOnceRef.current = true;
         setDataLoaded(true);
+      } catch (err) {
+        if (controller.signal.aborted || seq !== refreshSeqRef.current) return;
+        setDataError(err instanceof Error ? err.message : '加载工作台数据失败');
       } finally {
-        setLoadingData(false);
+        if (!controller.signal.aborted && seq === refreshSeqRef.current) {
+          setLoadingData(false);
+        }
       }
     },
     [roomScope]
   );
 
-  const setRoomScope = useCallback(
-    (nextScope: 'mine' | 'all') => {
-      setRoomScopeState(nextScope);
-      void refreshData(nextScope);
-    },
-    [refreshData]
-  );
+  useEffect(() => {
+    return () => {
+      refreshAbortRef.current?.abort();
+    };
+  }, []);
+
+  const setRoomScope = useCallback((nextScope: 'mine' | 'all') => {
+    setRoomScopeState(nextScope);
+  }, []);
 
   useEffect(() => {
     void refreshSession();
@@ -174,22 +192,33 @@ export function AdminLayout() {
 
   const handleLogout = async () => {
     setMoreMenuOpen(false);
-    await api.adminLogout();
-    setAuthState(false, null, null, null);
-    setRooms([]);
-    setRoomScopeState('mine');
-    loadedOnceRef.current = false;
-    setDataLoaded(false);
-    setConfigDrafts({});
-    setTitleDrafts({});
-    if (hideSite) {
-      navigate('/', { replace: true });
+    try {
+      await api.adminLogout();
+    } catch {
+      // ignore logout error and clear local session anyway
+    } finally {
+      setAuthState(false, null, null, null);
+      setRooms([]);
+      setRoomScopeState('mine');
+      loadedOnceRef.current = false;
+      setDataLoaded(false);
+      setDataError('');
+      setConfigDrafts({});
+      setTitleDrafts({});
+      if (hideSite) {
+        navigate('/', { replace: true });
+      }
     }
   };
 
   const deleteRoom = useCallback(async (roomId: string) => {
-    await api.deleteRoom(roomId);
-    setRooms((prev) => prev.filter((r) => r.roomId !== roomId));
+    try {
+      await api.deleteRoom(roomId);
+      setRooms((prev) => prev.filter((r) => r.roomId !== roomId));
+      setDataError('');
+    } catch (err) {
+      setDataError(err instanceof Error ? err.message : '解散房间失败');
+    }
   }, []);
 
   const setConfigDraft = useCallback((gameId: GameId, config: Record<string, unknown>) => {
@@ -223,6 +252,7 @@ export function AdminLayout() {
       setRoomScope,
       loadingData,
       dataLoaded,
+      dataError,
       refreshData,
       deleteRoom,
       configDrafts,
@@ -235,6 +265,7 @@ export function AdminLayout() {
       clearDraft,
       configDrafts,
       currentUser,
+      dataError,
       dataLoaded,
       deleteRoom,
       games,
@@ -381,10 +412,15 @@ export function AdminLayout() {
               <div className="space-y-3 short-landscape:space-y-2.5">
                 <div className="grid grid-cols-1 gap-3 short-landscape:grid-cols-2 short-landscape:gap-3">
                   <div>
-                    <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
+                    <label
+                      htmlFor="admin-login-username"
+                      className="mb-1 block text-sm"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
                       玩家昵称
                     </label>
                     <input
+                      id="admin-login-username"
                       type="text"
                       required
                       autoComplete="username"
@@ -395,10 +431,15 @@ export function AdminLayout() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
+                    <label
+                      htmlFor="admin-login-password"
+                      className="mb-1 block text-sm"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
                       密码
                     </label>
                     <input
+                      id="admin-login-password"
                       type="password"
                       required
                       autoComplete="current-password"

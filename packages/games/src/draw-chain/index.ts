@@ -950,7 +950,11 @@ export const drawChainModule: GameModule<
         if (state.stage !== 'showcase') {
           return { state };
         }
-        const idx = Number(action.payload?.chainIndex);
+        const rawChainIdx = action.payload?.chainIndex;
+        const idx =
+          typeof rawChainIdx === 'number' && Number.isFinite(rawChainIdx)
+            ? rawChainIdx
+            : Number.NaN;
         if (!Number.isInteger(idx) || idx < 0 || idx >= state.chains.length) {
           return { state };
         }
@@ -991,7 +995,9 @@ export const drawChainModule: GameModule<
           return { state, toast: { level: 'warn', message: '回放阶段才可点赞' } };
         }
         const chainId = typeof action.payload?.chainId === 'string' ? action.payload.chainId : '';
-        const stepIndex = Number(action.payload?.stepIndex);
+        const rawStepIdx = action.payload?.stepIndex;
+        const stepIndex =
+          typeof rawStepIdx === 'number' && Number.isFinite(rawStepIdx) ? rawStepIdx : Number.NaN;
         const chainIdx = state.chains.findIndex((c) => c.id === chainId);
         if (chainIdx < 0 || !Number.isInteger(stepIndex)) {
           return { state };

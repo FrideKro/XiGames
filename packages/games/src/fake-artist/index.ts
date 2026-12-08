@@ -619,6 +619,9 @@ export const fakeArtistModule: GameModule<
         if (!guess) {
           return { state, toast: { level: 'error', message: '请输入你猜的绘画主题' } };
         }
+        if (guess.length > 32) {
+          return { state, toast: { level: 'warn', message: '反猜主题长度不能超过 32 个字符' } };
+        }
 
         const correct = normalizeGuess(guess) === normalizeGuess(state.secretWord);
         return {
@@ -664,7 +667,8 @@ export const fakeArtistModule: GameModule<
   },
 
   projectState(state, playerId) {
-    const isFake = playerId === state.fakePlayerId;
+    const isParticipant = state.turnOrder.includes(playerId);
+    const isFake = isParticipant && playerId === state.fakePlayerId;
     const isFinished =
       state.stage === 'finished' && state.winner !== null && state.voteSummary !== null;
 
@@ -677,7 +681,7 @@ export const fakeArtistModule: GameModule<
       category: state.category,
       wordOrigin: state.wordOrigin,
       myRole: isFake ? 'fake' : 'artist',
-      myWord: isFake ? null : state.secretWord,
+      myWord: isParticipant && !isFake ? state.secretWord : null,
       turnOrder: state.turnOrder,
       playerColors: state.playerColors,
       currentRound: state.currentRound,

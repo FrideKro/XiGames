@@ -6,7 +6,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Clock,
   Eye,
   EyeOff,
   HelpCircle,
@@ -33,6 +32,7 @@ import {
 } from '@xigames/games';
 import { ModalSheet } from '../components/ModalSheet';
 import { SecretCard } from '../components/SecretCard';
+import { OnuwDiscussionCountdown, OnuwNightCountdown } from './onuw/OnuwCountdownBar';
 
 interface OneNightWerewolfViewProps {
   state: OneNightWerewolfClientState;
@@ -55,13 +55,6 @@ function teamLabel(team: OnuwTeam): string {
   if (team === 'werewolf') return '狼人阵营';
   if (team === 'tanner') return '独立皮匠';
   return '好人阵营';
-}
-
-function formatClockSeconds(totalSec: number): string {
-  const clamped = Math.max(0, Math.ceil(totalSec));
-  const m = Math.floor(clamped / 60);
-  const s = clamped % 60;
-  return m > 0 ? `${m}:${String(s).padStart(2, '0')}` : `${s} 秒`;
 }
 
 function RoleBadge({ role }: { role: OnuwRole }) {
@@ -91,8 +84,6 @@ export function OneNightWerewolfView({
 }: OneNightWerewolfViewProps) {
   const [guideOpen, setGuideOpen] = useState(false);
   const [peekingInsights, setPeekingInsights] = useState(false);
-  const [nowTick, setNowTick] = useState(() => Date.now());
-  const [clockOffset, setClockOffset] = useState(() => state.serverNow - Date.now());
 
   // 夜晚操作本地选择态
   const [seerMode, setSeerMode] = useState<'player' | 'center'>('player');
@@ -104,19 +95,6 @@ export function OneNightWerewolfView({
 
   // 复盘折叠态
   const [showTimeline, setShowTimeline] = useState(false);
-
-  useEffect(() => {
-    setClockOffset(state.serverNow - Date.now());
-  }, [state.serverNow]);
-
-  useEffect(() => {
-    if (state.stage !== 'night' && state.stage !== 'discussion') return;
-    setNowTick(Date.now());
-    const id = window.setInterval(() => {
-      setNowTick(Date.now());
-    }, 150);
-    return () => window.clearInterval(id);
-  }, [state.stage]);
 
   // 夜晚步骤切换时重置暂存选区
   useEffect(() => {
@@ -148,21 +126,6 @@ export function OneNightWerewolfView({
   }, [state.deckRoles]);
 
   const myInitialMeta = state.myInitialRole ? ONUW_ROLE_META[state.myInitialRole] : null;
-  const currentServerNow = nowTick + clockOffset;
-
-  // 夜晚步骤倒计时计算
-  const nightTotalMs = Math.max(1000, state.config.nightStepSeconds * 1000);
-  const nightRemainingMs =
-    state.stage === 'night' && state.nightProgress.stepEndsAt !== null
-      ? Math.max(0, state.nightProgress.stepEndsAt - currentServerNow)
-      : 0;
-  const nightProgressPct = Math.max(0, Math.min(100, (nightRemainingMs / nightTotalMs) * 100));
-
-  // 白天讨论倒计时计算
-  const discussionRemainingMs =
-    state.stage === 'discussion' && state.discussionEndsAt !== null
-      ? Math.max(0, state.discussionEndsAt - currentServerNow)
-      : 0;
 
   const handleInsightPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -926,41 +889,17 @@ export function OneNightWerewolfView({
             {state.stage === 'night' && (
               <div className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4">
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-base">
-                      <Moon className="h-4 w-4" style={{ color: 'var(--accent-gold)' }} />
-                      <span>
-                        夜晚第 {state.nightProgress.currentStepIndex + 1}/
-                        {state.nightProgress.steps.length} 步：
-                        {state.nightProgress.currentStepRole
-                          ? ONUW_ROLE_META[state.nightProgress.currentStepRole].name
-                          : '唤醒'}
-                      </span>
-                    </div>
-                    <span
-                      className="inline-flex items-center gap-1 font-mono text-sm"
-                      style={{ color: 'var(--accent-gold)' }}
-                    >
-                      <Clock className="h-3.5 w-3.5" />
-                      {formatClockSeconds(nightRemainingMs / 1000)}
-                    </span>
-                  </div>
-
-                  {/* 倒计时进度条 */}
-                  <div
-                    className="h-2 w-full overflow-hidden rounded-full"
-                    style={{ background: 'var(--bg-input)' }}
-                  >
-                    <div
-                      className="h-full rounded-full transition-[width] duration-150 ease-linear"
-                      style={{
-                        width: `${nightProgressPct}%`,
-                        background: state.nightProgress.isMyTurn
-                          ? 'var(--accent-gold)'
-                          : 'var(--accent-primary)'
-                      }}
-                    />
-                  </div>
+                  <OnuwNightCountdown
+                    serverNow={state.serverNow}
+                    stepEndsAt={state.nightProgress.stepEndsAt}
+                    totalSeconds={state.config.nightStepSeconds}
+                    roleLabel={`第 ${state.nightProgress.currentStepIndex + 1}/${state.nightProgress.steps.length} 步：${
+                      state.nightProgress.currentStepRole
+                        ? ONUW_ROLE_META[state.nightProgress.currentStepRole].name
+                        : '唤醒'
+                    }`}
+                    isMyTurn={state.nightProgress.isMyTurn}
+                  />
 
                   {/* 夜晚唤醒顺序胶囊 */}
                   <div className="flex flex-wrap gap-1.5 pt-1">
@@ -1006,13 +945,10 @@ export function OneNightWerewolfView({
                     <Sun className="h-4 w-4" style={{ color: 'var(--accent-gold)' }} />
                     <span>天亮了 · 自由讨论推理</span>
                   </div>
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full border px-3 py-1 font-mono text-xs"
-                    style={{ borderColor: 'var(--border-glow)', color: 'var(--accent-gold)' }}
-                  >
-                    <Clock className="h-3.5 w-3.5" />
-                    <span>剩余 {formatClockSeconds(discussionRemainingMs / 1000)}</span>
-                  </span>
+                  <OnuwDiscussionCountdown
+                    serverNow={state.serverNow}
+                    discussionEndsAt={state.discussionEndsAt}
+                  />
                 </div>
 
                 {/* 桌面 3 张中央底牌区 */}

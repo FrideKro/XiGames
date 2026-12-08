@@ -474,9 +474,8 @@ export class GameRecordRepo {
     const recordMetaMap = new Map(
       recordRows.map((r) => [r.id, { gameId: r.game_id, gameName: r.game_name }])
     );
-    const ids = recordRows.map((r) => r.id);
-    const placeholders = ids.map(() => '?').join(',');
 
+    const playerJoinWhere = whereClause ? `${whereClause} AND` : 'WHERE';
     const playerRows = db
       .prepare(
         `
@@ -491,14 +490,14 @@ export class GameRecordRepo {
           u.avatar AS user_avatar,
           u.avatar_version AS user_avatar_version
         FROM game_record_players grp
+        INNER JOIN game_records r ON r.id = grp.record_id
         LEFT JOIN users u ON u.id = grp.user_id
-        WHERE grp.record_id IN (${placeholders})
-          AND grp.is_guest = 0
+        ${playerJoinWhere} grp.is_guest = 0
           AND grp.user_id IS NOT NULL
         ORDER BY grp.id ASC
         `
       )
-      .all(...ids) as Array<{
+      .all(...params) as Array<{
       record_id: string;
       user_id: string;
       nickname: string;

@@ -267,14 +267,25 @@ const FALLBACK_BUILTIN_CARDS: readonly Omit<TabooCard, 'id' | 'origin'>[] = [
   { content: '托腮或撑下巴', kind: 'action', scene: 'dinner', hint: '聊发呆或让对方认真听你讲' }
 ];
 
-function buildFallbackDeck(needed: number, cardMode: TabooHeadConfig['cardMode']): TabooCard[] {
+function buildFallbackDeck(
+  needed: number,
+  cardMode: TabooHeadConfig['cardMode'],
+  excludeContents: ReadonlySet<string> = new Set()
+): TabooCard[] {
   const pool = FALLBACK_BUILTIN_CARDS.filter((item) =>
     cardMode === 'mixed' ? true : item.kind === cardMode
   );
   const effectivePool = pool.length > 0 ? pool : FALLBACK_BUILTIN_CARDS;
+  const freshPool = effectivePool.filter((item) => !excludeContents.has(item.content));
+  const candidatePool = [...(freshPool.length > 0 ? freshPool : effectivePool)];
+  // Fisher-Yates 洗牌避免每次都按固定顺序发牌
+  for (let i = candidatePool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidatePool[i], candidatePool[j]] = [candidatePool[j]!, candidatePool[i]!];
+  }
   const result: TabooCard[] = [];
   for (let i = 0; i < needed; i += 1) {
-    const base = effectivePool[i % effectivePool.length]!;
+    const base = candidatePool[i % candidatePool.length]!;
     result.push({
       id: `fallback-${i + 1}`,
       content: base.content,
@@ -398,8 +409,13 @@ function resolveTriggerHit(
       nextCard = nextDeck[0]!;
       nextDeck = nextDeck.slice(1);
     } else {
+      const usedContents = new Set<string>();
+      for (const s of Object.values(state.players)) {
+        if (s.currentCard) usedContents.add(s.currentCard.content);
+        for (const t of s.triggeredCards) usedContents.add(t.card.content);
+      }
       nextCard = {
-        ...buildFallbackDeck(1, state.config.cardMode)[0]!,
+        ...buildFallbackDeck(1, state.config.cardMode, usedContents)[0]!,
         id: `extra-${now}-${targetPlayerId}`
       };
     }
@@ -888,8 +904,13 @@ export const tabooHeadModule: GameModule<
         nextCard = nextDeck[0]!;
         nextDeck = nextDeck.slice(1);
       } else {
+        const usedContents = new Set<string>();
+        for (const s of Object.values(state.players)) {
+          if (s.currentCard) usedContents.add(s.currentCard.content);
+          for (const t of s.triggeredCards) usedContents.add(t.card.content);
+        }
         nextCard = {
-          ...buildFallbackDeck(1, state.config.cardMode)[0]!,
+          ...buildFallbackDeck(1, state.config.cardMode, usedContents)[0]!,
           id: `replace-${context.now}-${targetPlayerId}`
         };
       }
@@ -942,12 +963,13 @@ export const tabooHeadModule: GameModule<
 
   projectState(state, playerId) {
     const isFinished = state.stage === 'finished';
+    const isParticipant = state.playerOrder.includes(playerId);
     const projectedPlayers: Record<string, TabooPlayerPublicSlot> = {};
 
     for (const id of state.playerOrder) {
       const slot = state.players[id];
       if (!slot) continue;
-      const canSeeCurrentCard = isFinished || id !== playerId;
+      const canSeeCurrentCard = isFinished || (isParticipant && id !== playerId);
       projectedPlayers[id] = {
         playerId: slot.playerId,
         livesLeft: slot.livesLeft,

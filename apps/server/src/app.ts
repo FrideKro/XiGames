@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { BlockList, isIP } from 'node:net';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +18,6 @@ import fastifyStatic from '@fastify/static';
 import { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
 import type {
-  AckResult,
   ClientToServerEvents,
   GameId,
   RoomEntryPolicy,
@@ -34,9 +32,7 @@ import {
   type CodenamesConfig,
   type CodenamesServerState,
   type DrawChainConfig,
-  type DrawChainServerState,
   type FakeArtistConfig,
-  type FakeArtistServerState,
   type OneNightWerewolfServerState,
   type TabooHeadConfig,
   type TruthOrDareChoice,
@@ -47,7 +43,7 @@ import {
 } from '@xigames/games';
 import { AiService, AiServiceError, type WordBankKey } from './ai/aiService.js';
 import { ADMIN_COOKIE_NAME, AdminAuthService, type SessionVerifyResult } from './auth/adminAuth.js';
-import { loadServerEnv, type ServerEnv, type TrustProxyConfig } from './config/env.js';
+import { loadServerEnv, type ServerEnv } from './config/env.js';
 import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { CodenamesWordRepo } from './db/codenamesWordRepo.js';
 import { FakeArtistWordRepo } from './db/fakeArtistWordRepo.js';
@@ -67,378 +63,64 @@ import { TruthOrDareRepo } from './db/truthOrDareRepo.js';
 import { TurtleSoupRepo } from './db/turtleSoupRepo.js';
 import { toPublicUser, UserRepo } from './db/userRepo.js';
 import { WordPairRepo } from './db/wordPairRepo.js';
-import { addToBoundedSet, RoomManager, type RoomRecord } from './rooms/RoomManager.js';
+import {
+  addToBoundedSet,
+  isInternalOnlyAction,
+  RoomManager,
+  type RoomRecord
+} from './rooms/RoomManager.js';
+import { RoomTimerScheduler } from './rooms/RoomTimerScheduler.js';
+import {
+  appendVaryHeader,
+  buildStealthIndexHtml,
+  createTrustedProxyMatcher,
+  HOST_HEADER_RE,
+  INVITE_RATE_WINDOW_MS,
+  isAllowedOrigin,
+  isCompressibleContentType,
+  MAX_INVITE_CHECKS_PER_WINDOW,
+  MAX_INVITE_RATE_ENTRIES,
+  MAX_SHARE_FAILURES,
+  MAX_SHARE_RATE_ENTRIES,
+  MAX_SHARE_REQ_PER_WINDOW,
+  MAX_SOCKET_EVENTS_PER_WINDOW,
+  MAX_SOCKETS_PER_IP,
+  MIN_COMPRESS_BYTES,
+  resolveSocketClientIp,
+  runSafeSocketHandler,
+  SHARE_FAIL_LOCK_MS,
+  SHARE_FAIL_WINDOW_MS,
+  SHARE_RATE_WINDOW_MS,
+  SOCKET_EVENT_WINDOW_MS,
+  toFastifyTrustProxy,
+  type SafeAck
+} from './http/security.js';
+import {
+  adminUpdateUserBodySchema,
+  createRoomBodySchema,
+  createShareBodySchema,
+  createUserBodySchema,
+  expandWordBankBodySchema,
+  gameActionSocketSchema,
+  joinRoomSocketSchema,
+  kickSocketSchema,
+  loginBodySchema,
+  switchGameSocketSchema,
+  toggleLockSocketSchema,
+  toggleReadySocketSchema,
+  updateConfigSocketSchema,
+  updateEntryPolicySocketSchema,
+  updatePasswordSocketSchema,
+  updateProfileSocketSchema,
+  updateSelfProfileBodySchema,
+  updateSiteSettingsBodySchema,
+  verifyInviteBodySchema
+} from './http/schemas.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIST_DIR = path.resolve(__dirname, '../../web/dist');
 const brotliCompressAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
-
-const MAX_SOCKETS_PER_IP = 60;
-const SOCKET_EVENT_WINDOW_MS = 5000;
-const MAX_SOCKET_EVENTS_PER_WINDOW = 40;
-const INVITE_RATE_WINDOW_MS = 60_000;
-const MAX_INVITE_CHECKS_PER_WINDOW = 120;
-const MAX_INVITE_RATE_ENTRIES = 10_000;
-const SHARE_RATE_WINDOW_MS = 60_000;
-const MAX_SHARE_REQ_PER_WINDOW = 60;
-const SHARE_FAIL_WINDOW_MS = 15 * 60_000;
-const MAX_SHARE_FAILURES = 20;
-const SHARE_FAIL_LOCK_MS = 15 * 60_000;
-const MAX_SHARE_RATE_ENTRIES = 5000;
-const MIN_COMPRESS_BYTES = 1024;
-const HOST_HEADER_RE = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
-
-function isAllowedOrigin(origin: string | undefined, env: ServerEnv): boolean {
-  if (!origin) return true;
-  if (env.nodeEnv !== 'production') return true;
-  if (!env.publicOrigin) return false;
-  return origin === env.publicOrigin;
-}
-
-function normalizeIp(ip: string): string {
-  return ip.startsWith('::ffff:') ? ip.slice(7) : ip;
-}
-
-function toFastifyTrustProxy(
-  tp: TrustProxyConfig
-): boolean | string | string[] | ((address: string, hop: number) => boolean) {
-  if (typeof tp === 'number') {
-    return (_address: string, hop: number) => hop < tp;
-  }
-  return tp;
-}
-
-function createTrustedProxyMatcher(trustProxy: TrustProxyConfig): (ip: string) => boolean {
-  if (typeof trustProxy === 'boolean' || typeof trustProxy === 'number') {
-    return () => false;
-  }
-  const blockList = new BlockList();
-  const entries = Array.isArray(trustProxy) ? trustProxy : [trustProxy];
-  for (const rawEntry of entries) {
-    const entry = rawEntry.trim();
-    if (!entry) continue;
-    const lower = entry.toLowerCase();
-    if (lower === 'loopback') {
-      blockList.addSubnet('127.0.0.0', 8, 'ipv4');
-      blockList.addSubnet('::1', 128, 'ipv6');
-      continue;
-    }
-    if (lower === 'linklocal') {
-      blockList.addSubnet('169.254.0.0', 16, 'ipv4');
-      blockList.addSubnet('fe80::', 10, 'ipv6');
-      continue;
-    }
-    if (lower === 'uniquelocal') {
-      blockList.addSubnet('10.0.0.0', 8, 'ipv4');
-      blockList.addSubnet('172.16.0.0', 12, 'ipv4');
-      blockList.addSubnet('192.168.0.0', 16, 'ipv4');
-      blockList.addSubnet('fc00::', 7, 'ipv6');
-      continue;
-    }
-    const slashIdx = entry.indexOf('/');
-    if (slashIdx > 0) {
-      const addr = normalizeIp(entry.slice(0, slashIdx).trim());
-      const prefix = Number(entry.slice(slashIdx + 1).trim());
-      const fam = isIP(addr);
-      if ((fam === 4 || fam === 6) && Number.isInteger(prefix)) {
-        try {
-          blockList.addSubnet(addr, prefix, fam === 4 ? 'ipv4' : 'ipv6');
-        } catch {
-          // ignore invalid CIDR prefix
-        }
-      }
-      continue;
-    }
-    const normalized = normalizeIp(entry);
-    const fam = isIP(normalized);
-    if (fam === 4 || fam === 6) {
-      try {
-        blockList.addAddress(normalized, fam === 4 ? 'ipv4' : 'ipv6');
-      } catch {
-        // ignore invalid IP
-      }
-    }
-  }
-  return (ip: string) => {
-    const normalized = normalizeIp(ip);
-    const fam = isIP(normalized);
-    if (fam === 0) return false;
-    return blockList.check(normalized, fam === 4 ? 'ipv4' : 'ipv6');
-  };
-}
-
-function resolveSocketClientIp(
-  remoteAddress: string | undefined,
-  forwardedForHeader: string | string[] | undefined,
-  trustProxy: TrustProxyConfig,
-  isTrustedProxy: (ip: string) => boolean
-): string {
-  const remoteIp = normalizeIp(remoteAddress || 'unknown');
-  if (trustProxy === false || trustProxy === 0 || !forwardedForHeader) {
-    return remoteIp;
-  }
-
-  const rawHeader = Array.isArray(forwardedForHeader)
-    ? forwardedForHeader.join(',')
-    : forwardedForHeader;
-  const chain = rawHeader
-    .split(',')
-    .map((part) => normalizeIp(part.trim()))
-    .filter(Boolean);
-  if (chain.length === 0) {
-    return remoteIp;
-  }
-
-  if (trustProxy === true) {
-    return chain[0] ?? remoteIp;
-  }
-  if (typeof trustProxy === 'number') {
-    const idx = Math.max(0, chain.length - trustProxy);
-    return chain[idx] ?? remoteIp;
-  }
-
-  if (!isTrustedProxy(remoteIp)) {
-    return remoteIp;
-  }
-  for (let i = chain.length - 1; i >= 0; i -= 1) {
-    const candidate = chain[i]!;
-    if (!isTrustedProxy(candidate)) {
-      return candidate;
-    }
-  }
-  return chain[0] ?? remoteIp;
-}
-
-function isCompressibleContentType(contentType: string): boolean {
-  return (
-    contentType.startsWith('text/') ||
-    contentType.startsWith('application/javascript') ||
-    contentType.startsWith('application/json') ||
-    contentType.startsWith('image/svg+xml') ||
-    contentType.startsWith('application/manifest+json')
-  );
-}
-
-function appendVaryHeader(
-  reply: { getHeader: (name: string) => unknown; header: (name: string, val: string) => unknown },
-  value: string
-): void {
-  const existing = reply.getHeader('vary');
-  if (!existing) {
-    reply.header('Vary', value);
-    return;
-  }
-  const str = Array.isArray(existing) ? existing.join(', ') : String(existing);
-  const parts = str.split(',').map((s) => s.trim().toLowerCase());
-  if (!parts.includes(value.toLowerCase())) {
-    reply.header('Vary', `${str}, ${value}`);
-  }
-}
-
-type SafeAck<T = unknown> = (res: AckResult<T>) => void;
-
-function toSafeAck<T = unknown>(ack: unknown): SafeAck<T> {
-  let called = false;
-  return (res) => {
-    if (called || typeof ack !== 'function') return;
-    called = true;
-    try {
-      (ack as SafeAck<T>)(res);
-    } catch {
-      // ignore ack invocation errors on closed sockets
-    }
-  };
-}
-
-function runSafeSocketHandler<T = unknown>(
-  rawAck: unknown,
-  handler: (ack: SafeAck<T>) => void | Promise<void>
-): void {
-  const ack = toSafeAck<T>(rawAck);
-  try {
-    const maybePromise = handler(ack);
-    if (maybePromise && typeof (maybePromise as Promise<void>).catch === 'function') {
-      void (maybePromise as Promise<void>).catch((err) => {
-        console.error('[XiGames Socket] 异步事件处理异常:', err);
-        ack({ ok: false, error: '请求处理失败，请重试', code: 'INTERNAL_ERROR' });
-      });
-    }
-  } catch (err) {
-    console.error('[XiGames Socket] 同步事件处理异常:', err);
-    ack({ ok: false, error: '请求处理失败，请重试', code: 'INTERNAL_ERROR' });
-  }
-}
-
-const loginBodySchema = z.object({
-  username: z.string().trim().min(1, '请输入玩家昵称').max(64, '玩家昵称长度超出限制'),
-  password: z.string().min(1, '请输入密码').max(256, '密码长度超出限制')
-});
-
-const createRoomBodySchema = z.object({
-  title: z.string().trim().max(32).optional(),
-  gameId: z.string().refine(isValidGameId, '不支持的游戏类型'),
-  config: z.record(z.unknown()).optional(),
-  entryPolicy: z.enum(['guest', 'registered']).optional(),
-  password: z.string().trim().max(20).nullable().optional()
-});
-
-const updateSiteSettingsBodySchema = z.object({
-  hideSite: z.boolean()
-});
-
-const updateSelfProfileBodySchema = z.object({
-  displayName: z.string().trim().min(1, '昵称不能为空').max(20).optional(),
-  avatar: z.string().trim().min(1).max(8).optional(),
-  avatarData: z
-    .string()
-    .max(48 * 1024, '头像图片体积过大')
-    .nullable()
-    .optional(),
-  currentPassword: z.string().max(256).optional(),
-  newPassword: z.string().min(6, '新密码至少 6 位').max(128).optional()
-});
-
-const createUserBodySchema = z.object({
-  username: z.string().trim().min(1, '请输入玩家昵称').max(20, '玩家昵称最多 20 个字符'),
-  password: z.string().min(6, '密码至少 6 位').max(128),
-  displayName: z.string().trim().max(20).optional(),
-  avatar: z.string().trim().max(8).optional(),
-  avatarData: z
-    .string()
-    .max(48 * 1024, '头像图片体积过大')
-    .nullable()
-    .optional(),
-  role: z.enum(['admin', 'user']).optional()
-});
-
-const adminUpdateUserBodySchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(1, '玩家昵称不能为空')
-    .max(20, '玩家昵称最多 20 个字符')
-    .optional(),
-  displayName: z
-    .string()
-    .trim()
-    .min(1, '玩家昵称不能为空')
-    .max(20, '玩家昵称最多 20 个字符')
-    .optional(),
-  avatar: z.string().trim().min(1).max(8).optional(),
-  avatarData: z
-    .string()
-    .max(48 * 1024, '头像图片体积过大')
-    .nullable()
-    .optional(),
-  role: z.enum(['admin', 'user']).optional(),
-  status: z.enum(['active', 'disabled']).optional(),
-  password: z.string().min(6, '密码至少 6 位').max(128).optional()
-});
-
-const createShareBodySchema = z.object({
-  title: z.string().trim().max(48).optional(),
-  period: z.enum(['today', 'month', 'all']).default('all'),
-  scope: z.enum(['mine', 'all']).default('mine'),
-  recordId: z.string().trim().min(1).max(64).nullable().optional(),
-  includeLeaderboard: z.boolean().default(true),
-  includeRecords: z.boolean().default(true),
-  includeAchievements: z.boolean().default(true),
-  expiryMode: z.enum(['today', '7d', '30d', 'forever']).default('7d')
-});
-
-function buildStealthIndexHtml(rawHtml: string): string {
-  let html = rawHtml
-    .replace(
-      /<link\b[^>]*\brel=["'](?:icon|shortcut icon|apple-touch-icon|manifest)["'][^>]*>\s*/gi,
-      ''
-    )
-    .replace(
-      /<meta\b[^>]*\bname=["'](?:apple-mobile-web-app-title|apple-mobile-web-app-capable|mobile-web-app-capable|apple-mobile-web-app-status-bar-style)["'][^>]*>\s*/gi,
-      ''
-    )
-    .replace(/<title>[\s\S]*?<\/title>/i, '<title></title>');
-
-  if (!/<meta\b[^>]*\bname=["']robots["'][^>]*>/i.test(html)) {
-    html = html.replace(
-      /<\/head>/i,
-      '    <meta name="robots" content="noindex, nofollow" />\n  </head>'
-    );
-  }
-  return html;
-}
-
-const joinRoomSocketSchema = z.object({
-  inviteCode: z.string().max(64).optional(),
-  roomId: z.string().max(64).optional(),
-  name: z.string().max(64).optional(),
-  avatar: z.string().max(32).optional(),
-  roomPassword: z.string().max(32).optional(),
-  reconnectToken: z.string().max(128).optional()
-});
-
-const verifyInviteBodySchema = z.object({
-  name: z.string().max(64).optional(),
-  roomPassword: z.string().max(32).optional()
-});
-
-const updateProfileSocketSchema = z.object({
-  name: z.string().max(64),
-  avatar: z.string().max(32).optional().default('')
-});
-
-const toggleReadySocketSchema = z.object({
-  ready: z.boolean()
-});
-
-const updateConfigSocketSchema = z.object({
-  config: z.record(z.unknown())
-});
-
-const switchGameSocketSchema = z.object({
-  gameId: z.string().refine(isValidGameId, '未知游戏类型'),
-  config: z.record(z.unknown()).optional()
-});
-
-const toggleLockSocketSchema = z.object({
-  locked: z.boolean()
-});
-
-const updateEntryPolicySocketSchema = z.object({
-  entryPolicy: z.enum(['guest', 'registered'])
-});
-
-const updatePasswordSocketSchema = z.object({
-  password: z.string().trim().max(20).nullable()
-});
-
-const kickSocketSchema = z.object({
-  targetPlayerId: z.string().min(1).max(64)
-});
-
-const gameActionSocketSchema = z.object({
-  type: z.string().min(1).max(64),
-  payload: z.unknown().optional()
-});
-
-const expandWordBankBodySchema = z.object({
-  bank: z.enum([
-    'wordPairs',
-    'turtleSoups',
-    'bluffQuestions',
-    'truthOrDarePrompts',
-    'tabooCards',
-    'codenamesWords',
-    'fakeArtistWords'
-  ]),
-  count: z.number().int().min(1).max(35),
-  theme: z.string().trim().max(80).optional(),
-  questionType: z.enum(['mixed', 'rare-word', 'trivia']).optional(),
-  choice: z.enum(['mixed', 'truth', 'dare']).optional(),
-  relation: z.enum(['all', 'friends', 'besties', 'couple', 'drinking']).optional(),
-  intensity: z.enum(['mixed', 'mild', 'spicy']).optional(),
-  cardMode: z.enum(['mixed', 'word', 'action']).optional()
-});
 
 export interface AppInstance {
   env: ServerEnv;
@@ -516,7 +198,7 @@ export async function createApp(options?: {
   const launchingRooms = new Set<string>();
   const aiBusyRooms = new Set<string>();
   const expandingWordBanks = new Set<WordBankKey>();
-  const roomTimers = new Map<string, NodeJS.Timeout>();
+  let timerScheduler: RoomTimerScheduler | null = null;
   const socketConnectionsByIp = new Map<string, number>();
   const inviteAttempts = new Map<string, number[]>();
 
@@ -540,20 +222,8 @@ export async function createApp(options?: {
     },
     allowRequest(req, callback) {
       const origin = req.headers.origin;
-      if (!origin || env.nodeEnv !== 'production') {
-        callback(null, true);
-        return;
-      }
-      if (env.publicOrigin) {
-        callback(null, origin === env.publicOrigin);
-        return;
-      }
       const host = req.headers.host;
-      if (!host) {
-        callback(null, false);
-        return;
-      }
-      callback(null, origin === `https://${host}` || origin === `http://${host}`);
+      callback(null, isAllowedOrigin(origin, env, host));
     }
   });
 
@@ -612,11 +282,7 @@ export async function createApp(options?: {
   }
 
   function clearRoomTimer(roomId: string): void {
-    const existing = roomTimers.get(roomId);
-    if (existing) {
-      clearTimeout(existing);
-      roomTimers.delete(roomId);
-    }
+    timerScheduler?.clearRoomTimer(roomId);
   }
 
   const roomManager = new RoomManager({
@@ -829,19 +495,49 @@ export async function createApp(options?: {
     return payload;
   });
 
+  function emitSnapshotToPlayer(room: RoomRecord, playerId: string): void {
+    const player = room.players.find((p) => p.id === playerId);
+    if (!player?.socketId) return;
+    const targetSocket = io.sockets.sockets.get(player.socketId);
+    if (!targetSocket) return;
+    const session = socketSessionCheckers.get(player.socketId)?.();
+    const isAdminSessionValid = Boolean(
+      session?.valid && session.userId && session.userId === room.ownerUserId
+    );
+    targetSocket.emit(
+      'room:snapshot',
+      roomManager.buildSnapshotForPlayer(room, player.id, { isAdminSessionValid })
+    );
+  }
+
   function broadcastRoomSnapshots(room: RoomRecord): void {
     for (const player of room.players) {
-      if (!player.socketId) continue;
-      const targetSocket = io.sockets.sockets.get(player.socketId);
-      if (!targetSocket) continue;
-      const session = socketSessionCheckers.get(player.socketId)?.();
-      const isAdminSessionValid = Boolean(
-        session?.valid && session.userId && session.userId === room.ownerUserId
-      );
-      targetSocket.emit(
-        'room:snapshot',
-        roomManager.buildSnapshotForPlayer(room, player.id, { isAdminSessionValid })
-      );
+      emitSnapshotToPlayer(room, player.id);
+    }
+  }
+
+  function kickSocketsForUser(targetUserId: string, reason: string): void {
+    for (const summary of roomManager.listAdminRooms()) {
+      const room = roomManager.getRoom(summary.roomId);
+      if (!room) continue;
+      const targets = room.players.filter((p) => p.userId === targetUserId && p.socketId);
+      if (targets.length === 0) continue;
+      let changed = false;
+      for (const p of targets) {
+        const sid = p.socketId!;
+        const sock = io.sockets.sockets.get(sid);
+        if (sock) {
+          sock.emit('room:kicked', { reason });
+          sock.leave(room.roomId);
+          sock.disconnect(true);
+        }
+        p.socketId = null;
+        p.online = false;
+        changed = true;
+      }
+      if (changed) {
+        broadcastRoomSnapshots(room);
+      }
     }
   }
 
@@ -853,244 +549,15 @@ export async function createApp(options?: {
     io.to(room.roomId).emit('room:toast', toast);
   }
 
+  timerScheduler = new RoomTimerScheduler({
+    roomManager,
+    broadcastRoomSnapshots,
+    broadcastToast,
+    persistRoomMatchRecord
+  });
+
   function syncRoomTimer(room: RoomRecord): void {
-    clearRoomTimer(room.roomId);
-    if (room.phase !== 'playing' || !room.gameState) {
-      return;
-    }
-
-    const expectedEpoch = room.sessionEpoch;
-    const roomId = room.roomId;
-
-    if (room.gameId === 'codenames') {
-      const cn = room.gameState as CodenamesServerState;
-      if ((cn.stage === 'clue' || cn.stage === 'guess') && typeof cn.turnEndsAt === 'number') {
-        const expectedTurnNumber = cn.turnNumber;
-        const expectedStage = cn.stage;
-        const delayMs = Math.max(20, cn.turnEndsAt - Date.now());
-        const timer = setTimeout(() => {
-          if (roomTimers.get(roomId) !== timer) return;
-          roomTimers.delete(roomId);
-
-          const latestRoom = roomManager.getRoom(roomId);
-          if (
-            !latestRoom ||
-            latestRoom.phase !== 'playing' ||
-            latestRoom.gameId !== 'codenames' ||
-            latestRoom.sessionEpoch !== expectedEpoch
-          ) {
-            return;
-          }
-          const latestState = latestRoom.gameState as CodenamesServerState | null;
-          if (
-            !latestState ||
-            latestState.stage !== expectedStage ||
-            latestState.turnNumber !== expectedTurnNumber
-          ) {
-            return;
-          }
-
-          const actorId = latestRoom.players[0]?.id ?? '';
-          const applied = roomManager.applyInternalGameAction(
-            roomId,
-            actorId,
-            {
-              type: 'timeout-turn',
-              payload: { expectedTurnNumber, expectedStage }
-            },
-            { expectedEpoch }
-          );
-          if (applied.ok) {
-            broadcastRoomSnapshots(applied.room);
-            broadcastToast(applied.room, applied.toast);
-            syncRoomTimer(applied.room);
-          }
-        }, delayMs);
-        timer.unref();
-        roomTimers.set(roomId, timer);
-      }
-      return;
-    }
-
-    if (room.gameId === 'draw-chain') {
-      const dc = room.gameState as DrawChainServerState;
-      if ((dc.stage === 'prompt' || dc.stage === 'playing') && typeof dc.stepEndsAt === 'number') {
-        const expectedStep = dc.currentStep;
-        const delayMs = Math.max(20, dc.stepEndsAt - Date.now());
-        const timer = setTimeout(() => {
-          if (roomTimers.get(roomId) !== timer) return;
-          roomTimers.delete(roomId);
-
-          const latestRoom = roomManager.getRoom(roomId);
-          if (
-            !latestRoom ||
-            latestRoom.phase !== 'playing' ||
-            latestRoom.gameId !== 'draw-chain' ||
-            latestRoom.sessionEpoch !== expectedEpoch
-          ) {
-            return;
-          }
-          const latestState = latestRoom.gameState as DrawChainServerState | null;
-          if (
-            !latestState ||
-            (latestState.stage !== 'prompt' && latestState.stage !== 'playing') ||
-            latestState.currentStep !== expectedStep
-          ) {
-            return;
-          }
-
-          const actorId = latestRoom.players[0]?.id ?? '';
-          const applied = roomManager.applyInternalGameAction(
-            roomId,
-            actorId,
-            { type: 'timeout-step' },
-            { expectedEpoch }
-          );
-          if (applied.ok) {
-            broadcastRoomSnapshots(applied.room);
-            broadcastToast(applied.room, applied.toast);
-            syncRoomTimer(applied.room);
-          }
-        }, delayMs);
-        timer.unref();
-        roomTimers.set(roomId, timer);
-      }
-      return;
-    }
-
-    if (room.gameId === 'fake-artist') {
-      const fa = room.gameState as FakeArtistServerState;
-      if (fa.stage === 'drawing' && typeof fa.turnEndsAt === 'number') {
-        const expectedRound = fa.currentRound;
-        const expectedTurnIndex = fa.currentTurnIndex;
-        const delayMs = Math.max(20, fa.turnEndsAt - Date.now());
-        const timer = setTimeout(() => {
-          if (roomTimers.get(roomId) !== timer) return;
-          roomTimers.delete(roomId);
-
-          const latestRoom = roomManager.getRoom(roomId);
-          if (
-            !latestRoom ||
-            latestRoom.phase !== 'playing' ||
-            latestRoom.gameId !== 'fake-artist' ||
-            latestRoom.sessionEpoch !== expectedEpoch
-          ) {
-            return;
-          }
-          const latestState = latestRoom.gameState as FakeArtistServerState | null;
-          if (
-            !latestState ||
-            latestState.stage !== 'drawing' ||
-            latestState.currentRound !== expectedRound ||
-            latestState.currentTurnIndex !== expectedTurnIndex
-          ) {
-            return;
-          }
-
-          const actorId = latestRoom.players[0]?.id ?? '';
-          const applied = roomManager.applyInternalGameAction(
-            roomId,
-            actorId,
-            { type: 'timeout-turn' },
-            { expectedEpoch }
-          );
-          if (applied.ok) {
-            broadcastRoomSnapshots(applied.room);
-            broadcastToast(applied.room, applied.toast);
-            syncRoomTimer(applied.room);
-          }
-        }, delayMs);
-        timer.unref();
-        roomTimers.set(roomId, timer);
-      }
-      return;
-    }
-
-    if (room.gameId !== 'one-night-werewolf') {
-      return;
-    }
-
-    const onuw = room.gameState as OneNightWerewolfServerState;
-
-    if (onuw.stage === 'night' && typeof onuw.stepEndsAt === 'number') {
-      const expectedStepIndex = onuw.nightStepIndex;
-      const delayMs = Math.max(20, onuw.stepEndsAt - Date.now());
-      const timer = setTimeout(() => {
-        if (roomTimers.get(roomId) !== timer) return;
-        roomTimers.delete(roomId);
-
-        const latestRoom = roomManager.getRoom(roomId);
-        if (
-          !latestRoom ||
-          latestRoom.phase !== 'playing' ||
-          latestRoom.gameId !== 'one-night-werewolf' ||
-          latestRoom.sessionEpoch !== expectedEpoch
-        ) {
-          return;
-        }
-        const latestState = latestRoom.gameState as OneNightWerewolfServerState | null;
-        if (
-          !latestState ||
-          latestState.stage !== 'night' ||
-          latestState.nightStepIndex !== expectedStepIndex
-        ) {
-          return;
-        }
-
-        const actorId = latestRoom.players[0]?.id ?? '';
-        const applied = roomManager.applyInternalGameAction(
-          roomId,
-          actorId,
-          { type: 'advance-night-step', payload: { expectedStepIndex } },
-          { expectedEpoch }
-        );
-        if (applied.ok) {
-          broadcastRoomSnapshots(applied.room);
-          broadcastToast(applied.room, applied.toast);
-          syncRoomTimer(applied.room);
-        }
-      }, delayMs);
-      timer.unref();
-      roomTimers.set(roomId, timer);
-      return;
-    }
-
-    if (onuw.stage === 'discussion' && typeof onuw.discussionEndsAt === 'number') {
-      const delayMs = Math.max(20, onuw.discussionEndsAt - Date.now());
-      const timer = setTimeout(() => {
-        if (roomTimers.get(roomId) !== timer) return;
-        roomTimers.delete(roomId);
-
-        const latestRoom = roomManager.getRoom(roomId);
-        if (
-          !latestRoom ||
-          latestRoom.phase !== 'playing' ||
-          latestRoom.gameId !== 'one-night-werewolf' ||
-          latestRoom.sessionEpoch !== expectedEpoch
-        ) {
-          return;
-        }
-        const latestState = latestRoom.gameState as OneNightWerewolfServerState | null;
-        if (!latestState || latestState.stage !== 'discussion') {
-          return;
-        }
-
-        const actorId = latestRoom.players[0]?.id ?? '';
-        const applied = roomManager.applyInternalGameAction(
-          roomId,
-          actorId,
-          { type: 'start-voting', payload: { auto: true } },
-          { expectedEpoch }
-        );
-        if (applied.ok) {
-          broadcastRoomSnapshots(applied.room);
-          broadcastToast(applied.room, applied.toast);
-          syncRoomTimer(applied.room);
-        }
-      }, delayMs);
-      timer.unref();
-      roomTimers.set(roomId, timer);
-    }
+    timerScheduler?.syncRoomTimer(room);
   }
 
   async function triggerOnuwAiRecap(roomId: string, expectedEpoch: number): Promise<void> {
@@ -1343,14 +810,16 @@ export async function createApp(options?: {
     auth.revokeSessionToken(req.cookies[ADMIN_COOKIE_NAME]);
     reply.clearCookie(ADMIN_COOKIE_NAME, auth.getCookieOptions());
     auditLog('info', 'admin_logout', { ip: req.ip || 'unknown' });
-    for (const summary of roomManager.listAdminRooms()) {
-      const room = roomManager.getRoom(summary.roomId);
-      if (
-        room &&
-        (!current.userId || room.ownerUserId === current.userId) &&
-        room.players.some((p) => p.isAdmin && p.online)
-      ) {
-        broadcastRoomSnapshots(room);
+    if (current.valid && current.userId) {
+      for (const summary of roomManager.listAdminRooms()) {
+        const room = roomManager.getRoom(summary.roomId);
+        if (
+          room &&
+          room.ownerUserId === current.userId &&
+          room.players.some((p) => p.isAdmin && p.online)
+        ) {
+          broadcastRoomSnapshots(room);
+        }
       }
     }
     return { ok: true };
@@ -1501,6 +970,9 @@ export async function createApp(options?: {
               : 400;
       return reply.code(code).send(updated);
     }
+    if (updated.user.status === 'disabled') {
+      kickSocketsForUser(userId, '账号已被管理员禁用');
+    }
     auditLog('info', 'admin_user_updated', {
       ip: req.ip || 'unknown',
       targetUserId: userId,
@@ -1524,6 +996,7 @@ export async function createApp(options?: {
             : 400;
       return reply.code(code).send(deleted);
     }
+    kickSocketsForUser(userId, '账号已被管理员删除');
     auditLog('info', 'admin_user_deleted', { ip: req.ip || 'unknown', targetUserId: userId });
     return { ok: true };
   });
@@ -2068,6 +1541,14 @@ export async function createApp(options?: {
           return;
         }
 
+        const hasReconnectToken = Boolean(
+          typeof parsed.data.reconnectToken === 'string' && parsed.data.reconnectToken.trim()
+        );
+        if (!hasReconnectToken && !consumeInviteQuota(clientIp)) {
+          ack({ ok: false, error: '加入请求过于频繁，请稍后再试', code: 'RATE_LIMITED' });
+          return;
+        }
+
         const s = getSocketSession();
         const joined = roomManager.joinRoom({
           payload: parsed.data,
@@ -2095,7 +1576,11 @@ export async function createApp(options?: {
 
         if (joined.replacedSocketId) {
           const oldSocket = io.sockets.sockets.get(joined.replacedSocketId);
-          oldSocket?.leave(joined.room.roomId);
+          if (oldSocket) {
+            oldSocket.emit('room:kicked', { reason: '你的座位已在其他窗口或设备重连' });
+            oldSocket.leave(joined.room.roomId);
+            oldSocket.disconnect(true);
+          }
         }
 
         socket.join(joined.room.roomId);
@@ -2884,18 +2369,33 @@ export async function createApp(options?: {
 
         const actionType = parsed.data.type;
         const ctxCheck = roomManager.getSocketBinding(socket.id);
-        if (
-          (ctxCheck?.room.gameId === 'turtle-soup' &&
-            (actionType === 'record-qa' || actionType === 'record-guess')) ||
-          (ctxCheck?.room.gameId === 'truth-or-dare' && actionType === 'set-prompt') ||
-          (ctxCheck?.room.gameId === 'one-night-werewolf' &&
-            (actionType === 'advance-night-step' || actionType === 'set-ai-recap')) ||
-          (ctxCheck?.room.gameId === 'codenames' &&
-            (actionType === 'commit-clue' || actionType === 'timeout-turn')) ||
-          (ctxCheck?.room.gameId === 'fake-artist' && actionType === 'timeout-turn') ||
-          (ctxCheck?.room.gameId === 'draw-chain' && actionType === 'timeout-step')
-        ) {
+        if (ctxCheck && isInternalOnlyAction(ctxCheck.room.gameId, actionType)) {
           ack({ ok: false, error: '不允许执行该内部操作', code: 'FORBIDDEN_ACTION' });
+          return;
+        }
+
+        if (
+          ctxCheck?.room.gameId === 'draw-chain' &&
+          ctxCheck.room.phase === 'ended' &&
+          actionType === 'toggle-like'
+        ) {
+          const applied = roomManager.applyInternalGameAction(
+            ctxCheck.room.roomId,
+            ctxCheck.player.id,
+            { type: 'toggle-like', payload: parsed.data.payload },
+            {
+              expectedEpoch: ctxCheck.room.sessionEpoch,
+              hasAdminSession: hasValidHostSession(),
+              allowEnded: true
+            }
+          );
+          if (!applied.ok) {
+            ack({ ok: false, error: applied.error, code: applied.code });
+            return;
+          }
+          ack({ ok: true, data: undefined });
+          broadcastRoomSnapshots(applied.room);
+          broadcastToast(applied.room, applied.toast);
           return;
         }
 
@@ -2982,7 +2482,18 @@ export async function createApp(options?: {
           syncRoomTimer(res.room);
         }
         ack({ ok: true, data: undefined });
-        broadcastRoomSnapshots(res.room);
+        if (
+          res.room.gameId === 'one-night-werewolf' &&
+          actionType === 'night-action' &&
+          res.room.phase === 'playing'
+        ) {
+          const actorBinding = roomManager.getSocketBinding(socket.id);
+          if (actorBinding) {
+            emitSnapshotToPlayer(res.room, actorBinding.player.id);
+          }
+        } else {
+          broadcastRoomSnapshots(res.room);
+        }
         broadcastToast(res.room, res.toast);
       });
     });
@@ -3071,6 +2582,9 @@ export async function createApp(options?: {
       if (req.url.startsWith('/api/') || req.url.startsWith('/socket.io/')) {
         return reply.code(404).send({ ok: false, error: 'Not Found' });
       }
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return reply.code(404).send({ ok: false, error: 'Not Found' });
+      }
       return sendIndexHtml(req, reply);
     });
   }
@@ -3111,10 +2625,7 @@ export async function createApp(options?: {
       actualBaseUrl = `http://${displayHost}:${actualPort}`;
     },
     async close() {
-      for (const timer of roomTimers.values()) {
-        clearTimeout(timer);
-      }
-      roomTimers.clear();
+      timerScheduler?.clearAll();
       roomManager.dispose();
       await io.close();
       await fastify.close();

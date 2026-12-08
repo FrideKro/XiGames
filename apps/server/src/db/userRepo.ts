@@ -199,10 +199,20 @@ export class UserRepo {
 
     const existingById = this.findById(ROOT_ADMIN_USER_ID);
     if (existingById) {
-      // 若环境变量管理员账号改名且与其它用户重名，先清理重名冲突避免 UNIQUE 失败
+      // 若环境变量管理员账号改名且与其它用户重名，将旧普通用户重命名以保留其战绩关联，避免物理删除
       const collision = this.findByUsername(cleanUsername);
       if (collision && collision.id !== ROOT_ADMIN_USER_ID) {
-        this.deleteByIdStmt.run(collision.id);
+        const renamed = `${collision.username.slice(0, 12)}_old_${collision.id.slice(-4)}`;
+        this.adminUpdateStmt.run(
+          renamed,
+          collision.displayName,
+          collision.avatar,
+          collision.role,
+          collision.status,
+          collision.tokenVersion + 1,
+          now,
+          collision.id
+        );
       }
       this.updateRootAdminStmt.run(cleanUsername, now, ROOT_ADMIN_USER_ID);
       return this.findById(ROOT_ADMIN_USER_ID)!;
@@ -210,7 +220,17 @@ export class UserRepo {
 
     const collision = this.findByUsername(cleanUsername);
     if (collision) {
-      this.deleteByIdStmt.run(collision.id);
+      const renamed = `${collision.username.slice(0, 12)}_old_${collision.id.slice(-4)}`;
+      this.adminUpdateStmt.run(
+        renamed,
+        collision.displayName,
+        collision.avatar,
+        collision.role,
+        collision.status,
+        collision.tokenVersion + 1,
+        now,
+        collision.id
+      );
     }
 
     const passwordHash = hashPassword(initialPassword);
@@ -301,22 +321,29 @@ export class UserRepo {
     const role: UserRole = 'user';
     const passwordHash = hashPassword(params.password);
 
-    this.insertStmt.run(
-      id,
-      nickname,
-      nickname,
-      avatar,
-      passwordHash,
-      role,
-      'active',
-      1,
-      now,
-      now,
-      null
-    );
+    this.database.db.exec('BEGIN IMMEDIATE;');
+    try {
+      this.insertStmt.run(
+        id,
+        nickname,
+        nickname,
+        avatar,
+        passwordHash,
+        role,
+        'active',
+        1,
+        now,
+        now,
+        null
+      );
 
-    if (params.avatarData !== undefined && params.avatarData !== null) {
-      this.updateAvatarDataStmt.run(params.avatarData, now, id);
+      if (params.avatarData !== undefined && params.avatarData !== null) {
+        this.updateAvatarDataStmt.run(params.avatarData, now, id);
+      }
+      this.database.db.exec('COMMIT;');
+    } catch (err) {
+      this.database.db.exec('ROLLBACK;');
+      throw err;
     }
 
     const created = this.findById(id);
@@ -376,23 +403,32 @@ export class UserRepo {
     let passwordChanged = false;
     const now = Date.now();
 
-    if (patch.newPassword !== undefined && patch.newPassword.length > 0) {
-      if (
-        !patch.currentPassword ||
-        !verifyPasswordHash(patch.currentPassword, existing.passwordHash)
-      ) {
-        return { ok: false, error: '原密码校验失败', code: 'WRONG_PASSWORD' };
+    this.database.db.exec('BEGIN IMMEDIATE;');
+    try {
+      if (patch.newPassword !== undefined && patch.newPassword.length > 0) {
+        if (
+          !patch.currentPassword ||
+          !verifyPasswordHash(patch.currentPassword, existing.passwordHash)
+        ) {
+          this.database.db.exec('ROLLBACK;');
+          return { ok: false, error: '原密码校验失败', code: 'WRONG_PASSWORD' };
+        }
+        if (patch.newPassword.length < 6 || patch.newPassword.length > 128) {
+          this.database.db.exec('ROLLBACK;');
+          return { ok: false, error: '新密码长度需在 6~128 位之间', code: 'INVALID_PASSWORD' };
+        }
+        this.updatePasswordStmt.run(hashPassword(patch.newPassword), now, userId);
+        passwordChanged = true;
       }
-      if (patch.newPassword.length < 6 || patch.newPassword.length > 128) {
-        return { ok: false, error: '新密码长度需在 6~128 位之间', code: 'INVALID_PASSWORD' };
-      }
-      this.updatePasswordStmt.run(hashPassword(patch.newPassword), now, userId);
-      passwordChanged = true;
-    }
 
-    this.updateProfileStmt.run(nextUsername, nextDisplayName, nextAvatar, now, userId);
-    if (patch.avatarData !== undefined) {
-      this.updateAvatarDataStmt.run(patch.avatarData, now, userId);
+      this.updateProfileStmt.run(nextUsername, nextDisplayName, nextAvatar, now, userId);
+      if (patch.avatarData !== undefined) {
+        this.updateAvatarDataStmt.run(patch.avatarData, now, userId);
+      }
+      this.database.db.exec('COMMIT;');
+    } catch (err) {
+      this.database.db.exec('ROLLBACK;');
+      throw err;
     }
     return {
       ok: true,

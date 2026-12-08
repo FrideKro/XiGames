@@ -37,27 +37,36 @@ export function JoinPage() {
   const [error, setError] = useState('');
   const [submitError, setSubmitError] = useState('');
 
-  const fetchInvite = useCallback(async () => {
-    setChecking(true);
-    setError('');
-    try {
-      const info = await api.checkInvite(code);
-      setInviteInfo(info);
-      if (info.valid && info.roomId) {
-        const existingToken = getRoomToken(info.roomId);
-        if (existingToken) {
-          navigate(`/room/${info.roomId}`, { replace: true });
+  const fetchInvite = useCallback(
+    async (signal?: AbortSignal) => {
+      setChecking(true);
+      setError('');
+      try {
+        const info = await api.checkInvite(code, signal);
+        if (signal?.aborted) return;
+        setInviteInfo(info);
+        if (info.valid && info.roomId) {
+          const existingToken = getRoomToken(info.roomId);
+          if (existingToken) {
+            navigate(`/room/${info.roomId}?invite=${encodeURIComponent(code)}`, { replace: true });
+          }
+        }
+      } catch (err) {
+        if (signal?.aborted) return;
+        setError(err instanceof Error ? err.message : '校验邀请码失败');
+      } finally {
+        if (!signal?.aborted) {
+          setChecking(false);
         }
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '校验邀请码失败');
-    } finally {
-      setChecking(false);
-    }
-  }, [code, navigate]);
+    },
+    [code, navigate]
+  );
 
   useEffect(() => {
-    void fetchInvite();
+    const controller = new AbortController();
+    void fetchInvite(controller.signal);
+    return () => controller.abort();
   }, [fetchInvite]);
 
   useEffect(() => {

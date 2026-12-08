@@ -1,0 +1,209 @@
+import type { GameRecordDetail } from '@xigames/shared';
+
+export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
+  const r = detail.result;
+
+  if (detail.gameId === 'undercover') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {typeof r.winReason === 'string' && <div>结算说明：{r.winReason}</div>}
+        <div>
+          平民词：
+          <span style={{ color: 'var(--text-primary)' }}>{String(r.civilianWord ?? '')}</span> ·
+          卧底词：
+          <span style={{ color: 'var(--text-primary)' }}>{String(r.undercoverWord ?? '')}</span> ·
+          共 {String(r.rounds ?? 1)} 轮
+        </div>
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'one-night-werewolf') {
+    const eliminated = Array.isArray(r.eliminatedNames)
+      ? (r.eliminatedNames as unknown[]).map(String)
+      : [];
+    const highlights = Array.isArray(r.nightHighlights)
+      ? (r.nightHighlights as unknown[]).map(String)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {typeof r.winReason === 'string' && <div>结算说明：{r.winReason}</div>}
+        <div>
+          换牌次数：{String(r.swapCount ?? 0)} 次 · 出局：
+          <span style={{ color: 'var(--text-primary)' }}>
+            {eliminated.length > 0 ? eliminated.join('、') : '无人出局'}
+          </span>
+        </div>
+        {highlights.length > 0 && (
+          <div className="space-y-0.5 pt-0.5">
+            {highlights.slice(0, 4).map((line, idx) => (
+              <div key={idx} className="truncate">
+                • {line}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'turtle-soup') {
+    return (
+      <div className="space-y-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {typeof r.surface === 'string' && (
+          <div>
+            汤面：<span style={{ color: 'var(--text-primary)' }}>{r.surface}</span>
+          </div>
+        )}
+        {typeof r.truth === 'string' && (
+          <div>
+            汤底：<span style={{ color: 'var(--text-primary)' }}>{r.truth}</span>
+          </div>
+        )}
+        <div>
+          提问 {String(r.qaCount ?? 0)} 次 · 猜底 {String(r.guessCount ?? 0)} 次
+        </div>
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'bluff' && Array.isArray(r.questions)) {
+    const items = r.questions as Array<{
+      round?: number;
+      promptTitle?: string;
+      question?: string;
+      realAnswer?: string;
+    }>;
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {items.slice(0, 6).map((q, idx) => (
+          <div key={idx}>
+            第{q.round ?? idx + 1}轮《{q.promptTitle}》— 真相：{q.realAnswer}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'number-bomb') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          数字区间 {String(r.initialMin ?? 1)}~{String(r.initialMax ?? 100)} · 炸弹{' '}
+          <span style={{ color: 'var(--accent-danger)' }}>{String(r.secretBomb ?? '')}</span> · 共猜{' '}
+          {String(r.guessCount ?? 0)} 次
+        </div>
+        {typeof r.punishment === 'string' && r.punishment && <div>惩罚：{r.punishment}</div>}
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'truth-or-dare' && Array.isArray(r.items)) {
+    const items = r.items as Array<{ choice?: string; text?: string; status?: string }>;
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {items.slice(0, 5).map((item, idx) => (
+          <div key={idx} className="truncate">
+            [{item.choice === 'dare' ? '大冒险' : '真心话'}] {item.text}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'taboo-head') {
+    const cardsSummary = Array.isArray(r.cardsSummary)
+      ? (r.cardsSummary as Array<{ playerName?: string; cards?: string[]; score?: number }>)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {typeof r.winReason === 'string' && <div>结算说明：{r.winReason}</div>}
+        {cardsSummary.slice(0, 6).map((item, idx) => (
+          <div key={idx} className="truncate">
+            {item.playerName}（{String(item.score ?? 0)}分）：
+            {(item.cards ?? []).join(' / ') || '无'}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'codenames') {
+    const clueSummary = Array.isArray(r.clueSummary)
+      ? (r.clueSummary as Array<{
+          round?: number;
+          team?: string;
+          word?: string;
+          count?: number;
+          unlimited?: boolean;
+          guesses?: Array<{ word?: string }>;
+        }>)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {typeof r.winReason === 'string' && <div>结算说明：{r.winReason}</div>}
+        <div>
+          主题：{typeof r.themeLabel === 'string' ? r.themeLabel : '任意主题'} · 杀手词：
+          {typeof r.assassinWord === 'string' && r.assassinWord ? r.assassinWord : '未知'}
+        </div>
+        {clueSummary.slice(0, 4).map((item, idx) => (
+          <div key={idx} className="truncate">
+            第{String(item.round ?? idx + 1)}轮 {item.team === 'red' ? '红队' : '蓝队'}「{item.word}
+            ·{item.unlimited ? '∞' : String(item.count ?? 0)}」→{' '}
+            {(item.guesses ?? []).map((g) => g.word).join('、') || '未翻牌'}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'fake-artist') {
+    const fakeGuess =
+      r.fakeGuess && typeof r.fakeGuess === 'object'
+        ? (r.fakeGuess as { guess?: string; correct?: boolean })
+        : null;
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {typeof r.winReason === 'string' && <div>结算说明：{r.winReason}</div>}
+        <div>
+          主题：{typeof r.secretWord === 'string' ? r.secretWord : '未知'}（
+          {typeof r.category === 'string' ? r.category : '未知大类'}） · 卧底：
+          {typeof r.fakePlayerName === 'string' ? r.fakePlayerName : '未知'} · 共{' '}
+          {String(r.strokeCount ?? 0)} 笔
+        </div>
+        {fakeGuess?.guess && (
+          <div>
+            卧底反猜：「{fakeGuess.guess}」（{fakeGuess.correct ? '命中' : '未中'}）
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'draw-chain') {
+    const highlights = Array.isArray(r.chainHighlights)
+      ? (r.chainHighlights as Array<{
+          chainId?: string;
+          ownerName?: string;
+          startText?: string;
+          endText?: string;
+        }>)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          主题：{typeof r.themeLabel === 'string' ? r.themeLabel : '综合脑洞'} · 共{' '}
+          {String(r.totalSteps ?? 0)} 步 · 累计 {String(r.totalLikes ?? 0)} 个赞
+        </div>
+        {highlights.slice(0, 4).map((item, idx) => (
+          <div key={item.chainId ?? idx} className="truncate">
+            {item.ownerName ?? `链${idx + 1}`}：「{item.startText ?? ''}」→「
+            {item.endText ?? ''}」
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return null;
+}

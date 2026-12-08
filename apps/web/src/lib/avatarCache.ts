@@ -28,7 +28,8 @@ export function loadAvatarCache(): AvatarCache {
       if (
         entry &&
         typeof entry.v === 'number' &&
-        (typeof entry.src === 'string' || entry.src === null)
+        (entry.src === null ||
+          (typeof entry.src === 'string' && entry.src.startsWith('data:image/')))
       ) {
         out[key] = { v: entry.v, src: entry.src };
       }

@@ -74,6 +74,7 @@ export function LuckyWheel({
 
   const [rotation, setRotation] = useState(initialAngle);
   const [isSpinning, setIsSpinning] = useState(false);
+  const spinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rotationRef = useRef(initialAngle);
   const lastSeqRef = useRef(spinSeq);
   const onCompleteRef = useRef(onSpinComplete);
@@ -82,6 +83,14 @@ export function LuckyWheel({
   useEffect(() => {
     rotationRef.current = rotation;
   }, [rotation]);
+
+  useEffect(() => {
+    return () => {
+      if (spinTimerRef.current !== null) {
+        clearTimeout(spinTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (spinSeq <= lastSeqRef.current) return;
@@ -100,12 +109,14 @@ export function LuckyWheel({
     setIsSpinning(true);
     setRotation(nextRotation);
 
-    const timer = setTimeout(() => {
+    if (spinTimerRef.current !== null) {
+      clearTimeout(spinTimerRef.current);
+    }
+    spinTimerRef.current = setTimeout(() => {
+      spinTimerRef.current = null;
       setIsSpinning(false);
       onCompleteRef.current?.();
     }, 2250);
-
-    return () => clearTimeout(timer);
   }, [spinSeq, targetIndex, count, sliceDeg]);
 
   if (count < 2) {

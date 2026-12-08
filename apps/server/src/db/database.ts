@@ -145,6 +145,7 @@ export class AppDatabase {
         last_login_at INTEGER
       );
       CREATE INDEX IF NOT EXISTS idx_users_role_status ON users(role, status);
+      CREATE INDEX IF NOT EXISTS idx_users_display_name ON users(display_name);
 
       CREATE TABLE IF NOT EXISTS game_records (
         id TEXT PRIMARY KEY,
@@ -201,31 +202,38 @@ export class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_share_links_expires ON share_links(expires_at);
     `);
 
-    const userCols = this.db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
-    const userColSet = new Set(userCols.map((c) => c.name));
-    if (!userColSet.has('avatar_data')) {
-      this.db.exec('ALTER TABLE users ADD COLUMN avatar_data TEXT;');
-    }
-    if (!userColSet.has('avatar_version')) {
-      this.db.exec('ALTER TABLE users ADD COLUMN avatar_version INTEGER NOT NULL DEFAULT 0;');
-    }
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      const userCols = this.db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+      const userColSet = new Set(userCols.map((c) => c.name));
+      if (!userColSet.has('avatar_data')) {
+        this.db.exec('ALTER TABLE users ADD COLUMN avatar_data TEXT;');
+      }
+      if (!userColSet.has('avatar_version')) {
+        this.db.exec('ALTER TABLE users ADD COLUMN avatar_version INTEGER NOT NULL DEFAULT 0;');
+      }
 
-    const wordPairCols = this.db.prepare('PRAGMA table_info(word_pairs)').all() as Array<{
-      name: string;
-    }>;
-    const wordPairColSet = new Set(wordPairCols.map((c) => c.name));
-    if (!wordPairColSet.has('words_json')) {
-      this.db.exec("ALTER TABLE word_pairs ADD COLUMN words_json TEXT NOT NULL DEFAULT '[]';");
-    }
-    if (!wordPairColSet.has('group_key')) {
-      this.db.exec("ALTER TABLE word_pairs ADD COLUMN group_key TEXT NOT NULL DEFAULT '';");
-    }
-    this.db.exec('CREATE INDEX IF NOT EXISTS idx_word_pairs_group_key ON word_pairs(group_key);');
+      const wordPairCols = this.db.prepare('PRAGMA table_info(word_pairs)').all() as Array<{
+        name: string;
+      }>;
+      const wordPairColSet = new Set(wordPairCols.map((c) => c.name));
+      if (!wordPairColSet.has('words_json')) {
+        this.db.exec("ALTER TABLE word_pairs ADD COLUMN words_json TEXT NOT NULL DEFAULT '[]';");
+      }
+      if (!wordPairColSet.has('group_key')) {
+        this.db.exec("ALTER TABLE word_pairs ADD COLUMN group_key TEXT NOT NULL DEFAULT '';");
+      }
+      this.db.exec('CREATE INDEX IF NOT EXISTS idx_word_pairs_group_key ON word_pairs(group_key);');
 
-    const versionRow = this.db.prepare('PRAGMA user_version').get() as
-      { user_version: number } | undefined;
-    if ((versionRow?.user_version ?? 0) < 4) {
-      this.db.exec('PRAGMA user_version = 4;');
+      const versionRow = this.db.prepare('PRAGMA user_version').get() as
+        { user_version: number } | undefined;
+      if ((versionRow?.user_version ?? 0) < 5) {
+        this.db.exec('PRAGMA user_version = 5;');
+      }
+      this.db.exec('COMMIT;');
+    } catch (err) {
+      this.db.exec('ROLLBACK;');
+      throw err;
     }
   }
 

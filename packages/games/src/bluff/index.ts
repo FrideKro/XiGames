@@ -364,8 +364,8 @@ export const bluffModule: GameModule<BluffConfig, BluffServerState, BluffClientS
             action.payload && typeof action.payload === 'object'
               ? String((action.payload as { text?: unknown }).text ?? '').trim()
               : '';
-          if (!rawText) {
-            return { state, toast: { level: 'warn', message: '请填写你的胡编答案' } };
+          if (!rawText || normalizeText(rawText).length === 0) {
+            return { state, toast: { level: 'warn', message: '请填写有效的胡编答案' } };
           }
           const clipped = rawText.slice(0, 80);
           if (normalizeText(clipped) === normalizeText(currentQ.realAnswer)) {
@@ -591,13 +591,25 @@ export const bluffModule: GameModule<BluffConfig, BluffServerState, BluffClientS
         return null;
       }
 
+      const topScore = state.leaderboard[0]?.score ?? 0;
+      const topScorerIds = state.leaderboard
+        .filter((item) => item.score === topScore)
+        .map((item) => item.playerId);
+      const topScorerNames = topScorerIds
+        .map((id) => players.find((p) => p.id === id)?.name)
+        .filter((n): n is string => Boolean(n));
       const bestNames = state.bestBlufferIds
         .map((id) => players.find((p) => p.id === id)?.name)
         .filter((n): n is string => Boolean(n));
-      const topScore = state.leaderboard[0]?.score ?? 0;
 
+      const blufferSuffix =
+        bestNames.length > 0 && bestNames.join('、') !== topScorerNames.join('、')
+          ? `｜最佳瞎掰王：${bestNames.join('、')}`
+          : '';
       const winnerSummary =
-        bestNames.length > 0 ? `${bestNames.join('、')} 夺魁（${topScore} 分）` : '全员完赛';
+        topScorerNames.length > 0
+          ? `${topScorerNames.join('、')} 夺魁（${topScore} 分）${blufferSuffix}`
+          : '全员完赛';
 
       const firstTitle = state.history[0]?.promptTitle;
       const topicSummary = firstTitle
@@ -607,10 +619,11 @@ export const bluffModule: GameModule<BluffConfig, BluffServerState, BluffClientS
       const playerRows = players.map((p) => {
         const score = state.scores[p.id] ?? 0;
         const fooledCount = state.fooledCounts[p.id] ?? 0;
-        const isWinner = state.bestBlufferIds.includes(p.id);
+        const isWinner = topScorerIds.includes(p.id);
+        const isBestBluffer = state.bestBlufferIds.includes(p.id);
         return {
           playerSeatId: p.id,
-          roleLabel: isWinner ? '最佳瞎掰王' : '编剧玩家',
+          roleLabel: isWinner ? '总分冠军' : isBestBluffer ? '最佳瞎掰王' : '编剧玩家',
           score,
           isWinner,
           detail: { fooledCount }

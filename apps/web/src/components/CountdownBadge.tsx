@@ -1,0 +1,59 @@
+import { Clock } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+interface CountdownBadgeProps {
+  endsAt: number | null;
+  warnThresholdSec?: number;
+  variant?: 'pill' | 'chip';
+}
+
+export function CountdownBadge({
+  endsAt,
+  warnThresholdSec = 10,
+  variant = 'pill'
+}: CountdownBadgeProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (endsAt === null) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [endsAt]);
+
+  if (endsAt === null) return null;
+
+  const remainSeconds = Math.max(0, Math.ceil((endsAt - nowMs) / 1000));
+  const isWarning = remainSeconds <= warnThresholdSec;
+
+  if (variant === 'chip') {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs"
+        style={{
+          background: isWarning
+            ? 'color-mix(in srgb, var(--accent-danger) 18%, transparent)'
+            : 'var(--bg-elevated)',
+          color: isWarning ? 'var(--accent-danger)' : 'var(--text-primary)'
+        }}
+      >
+        <Clock className="h-3.5 w-3.5" />
+        <span>{remainSeconds}s</span>
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1"
+      style={{
+        borderColor: isWarning ? 'var(--accent-pink)' : 'var(--border-subtle)',
+        background: 'var(--bg-elevated)',
+        color: isWarning ? 'var(--accent-pink)' : 'var(--accent-primary)'
+      }}
+    >
+      <Clock className="h-3.5 w-3.5" />
+      <span>{remainSeconds}s</span>
+    </span>
+  );
+}

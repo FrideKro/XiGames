@@ -10,11 +10,12 @@
 apps/server/src/
 ├── index.ts          # 进程入口与 SIGINT/SIGTERM 优雅停机
 ├── app.ts            # Fastify HTTP、Socket.IO 绑定、AI 异步流式调度、静态托管
+├── http/             # 安全头/压缩/Origin 校验（security.ts）与 Zod 请求校验（schemas.ts）
 ├── config/env.ts     # 环境变量 Zod 校验与开发态口令回退
-├── auth/adminAuth.ts # HMAC-SHA256 Cookie 签发校验与 IP 失败锁定
-├── rooms/RoomManager.ts # 内存房间、玩家座位/重连、游戏插件驱动与视角裁剪
-├── ai/aiService.ts   # OpenAI 兼容 HTTP/SSE 裁判、去重入库与限流降级
-├── db/               # node:sqlite 建表、4 个 Repo 与 4 个 Seed
+├── auth/adminAuth.ts # HMAC-SHA256 Cookie 签发校验与 IP/账号三维限流
+├── rooms/            # 内存房间状态机（RoomManager.ts）与定时器调度（RoomTimerScheduler.ts）
+├── ai/               # OpenAI 兼容 HTTP/SSE 裁判（aiService.ts）与 AI Schema/解析辅助（aiHelpers.ts）
+├── db/               # node:sqlite 建表、Repo 与内置种子数据
 ├── utils/id.ts       # 10 位高熵邀请码、roomId/playerId/reconnectToken 生成
 └── __tests__/        # node:test + socket.io-client 端到端集成测试
 ```
@@ -68,7 +69,7 @@ apps/server/src/
 
 | 表名 | 索引 | 对应 Repo / Seed / 服务 |
 | ---- | ---- | ---------------------- |
-| `users` | `idx_users_role_status` | `src/db/userRepo.ts`（用户账号、`scrypt` 口令哈希、角色状态与 `token_version`） |
+| `users` | `idx_users_role_status`、`idx_users_display_name` | `src/db/userRepo.ts`（用户账号、`scrypt` 口令哈希、角色状态与 `token_version`） |
 | `game_records` | `idx_game_records_owner_ended`、`idx_game_records_game_ended`、`idx_game_records_ended` | `src/db/gameRecordRepo.ts`（每局游戏汇总结果与题目/词条摘要） |
 | `game_record_players` | `idx_grp_record`、`idx_grp_user_record` | `src/db/gameRecordRepo.ts`（对局参与玩家席位、身份、胜负与得分明细） |
 | `share_links` | `idx_share_links_creator`、`idx_share_links_expires` | `src/db/shareLinkRepo.ts`（免登录战报分享短链与到期时间） |

@@ -95,17 +95,24 @@ export function AdminUsersPage() {
     }
   }, []);
 
+  const listSeqRef = useRef(0);
+
   const loadUsers = useCallback(async () => {
+    const seq = ++listSeqRef.current;
     setLoading(true);
     setError('');
     try {
       const res = await api.listUsers();
+      if (seq !== listSeqRef.current) return;
       setUsers(res.users);
       void syncAvatarMap(res.users);
     } catch (err) {
+      if (seq !== listSeqRef.current) return;
       setError(err instanceof Error ? err.message : '加载用户列表失败');
     } finally {
-      setLoading(false);
+      if (seq === listSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [syncAvatarMap]);
 

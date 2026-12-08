@@ -40,10 +40,12 @@ export function FingerChooserPanel() {
 
   const allPointersRef = useRef(allPointers);
   allPointersRef.current = allPointers;
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
 
   // 当触点数变化且处于 waiting/countdown 时重新判定是否开始 2 秒倒计时
   useEffect(() => {
-    if (phase === 'locked') return;
+    if (phaseRef.current === 'locked') return;
 
     if (allPointers.length < minRequired) {
       setPhase('waiting');
@@ -65,7 +67,12 @@ export function FingerChooserPanel() {
         const current = allPointersRef.current;
         if (current.length < minRequired) return;
 
-        const shuffled = [...current].sort(() => Math.random() - 0.5);
+        // Fisher-Yates 无偏洗牌
+        const shuffled = [...current];
+        for (let i = shuffled.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j]!, shuffled[i]!];
+        }
         const picked = shuffled.slice(0, winnerCount).map((p) => p.id);
 
         setLockedSnapshot(current);
@@ -83,7 +90,7 @@ export function FingerChooserPanel() {
     }, 50);
 
     return () => clearInterval(interval);
-  }, [allPointers.length, minRequired, phase, winnerCount]);
+  }, [allPointers.length, minRequired, winnerCount]);
 
   const toLocalCoords = (clientX: number, clientY: number) => {
     const rect = padRef.current?.getBoundingClientRect();

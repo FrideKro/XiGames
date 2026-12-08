@@ -144,5 +144,19 @@ export function pickRandomAvatar(): string {
 }
 
 export function generateRoomPassword(): string {
+  const webCrypto = (
+    globalThis as { crypto?: { getRandomValues: (arr: Uint32Array) => Uint32Array } }
+  ).crypto;
+  if (webCrypto?.getRandomValues) {
+    const bytes = new Uint32Array(1);
+    // 拒绝采样避免 2^32 % 1_000_000 带来的模偏差
+    const limit = Math.floor(0x1_0000_0000 / 1_000_000) * 1_000_000;
+    let value: number;
+    do {
+      webCrypto.getRandomValues(bytes);
+      value = bytes[0]!;
+    } while (value >= limit);
+    return String(value % 1_000_000).padStart(6, '0');
+  }
   return String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
 }

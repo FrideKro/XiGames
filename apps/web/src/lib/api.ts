@@ -202,9 +202,12 @@ export const api = {
     const query = new URLSearchParams({ ids: cleanIds.join(',') }).toString();
     return requestJson(`/api/users/avatars?${query}`);
   },
-  listAdminRooms(scope: 'mine' | 'all' = 'mine'): Promise<{ ok: true; rooms: AdminRoomSummary[] }> {
+  listAdminRooms(
+    scope: 'mine' | 'all' = 'mine',
+    signal?: AbortSignal
+  ): Promise<{ ok: true; rooms: AdminRoomSummary[] }> {
     const query = scope === 'all' ? '?scope=all' : '';
-    return requestJson(`/api/rooms${query}`);
+    return requestJson(`/api/rooms${query}`, { signal });
   },
   getAdminStats(): Promise<AdminStatsResponse> {
     return requestJson('/api/admin/stats');
@@ -243,8 +246,8 @@ export const api = {
       method: 'DELETE'
     });
   },
-  checkInvite(code: string): Promise<InviteCheckResponse> {
-    return requestJson(`/api/invite/${encodeURIComponent(code)}`);
+  checkInvite(code: string, signal?: AbortSignal): Promise<InviteCheckResponse> {
+    return requestJson(`/api/invite/${encodeURIComponent(code)}`, { signal });
   },
   verifyInvite(
     code: string,
@@ -295,12 +298,15 @@ export const api = {
       method: 'DELETE'
     });
   },
-  listRecords(params?: {
-    gameId?: GameId;
-    scope?: 'mine' | 'all';
-    limit?: number;
-    offset?: number;
-  }): Promise<{
+  listRecords(
+    params?: {
+      gameId?: GameId;
+      scope?: 'mine' | 'all';
+      limit?: number;
+      offset?: number;
+    },
+    signal?: AbortSignal
+  ): Promise<{
     ok: true;
     records: GameRecordSummary[];
     total: number;
@@ -313,7 +319,7 @@ export const api = {
     if (params?.limit !== undefined) search.set('limit', String(params.limit));
     if (params?.offset !== undefined) search.set('offset', String(params.offset));
     const qs = search.toString();
-    return requestJson(`/api/records${qs ? `?${qs}` : ''}`);
+    return requestJson(`/api/records${qs ? `?${qs}` : ''}`, { signal });
   },
   getRecordDetail(recordId: string): Promise<{ ok: true; record: GameRecordDetail }> {
     return requestJson(`/api/records/${encodeURIComponent(recordId)}`);
@@ -323,15 +329,18 @@ export const api = {
       method: 'DELETE'
     });
   },
-  getRecordStats(params?: {
-    period?: StatsPeriod;
-    scope?: 'mine' | 'all';
-  }): Promise<RecordStatsResponse> {
+  getRecordStats(
+    params?: {
+      period?: StatsPeriod;
+      scope?: 'mine' | 'all';
+    },
+    signal?: AbortSignal
+  ): Promise<RecordStatsResponse> {
     const search = new URLSearchParams();
     if (params?.period) search.set('period', params.period);
     if (params?.scope) search.set('scope', params.scope);
     const qs = search.toString();
-    return requestJson(`/api/records/stats${qs ? `?${qs}` : ''}`);
+    return requestJson(`/api/records/stats${qs ? `?${qs}` : ''}`, { signal });
   },
   listShares(): Promise<{ ok: true; shares: ShareLinkItem[] }> {
     return requestJson('/api/shares');
