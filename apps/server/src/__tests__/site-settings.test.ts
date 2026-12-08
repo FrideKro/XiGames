@@ -30,12 +30,21 @@ function createTempWebDist(): string {
 </html>`,
     'utf8'
   );
-  writeFileSync(path.join(dir, 'manifest.webmanifest'), '{"name":"嘻游宝盒 · XiGames"}', 'utf8');
+  writeFileSync(
+    path.join(dir, 'manifest.webmanifest'),
+    JSON.stringify({
+      name: '嘻游宝盒 · XiGames',
+      icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+    }),
+    'utf8'
+  );
   writeFileSync(
     path.join(dir, 'favicon.svg'),
     '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
     'utf8'
   );
+  writeFileSync(path.join(dir, 'pwa-192x192.png'), 'fake-png', 'utf8');
+  writeFileSync(path.join(dir, 'sw.js'), 'self.addEventListener("fetch", () => {});\n', 'utf8');
   writeFileSync(path.join(dir, 'assets', 'index.js'), 'console.log("ok");\n', 'utf8');
   return dir;
 }
@@ -156,7 +165,7 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
       // /api/health 保持可用
       assert.equal((await fetch(`${app.baseUrl}/api/health`)).status, 200);
 
-      // 4. 已登录管理员仍可正常访问游戏目录、完整 HTML 与清单
+      // 4. 已登录管理员仍可正常访问游戏目录、完整 HTML 与清单，并可签发短期 PWA 安装令牌
       assert.equal(
         (await fetch(`${app.baseUrl}/api/games`, { headers: { cookie: adminCookie } })).status,
         200
@@ -166,6 +175,37 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
           .status,
         200
       );
+      const unauthTokenRes = await fetch(`${app.baseUrl}/api/auth/pwa-install-token`);
+      assert.equal(unauthTokenRes.status, 401);
+
+      const tokenRes = await fetch(`${app.baseUrl}/api/auth/pwa-install-token`, {
+        headers: { cookie: adminCookie }
+      });
+      assert.equal(tokenRes.status, 200);
+      const tokenBody = (await tokenRes.json()) as { ok: true; token: string };
+      assert.ok(tokenBody.token.includes('.'));
+
+      // 未带 Cookie 但持有效 install_token 可拉取动态注入令牌的清单与图标，sw.js 依然拦截
+      const tokenizedManifestRes = await fetch(
+        `${app.baseUrl}/manifest.webmanifest?install_token=${encodeURIComponent(tokenBody.token)}`
+      );
+      assert.equal(tokenizedManifestRes.status, 200);
+      const tokenizedManifest = (await tokenizedManifestRes.json()) as {
+        icons: Array<{ src: string }>;
+      };
+      const iconSrc = tokenizedManifest.icons[0]?.src ?? '';
+      assert.ok(iconSrc.includes('install_token='));
+      assert.equal((await fetch(`${app.baseUrl}${iconSrc}`)).status, 200);
+      assert.equal(
+        (await fetch(`${app.baseUrl}/sw.js?install_token=${encodeURIComponent(tokenBody.token)}`))
+          .status,
+        404
+      );
+      assert.equal(
+        (await fetch(`${app.baseUrl}/manifest.webmanifest?install_token=invalid.token`)).status,
+        404
+      );
+
       const adminPageHtml = await (
         await fetch(`${app.baseUrl}/`, { headers: { cookie: adminCookie } })
       ).text();

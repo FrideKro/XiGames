@@ -42,7 +42,12 @@ import {
   type UndercoverConfig
 } from '@xigames/games';
 import { AiService, AiServiceError, type WordBankKey } from './ai/aiService.js';
-import { ADMIN_COOKIE_NAME, AdminAuthService, type SessionVerifyResult } from './auth/adminAuth.js';
+import {
+  ADMIN_COOKIE_NAME,
+  AdminAuthService,
+  PWA_INSTALL_TOKEN_TTL_MS,
+  type SessionVerifyResult
+} from './auth/adminAuth.js';
 import { loadServerEnv, type ServerEnv } from './config/env.js';
 import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { CodenamesWordRepo } from './db/codenamesWordRepo.js';
@@ -694,6 +699,15 @@ export async function createApp(options?: {
 
   fastify.get('/api/auth/me', handleMe);
   fastify.get('/api/admin/me', handleMe);
+
+  fastify.get('/api/auth/pwa-install-token', async (req, reply) => {
+    if (!requireAuthenticated(req, reply)) return;
+    return {
+      ok: true,
+      token: auth.issuePwaInstallToken(PWA_INSTALL_TOKEN_TTL_MS),
+      expiresInMs: PWA_INSTALL_TOKEN_TTL_MS
+    };
+  });
 
   fastify.get('/api/admin/settings', async (req, reply) => {
     if (!requireAdminRole(req, reply)) return;
@@ -2557,26 +2571,77 @@ export async function createApp(options?: {
     fastify.get('/', (req, reply) => sendIndexHtml(req, reply));
     fastify.get('/index.html', (req, reply) => sendIndexHtml(req, reply));
 
-    const registerStealthGuardedStatic = (routePath: string, fileName: string) => {
+    const manifestPath = path.join(webDistDir, 'manifest.webmanifest');
+    const rawManifestContent = existsSync(manifestPath) ? readFileSync(manifestPath, 'utf8') : null;
+
+    const extractInstallToken = (
+      req: Parameters<typeof auth.verifyRequest>[0]
+    ): string | undefined => {
+      const q = req.query as Record<string, unknown> | undefined;
+      return typeof q?.install_token === 'string' ? q.install_token : undefined;
+    };
+
+    const buildTokenizedManifest = (installToken: string): string | null => {
+      if (!rawManifestContent) return null;
+      try {
+        const parsed = JSON.parse(rawManifestContent) as Record<string, unknown>;
+        if (Array.isArray(parsed.icons)) {
+          const encodedToken = encodeURIComponent(installToken);
+          parsed.icons = parsed.icons.map((icon) => {
+            if (!icon || typeof icon !== 'object') return icon;
+            const item = { ...(icon as Record<string, unknown>) };
+            if (typeof item.src === 'string' && item.src.startsWith('/')) {
+              const separator = item.src.includes('?') ? '&' : '?';
+              item.src = `${item.src}${separator}install_token=${encodedToken}`;
+            }
+            return item;
+          });
+        }
+        return JSON.stringify(parsed);
+      } catch {
+        return rawManifestContent;
+      }
+    };
+
+    const registerStealthGuardedStatic = (
+      routePath: string,
+      fileName: string,
+      allowInstallToken = false
+    ) => {
       fastify.get(routePath, (req, reply) => {
         const hidden = siteSettingsRepo.isSiteHidden();
         const isAdmin = hidden ? auth.verifyRequest(req).valid : false;
+        const installToken =
+          hidden && !isAdmin && allowInstallToken ? extractInstallToken(req) : undefined;
+        const hasValidInstallToken = Boolean(
+          installToken && auth.verifyPwaInstallToken(installToken)
+        );
         appendVaryHeader(reply, 'Cookie');
-        if (hidden && !isAdmin) {
+        if (hidden && !isAdmin && !hasValidInstallToken) {
           reply.header('Cache-Control', 'no-store');
           return reply.code(404).send({ ok: false, error: 'Not Found' });
+        }
+        if (hasValidInstallToken && installToken) {
+          reply.header('Cache-Control', 'private, no-store');
+          if (fileName === 'manifest.webmanifest') {
+            const tokenized = buildTokenizedManifest(installToken);
+            if (tokenized !== null) {
+              return reply.type('application/manifest+json; charset=utf-8').send(tokenized);
+            }
+          }
+          return reply.sendFile(fileName);
         }
         reply.header('Cache-Control', 'no-cache');
         return reply.sendFile(fileName);
       });
     };
 
-    registerStealthGuardedStatic('/manifest.webmanifest', 'manifest.webmanifest');
-    registerStealthGuardedStatic('/sw.js', 'sw.js');
-    registerStealthGuardedStatic('/favicon.svg', 'favicon.svg');
-    registerStealthGuardedStatic('/apple-touch-icon.png', 'apple-touch-icon.png');
-    registerStealthGuardedStatic('/pwa-192x192.png', 'pwa-192x192.png');
-    registerStealthGuardedStatic('/pwa-512x512.png', 'pwa-512x512.png');
+    registerStealthGuardedStatic('/manifest.webmanifest', 'manifest.webmanifest', true);
+    registerStealthGuardedStatic('/sw.js', 'sw.js', false);
+    registerStealthGuardedStatic('/favicon.svg', 'favicon.svg', true);
+    registerStealthGuardedStatic('/apple-touch-icon.png', 'apple-touch-icon.png', true);
+    registerStealthGuardedStatic('/pwa-192x192.png', 'pwa-192x192.png', true);
+    registerStealthGuardedStatic('/pwa-512x512.png', 'pwa-512x512.png', true);
 
     fastify.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/') || req.url.startsWith('/socket.io/')) {

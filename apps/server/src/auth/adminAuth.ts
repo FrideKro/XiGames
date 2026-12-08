@@ -13,6 +13,7 @@ import {
 } from '../db/userRepo.js';
 
 export const ADMIN_COOKIE_NAME = 'xigames_admin';
+export const PWA_INSTALL_TOKEN_TTL_MS = 10 * 60 * 1000;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const LOCK_DURATION_MS = 5 * 60 * 1000;
@@ -32,6 +33,11 @@ interface SessionPayload {
   uid?: string;
   role?: UserRole;
   tv?: number;
+  exp: number;
+}
+
+interface PwaInstallTokenPayload {
+  p: 'pwa-install';
   exp: number;
 }
 
@@ -501,5 +507,38 @@ export class AdminAuthService {
   verifyCookieHeader(cookieHeader: string | undefined): SessionVerifyResult {
     const cookies = parseCookieHeader(cookieHeader);
     return this.verifySessionToken(cookies[ADMIN_COOKIE_NAME]);
+  }
+
+  /** 签发短期 PWA 安装令牌，供隐身模式下无 Cookie 的 WebAPK 抓取器拉取清单与图标 */
+  issuePwaInstallToken(ttlMs = PWA_INSTALL_TOKEN_TTL_MS): string {
+    const payload: PwaInstallTokenPayload = {
+      p: 'pwa-install',
+      exp: Date.now() + Math.max(1000, ttlMs)
+    };
+    const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    return `${encoded}.${this.signPayload(encoded)}`;
+  }
+
+  verifyPwaInstallToken(token: string | undefined, now = Date.now()): boolean {
+    if (!token || token.length > 512) {
+      return false;
+    }
+    const dotIndex = token.indexOf('.');
+    if (dotIndex <= 0 || dotIndex === token.length - 1) {
+      return false;
+    }
+    const encoded = token.slice(0, dotIndex);
+    const sig = token.slice(dotIndex + 1);
+    const expectedSig = this.signPayload(encoded);
+    if (!constantTimeEquals(sig, expectedSig)) {
+      return false;
+    }
+    try {
+      const json = Buffer.from(encoded, 'base64url').toString('utf8');
+      const payload = JSON.parse(json) as Partial<PwaInstallTokenPayload>;
+      return payload.p === 'pwa-install' && typeof payload.exp === 'number' && payload.exp > now;
+    } catch {
+      return false;
+    }
   }
 }

@@ -194,6 +194,9 @@ export const api = {
   getAdminMe(): Promise<AdminMeResponse> {
     return requestJson('/api/auth/me');
   },
+  getPwaInstallToken(): Promise<{ ok: true; token: string; expiresInMs: number }> {
+    return requestJson('/api/auth/pwa-install-token');
+  },
   adminLogin(username: string, password: string): Promise<LoginResponse> {
     return requestJson('/api/auth/login', {
       method: 'POST',

@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { StealthLoginView } from './components/StealthLoginView';
+import { api } from './lib/api';
 import { registerServiceWorker, unregisterServiceWorker } from './lib/pwa';
 import { HomePage } from './pages/HomePage';
 import { useSiteStore } from './stores/siteStore';
@@ -75,11 +76,35 @@ function SiteHeadSync() {
       appleIconLink.href = '/apple-touch-icon.png';
       document.head.appendChild(appleIconLink);
     }
-    if (!document.querySelector('link[rel="manifest"]')) {
-      const manifestLink = document.createElement('link');
-      manifestLink.rel = 'manifest';
-      manifestLink.href = '/manifest.webmanifest';
-      document.head.appendChild(manifestLink);
+    let cancelled = false;
+    const ensureManifestLink = (href: string) => {
+      let manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+      if (!manifestLink) {
+        manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        document.head.appendChild(manifestLink);
+      }
+      if (manifestLink.getAttribute('href') !== href) {
+        manifestLink.href = href;
+      }
+    };
+
+    if (hideSite && authenticated) {
+      ensureManifestLink('/manifest.webmanifest');
+      void api
+        .getPwaInstallToken()
+        .then((res) => {
+          if (!cancelled && res.token) {
+            ensureManifestLink(
+              `/manifest.webmanifest?install_token=${encodeURIComponent(res.token)}`
+            );
+          }
+        })
+        .catch(() => {
+          // 令牌获取失败时保留基础清单路径，不影响桌面端或同源会话使用
+        });
+    } else {
+      ensureManifestLink('/manifest.webmanifest');
     }
     if (!document.querySelector('meta[name="apple-mobile-web-app-title"]')) {
       const appTitleMeta = document.createElement('meta');
@@ -88,6 +113,10 @@ function SiteHeadSync() {
       document.head.appendChild(appTitleMeta);
     }
     registerServiceWorker();
+
+    return () => {
+      cancelled = true;
+    };
   }, [authenticated, hideSite, initialized]);
 
   return null;
