@@ -849,4 +849,131 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  it('新建无密码玩家不可密码登录，但可通过游戏邀请与房间密码完成入房认证', async () => {
+    const app = await createApp({ envOverrides: createTestEnv() });
+    await app.start();
+    const pool = createSocketPool();
+
+    try {
+      const adminCookie = await loginAs(app.baseUrl, 'admin', 'admin-password-123');
+
+      // 1. 传入过短密码仍被拦截
+      const shortPwdRes = await fetch(`${app.baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          username: '短密玩家',
+          password: '123',
+          avatar: '🦊'
+        })
+      });
+      assert.equal(shortPwdRes.status, 400);
+
+      // 2. 不传密码或传空密码可成功创建免密玩家
+      const noPwdRes = await fetch(`${app.baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          username: '免密玩家',
+          avatar: '🐼'
+        })
+      });
+      assert.equal(noPwdRes.status, 201);
+      const noPwdBody = (await noPwdRes.json()) as {
+        ok: true;
+        user: AuthUserPublic & { hasPassword?: boolean };
+      };
+      assert.equal(noPwdBody.user.hasPassword, false);
+
+      const emptyPwdRes = await fetch(`${app.baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          username: '空密玩家',
+          password: '',
+          avatar: '🦉'
+        })
+      });
+      assert.equal(emptyPwdRes.status, 201);
+      const emptyPwdBody = (await emptyPwdRes.json()) as {
+        ok: true;
+        user: AuthUserPublic & { hasPassword?: boolean };
+      };
+      assert.equal(emptyPwdBody.user.hasPassword, false);
+
+      // 3. 无密码玩家不可通过账号密码登录
+      const loginAttempt = await fetch(`${app.baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: '免密玩家', password: 'any-password' })
+      });
+      assert.equal(loginAttempt.status, 401);
+
+      // 4. 管理员创建不允许游客且带房间密码的房间，免密玩家可通过邀请与房间密码匹配入座
+      const roomRes = await fetch(`${app.baseUrl}/api/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          title: '免密玩家邀请局',
+          gameId: 'number-bomb',
+          entryPolicy: 'registered',
+          password: '654321'
+        })
+      });
+      assert.equal(roomRes.status, 201);
+      const roomBody = (await roomRes.json()) as {
+        room: { roomId: string; inviteCode: string };
+      };
+
+      const verifyRes = await fetch(
+        `${app.baseUrl}/api/invite/${roomBody.room.inviteCode}/verify`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: '免密玩家', roomPassword: '654321' })
+        }
+      );
+      assert.equal(verifyRes.status, 200);
+      const verifyBody = (await verifyRes.json()) as {
+        ok: true;
+        matchedUser?: { displayName: string; avatar: string };
+      };
+      assert.equal(verifyBody.matchedUser?.displayName, '免密玩家');
+      assert.equal(verifyBody.matchedUser?.avatar, '🐼');
+
+      const playerSocket = await pool.connect(app.baseUrl);
+      const joined = await emitAck<JoinRoomSuccess>((ack) =>
+        playerSocket.emit(
+          'room:join',
+          { inviteCode: roomBody.room.inviteCode, name: '免密玩家', roomPassword: '654321' },
+          ack
+        )
+      );
+      assert.equal(joined.ok, true);
+      if (!joined.ok) throw new Error('passwordless user join failed');
+      const seat = joined.data.snapshot.players.find((p) => p.name === '免密玩家');
+      assert.ok(seat);
+      assert.equal(seat.isGuest, false);
+      assert.equal(seat.avatar, '🐼');
+
+      // 5. 管理员后续为其设置密码后，可正常密码登录
+      const setPwdRes = await fetch(`${app.baseUrl}/api/admin/users/${noPwdBody.user.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ password: 'new-password-123' })
+      });
+      assert.equal(setPwdRes.status, 200);
+      const setPwdBody = (await setPwdRes.json()) as {
+        ok: true;
+        user: AuthUserPublic & { hasPassword?: boolean };
+      };
+      assert.equal(setPwdBody.user.hasPassword, true);
+
+      await loginAs(app.baseUrl, '免密玩家', 'new-password-123');
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
 });

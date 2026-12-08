@@ -358,8 +358,8 @@ export class AdminAuthService {
 
     const trimmed = username.trim();
     const found = this.userRepo.findByUsername(trimmed);
-    if (!found) {
-      // 不存在账号仍执行假哈希校验抹平 scrypt 耗时差
+    if (!found || !found.passwordHash) {
+      // 不存在账号或未设置密码的账号仍执行假哈希校验抹平 scrypt 耗时差
       verifyPasswordHash(password, DUMMY_PASSWORD_HASH);
       return { ok: false, reason: 'invalid' };
     }

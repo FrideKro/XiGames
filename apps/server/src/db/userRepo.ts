@@ -47,6 +47,10 @@ export interface UserRecord extends AuthUserPublic {
   avatarVersion: number;
 }
 
+export interface AdminUserPublic extends AuthUserPublic {
+  hasPassword: boolean;
+}
+
 interface UserRow {
   id: string;
   username: string;
@@ -125,6 +129,13 @@ export function toPublicUser(user: UserRecord): AuthUserPublic {
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
     lastLoginAt: user.lastLoginAt
+  };
+}
+
+export function toAdminPublicUser(user: UserRecord): AdminUserPublic {
+  return {
+    ...toPublicUser(user),
+    hasPassword: user.passwordHash.length > 0
   };
 }
 
@@ -267,19 +278,19 @@ export class UserRepo {
     return row ? rowToRecord(row) : null;
   }
 
-  listUsers(): AuthUserPublic[] {
+  listUsers(): AdminUserPublic[] {
     const rows = this.listAllStmt.all() as unknown as UserRow[];
-    return rows.map((r) => toPublicUser(rowToRecord(r)));
+    return rows.map((r) => toAdminPublicUser(rowToRecord(r)));
   }
 
   createUser(params: {
     username: string;
-    password: string;
+    password?: string;
     displayName?: string;
     avatar?: string;
     avatarData?: string | null;
     role?: UserRole;
-  }): { ok: true; user: AuthUserPublic } | { ok: false; error: string; code: string } {
+  }): { ok: true; user: AdminUserPublic } | { ok: false; error: string; code: string } {
     const nickname = params.username.trim();
     if (!isValidPlayerNickname(nickname)) {
       return {
@@ -295,7 +306,8 @@ export class UserRepo {
         code: 'USERNAME_EXISTS'
       };
     }
-    if (params.password.length < 6 || params.password.length > 128) {
+    const rawPassword = params.password ?? '';
+    if (rawPassword.length > 0 && (rawPassword.length < 6 || rawPassword.length > 128)) {
       return {
         ok: false,
         error: '密码长度需在 6~128 位之间',
@@ -319,7 +331,7 @@ export class UserRepo {
     const id = generateUserId();
     const avatar = (params.avatar?.trim() || pickRandomAvatar()).slice(0, 8);
     const role: UserRole = 'user';
-    const passwordHash = hashPassword(params.password);
+    const passwordHash = rawPassword.length > 0 ? hashPassword(rawPassword) : '';
 
     this.database.db.exec('BEGIN IMMEDIATE;');
     try {
@@ -350,7 +362,7 @@ export class UserRepo {
     if (!created) {
       return { ok: false, error: '创建用户失败', code: 'CREATE_FAILED' };
     }
-    return { ok: true, user: toPublicUser(created) };
+    return { ok: true, user: toAdminPublicUser(created) };
   }
 
   updateSelfProfile(
@@ -472,7 +484,7 @@ export class UserRepo {
       status?: UserStatus;
       password?: string;
     }
-  ): { ok: true; user: AuthUserPublic } | { ok: false; error: string; code: string } {
+  ): { ok: true; user: AdminUserPublic } | { ok: false; error: string; code: string } {
     const existing = this.findById(userId);
     if (!existing) {
       return { ok: false, error: '用户不存在', code: 'USER_NOT_FOUND' };
@@ -577,7 +589,7 @@ export class UserRepo {
       this.updatePasswordStmt.run(hashPassword(patch.password), now, userId);
     }
 
-    return { ok: true, user: toPublicUser(this.findById(userId)!) };
+    return { ok: true, user: toAdminPublicUser(this.findById(userId)!) };
   }
 
   deleteUser(

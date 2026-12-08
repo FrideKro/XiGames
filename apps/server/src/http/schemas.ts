@@ -32,7 +32,11 @@ export const updateSelfProfileBodySchema = z.object({
 
 export const createUserBodySchema = z.object({
   username: z.string().trim().min(1, '请输入玩家昵称').max(20, '玩家昵称最多 20 个字符'),
-  password: z.string().min(6, '密码至少 6 位').max(128),
+  password: z
+    .string()
+    .max(128, '密码长度不能超过 128 位')
+    .refine((val) => val.length === 0 || val.length >= 6, '密码至少 6 位')
+    .optional(),
   displayName: z.string().trim().max(20).optional(),
   avatar: z.string().trim().max(8).optional(),
   avatarData: z

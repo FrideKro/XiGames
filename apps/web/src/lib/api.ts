@@ -28,6 +28,10 @@ export interface SiteSettings {
   hideSite: boolean;
 }
 
+export type AdminUserPublic = AuthUserPublic & {
+  hasPassword?: boolean;
+};
+
 export interface AdminMeResponse {
   authenticated: boolean;
   username: string | null;
@@ -289,16 +293,16 @@ export const api = {
       body: JSON.stringify(payload)
     });
   },
-  listUsers(): Promise<{ ok: true; users: AuthUserPublic[] }> {
+  listUsers(): Promise<{ ok: true; users: AdminUserPublic[] }> {
     return requestJson('/api/admin/users');
   },
   createUser(payload: {
     username: string;
-    password: string;
+    password?: string;
     displayName?: string;
     avatar?: string;
     avatarData?: string | null;
-  }): Promise<{ ok: true; user: AuthUserPublic }> {
+  }): Promise<{ ok: true; user: AdminUserPublic }> {
     return requestJson('/api/admin/users', {
       method: 'POST',
       body: JSON.stringify(payload)
@@ -314,7 +318,7 @@ export const api = {
       status?: UserStatus;
       password?: string;
     }
-  ): Promise<{ ok: true; user: AuthUserPublic }> {
+  ): Promise<{ ok: true; user: AdminUserPublic }> {
     return requestJson(`/api/admin/users/${encodeURIComponent(userId)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload)

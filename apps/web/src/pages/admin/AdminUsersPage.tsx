@@ -22,7 +22,7 @@ import {
 import { Navigate } from 'react-router';
 import { ModalSheet } from '../../components/ModalSheet';
 import { UserAvatar } from '../../components/UserAvatar';
-import { api } from '../../lib/api';
+import { type AdminUserPublic, api } from '../../lib/api';
 import {
   avatarMapFromCache,
   diffAvatarVersions,
@@ -40,7 +40,7 @@ export function AdminUsersPage() {
   const { role, user: selfUser } = useAdminContext();
   const setSiteUser = useSiteStore((s) => s.setUser);
 
-  const [users, setUsers] = useState<AuthUserPublic[]>([]);
+  const [users, setUsers] = useState<AdminUserPublic[]>([]);
   const [avatarMap, setAvatarMap] = useState<Map<string, string>>(() => new Map());
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -57,7 +57,7 @@ export function AdminUsersPage() {
 
   // 编辑资料弹窗
   const editFileInputRef = useRef<HTMLInputElement>(null);
-  const [editTarget, setEditTarget] = useState<AuthUserPublic | null>(null);
+  const [editTarget, setEditTarget] = useState<AdminUserPublic | null>(null);
   const [editNickname, setEditNickname] = useState('');
   const [editAvatar, setEditAvatar] = useState<string>(AVATAR_PRESETS[0]);
   const [editAvatarData, setEditAvatarData] = useState<string | null>(null);
@@ -147,18 +147,26 @@ export function AdminUsersPage() {
     setCreateError('');
     setError('');
     setNotice('');
+    if (newPassword.length > 0 && newPassword.length < 6) {
+      setCreateError('初始密码至少 6 位，或留空以仅通过游戏邀请入座');
+      return;
+    }
     setCreating(true);
     try {
       const res = await api.createUser({
         username: newNickname.trim(),
-        password: newPassword,
+        ...(newPassword.length > 0 ? { password: newPassword } : {}),
         avatar: newAvatar
       });
       setUsers((prev) => [...prev, res.user]);
       setNewNickname('');
       setNewPassword('');
       setCreateOpen(false);
-      setNotice(`已创建玩家「${res.user.displayName}」`);
+      setNotice(
+        res.user.hasPassword === false
+          ? `已创建免密玩家「${res.user.displayName}」（仅通过游戏邀请入座）`
+          : `已创建玩家「${res.user.displayName}」`
+      );
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : '创建账号失败');
     } finally {
@@ -176,7 +184,7 @@ export function AdminUsersPage() {
     setConfirmDeleteId(null);
   };
 
-  const openEditModal = (target: AuthUserPublic) => {
+  const openEditModal = (target: AdminUserPublic) => {
     setEditTarget(target);
     setEditNickname(target.displayName || target.username);
     setEditAvatar(target.avatar);
@@ -290,8 +298,10 @@ export function AdminUsersPage() {
     setNotice('');
     setEditActionBusy(true);
     try {
-      await api.updateUser(editTarget.id, { password: resetPassword });
-      const msg = `已重置「${editTarget.displayName}」的密码，旧会话已自动失效`;
+      const res = await api.updateUser(editTarget.id, { password: resetPassword });
+      setUsers((prev) => prev.map((u) => (u.id === res.user.id ? res.user : u)));
+      setEditTarget(res.user);
+      const msg = `已设置「${res.user.displayName}」的密码，旧会话已自动失效`;
       setEditNotice(msg);
       setNotice(msg);
       setResetOpen(false);
@@ -377,16 +387,15 @@ export function AdminUsersPage() {
 
               <div>
                 <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
-                  初始密码（至少 6 位）
+                  初始密码（可选，留空则不可密码登录）
                 </label>
                 <input
                   type="password"
-                  required
                   minLength={6}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
-                  placeholder="输入初始登录密码"
+                  placeholder="留空则仅通过游戏邀请入座"
                 />
               </div>
             </div>
@@ -535,6 +544,17 @@ export function AdminUsersPage() {
                       >
                         {isRoot ? '管理员' : '玩家'}
                       </span>
+                      {u.hasPassword === false && (
+                        <span
+                          className="rounded-full px-2 py-0.5 text-xs"
+                          style={{
+                            background: 'color-mix(in srgb, var(--accent-gold) 14%, transparent)',
+                            color: 'var(--accent-gold)'
+                          }}
+                        >
+                          未设密码
+                        </span>
+                      )}
                       {u.status === 'disabled' && (
                         <span
                           className="rounded-full px-2 py-0.5 text-xs"
@@ -550,7 +570,9 @@ export function AdminUsersPage() {
                     <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                       {u.lastLoginAt
                         ? `最近登录：${new Date(u.lastLoginAt).toLocaleString('zh-CN')}`
-                        : '尚未登录过'}
+                        : u.hasPassword === false
+                          ? '不可密码登录 · 仅通过游戏邀请入座'
+                          : '尚未登录过'}
                     </div>
                   </div>
                 </div>
@@ -784,7 +806,13 @@ export function AdminUsersPage() {
                   }}
                 >
                   <KeyRound className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
-                  <span>{resetOpen ? '收起重置密码' : '重置密码'}</span>
+                  <span>
+                    {resetOpen
+                      ? '收起设置密码'
+                      : editTarget.hasPassword === false
+                        ? '设置密码'
+                        : '重置密码'}
+                  </span>
                 </button>
 
                 {editTarget.id !== selfUser?.id && (
@@ -860,7 +888,9 @@ export function AdminUsersPage() {
                 >
                   <div>
                     <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
-                      新密码（至少 6 位，重置后将强制旧登录失效）
+                      {editTarget.hasPassword === false
+                        ? '设置密码（至少 6 位，设置后支持账号密码登录）'
+                        : '新密码（至少 6 位，重置后将强制旧登录失效）'}
                     </label>
                     <input
                       type="password"
