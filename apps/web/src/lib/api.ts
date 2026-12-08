@@ -43,12 +43,36 @@ export interface LoginResponse {
   user: AuthUserPublic;
 }
 
+export type AiEndpointRole = 'primary' | 'backup';
+
+export type AiEndpointHealth = 'unconfigured' | 'healthy' | 'degraded' | 'cooldown';
+
+export interface AiEndpointStatus {
+  configured: boolean;
+  model: string;
+  baseUrl: string;
+  health: AiEndpointHealth;
+  consecutiveFailures: number;
+  cooldownRemainingMs: number;
+  lastSuccessAt: number | null;
+  lastFailureAt: number | null;
+  lastError: string | null;
+}
+
 export interface AdminStatsResponse {
   ok: true;
   ai: {
     configured: boolean;
     model: string;
     baseUrl: string;
+    disableThinking: boolean;
+    timeoutMs: number;
+    activeRole: AiEndpointRole | null;
+    failoverActive: boolean;
+    failoverThreshold: number;
+    failoverCooldownMs: number;
+    primary: AiEndpointStatus;
+    backup: AiEndpointStatus;
   };
   wordPairs: {
     total: number;

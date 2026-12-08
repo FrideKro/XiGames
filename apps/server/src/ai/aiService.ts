@@ -87,6 +87,52 @@ import {
   type WordBankKey
 } from './aiHelpers.js';
 
+export type AiEndpointRole = 'primary' | 'backup';
+
+export type AiEndpointHealth = 'unconfigured' | 'healthy' | 'degraded' | 'cooldown';
+
+export interface AiEndpointStatus {
+  configured: boolean;
+  model: string;
+  baseUrl: string;
+  health: AiEndpointHealth;
+  consecutiveFailures: number;
+  cooldownRemainingMs: number;
+  lastSuccessAt: number | null;
+  lastFailureAt: number | null;
+  lastError: string | null;
+}
+
+export interface AiServiceStatus {
+  configured: boolean;
+  model: string;
+  baseUrl: string;
+  disableThinking: boolean;
+  timeoutMs: number;
+  activeRole: AiEndpointRole | null;
+  failoverActive: boolean;
+  failoverThreshold: number;
+  failoverCooldownMs: number;
+  primary: AiEndpointStatus;
+  backup: AiEndpointStatus;
+}
+
+interface AiEndpointConfig {
+  role: AiEndpointRole;
+  configured: boolean;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
+interface AiEndpointRuntimeState {
+  consecutiveFailures: number;
+  cooldownUntil: number;
+  lastSuccessAt: number | null;
+  lastFailureAt: number | null;
+  lastError: string | null;
+}
+
 export {
   AiServiceError,
   type ContentOrigin,
@@ -115,6 +161,10 @@ export class AiService {
   private readonly fetcher: typeof fetch;
   private readonly timeoutMs: number;
   private readonly hasExplicitTimeout: boolean;
+  private readonly now: () => number;
+  private readonly primary: AiEndpointConfig;
+  private readonly backup: AiEndpointConfig;
+  private readonly endpointStates: Record<AiEndpointRole, AiEndpointRuntimeState>;
   private readonly rateBuckets = new Map<string, number[]>();
 
   constructor(
@@ -128,7 +178,7 @@ export class AiService {
       codenamesWords: CodenamesWordRepo;
       fakeArtistWords: FakeArtistWordRepo;
     },
-    options?: { fetcher?: typeof fetch; timeoutMs?: number }
+    options?: { fetcher?: typeof fetch; timeoutMs?: number; now?: () => number }
   ) {
     this.env = env;
     this.wordPairs = repos.wordPairs;
@@ -141,13 +191,146 @@ export class AiService {
     this.fetcher = options?.fetcher ?? fetch;
     this.timeoutMs = options?.timeoutMs ?? env.aiTimeoutMs;
     this.hasExplicitTimeout = options?.timeoutMs !== undefined;
+    this.now = options?.now ?? Date.now;
+
+    this.primary = {
+      role: 'primary',
+      configured: Boolean(env.aiApiKey.trim()),
+      baseUrl: env.aiBaseUrl,
+      apiKey: env.aiApiKey,
+      model: env.aiModel
+    };
+    this.backup = {
+      role: 'backup',
+      configured: Boolean(env.aiBackupApiKey.trim()),
+      baseUrl: env.aiBackupBaseUrl,
+      apiKey: env.aiBackupApiKey,
+      model: env.aiBackupModel
+    };
+    this.endpointStates = {
+      primary: {
+        consecutiveFailures: 0,
+        cooldownUntil: 0,
+        lastSuccessAt: null,
+        lastFailureAt: null,
+        lastError: null
+      },
+      backup: {
+        consecutiveFailures: 0,
+        cooldownUntil: 0,
+        lastSuccessAt: null,
+        lastFailureAt: null,
+        lastError: null
+      }
+    };
   }
 
-  getStatus(): { configured: boolean; model: string; baseUrl: string } {
+  private isConfigured(): boolean {
+    return this.primary.configured || this.backup.configured;
+  }
+
+  private getAttemptOrder(now: number): AiEndpointConfig[] {
+    if (!this.primary.configured && !this.backup.configured) {
+      return [];
+    }
+    if (!this.primary.configured) {
+      return [this.backup];
+    }
+    if (!this.backup.configured) {
+      return [this.primary];
+    }
+
+    const primaryCooldownUntil = this.endpointStates.primary.cooldownUntil;
+    const backupCooldownUntil = this.endpointStates.backup.cooldownUntil;
+    const primaryInCooldown = primaryCooldownUntil > now;
+    const backupInCooldown = backupCooldownUntil > now;
+
+    if (!primaryInCooldown) {
+      return [this.primary, this.backup];
+    }
+    if (!backupInCooldown) {
+      return [this.backup];
+    }
+
+    return primaryCooldownUntil <= backupCooldownUntil
+      ? [this.primary, this.backup]
+      : [this.backup, this.primary];
+  }
+
+  private sanitizeAiError(err: unknown): string {
+    let message = err instanceof Error ? err.message : String(err);
+    message = message.replace(/\s+/g, ' ').trim() || '未知错误';
+    for (const key of [this.primary.apiKey.trim(), this.backup.apiKey.trim()]) {
+      if (key) {
+        message = message.split(key).join('***');
+      }
+    }
+    return message.length > 160 ? `${message.slice(0, 157)}...` : message;
+  }
+
+  private recordEndpointSuccess(role: AiEndpointRole, now: number): void {
+    const state = this.endpointStates[role];
+    state.consecutiveFailures = 0;
+    state.cooldownUntil = 0;
+    state.lastSuccessAt = now;
+    state.lastError = null;
+  }
+
+  private recordEndpointFailure(role: AiEndpointRole, err: unknown, now: number): void {
+    const state = this.endpointStates[role];
+    state.consecutiveFailures += 1;
+    state.lastFailureAt = now;
+    state.lastError = this.sanitizeAiError(err);
+    if (state.consecutiveFailures >= this.env.aiFailoverThreshold) {
+      state.cooldownUntil = now + this.env.aiFailoverCooldownMs;
+    }
+  }
+
+  private buildEndpointStatus(config: AiEndpointConfig, now: number): AiEndpointStatus {
+    const state = this.endpointStates[config.role];
+    const cooldownRemainingMs = Math.max(0, state.cooldownUntil - now);
+    let health: AiEndpointHealth;
+    if (!config.configured) {
+      health = 'unconfigured';
+    } else if (cooldownRemainingMs > 0) {
+      health = 'cooldown';
+    } else if (state.consecutiveFailures > 0) {
+      health = 'degraded';
+    } else {
+      health = 'healthy';
+    }
+
     return {
-      configured: Boolean(this.env.aiApiKey.trim()),
-      model: this.env.aiModel,
-      baseUrl: this.env.aiBaseUrl
+      configured: config.configured,
+      model: config.model,
+      baseUrl: config.baseUrl,
+      health,
+      consecutiveFailures: state.consecutiveFailures,
+      cooldownRemainingMs,
+      lastSuccessAt: state.lastSuccessAt,
+      lastFailureAt: state.lastFailureAt,
+      lastError: state.lastError
+    };
+  }
+
+  getStatus(): AiServiceStatus {
+    const now = this.now();
+    const attemptOrder = this.getAttemptOrder(now);
+    const activeEndpoint = attemptOrder[0] ?? null;
+    const displayEndpoint = activeEndpoint ?? this.primary;
+
+    return {
+      configured: this.isConfigured(),
+      model: displayEndpoint.model,
+      baseUrl: displayEndpoint.baseUrl,
+      disableThinking: this.env.aiDisableThinking,
+      timeoutMs: this.timeoutMs,
+      activeRole: activeEndpoint?.role ?? null,
+      failoverActive: Boolean(this.backup.configured && activeEndpoint?.role === 'backup'),
+      failoverThreshold: this.env.aiFailoverThreshold,
+      failoverCooldownMs: this.env.aiFailoverCooldownMs,
+      primary: this.buildEndpointStatus(this.primary, now),
+      backup: this.buildEndpointStatus(this.backup, now)
     };
   }
 
@@ -246,21 +429,24 @@ export class AiService {
     }
   }
 
-  private async requestChatCompletion(params: {
-    messages: Array<{ role: 'system' | 'user'; content: string }>;
-    temperature?: number;
-    maxTokens?: number;
-    timeoutMs?: number;
-  }): Promise<string> {
-    const baseUrl = this.env.aiBaseUrl.replace(/\/+$/, '');
+  private async requestChatCompletionFromEndpoint(
+    endpoint: AiEndpointConfig,
+    params: {
+      messages: Array<{ role: 'system' | 'user'; content: string }>;
+      temperature?: number;
+      maxTokens?: number;
+      timeoutMs?: number;
+    }
+  ): Promise<string> {
+    const baseUrl = endpoint.baseUrl.replace(/\/+$/, '');
     const response = await this.fetcher(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.env.aiApiKey}`
+        Authorization: `Bearer ${endpoint.apiKey}`
       },
       body: JSON.stringify({
-        model: this.env.aiModel,
+        model: endpoint.model,
         temperature: params.temperature ?? 0.85,
         max_tokens: params.maxTokens ?? 400,
         messages: params.messages,
@@ -285,7 +471,34 @@ export class AiService {
     return content;
   }
 
-  private async requestStreamingChatCompletion(
+  private async requestChatCompletion(params: {
+    messages: Array<{ role: 'system' | 'user'; content: string }>;
+    temperature?: number;
+    maxTokens?: number;
+    timeoutMs?: number;
+  }): Promise<string> {
+    const endpoints = this.getAttemptOrder(this.now());
+    if (endpoints.length === 0) {
+      throw new Error('AI 服务未配置');
+    }
+
+    let lastError: unknown;
+    for (const endpoint of endpoints) {
+      try {
+        const content = await this.requestChatCompletionFromEndpoint(endpoint, params);
+        this.recordEndpointSuccess(endpoint.role, this.now());
+        return content;
+      } catch (err) {
+        this.recordEndpointFailure(endpoint.role, err, this.now());
+        lastError = err;
+      }
+    }
+
+    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+  }
+
+  private async requestStreamingChatCompletionFromEndpoint(
+    endpoint: AiEndpointConfig,
     params: {
       messages: Array<{ role: 'system' | 'user'; content: string }>;
       temperature?: number;
@@ -293,15 +506,15 @@ export class AiService {
     },
     onFullContentProgress?: (fullContentSoFar: string) => void
   ): Promise<string> {
-    const baseUrl = this.env.aiBaseUrl.replace(/\/+$/, '');
+    const baseUrl = endpoint.baseUrl.replace(/\/+$/, '');
     const response = await this.fetcher(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.env.aiApiKey}`
+        Authorization: `Bearer ${endpoint.apiKey}`
       },
       body: JSON.stringify({
-        model: this.env.aiModel,
+        model: endpoint.model,
         stream: true,
         temperature: params.temperature ?? 0.3,
         max_tokens: params.maxTokens ?? 180,
@@ -387,6 +600,47 @@ export class AiService {
     return fullText;
   }
 
+  private async requestStreamingChatCompletion(
+    params: {
+      messages: Array<{ role: 'system' | 'user'; content: string }>;
+      temperature?: number;
+      maxTokens?: number;
+    },
+    onFullContentProgress?: (fullContentSoFar: string) => void
+  ): Promise<string> {
+    const endpoints = this.getAttemptOrder(this.now());
+    if (endpoints.length === 0) {
+      throw new Error('AI 服务未配置');
+    }
+
+    let lastError: unknown;
+    for (const endpoint of endpoints) {
+      let emittedAnyProgress = false;
+      try {
+        const fullText = await this.requestStreamingChatCompletionFromEndpoint(
+          endpoint,
+          params,
+          (fullContentSoFar) => {
+            if (fullContentSoFar.length > 0) {
+              emittedAnyProgress = true;
+            }
+            onFullContentProgress?.(fullContentSoFar);
+          }
+        );
+        this.recordEndpointSuccess(endpoint.role, this.now());
+        return fullText;
+      } catch (err) {
+        this.recordEndpointFailure(endpoint.role, err, this.now());
+        lastError = err;
+        if (emittedAnyProgress) {
+          throw err;
+        }
+      }
+    }
+
+    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+  }
+
   // -------------------- 1. 谁是卧底 --------------------
 
   async resolveUndercoverWordPair(params: {
@@ -397,7 +651,7 @@ export class AiService {
   }): Promise<ResolvedUndercoverWords> {
     const { roomId, theme, excludeWords, excludeKeys } = params;
 
-    if (!this.env.aiApiKey.trim()) {
+    if (!this.isConfigured()) {
       return this.pickUndercoverFromRepo(theme, excludeKeys, excludeWords, 'ai-fallback');
     }
 
@@ -526,7 +780,7 @@ export class AiService {
   }): Promise<ResolvedTurtleSoup> {
     const { roomId, genre, excludeTitles } = params;
 
-    if (!this.env.aiApiKey.trim()) {
+    if (!this.isConfigured()) {
       return this.pickSoupFromRepo(genre, excludeTitles, 'ai-fallback');
     }
 
@@ -667,7 +921,7 @@ export class AiService {
   }): Promise<JudgeSoupResult> {
     const { roomId, title, surface, truth, keyClues, qaHistory, question, onDelta } = params;
 
-    if (this.env.aiApiKey.trim() && this.consumeAiQuota(`judge:${roomId}`, MAX_JUDGE_PER_WINDOW)) {
+    if (this.isConfigured() && this.consumeAiQuota(`judge:${roomId}`, MAX_JUDGE_PER_WINDOW)) {
       try {
         const recentQa = qaHistory
           .slice(-8)
@@ -788,7 +1042,7 @@ export class AiService {
   }): Promise<EvaluateSoupGuessResult> {
     const { roomId, surface, truth, keyClues, guess } = params;
 
-    if (this.env.aiApiKey.trim() && this.consumeAiQuota(`judge:${roomId}`, MAX_JUDGE_PER_WINDOW)) {
+    if (this.isConfigured() && this.consumeAiQuota(`judge:${roomId}`, MAX_JUDGE_PER_WINDOW)) {
       try {
         const safeGuess = sanitizePromptInput(guess, 300);
         const content = await this.requestChatCompletion({
@@ -853,7 +1107,7 @@ export class AiService {
   }): Promise<ResolvedBluffQuestions> {
     const { roomId, count, questionType, excludeQuestions } = params;
 
-    if (!this.env.aiApiKey.trim()) {
+    if (!this.isConfigured()) {
       const picked = this.bluffQuestions.pickQuestions({
         count,
         questionType,
@@ -990,7 +1244,7 @@ export class AiService {
   }): Promise<ResolvedTruthOrDarePrompt> {
     const { roomId, choice, relation, intensity, excludeContents, allowPersist = true } = params;
 
-    if (!this.env.aiApiKey.trim()) {
+    if (!this.isConfigured()) {
       const picked = this.truthOrDarePrompts.pickPrompt({
         choice,
         relation,

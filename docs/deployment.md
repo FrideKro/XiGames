@@ -23,11 +23,16 @@ cp .env.example .env
 | `ADMIN_PASSWORD` | `admin@Password` | 可选，仅作初始密码写入（未设置时默认 `admin@Password`），后续可在页面修改 |
 | `ADMIN_SESSION_SECRET` | 32 位以上随机字符串 | 可选（推荐 `openssl rand -hex 32`）；未设置或不足 16 位时每次重启将随机生成临时密钥，导致已登录 Cookie 失效 |
 | `DATABASE_PATH` | `/app/data/xigames.sqlite` | SQLite 持久化路径（Docker Compose 已内置 `/app/data/xigames.sqlite`） |
-| `AI_BASE_URL` | `https://api.deepseek.com/v1` | OpenAI 兼容接口地址 |
-| `AI_API_KEY` | `sk-xxxx` | 服务端统一 AI Key（留空则自动全部走本地精选词库/题库） |
-| `AI_MODEL` | `deepseek-flash` | 使用的模型名称 |
-| `AI_DISABLE_THINKING` | `false` | 设为 `true` 时请求体附带 `thinking: { type: "disabled" }`，用于关闭部分推理模型默认思考输出（严格 OpenAI 上游保持 `false`） |
-| `AI_TIMEOUT_MS` | `15000` | 单次 AI 请求超时时间（毫秒，范围 `1000`–`120000`，默认 `15000`） |
+| `AI_BASE_URL` | `https://api.deepseek.com/v1` | 主节点 OpenAI 兼容接口地址 |
+| `AI_API_KEY` | `sk-xxxx` | 主节点 AI Key（主备均留空则自动全部走本地精选词库/题库） |
+| `AI_MODEL` | `deepseek-flash` | 主节点使用的模型名称 |
+| `AI_DISABLE_THINKING` | `false` | 主备通用：设为 `true` 时请求体附带 `thinking: { type: "disabled" }`，用于关闭部分推理模型默认思考输出（严格 OpenAI 上游保持 `false`） |
+| `AI_TIMEOUT_MS` | `15000` | 主备通用：单次 AI 请求超时时间（毫秒，范围 `1000`–`120000`，默认 `15000`） |
+| `AI_BACKUP_BASE_URL` | 空（回退 `AI_BASE_URL`） | 备节点 OpenAI 兼容接口地址 |
+| `AI_BACKUP_API_KEY` | 空 | 备节点 AI Key（留空时不启用备节点容灾） |
+| `AI_BACKUP_MODEL` | 空（回退 `AI_MODEL`） | 备节点使用的模型名称 |
+| `AI_FAILOVER_THRESHOLD` | `2` | 主节点连续失败多少次触发熔断冷却（范围 `1`–`20`，默认 `2`） |
+| `AI_FAILOVER_COOLDOWN_MS` | `60000` | 主节点冷却时间（毫秒，范围 `1000`–`3600000`，默认 `60000`，到期后自动探活回切） |
 
 宿主机默认仅映射 `127.0.0.1:3000`（可在 `.env` 中通过 `PORT` 调整宿主机监听端口）
 

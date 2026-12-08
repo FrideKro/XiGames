@@ -11,6 +11,9 @@ import { Navigate } from 'react-router';
 import { ModalSheet } from '../../components/ModalSheet';
 import {
   type AdminStatsResponse,
+  type AiEndpointHealth,
+  type AiEndpointRole,
+  type AiEndpointStatus,
   type ExpandWordBankPayload,
   type ExpandWordBankResponse,
   type WordBankKey,
@@ -58,6 +61,43 @@ const TOD_RELATION_OPTIONS: Array<{
   { value: 'couple', label: '情侣升温' },
   { value: 'drinking', label: '微醺酒局' }
 ];
+
+function getEndpointHealthBadge(
+  health: AiEndpointHealth,
+  cooldownRemainingMs: number
+): { label: string; color: string } {
+  switch (health) {
+    case 'healthy':
+      return { label: '正常', color: 'var(--accent-primary)' };
+    case 'degraded':
+      return { label: '异常波动', color: 'var(--accent-gold)' };
+    case 'cooldown': {
+      const remainSec = Math.max(1, Math.ceil(cooldownRemainingMs / 1000));
+      return { label: `冷却中（约 ${remainSec}s）`, color: 'var(--accent-danger)' };
+    }
+    case 'unconfigured':
+    default:
+      return { label: '未配置', color: 'var(--text-muted)' };
+  }
+}
+
+function getAiServiceBadge(ai: AdminStatsResponse['ai']): { label: string; color: string } {
+  if (!ai.configured) {
+    return { label: '未配置', color: 'var(--text-muted)' };
+  }
+  if (ai.failoverActive && ai.primary.configured) {
+    return { label: '备节点接管中', color: 'var(--accent-danger)' };
+  }
+  if (ai.primary.configured && ai.backup.configured) {
+    return { label: '主备就绪', color: 'var(--accent-gold)' };
+  }
+  return { label: '已连接', color: 'var(--accent-gold)' };
+}
+
+function formatTimeoutSec(ms: number): string {
+  const sec = ms / 1000;
+  return Number.isInteger(sec) ? `${sec}s` : `${sec.toFixed(1)}s`;
+}
 
 export function AdminSettingsPage() {
   const role = useSiteStore((s) => s.role);
@@ -350,41 +390,53 @@ export function AdminSettingsPage() {
       </section>
 
       <section className="cyber-card rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
-        <div className="mb-4 short-landscape:mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Sparkles
-              className="h-4 w-4 shrink-0"
-              style={{ color: stats?.ai.configured ? 'var(--accent-gold)' : 'var(--text-muted)' }}
-            />
-            <h2 className="text-base">AI 服务</h2>
-            <span
-              className="rounded-full border px-2.5 py-0.5 text-xs"
-              style={{
-                borderColor: stats?.ai.configured ? 'var(--accent-gold)' : 'var(--border-subtle)',
-                color: stats?.ai.configured ? 'var(--accent-gold)' : 'var(--text-muted)',
-                background: stats?.ai.configured
-                  ? 'color-mix(in srgb, var(--accent-gold) 12%, transparent)'
-                  : 'transparent'
-              }}
-            >
-              {statsLoading ? '读取中...' : stats?.ai.configured ? '已连接' : '未配置'}
-            </span>
-          </div>
+        {(() => {
+          const serviceBadge = stats ? getAiServiceBadge(stats.ai) : null;
+          return (
+            <div className="mb-4 short-landscape:mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Sparkles
+                  className="h-4 w-4 shrink-0"
+                  style={{
+                    color: stats?.ai.configured ? serviceBadge?.color : 'var(--text-muted)'
+                  }}
+                />
+                <h2 className="text-base">AI 服务</h2>
+                <span
+                  className="rounded-full border px-2.5 py-0.5 text-xs"
+                  style={{
+                    borderColor: statsLoading
+                      ? 'var(--border-subtle)'
+                      : (serviceBadge?.color ?? 'var(--border-subtle)'),
+                    color: statsLoading
+                      ? 'var(--text-muted)'
+                      : (serviceBadge?.color ?? 'var(--text-muted)'),
+                    background:
+                      !statsLoading && stats?.ai.configured && serviceBadge
+                        ? `color-mix(in srgb, ${serviceBadge.color} 12%, transparent)`
+                        : 'transparent'
+                  }}
+                >
+                  {statsLoading ? '读取中...' : (serviceBadge?.label ?? '未配置')}
+                </span>
+              </div>
 
-          <button
-            type="button"
-            disabled={statsLoading || refreshingStats}
-            onClick={() => void handleRefreshStats()}
-            className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition active:scale-95 disabled:opacity-60"
-            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${statsLoading || refreshingStats ? 'animate-spin' : ''}`}
-              style={{ color: 'var(--accent-primary)' }}
-            />
-            <span>刷新状态</span>
-          </button>
-        </div>
+              <button
+                type="button"
+                disabled={statsLoading || refreshingStats}
+                onClick={() => void handleRefreshStats()}
+                className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition active:scale-95 disabled:opacity-60"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${statsLoading || refreshingStats ? 'animate-spin' : ''}`}
+                  style={{ color: 'var(--accent-primary)' }}
+                />
+                <span>刷新状态</span>
+              </button>
+            </div>
+          );
+        })()}
 
         {statsError ? (
           <div
@@ -402,41 +454,178 @@ export function AdminSettingsPage() {
             正在读取 AI 服务状态...
           </div>
         ) : stats ? (
-          <div
-            className="space-y-3 rounded-2xl border p-4 short-landscape:p-3.5"
-            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-          >
-            <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              {stats.ai.configured
-                ? `已连接模型 ${stats.ai.model}，支持实时生成题库并自动沉淀至本地数据库`
-                : '未配置 Key，对局将自动使用内置词库'}
-            </p>
+          <div className="space-y-3">
+            <div
+              className="space-y-2 rounded-2xl border p-4 short-landscape:p-3.5"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+            >
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                {!stats.ai.configured
+                  ? '未配置 Key，对局将自动使用内置词库'
+                  : stats.ai.primary.configured && stats.ai.backup.configured
+                    ? stats.ai.failoverActive
+                      ? `主节点异常冷却中，已自动切换备节点 ${stats.ai.model}（连续失败 ${stats.ai.failoverThreshold} 次后冷却 ${formatTimeoutSec(stats.ai.failoverCooldownMs)}）`
+                      : `主节点 ${stats.ai.model} 运行中，连续失败 ${stats.ai.failoverThreshold} 次后自动切备并冷却 ${formatTimeoutSec(stats.ai.failoverCooldownMs)}，双节点均不可用时自动降级本地词库`
+                    : `已连接${stats.ai.activeRole === 'backup' ? '备节点' : ''}模型 ${stats.ai.model}，支持实时生成题库并自动沉淀至本地数据库`}
+              </p>
 
-            {stats.ai.configured && (
-              <div
-                className="grid grid-cols-1 gap-2 border-t pt-3 text-xs sm:grid-cols-2"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              >
-                <div className="flex items-center justify-between gap-3 sm:block">
-                  <div style={{ color: 'var(--text-muted)' }}>模型名称</div>
-                  <div
-                    className="mt-0.5 font-mono break-all"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    {stats.ai.model}
-                  </div>
+              {stats.ai.configured && (
+                <div
+                  className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-2 text-xs"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                >
+                  <span>
+                    请求超时{' '}
+                    <span style={{ color: 'var(--text-primary)' }}>
+                      {formatTimeoutSec(stats.ai.timeoutMs)}
+                    </span>
+                  </span>
+                  <span>
+                    思考模式{' '}
+                    <span style={{ color: 'var(--text-primary)' }}>
+                      {stats.ai.disableThinking ? '已关闭' : '默认'}
+                    </span>
+                  </span>
+                  {stats.ai.primary.configured && stats.ai.backup.configured && (
+                    <span>
+                      熔断{' '}
+                      <span style={{ color: 'var(--text-primary)' }}>
+                        失败 {stats.ai.failoverThreshold} 次冷却{' '}
+                        {formatTimeoutSec(stats.ai.failoverCooldownMs)}
+                      </span>
+                    </span>
+                  )}
                 </div>
-                <div className="flex items-center justify-between gap-3 sm:block">
-                  <div style={{ color: 'var(--text-muted)' }}>接口地址</div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {(
+                [
+                  { role: 'primary' as AiEndpointRole, title: '主节点', data: stats.ai.primary },
+                  { role: 'backup' as AiEndpointRole, title: '备节点', data: stats.ai.backup }
+                ] as Array<{ role: AiEndpointRole; title: string; data: AiEndpointStatus }>
+              ).map(({ role: nodeRole, title, data }) => {
+                const isActive = stats.ai.activeRole === nodeRole && data.configured;
+                const badge = getEndpointHealthBadge(data.health, data.cooldownRemainingMs);
+                const showError =
+                  (data.health === 'degraded' || data.health === 'cooldown') &&
+                  Boolean(data.lastError);
+
+                return (
                   <div
-                    className="mt-0.5 font-mono break-all"
-                    style={{ color: 'var(--text-primary)' }}
+                    key={nodeRole}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border p-4 short-landscape:p-3.5"
+                    style={{
+                      borderColor: isActive ? 'var(--border-glow)' : 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
                   >
-                    {stats.ai.baseUrl}
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                            {title}
+                          </span>
+                          {isActive && (
+                            <span
+                              className="rounded-full border px-2 py-0.5 text-xs"
+                              style={{
+                                borderColor: 'var(--accent-primary)',
+                                color: 'var(--accent-primary)',
+                                background:
+                                  'color-mix(in srgb, var(--accent-primary) 10%, transparent)'
+                              }}
+                            >
+                              当前生效
+                            </span>
+                          )}
+                        </div>
+
+                        <span
+                          className="rounded-full border px-2.5 py-0.5 text-xs"
+                          style={{
+                            borderColor:
+                              data.health === 'unconfigured' ? 'var(--border-subtle)' : badge.color,
+                            color: badge.color,
+                            background:
+                              data.health === 'unconfigured'
+                                ? 'transparent'
+                                : `color-mix(in srgb, ${badge.color} 10%, transparent)`
+                          }}
+                        >
+                          {badge.label}
+                        </span>
+                      </div>
+
+                      {data.configured ? (
+                        <div
+                          className="grid grid-cols-1 gap-2 border-t pt-3 text-xs"
+                          style={{ borderColor: 'var(--border-subtle)' }}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <span className="shrink-0" style={{ color: 'var(--text-muted)' }}>
+                              模型名称
+                            </span>
+                            <span
+                              className="font-mono break-all text-right"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              {data.model}
+                            </span>
+                          </div>
+                          <div className="flex items-start justify-between gap-3">
+                            <span className="shrink-0" style={{ color: 'var(--text-muted)' }}>
+                              接口地址
+                            </span>
+                            <span
+                              className="font-mono break-all text-right"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              {data.baseUrl}
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          className="border-t pt-3 text-xs leading-relaxed"
+                          style={{
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-muted)'
+                          }}
+                        >
+                          {nodeRole === 'backup'
+                            ? '可在环境变量配置 AI_BACKUP_API_KEY 启用主备容灾'
+                            : '未配置 AI_API_KEY'}
+                        </div>
+                      )}
+                    </div>
+
+                    {showError && (
+                      <div
+                        className="rounded-xl border px-3 py-2 text-xs leading-relaxed break-all"
+                        style={{
+                          borderColor:
+                            data.health === 'cooldown'
+                              ? 'var(--accent-danger)'
+                              : 'var(--accent-gold)',
+                          color:
+                            data.health === 'cooldown'
+                              ? 'var(--accent-danger)'
+                              : 'var(--accent-gold)',
+                          background:
+                            data.health === 'cooldown'
+                              ? 'color-mix(in srgb, var(--accent-danger) 8%, transparent)'
+                              : 'color-mix(in srgb, var(--accent-gold) 8%, transparent)'
+                        }}
+                      >
+                        连续失败 {data.consecutiveFailures} 次：{data.lastError}
+                      </div>
+                    )}
                   </div>
-                </div>
-              </div>
-            )}
+                );
+              })}
+            </div>
           </div>
         ) : null}
       </section>
