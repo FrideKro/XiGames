@@ -115,10 +115,7 @@ export function loadServerEnv(overrides: Record<string, string | undefined> = {}
   if (typeof merged.ADMIN_USERNAME === 'string' && merged.ADMIN_USERNAME.trim() === '') {
     merged.ADMIN_USERNAME = undefined;
   }
-  if (
-    typeof merged.AI_DISABLE_THINKING === 'string' &&
-    merged.AI_DISABLE_THINKING.trim() === ''
-  ) {
+  if (typeof merged.AI_DISABLE_THINKING === 'string' && merged.AI_DISABLE_THINKING.trim() === '') {
     merged.AI_DISABLE_THINKING = undefined;
   }
   if (typeof merged.AI_TIMEOUT_MS === 'string' && merged.AI_TIMEOUT_MS.trim() === '') {

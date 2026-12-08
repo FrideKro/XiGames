@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "[pre-commit] 检查代码格式 (pnpm format:check)..."
+if ! pnpm format:check; then
+  echo "[pre-commit] 格式检查失败，请先执行 pnpm format 后重新暂存提交"
+  exit 1
+fi
+
+echo "[pre-commit] 检查代码规范 (pnpm lint)..."
+if ! pnpm lint; then
+  echo "[pre-commit] Lint 检查失败，请修复后重新提交"
+  exit 1
+fi
