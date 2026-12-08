@@ -330,7 +330,7 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
     const prevValue = process.env.AI_TIMEOUT_MS;
     try {
       delete process.env.AI_TIMEOUT_MS;
-      assert.equal(loadServerEnv({ NODE_ENV: 'test' }).aiTimeoutMs, 25_000);
+      assert.equal(loadServerEnv({ NODE_ENV: 'test' }).aiTimeoutMs, 10_000);
     } finally {
       if (prevValue === undefined) {
         delete process.env.AI_TIMEOUT_MS;
@@ -340,7 +340,7 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
     }
 
     for (const empty of ['', '   ']) {
-      assert.equal(loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: empty }).aiTimeoutMs, 25_000);
+      assert.equal(loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: empty }).aiTimeoutMs, 10_000);
     }
 
     assert.equal(loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: '30000' }).aiTimeoutMs, 30_000);

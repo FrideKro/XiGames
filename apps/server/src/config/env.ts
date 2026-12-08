@@ -37,7 +37,7 @@ const rawEnvSchema = z.object({
       const normalized = value.toLowerCase();
       return !(normalized === 'false' || normalized === '0' || normalized === 'no');
     }),
-  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(25_000),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(10_000),
   AI_BACKUP_BASE_URL: z.string().trim().default(''),
   AI_BACKUP_API_KEY: z.string().trim().default(''),
   AI_BACKUP_MODEL: z.string().trim().default(''),
