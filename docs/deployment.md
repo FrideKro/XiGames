@@ -26,8 +26,8 @@ cp .env.example .env
 | `AI_BASE_URL` | `https://api.deepseek.com/v1` | 主节点 OpenAI 兼容接口地址 |
 | `AI_API_KEY` | `sk-xxxx` | 主节点 AI Key（主备均留空则自动全部走本地精选词库/题库） |
 | `AI_MODEL` | `deepseek-flash` | 主节点使用的模型名称 |
-| `AI_DISABLE_THINKING` | `false` | 主备通用：设为 `true` 时请求体附带 `thinking: { type: "disabled" }`，用于关闭部分推理模型默认思考输出（严格 OpenAI 上游保持 `false`） |
-| `AI_TIMEOUT_MS` | `15000` | 主备通用：单次 AI 请求超时时间（毫秒，范围 `1000`–`120000`，默认 `15000`） |
+| `AI_DISABLE_THINKING` | `true` | 主备通用：默认 `true`，请求体附带 `thinking: { type: "disabled" }`（`agnes` 节点为 `chat_template_kwargs.enable_thinking: false`）以关闭推理模型思考输出；严格 OpenAI 上游可设为 `false` |
+| `AI_TIMEOUT_MS` | `25000` | 主备通用：单次 AI 请求超时时间（毫秒，范围 `1000`–`120000`，默认 `25000`） |
 | `AI_BACKUP_BASE_URL` | 空（回退 `AI_BASE_URL`） | 备节点 OpenAI 兼容接口地址 |
 | `AI_BACKUP_API_KEY` | 空 | 备节点 AI Key（留空时不启用备节点容灾） |
 | `AI_BACKUP_MODEL` | 空（回退 `AI_MODEL`） | 备节点使用的模型名称 |

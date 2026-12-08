@@ -34,7 +34,7 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
     const prevValue = process.env.AI_DISABLE_THINKING;
     try {
       delete process.env.AI_DISABLE_THINKING;
-      assert.equal(loadServerEnv({ NODE_ENV: 'test' }).aiDisableThinking, false);
+      assert.equal(loadServerEnv({ NODE_ENV: 'test' }).aiDisableThinking, true);
     } finally {
       if (prevValue === undefined) {
         delete process.env.AI_DISABLE_THINKING;
@@ -43,7 +43,12 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
       }
     }
 
-    for (const falsy of ['', 'false', 'FALSE', '0', 'no']) {
+    for (const empty of ['', '   ']) {
+      const env = loadServerEnv({ NODE_ENV: 'test', AI_DISABLE_THINKING: empty });
+      assert.equal(env.aiDisableThinking, true, `预期 "${empty}" 回退为默认 true`);
+    }
+
+    for (const falsy of ['false', 'FALSE', '0', 'no']) {
       const env = loadServerEnv({ NODE_ENV: 'test', AI_DISABLE_THINKING: falsy });
       assert.equal(env.aiDisableThinking, false, `预期 "${falsy}" 解析为 false`);
     }
@@ -325,7 +330,7 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
     const prevValue = process.env.AI_TIMEOUT_MS;
     try {
       delete process.env.AI_TIMEOUT_MS;
-      assert.equal(loadServerEnv({ NODE_ENV: 'test' }).aiTimeoutMs, 15_000);
+      assert.equal(loadServerEnv({ NODE_ENV: 'test' }).aiTimeoutMs, 25_000);
     } finally {
       if (prevValue === undefined) {
         delete process.env.AI_TIMEOUT_MS;
@@ -335,10 +340,10 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
     }
 
     for (const empty of ['', '   ']) {
-      assert.equal(loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: empty }).aiTimeoutMs, 15_000);
+      assert.equal(loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: empty }).aiTimeoutMs, 25_000);
     }
 
-    assert.equal(loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: '25000' }).aiTimeoutMs, 25_000);
+    assert.equal(loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: '30000' }).aiTimeoutMs, 30_000);
 
     for (const invalid of ['500', '200000', 'abc']) {
       assert.throws(() => loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: invalid }));

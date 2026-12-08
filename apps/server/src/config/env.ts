@@ -31,10 +31,13 @@ const rawEnvSchema = z.object({
     .trim()
     .optional()
     .transform((value) => {
-      const normalized = value?.toLowerCase();
-      return normalized === 'true' || normalized === '1' || normalized === 'yes';
+      if (value === undefined || value === '') {
+        return true;
+      }
+      const normalized = value.toLowerCase();
+      return !(normalized === 'false' || normalized === '0' || normalized === 'no');
     }),
-  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(15_000),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(25_000),
   AI_BACKUP_BASE_URL: z.string().trim().default(''),
   AI_BACKUP_API_KEY: z.string().trim().default(''),
   AI_BACKUP_MODEL: z.string().trim().default(''),
@@ -111,6 +114,12 @@ export function loadServerEnv(overrides: Record<string, string | undefined> = {}
   // 处理空字符串 ADMIN_USERNAME / AI_TIMEOUT_MS / 主备容灾数值回退为默认值
   if (typeof merged.ADMIN_USERNAME === 'string' && merged.ADMIN_USERNAME.trim() === '') {
     merged.ADMIN_USERNAME = undefined;
+  }
+  if (
+    typeof merged.AI_DISABLE_THINKING === 'string' &&
+    merged.AI_DISABLE_THINKING.trim() === ''
+  ) {
+    merged.AI_DISABLE_THINKING = undefined;
   }
   if (typeof merged.AI_TIMEOUT_MS === 'string' && merged.AI_TIMEOUT_MS.trim() === '') {
     merged.AI_TIMEOUT_MS = undefined;
