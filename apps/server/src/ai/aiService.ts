@@ -429,6 +429,19 @@ export class AiService {
     }
   }
 
+  private buildDisableThinkingPayload(endpoint: AiEndpointConfig): Record<string, unknown> {
+    if (!this.env.aiDisableThinking) {
+      return {};
+    }
+    const isAgnes =
+      endpoint.model.toLowerCase().includes('agnes') ||
+      endpoint.baseUrl.toLowerCase().includes('agnes');
+    if (isAgnes) {
+      return { chat_template_kwargs: { enable_thinking: false } };
+    }
+    return { thinking: { type: 'disabled' } };
+  }
+
   private async requestChatCompletionFromEndpoint(
     endpoint: AiEndpointConfig,
     params: {
@@ -450,7 +463,7 @@ export class AiService {
         temperature: params.temperature ?? 0.85,
         max_tokens: params.maxTokens ?? 400,
         messages: params.messages,
-        ...(this.env.aiDisableThinking ? { thinking: { type: 'disabled' } } : {})
+        ...this.buildDisableThinkingPayload(endpoint)
       }),
       signal: AbortSignal.timeout(params.timeoutMs ?? this.timeoutMs)
     });
@@ -519,7 +532,7 @@ export class AiService {
         temperature: params.temperature ?? 0.3,
         max_tokens: params.maxTokens ?? 180,
         messages: params.messages,
-        ...(this.env.aiDisableThinking ? { thinking: { type: 'disabled' } } : {})
+        ...this.buildDisableThinkingPayload(endpoint)
       }),
       signal: AbortSignal.timeout(this.timeoutMs)
     });

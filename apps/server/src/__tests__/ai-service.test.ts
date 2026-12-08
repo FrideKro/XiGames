@@ -230,6 +230,91 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
       assert.equal(capturedBodies.length, 2);
       for (const body of capturedBodies) {
         assert.deepEqual(body.thinking, { type: 'disabled' });
+        assert.equal('chat_template_kwargs' in body, false);
+      }
+    } finally {
+      db.close();
+    }
+  });
+
+  it('AI_DISABLE_THINKING=true 且节点为 agnes 时非流式与流式请求均附带 chat_template_kwargs.enable_thinking=false', async () => {
+    const db = new AppDatabase(':memory:');
+
+    try {
+      const env = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_BASE_URL: 'https://apihub.agnes-ai.com/v1',
+        AI_API_KEY: 'sk-agnes-mock',
+        AI_MODEL: 'agnes-3.0-flash',
+        AI_DISABLE_THINKING: 'true'
+      });
+
+      const capturedBodies: Array<Record<string, unknown>> = [];
+      const ai = new AiService(env, createTestRepos(db), {
+        fetcher: async (_input, init) => {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+          capturedBodies.push(parsed);
+
+          if (parsed.stream) {
+            return new Response(
+              JSON.stringify({
+                choices: [
+                  {
+                    message: {
+                      content: JSON.stringify({
+                        verdict: 'yes',
+                        answerText: '是',
+                        matchedClue: '关键线索'
+                      })
+                    }
+                  }
+                ]
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } }
+            );
+          }
+
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      civilianWord: '豆浆',
+                      undercoverWord: '米浆',
+                      theme: '饮品'
+                    })
+                  }
+                }
+              ]
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          );
+        }
+      });
+
+      await ai.resolveUndercoverWordPair({
+        roomId: 'test-room-agnes',
+        theme: '饮品',
+        excludeWords: [],
+        excludeKeys: new Set()
+      });
+
+      await ai.judgeTurtleSoupQuestion({
+        roomId: 'test-room-agnes',
+        title: '测试汤',
+        surface: '测试汤面',
+        truth: '测试汤底',
+        keyClues: ['关键线索'],
+        qaHistory: [],
+        question: '是这样吗？'
+      });
+
+      assert.equal(capturedBodies.length, 2);
+      for (const body of capturedBodies) {
+        assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false });
+        assert.equal('thinking' in body, false);
       }
     } finally {
       db.close();
@@ -644,7 +729,8 @@ describe('《海龟汤》多题材与任意题材出题', () => {
       const offlineEnv = loadServerEnv({
         NODE_ENV: 'test',
         DATABASE_PATH: ':memory:',
-        AI_API_KEY: ''
+        AI_API_KEY: '',
+        AI_BACKUP_API_KEY: ''
       });
       const offlineAi = new AiService(offlineEnv, createTestRepos(db));
       const fallbackBoard = await offlineAi.resolveCodenamesBoard({
@@ -813,7 +899,8 @@ describe('《海龟汤》多题材与任意题材出题', () => {
       const offlineEnv = loadServerEnv({
         NODE_ENV: 'test',
         DATABASE_PATH: ':memory:',
-        AI_API_KEY: ''
+        AI_API_KEY: '',
+        AI_BACKUP_API_KEY: ''
       });
       const offlineAi = new AiService(offlineEnv, createTestRepos(db));
       const fallbackRes = await offlineAi.resolveFakeArtistWord({
@@ -837,7 +924,12 @@ describe('AI 主备配置与故障转移熔断', () => {
       AI_API_KEY: 'sk-primary',
       AI_MODEL: 'primary-model',
       AI_DISABLE_THINKING: 'true',
-      AI_TIMEOUT_MS: '18000'
+      AI_TIMEOUT_MS: '18000',
+      AI_BACKUP_BASE_URL: '',
+      AI_BACKUP_API_KEY: '',
+      AI_BACKUP_MODEL: '',
+      AI_FAILOVER_THRESHOLD: '',
+      AI_FAILOVER_COOLDOWN_MS: ''
     });
     assert.equal(base.aiBackupBaseUrl, 'https://primary.example/v1');
     assert.equal(base.aiBackupApiKey, '');
