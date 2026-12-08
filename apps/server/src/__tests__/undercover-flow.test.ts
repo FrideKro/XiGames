@@ -26,7 +26,9 @@ async function loginAndCreateRoom(
     body: JSON.stringify({
       title: '卧底测试局',
       gameId: 'undercover',
-      config
+      config,
+      entryPolicy: 'guest',
+      password: '123456'
     })
   });
   const created = (await createRes.json()) as {
@@ -103,10 +105,10 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
 
       await emitAck<JoinRoomSuccess>((ack) => s1.emit('room:join', { roomId, name: 'P1' }, ack));
       await emitAck<JoinRoomSuccess>((ack) =>
-        s2.emit('room:join', { inviteCode, name: 'P2' }, ack)
+        s2.emit('room:join', { inviteCode, name: 'P2', roomPassword: '123456' }, ack)
       );
       await emitAck<JoinRoomSuccess>((ack) =>
-        s3.emit('room:join', { inviteCode, name: 'P3' }, ack)
+        s3.emit('room:join', { inviteCode, name: 'P3', roomPassword: '123456' }, ack)
       );
 
       const startRes = await emitAck((ack) => s1.emit('room:start', ack));
@@ -175,10 +177,10 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
 
       await emitAck<JoinRoomSuccess>((ack) => s1.emit('room:join', { roomId, name: 'P1' }, ack));
       await emitAck<JoinRoomSuccess>((ack) =>
-        s2.emit('room:join', { inviteCode, name: 'P2' }, ack)
+        s2.emit('room:join', { inviteCode, name: 'P2', roomPassword: '123456' }, ack)
       );
       await emitAck<JoinRoomSuccess>((ack) =>
-        s3.emit('room:join', { inviteCode, name: 'P3' }, ack)
+        s3.emit('room:join', { inviteCode, name: 'P3', roomPassword: '123456' }, ack)
       );
 
       const startRes = await emitAck((ack) => s1.emit('room:start', ack));
@@ -236,7 +238,9 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
         const joinRes = await emitAck<JoinRoomSuccess>((ack) =>
           sock.emit(
             'room:join',
-            i === 0 ? { roomId, name: `玩家${i + 1}` } : { inviteCode, name: `玩家${i + 1}` },
+            i === 0
+              ? { roomId, name: `玩家${i + 1}` }
+              : { inviteCode, name: `玩家${i + 1}`, roomPassword: '123456' },
             ack
           )
         );
@@ -404,7 +408,9 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
         const joinRes = await emitAck<JoinRoomSuccess>((ack) =>
           sock.emit(
             'room:join',
-            i === 0 ? { roomId, name: `玩家${i + 1}` } : { inviteCode, name: `玩家${i + 1}` },
+            i === 0
+              ? { roomId, name: `玩家${i + 1}` }
+              : { inviteCode, name: `玩家${i + 1}`, roomPassword: '123456' },
             ack
           )
         );

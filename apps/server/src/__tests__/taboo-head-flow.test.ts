@@ -224,7 +224,9 @@ describe('《害你在心口难开》端到端集成测试', () => {
             cardMode: 'mixed',
             lives: 1,
             confirmRule: 'majority'
-          }
+          },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       const created = (await createRes.json()) as {
@@ -250,14 +252,24 @@ describe('《害你在心口难开》端到端集成测试', () => {
       const j2 = await emitAck<JoinRoomSuccess>((ack) =>
         s2.emit(
           'room:join',
-          { inviteCode: created.room.inviteCode, name: '玩家乙', avatar: '🐼' },
+          {
+            inviteCode: created.room.inviteCode,
+            name: '玩家乙',
+            avatar: '🐼',
+            roomPassword: '123456'
+          },
           ack
         )
       );
       const j3 = await emitAck<JoinRoomSuccess>((ack) =>
         s3.emit(
           'room:join',
-          { inviteCode: created.room.inviteCode, name: '玩家丙', avatar: '🐸' },
+          {
+            inviteCode: created.room.inviteCode,
+            name: '玩家丙',
+            avatar: '🐸',
+            roomPassword: '123456'
+          },
           ack
         )
       );

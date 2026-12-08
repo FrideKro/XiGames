@@ -54,7 +54,9 @@ describe('《传话涂鸦》端到端联机对局与防泄密回放流程', () =
             drawSeconds: 0,
             writeSeconds: 0,
             theme: '动物整活'
-          }
+          },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       assert.equal(createRes.status, 201);
@@ -80,7 +82,8 @@ describe('《传话涂鸦》端到端联机对局与防泄密回放流程', () =
             {
               inviteCode: created.room.inviteCode,
               name: `玩家${i + 1}`,
-              avatar: '🎨'
+              avatar: '🎨',
+              roomPassword: '123456'
             },
             ack
           )

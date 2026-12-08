@@ -44,7 +44,9 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
         body: JSON.stringify({
           title: '数字炸弹热身',
           gameId: 'number-bomb',
-          config: { rangeMax: '100', strictTurnOrder: true, customPunishment: '唱两句歌' }
+          config: { rangeMax: '100', strictTurnOrder: true, customPunishment: '唱两句歌' },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       const created = (await createRes.json()) as {
@@ -60,7 +62,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
         s1.emit('room:join', { roomId, name: '房主' }, ack)
       );
       const j2 = await emitAck<JoinRoomSuccess>((ack) =>
-        s2.emit('room:join', { inviteCode, name: '玩家二' }, ack)
+        s2.emit('room:join', { inviteCode, name: '玩家二', roomPassword: '123456' }, ack)
       );
       assert.equal(j1.ok && j2.ok, true);
       if (!j1.ok || !j2.ok) throw new Error('join failed');
@@ -203,7 +205,9 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
         body: JSON.stringify({
           title: '真心话夜聊局',
           gameId: 'truth-or-dare',
-          config: { relation: 'besties', intensity: 'mild', allowAnySpin: false }
+          config: { relation: 'besties', intensity: 'mild', allowAnySpin: false },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       const created = (await createRes.json()) as {
@@ -219,7 +223,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
         s1.emit('room:join', { roomId, name: '房主' }, ack)
       );
       const j2 = await emitAck<JoinRoomSuccess>((ack) =>
-        s2.emit('room:join', { inviteCode, name: '死党小李' }, ack)
+        s2.emit('room:join', { inviteCode, name: '死党小李', roomPassword: '123456' }, ack)
       );
       assert.equal(j1.ok && j2.ok, true);
       if (!j1.ok || !j2.ok) throw new Error('join failed');
@@ -346,7 +350,9 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
         body: JSON.stringify({
           title: '麻将计分与抽签工具箱',
           gameId: 'party-toolbox',
-          config: { defaultTab: 'scoreboard', initialScore: 100, allowAllEditScore: true }
+          config: { defaultTab: 'scoreboard', initialScore: 100, allowAllEditScore: true },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       const created = (await createRes.json()) as {
@@ -401,7 +407,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       // 3. 新玩家加入并同步到积分板 + 添加线下成员
       const s2 = await pool.connect(app.baseUrl);
       const j2 = await emitAck<JoinRoomSuccess>((ack) =>
-        s2.emit('room:join', { inviteCode, name: '南家阿强' }, ack)
+        s2.emit('room:join', { inviteCode, name: '南家阿强', roomPassword: '123456' }, ack)
       );
       assert.equal(j2.ok, true);
       if (!j2.ok) throw new Error('join p2 failed');

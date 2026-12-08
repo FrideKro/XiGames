@@ -314,7 +314,9 @@ describe('安全加固基线回归测试', () => {
         body: JSON.stringify({
           title: '动作隔离测试',
           gameId: 'turtle-soup',
-          config: { genre: 'classic', maxHints: 2 }
+          config: { genre: 'classic', maxHints: 2 },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       const created = (await createRes.json()) as {
@@ -336,7 +338,7 @@ describe('安全加固基线回归测试', () => {
         s1.emit('room:join', { roomId, name: '房主' }, ack)
       );
       const j2 = await emitAck<JoinRoomSuccess>((ack) =>
-        s2.emit('room:join', { inviteCode, name: '普通玩家' }, ack)
+        s2.emit('room:join', { inviteCode, name: '普通玩家', roomPassword: '123456' }, ack)
       );
       assert.equal(j1.ok && j2.ok, true);
       if (!j1.ok || !j2.ok) throw new Error('join failed');
@@ -587,7 +589,12 @@ describe('安全加固基线回归测试', () => {
       const createRes = await fetch(`${app.baseUrl}/api/admin/rooms`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', cookie: adminCookie },
-        body: JSON.stringify({ title: '畸形载荷测试房', gameId: 'undercover' })
+        body: JSON.stringify({
+          title: '畸形载荷测试房',
+          gameId: 'undercover',
+          entryPolicy: 'guest',
+          password: '123456'
+        })
       });
       const created = (await createRes.json()) as { room: { inviteCode: string } };
 
@@ -622,7 +629,11 @@ describe('安全加固基线回归测试', () => {
 
       // 畸形请求后服务仍健康可用
       const validJoin = await emitAck<JoinRoomSuccess>((ack) =>
-        socket.emit('room:join', { inviteCode: created.room.inviteCode, name: '正常玩家' }, ack)
+        socket.emit(
+          'room:join',
+          { inviteCode: created.room.inviteCode, name: '正常玩家', roomPassword: '123456' },
+          ack
+        )
       );
       assert.equal(validJoin.ok, true);
     } finally {
@@ -670,7 +681,9 @@ describe('安全加固基线回归测试', () => {
         body: JSON.stringify({
           title: '登出隔离测试',
           gameId: 'truth-or-dare',
-          config: { relation: 'friends', intensity: 'mild', allowAnySpin: false }
+          config: { relation: 'friends', intensity: 'mild', allowAnySpin: false },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       const created = (await createRes.json()) as {
@@ -694,7 +707,11 @@ describe('安全加固基线回归测试', () => {
         adminSocket1.emit('room:join', { roomId, name: '房主1' }, ack)
       );
       const j2 = await emitAck<JoinRoomSuccess>((ack) =>
-        playerSocket.emit('room:join', { inviteCode, name: '普通玩家' }, ack)
+        playerSocket.emit(
+          'room:join',
+          { inviteCode, name: '普通玩家', roomPassword: '123456' },
+          ack
+        )
       );
       assert.equal(j1.ok && j2.ok, true);
       if (!j1.ok || !j2.ok) throw new Error('join failed');
@@ -828,7 +845,9 @@ describe('安全加固基线回归测试', () => {
         body: JSON.stringify({
           title: '房间A',
           gameId: 'turtle-soup',
-          config: {}
+          config: {},
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       const roomA = ((await resA.json()) as { room: { roomId: string; inviteCode: string } }).room;
@@ -836,7 +855,12 @@ describe('安全加固基线回归测试', () => {
       const resB = await fetch(`${app.baseUrl}/api/admin/rooms`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', cookie: adminCookie },
-        body: JSON.stringify({ title: '房间B', gameId: 'undercover' })
+        body: JSON.stringify({
+          title: '房间B',
+          gameId: 'undercover',
+          entryPolicy: 'guest',
+          password: '123456'
+        })
       });
       const roomB = ((await resB.json()) as { room: { roomId: string; inviteCode: string } }).room;
 
@@ -854,7 +878,11 @@ describe('安全加固基线回归测试', () => {
         adminSocket.emit('room:join', { roomId: roomA.roomId, name: '房主A' }, ack)
       );
       const joinA = await emitAck<JoinRoomSuccess>((ack) =>
-        switcherSocket.emit('room:join', { inviteCode: roomA.inviteCode, name: '切换者' }, ack)
+        switcherSocket.emit(
+          'room:join',
+          { inviteCode: roomA.inviteCode, name: '切换者', roomPassword: '123456' },
+          ack
+        )
       );
       assert.equal(joinA.ok, true);
       if (!joinA.ok) throw new Error('joinA failed');
@@ -862,7 +890,11 @@ describe('安全加固基线回归测试', () => {
 
       // 同一 Socket 切换到房间 B
       const joinB = await emitAck<JoinRoomSuccess>((ack) =>
-        switcherSocket.emit('room:join', { inviteCode: roomB.inviteCode, name: '切换者' }, ack)
+        switcherSocket.emit(
+          'room:join',
+          { inviteCode: roomB.inviteCode, name: '切换者', roomPassword: '123456' },
+          ack
+        )
       );
       assert.equal(joinB.ok, true);
 
@@ -1086,7 +1118,9 @@ describe('安全加固基线回归测试', () => {
         body: JSON.stringify({
           title: 'AI竞态测试房',
           gameId: 'turtle-soup',
-          config: { genre: 'classic', maxHints: 2 }
+          config: { genre: 'classic', maxHints: 2 },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       const created = (await createRes.json()) as {
@@ -1113,7 +1147,11 @@ describe('安全加固基线回归测试', () => {
         adminSocket.emit('room:join', { roomId: created.room.roomId, name: '房主' }, ack)
       );
       await emitAck<JoinRoomSuccess>((ack) =>
-        playerSocket.emit('room:join', { inviteCode: created.room.inviteCode, name: '侦探' }, ack)
+        playerSocket.emit(
+          'room:join',
+          { inviteCode: created.room.inviteCode, name: '侦探', roomPassword: '123456' },
+          ack
+        )
       );
 
       assert.equal((await emitAck((ack) => adminSocket.emit('room:start', ack))).ok, true);
@@ -1200,7 +1238,9 @@ describe('安全加固基线回归测试', () => {
             undercoverCount: 1,
             blankCount: 1,
             allowBlankGuess: true
-          }
+          },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       const created = (await createRes.json()) as {
@@ -1226,13 +1266,25 @@ describe('安全加固基线回归测试', () => {
           s1.emit('room:join', { roomId: created.room.roomId, name: 'P1' }, ack)
         ),
         emitAck<JoinRoomSuccess>((ack) =>
-          s2.emit('room:join', { inviteCode: created.room.inviteCode, name: 'P2' }, ack)
+          s2.emit(
+            'room:join',
+            { inviteCode: created.room.inviteCode, name: 'P2', roomPassword: '123456' },
+            ack
+          )
         ),
         emitAck<JoinRoomSuccess>((ack) =>
-          s3.emit('room:join', { inviteCode: created.room.inviteCode, name: 'P3' }, ack)
+          s3.emit(
+            'room:join',
+            { inviteCode: created.room.inviteCode, name: 'P3', roomPassword: '123456' },
+            ack
+          )
         ),
         emitAck<JoinRoomSuccess>((ack) =>
-          s4.emit('room:join', { inviteCode: created.room.inviteCode, name: 'P4' }, ack)
+          s4.emit(
+            'room:join',
+            { inviteCode: created.room.inviteCode, name: 'P4', roomPassword: '123456' },
+            ack
+          )
         )
       ]);
       const socketsWithIds = [s1, s2, s3, s4].map((socket, idx) => {

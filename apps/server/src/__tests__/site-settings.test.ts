@@ -125,7 +125,12 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
           'Content-Type': 'application/json',
           cookie: adminCookie
         },
-        body: JSON.stringify({ title: '隐身测试房', gameId: 'number-bomb' })
+        body: JSON.stringify({
+          title: '隐身测试房',
+          gameId: 'number-bomb',
+          entryPolicy: 'guest',
+          password: '123456'
+        })
       });
       assert.equal(createRoomRes.status, 201);
       const createdRoom = (await createRoomRes.json()) as {
@@ -228,7 +233,8 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
             roomId: createdRoom.room.roomId,
             inviteCode: createdRoom.room.inviteCode,
             name: '受邀玩家',
-            avatar: '🦊'
+            avatar: '🦊',
+            roomPassword: '123456'
           },
           ack
         )
@@ -396,7 +402,12 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
       const roomRes = await fetch(`${app.baseUrl}/api/rooms`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', cookie: adminCookie },
-        body: JSON.stringify({ title: '资料锁定房', gameId: 'number-bomb' })
+        body: JSON.stringify({
+          title: '资料锁定房',
+          gameId: 'number-bomb',
+          entryPolicy: 'guest',
+          password: '123456'
+        })
       });
       assert.equal(roomRes.status, 201);
       const { room } = (await roomRes.json()) as {
@@ -423,7 +434,12 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
       const playerJoin = await emitAck<JoinRoomSuccess>((ack) =>
         playerSocket.emit(
           'room:join',
-          { inviteCode: room.inviteCode, name: '试图伪造昵称', avatar: '🐙' },
+          {
+            inviteCode: room.inviteCode,
+            name: '试图伪造昵称',
+            avatar: '🐙',
+            roomPassword: '123456'
+          },
           ack
         )
       );
@@ -439,7 +455,7 @@ describe('隐藏站点设置与隐身访问流程测试', () => {
       const guestJoin = await emitAck<JoinRoomSuccess>((ack) =>
         guestSocket.emit(
           'room:join',
-          { inviteCode: room.inviteCode, name: '游客小白', avatar: '🐱' },
+          { inviteCode: room.inviteCode, name: '游客小白', avatar: '🐱', roomPassword: '123456' },
           ack
         )
       );

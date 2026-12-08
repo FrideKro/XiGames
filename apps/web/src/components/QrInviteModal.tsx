@@ -158,49 +158,6 @@ export function QrInviteModal({
             <button
               type="button"
               role="switch"
-              aria-checked={entryPolicy === 'guest'}
-              aria-label="允许游客"
-              onClick={onToggleEntryPolicy}
-              className="flex min-h-11 items-center justify-between gap-2 rounded-xl border py-2.5 px-3 text-xs xs:col-span-2 fold:col-span-1 short-landscape:col-span-1 transition active:scale-98"
-              style={{
-                borderColor:
-                  entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                background: 'var(--bg-elevated)',
-                color: 'var(--text-primary)'
-              }}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Users
-                  className="h-3.5 w-3.5 shrink-0"
-                  style={{
-                    color: entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--text-muted)'
-                  }}
-                />
-                <span>允许游客</span>
-              </span>
-              <span
-                aria-hidden="true"
-                className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition"
-                style={{
-                  borderColor:
-                    entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                  background: entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--bg-input)'
-                }}
-              >
-                <span
-                  className="inline-block h-3.5 w-3.5 rounded-full transition-transform"
-                  style={{
-                    background:
-                      entryPolicy === 'guest' ? 'var(--text-inverse)' : 'var(--text-primary)',
-                    transform: entryPolicy === 'guest' ? 'translateX(16px)' : 'translateX(0)'
-                  }}
-                />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              role="switch"
               aria-checked={hasPassword}
               aria-label="房间密码"
               onClick={() => onUpdatePassword(hasPassword ? null : generateRoomPassword())}
@@ -233,6 +190,53 @@ export function QrInviteModal({
                   style={{
                     background: hasPassword ? 'var(--text-inverse)' : 'var(--text-primary)',
                     transform: hasPassword ? 'translateX(16px)' : 'translateX(0)'
+                  }}
+                />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={entryPolicy === 'guest'}
+              aria-disabled={!hasPassword}
+              aria-label="允许游客"
+              disabled={!hasPassword}
+              onClick={onToggleEntryPolicy}
+              className={`flex min-h-11 items-center justify-between gap-2 rounded-xl border py-2.5 px-3 text-xs xs:col-span-2 fold:col-span-1 short-landscape:col-span-1 transition ${
+                !hasPassword ? 'cursor-not-allowed opacity-60' : 'active:scale-98'
+              }`}
+              style={{
+                borderColor:
+                  entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                background: 'var(--bg-elevated)',
+                color: 'var(--text-primary)'
+              }}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Users
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{
+                    color: entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--text-muted)'
+                  }}
+                />
+                <span>{hasPassword ? '允许游客' : '允许游客（需先设密码）'}</span>
+              </span>
+              <span
+                aria-hidden="true"
+                className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition"
+                style={{
+                  borderColor:
+                    entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  background: entryPolicy === 'guest' ? 'var(--accent-primary)' : 'var(--bg-input)'
+                }}
+              >
+                <span
+                  className="inline-block h-3.5 w-3.5 rounded-full transition-transform"
+                  style={{
+                    background:
+                      entryPolicy === 'guest' ? 'var(--text-inverse)' : 'var(--text-primary)',
+                    transform: entryPolicy === 'guest' ? 'translateX(16px)' : 'translateX(0)'
                   }}
                 />
               </span>

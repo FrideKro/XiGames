@@ -101,7 +101,8 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
         body: JSON.stringify({
           title: '爱丽丝的数字炸弹',
           gameId: 'number-bomb',
-          entryPolicy: 'guest'
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       assert.equal(aliceRoomRes.status, 201);
@@ -162,7 +163,11 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       assert.equal(jAlice.data.snapshot.ownerUserId, aliceBody.user.id);
 
       const jAdminInAlice = await emitAck<JoinRoomSuccess>((ack) =>
-        adminVisitorSocket.emit('room:join', { inviteCode: aliceRoom.room.inviteCode }, ack)
+        adminVisitorSocket.emit(
+          'room:join',
+          { inviteCode: aliceRoom.room.inviteCode, roomPassword: '123456' },
+          ack
+        )
       );
       assert.equal(jAdminInAlice.ok, true);
       if (!jAdminInAlice.ok) throw new Error('admin visitor join failed');
@@ -187,7 +192,11 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       // 游客房未登录且未填昵称被拦截 NICKNAME_REQUIRED
       const emptyGuestSocket = await pool.connect(app.baseUrl);
       const emptyGuestRes = await emitAck<JoinRoomSuccess>((ack) =>
-        emptyGuestSocket.emit('room:join', { inviteCode: aliceRoom.room.inviteCode }, ack)
+        emptyGuestSocket.emit(
+          'room:join',
+          { inviteCode: aliceRoom.room.inviteCode, roomPassword: '123456' },
+          ack
+        )
       );
       assert.equal(emptyGuestRes.ok, false);
       if (!emptyGuestRes.ok) assert.equal(emptyGuestRes.code, 'NICKNAME_REQUIRED');
@@ -210,7 +219,7 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       const guestJoinOpen = await emitAck<JoinRoomSuccess>((ack) =>
         guestSocket.emit(
           'room:join',
-          { inviteCode: aliceRoom.room.inviteCode, name: '老游客' },
+          { inviteCode: aliceRoom.room.inviteCode, name: '老游客', roomPassword: '123456' },
           ack
         )
       );
@@ -227,7 +236,7 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       const newGuestBlocked = await emitAck<JoinRoomSuccess>((ack) =>
         newGuestSocket.emit(
           'room:join',
-          { inviteCode: aliceRoom.room.inviteCode, name: '新游客' },
+          { inviteCode: aliceRoom.room.inviteCode, name: '新游客', roomPassword: '123456' },
           ack
         )
       );
@@ -240,7 +249,7 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
         {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ name: 'bob' })
+          body: JSON.stringify({ name: 'bob', roomPassword: '123456' })
         }
       );
       assert.equal(bobVerifyRes.status, 200);
@@ -254,7 +263,7 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       const unauthMatchedJoin = await emitAck<JoinRoomSuccess>((ack) =>
         unauthMatchedSocket.emit(
           'room:join',
-          { inviteCode: aliceRoom.room.inviteCode, name: 'bob' },
+          { inviteCode: aliceRoom.room.inviteCode, name: 'bob', roomPassword: '123456' },
           ack
         )
       );
@@ -271,7 +280,11 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       // 同一已注册玩家在线时重复加入被拒
       const dupBobSocket = await pool.connect(app.baseUrl);
       const dupBobRes = await emitAck<JoinRoomSuccess>((ack) =>
-        dupBobSocket.emit('room:join', { inviteCode: aliceRoom.room.inviteCode, name: 'bob' }, ack)
+        dupBobSocket.emit(
+          'room:join',
+          { inviteCode: aliceRoom.room.inviteCode, name: 'bob', roomPassword: '123456' },
+          ack
+        )
       );
       assert.equal(dupBobRes.ok, false);
       if (!dupBobRes.ok) assert.equal(dupBobRes.code, 'PLAYER_ALREADY_IN_ROOM');
@@ -526,9 +539,24 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       });
       assert.equal(openRoomRes.status, 201);
       const openRoom = (await openRoomRes.json()) as {
-        room: { roomId: string; hasPassword?: boolean };
+        room: { roomId: string; hasPassword?: boolean; entryPolicy?: string };
       };
       assert.equal(openRoom.room.hasPassword, false);
+      assert.equal(openRoom.room.entryPolicy, 'registered');
+
+      // 无密码建房强行开启允许游客应被拒绝
+      const noPwdGuestCreate = await fetch(`${app.baseUrl}/api/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          title: '无密码游客房',
+          gameId: 'party-toolbox',
+          entryPolicy: 'guest'
+        })
+      });
+      assert.equal(noPwdGuestCreate.status, 400);
+      const noPwdGuestBody = (await noPwdGuestCreate.json()) as { ok: false; code?: string };
+      assert.equal(noPwdGuestBody.code, 'PASSWORD_REQUIRED_FOR_GUEST');
 
       // 建房时开启 6 位数字密码 + 不允许游客
       const pwdRoomRes = await fetch(`${app.baseUrl}/api/rooms`, {
@@ -666,26 +694,53 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       );
       assert.equal(eveRejoin.ok, true);
 
-      // 房主关闭密码后，允许游客状态切回 guest 并且免密码加入
+      // 房主关闭密码后，允许游客状态自动切回 registered；无密码时不允许手动开启允许游客
       const ownerClearPwd = await emitAck((ack) =>
         ownerSocket.emit('room:update-password', { password: null }, ack)
       );
       assert.equal(ownerClearPwd.ok, true);
 
-      const guestNoPwdSocket = await pool.connect(app.baseUrl);
-      await emitAck((ack) =>
+      const guestWithoutPwdPolicy = await emitAck((ack) =>
         ownerSocket.emit('room:update-entry-policy', { entryPolicy: 'guest' }, ack)
       );
+      assert.equal(guestWithoutPwdPolicy.ok, false);
+      if (!guestWithoutPwdPolicy.ok) {
+        assert.equal(guestWithoutPwdPolicy.code, 'PASSWORD_REQUIRED_FOR_GUEST');
+      }
+
+      const guestBlockedSocket = await pool.connect(app.baseUrl);
       const guestJoinNoPwd = await emitAck<JoinRoomSuccess>((ack) =>
-        guestNoPwdSocket.emit(
+        guestBlockedSocket.emit(
           'room:join',
           { inviteCode: pwdRoom.room.inviteCode, name: '免密游客' },
           ack
         )
       );
-      assert.equal(guestJoinNoPwd.ok, true);
-      if (guestJoinNoPwd.ok) {
-        assert.equal(guestJoinNoPwd.data.snapshot.hasPassword, false);
+      assert.equal(guestJoinNoPwd.ok, false);
+      if (!guestJoinNoPwd.ok) {
+        assert.equal(guestJoinNoPwd.code, 'REGISTERED_PLAYER_NOT_FOUND');
+      }
+
+      // 房主重新开启密码后，可开启允许游客，游客凭新密码即可加入
+      const ownerReenablePwd = await emitAck((ack) =>
+        ownerSocket.emit('room:update-password', { password: '888888' }, ack)
+      );
+      assert.equal(ownerReenablePwd.ok, true);
+      const ownerEnableGuest = await emitAck((ack) =>
+        ownerSocket.emit('room:update-entry-policy', { entryPolicy: 'guest' }, ack)
+      );
+      assert.equal(ownerEnableGuest.ok, true);
+      const guestJoinWithPwd = await emitAck<JoinRoomSuccess>((ack) =>
+        guestBlockedSocket.emit(
+          'room:join',
+          { inviteCode: pwdRoom.room.inviteCode, name: '带密游客', roomPassword: '888888' },
+          ack
+        )
+      );
+      assert.equal(guestJoinWithPwd.ok, true);
+      if (guestJoinWithPwd.ok) {
+        assert.equal(guestJoinWithPwd.data.snapshot.hasPassword, true);
+        assert.equal(guestJoinWithPwd.data.snapshot.entryPolicy, 'guest');
       }
     } finally {
       pool.disconnectAll();

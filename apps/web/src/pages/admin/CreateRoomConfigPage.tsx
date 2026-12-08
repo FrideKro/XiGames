@@ -33,7 +33,7 @@ export function CreateRoomConfigPage() {
     clearDraft
   } = useAdminContext();
 
-  const [entryPolicy, setEntryPolicy] = useState<RoomEntryPolicy>('guest');
+  const [entryPolicy, setEntryPolicy] = useState<RoomEntryPolicy>('registered');
   const allowGuest = entryPolicy === 'guest';
   const [passwordEnabled, setPasswordEnabled] = useState(false);
   const [roomPassword, setRoomPassword] = useState('');
@@ -74,6 +74,9 @@ export function CreateRoomConfigPage() {
         setCreateError('房间密码不能包含空格');
         return;
       }
+    } else if (entryPolicy === 'guest') {
+      setCreateError('必须开启房间密码才能允许游客加入');
+      return;
     }
     setCreating(true);
     try {
@@ -257,46 +260,6 @@ export function CreateRoomConfigPage() {
           </div>
 
           <div
-            className="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 short-landscape:py-2.5"
-            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-          >
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <Users
-                  className="h-4 w-4 shrink-0"
-                  style={{ color: allowGuest ? 'var(--accent-primary)' : 'var(--text-muted)' }}
-                />
-                <span className="text-sm">允许游客</span>
-              </div>
-              <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                {allowGuest
-                  ? '开启后好友扫码填写昵称头像即可免登录直接进房'
-                  : '关闭后仅已注册玩家登录后可通过邀请链接进房'}
-              </div>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={allowGuest}
-              aria-label="允许游客"
-              onClick={() => setEntryPolicy(allowGuest ? 'registered' : 'guest')}
-              className="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition"
-              style={{
-                borderColor: allowGuest ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                background: allowGuest ? 'var(--accent-primary)' : 'var(--bg-input)'
-              }}
-            >
-              <span
-                className="inline-block h-5 w-5 rounded-full transition-transform"
-                style={{
-                  background: allowGuest ? 'var(--text-inverse)' : 'var(--text-primary)',
-                  transform: allowGuest ? 'translateX(20px)' : 'translateX(0)'
-                }}
-              />
-            </button>
-          </div>
-
-          <div
             className="space-y-3 rounded-2xl border px-4 py-3 short-landscape:py-2.5"
             style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
           >
@@ -314,7 +277,7 @@ export function CreateRoomConfigPage() {
                 <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                   {passwordEnabled
                     ? '开启后新玩家进入房间需输入此密码（房主本人免输）'
-                    : '默认关闭，好友凭邀请链接即可直接进房'}
+                    : '默认关闭，仅已注册玩家可通过邀请链接进房'}
                 </div>
               </div>
               <button
@@ -325,8 +288,12 @@ export function CreateRoomConfigPage() {
                 onClick={() => {
                   const next = !passwordEnabled;
                   setPasswordEnabled(next);
-                  if (next && !roomPassword.trim()) {
-                    setRoomPassword(generateRoomPassword());
+                  if (next) {
+                    if (!roomPassword.trim()) {
+                      setRoomPassword(generateRoomPassword());
+                    }
+                  } else {
+                    setEntryPolicy('registered');
                   }
                 }}
                 className="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition"
@@ -372,6 +339,54 @@ export function CreateRoomConfigPage() {
                 </button>
               </div>
             )}
+          </div>
+
+          <div
+            className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 short-landscape:py-2.5 transition ${
+              !passwordEnabled ? 'opacity-60' : ''
+            }`}
+            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Users
+                  className="h-4 w-4 shrink-0"
+                  style={{ color: allowGuest ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+                />
+                <span className="text-sm">允许游客</span>
+              </div>
+              <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                {!passwordEnabled
+                  ? '需先开启房间密码，方可允许游客免登录直接进房'
+                  : allowGuest
+                    ? '开启后好友扫码填写昵称头像并输入密码即可免登录进房'
+                    : '关闭后仅已注册玩家登录后可通过邀请链接进房'}
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={allowGuest}
+              aria-disabled={!passwordEnabled}
+              aria-label="允许游客"
+              disabled={!passwordEnabled}
+              onClick={() => setEntryPolicy(allowGuest ? 'registered' : 'guest')}
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition ${
+                !passwordEnabled ? 'cursor-not-allowed' : ''
+              }`}
+              style={{
+                borderColor: allowGuest ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                background: allowGuest ? 'var(--accent-primary)' : 'var(--bg-input)'
+              }}
+            >
+              <span
+                className="inline-block h-5 w-5 rounded-full transition-transform"
+                style={{
+                  background: allowGuest ? 'var(--text-inverse)' : 'var(--text-primary)',
+                  transform: allowGuest ? 'translateX(20px)' : 'translateX(0)'
+                }}
+              />
+            </button>
           </div>
 
           <div>

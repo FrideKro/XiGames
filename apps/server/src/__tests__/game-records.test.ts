@@ -71,7 +71,9 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
         body: JSON.stringify({
           title: '周五聚会局',
           gameId: 'number-bomb',
-          config: { rangeMax: '50', strictTurnOrder: false, customPunishment: '喝一杯' }
+          config: { rangeMax: '50', strictTurnOrder: false, customPunishment: '喝一杯' },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       assert.equal(roomRes.status, 201);
@@ -92,10 +94,14 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
         sAlice.emit('room:join', { roomId: room.roomId }, ack)
       );
       const j2 = await emitAck<JoinRoomSuccess>((ack) =>
-        sBob.emit('room:join', { inviteCode: room.inviteCode }, ack)
+        sBob.emit('room:join', { inviteCode: room.inviteCode, roomPassword: '123456' }, ack)
       );
       const j3 = await emitAck<JoinRoomSuccess>((ack) =>
-        sGuest.emit('room:join', { inviteCode: room.inviteCode, name: '路人游客' }, ack)
+        sGuest.emit(
+          'room:join',
+          { inviteCode: room.inviteCode, name: '路人游客', roomPassword: '123456' },
+          ack
+        )
       );
       assert.equal(j1.ok && j2.ok && j3.ok, true);
 
@@ -202,7 +208,9 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
         body: JSON.stringify({
           title: '暖场真心话',
           gameId: 'truth-or-dare',
-          config: { allowAnySpin: true }
+          config: { allowAnySpin: true },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       const { room } = (await roomRes.json()) as {
@@ -220,7 +228,11 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
         s1.emit('room:join', { roomId: room.roomId, name: '房主' }, ack)
       );
       const j2 = await emitAck<JoinRoomSuccess>((ack) =>
-        s2.emit('room:join', { inviteCode: room.inviteCode, name: '玩家二' }, ack)
+        s2.emit(
+          'room:join',
+          { inviteCode: room.inviteCode, name: '玩家二', roomPassword: '123456' },
+          ack
+        )
       );
       assert.equal(j1.ok && j2.ok, true);
       if (!j1.ok || !j2.ok) throw new Error('join failed');

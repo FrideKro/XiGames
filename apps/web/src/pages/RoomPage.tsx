@@ -839,8 +839,19 @@ export function RoomPage() {
                         type="button"
                         role="switch"
                         aria-checked={snapshot.entryPolicy === 'guest'}
+                        aria-disabled={!snapshot.hasPassword}
                         aria-label="允许游客"
-                        onClick={() =>
+                        title={
+                          snapshot.hasPassword
+                            ? '切换是否允许游客加入'
+                            : '需先开启房间密码才能允许游客'
+                        }
+                        onClick={() => {
+                          if (!snapshot.hasPassword && snapshot.entryPolicy !== 'guest') {
+                            showToast('warn', '请先开启房间密码，才能允许游客加入');
+                            setPasswordOpen(true);
+                            return;
+                          }
                           void runSocketCommand((s, ack) =>
                             s.emit(
                               'room:update-entry-policy',
@@ -850,9 +861,11 @@ export function RoomPage() {
                               },
                               ack
                             )
-                          )
-                        }
-                        className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-2 rounded-xl border px-3 py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
+                          );
+                        }}
+                        className={`inline-flex min-h-10 short-landscape:min-h-9 items-center gap-2 rounded-xl border px-3 py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98 ${
+                          !snapshot.hasPassword ? 'opacity-60' : ''
+                        }`}
                         style={{
                           borderColor:
                             snapshot.entryPolicy === 'guest'
@@ -1120,7 +1133,11 @@ export function RoomPage() {
                 s.emit('room:toggle-lock', { locked: !snapshot.locked }, ack)
               )
             }
-            onToggleEntryPolicy={() =>
+            onToggleEntryPolicy={() => {
+              if (!snapshot.hasPassword && snapshot.entryPolicy !== 'guest') {
+                showToast('warn', '请先开启房间密码，才能允许游客加入');
+                return;
+              }
               void runSocketCommand((s, ack) =>
                 s.emit(
                   'room:update-entry-policy',
@@ -1129,8 +1146,8 @@ export function RoomPage() {
                   },
                   ack
                 )
-              )
-            }
+              );
+            }}
             onUpdatePassword={(password) =>
               void runSocketCommand((s, ack) => s.emit('room:update-password', { password }, ack))
             }

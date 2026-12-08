@@ -64,7 +64,9 @@ describe('XiGames 房间安全底座与端到端流程', () => {
       body: JSON.stringify({
         title: '周五桌游局',
         gameId: 'undercover',
-        config: { undercoverCount: 1, blankCount: 0, theme: '饮品' }
+        config: { undercoverCount: 1, blankCount: 0, theme: '饮品' },
+        entryPolicy: 'guest',
+        password: '123456'
       })
     });
     assert.equal(createRes.status, 201);
@@ -105,14 +107,22 @@ describe('XiGames 房间安全底座与端到端流程', () => {
       assert.equal(adminJoin.data.snapshot.inviteCode, inviteCode);
 
       const aliceJoin = await emitAck<JoinRoomSuccess>((ack) =>
-        aliceSocket.emit('room:join', { inviteCode, name: 'Alice', avatar: '🦊' }, ack)
+        aliceSocket.emit(
+          'room:join',
+          { inviteCode, name: 'Alice', avatar: '🦊', roomPassword: '123456' },
+          ack
+        )
       );
       assert.equal(aliceJoin.ok, true);
       assert.equal(aliceJoin.data.snapshot.isSelfAdmin, false);
       assert.equal(aliceJoin.data.snapshot.inviteCode, undefined);
 
       const bobJoin = await emitAck<JoinRoomSuccess>((ack) =>
-        bobSocket.emit('room:join', { inviteCode, name: 'Bob', avatar: '🐼' }, ack)
+        bobSocket.emit(
+          'room:join',
+          { inviteCode, name: 'Bob', avatar: '🐼', roomPassword: '123456' },
+          ack
+        )
       );
       assert.equal(bobJoin.ok, true);
 
@@ -124,7 +134,11 @@ describe('XiGames 房间安全底座与端到端流程', () => {
 
       const strangerSocket = await pool.connect(app.baseUrl);
       const strangerJoin = await emitAck<JoinRoomSuccess>((ack) =>
-        strangerSocket.emit('room:join', { inviteCode, name: '陌生人' }, ack)
+        strangerSocket.emit(
+          'room:join',
+          { inviteCode, name: '陌生人', roomPassword: '123456' },
+          ack
+        )
       );
       assert.equal(strangerJoin.ok, false);
       if (!strangerJoin.ok) {

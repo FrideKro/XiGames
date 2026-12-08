@@ -324,7 +324,9 @@ describe('《一夜终极狼人杀》真实服务端定时编排、视角防泄�
             includeTanner: false,
             includeHunter: false,
             enableAiRecap: true
-          }
+          },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       assert.equal(createRes.status, 201);
@@ -357,13 +359,25 @@ describe('《一夜终极狼人杀》真实服务端定时编排、视角防泄�
         s1.emit('room:join', { roomId: room.roomId, name: '房主甲', avatar: '🐺' }, ack)
       );
       const j2 = await emitAck<JoinRoomSuccess>((ack) =>
-        s2.emit('room:join', { inviteCode: room.inviteCode, name: '玩家乙', avatar: '🔮' }, ack)
+        s2.emit(
+          'room:join',
+          { inviteCode: room.inviteCode, name: '玩家乙', avatar: '🔮', roomPassword: '123456' },
+          ack
+        )
       );
       const j3 = await emitAck<JoinRoomSuccess>((ack) =>
-        s3.emit('room:join', { inviteCode: room.inviteCode, name: '玩家丙', avatar: '🦝' }, ack)
+        s3.emit(
+          'room:join',
+          { inviteCode: room.inviteCode, name: '玩家丙', avatar: '🦝', roomPassword: '123456' },
+          ack
+        )
       );
       const j4 = await emitAck<JoinRoomSuccess>((ack) =>
-        s4.emit('room:join', { inviteCode: room.inviteCode, name: '玩家丁', avatar: '🍺' }, ack)
+        s4.emit(
+          'room:join',
+          { inviteCode: room.inviteCode, name: '玩家丁', avatar: '🍺', roomPassword: '123456' },
+          ack
+        )
       );
 
       assert.equal(j1.ok && j2.ok && j3.ok && j4.ok, true);

@@ -80,7 +80,9 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
         body: JSON.stringify({
           title: '瞎掰大赛',
           gameId: 'bluff',
-          config: { rounds: 2, questionType: 'mixed', writeSeconds: 45 }
+          config: { rounds: 2, questionType: 'mixed', writeSeconds: 45 },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       const created = (await createRes.json()) as {
@@ -101,7 +103,9 @@ describe('《瞎掰王》出题、匿名创作、混洗投票与计分排行流�
         const joinRes = await emitAck<JoinRoomSuccess>((ack) =>
           sock.emit(
             'room:join',
-            i === 0 ? { roomId, name: `玩家${i + 1}` } : { inviteCode, name: `玩家${i + 1}` },
+            i === 0
+              ? { roomId, name: `玩家${i + 1}` }
+              : { inviteCode, name: `玩家${i + 1}`, roomPassword: '123456' },
             ack
           )
         );

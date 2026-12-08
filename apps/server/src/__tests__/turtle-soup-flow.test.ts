@@ -26,7 +26,9 @@ async function loginAndCreateSoupRoom(
     body: JSON.stringify({
       title: '海龟汤测试局',
       gameId: 'turtle-soup',
-      config
+      config,
+      entryPolicy: 'guest',
+      password: '123456'
     })
   });
   const created = (await createRes.json()) as {
@@ -126,7 +128,7 @@ describe('《海龟汤》流式裁判与完整流程', () => {
 
       await emitAck<JoinRoomSuccess>((ack) => s1.emit('room:join', { roomId, name: '房主' }, ack));
       await emitAck<JoinRoomSuccess>((ack) =>
-        s2.emit('room:join', { inviteCode, name: '侦探A' }, ack)
+        s2.emit('room:join', { inviteCode, name: '侦探A', roomPassword: '123456' }, ack)
       );
 
       const startRes = await emitAck((ack) => s1.emit('room:start', ack));

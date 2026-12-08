@@ -235,12 +235,22 @@ export class RoomManager {
 
     const ownerUserId = params.ownerUserId?.trim() || 'usr_root_admin';
     const ownerName = params.ownerName?.trim().slice(0, 20) || 'admin';
-    const entryPolicy: RoomEntryPolicy =
-      params.entryPolicy === 'registered' ? 'registered' : 'guest';
     const normalizedPwd = normalizeRoomPassword(params.password);
     if (!normalizedPwd.ok) {
       return { ok: false, error: normalizedPwd.error, code: 'INVALID_ROOM_PASSWORD' };
     }
+    const requestedPolicy = params.entryPolicy;
+    if (requestedPolicy === 'guest' && !normalizedPwd.value) {
+      return {
+        ok: false,
+        error: '必须开启房间密码才能允许游客加入',
+        code: 'PASSWORD_REQUIRED_FOR_GUEST'
+      };
+    }
+    const entryPolicy: RoomEntryPolicy =
+      requestedPolicy === 'guest' || (requestedPolicy === undefined && Boolean(normalizedPwd.value))
+        ? 'guest'
+        : 'registered';
 
     if (params.ownerRole !== 'admin') {
       let ownedCount = 0;
@@ -841,7 +851,15 @@ export class RoomManager {
     if (ctx.room.phase !== 'lobby') {
       return { ok: false, error: '请先返回大厅再调整游客权限', code: 'INVALID_PHASE' };
     }
-    ctx.room.entryPolicy = entryPolicy === 'registered' ? 'registered' : 'guest';
+    const nextPolicy: RoomEntryPolicy = entryPolicy === 'registered' ? 'registered' : 'guest';
+    if (nextPolicy === 'guest' && !ctx.room.roomPassword) {
+      return {
+        ok: false,
+        error: '必须先开启房间密码，才能允许游客加入',
+        code: 'PASSWORD_REQUIRED_FOR_GUEST'
+      };
+    }
+    ctx.room.entryPolicy = nextPolicy;
     ctx.room.updatedAt = Date.now();
     return {
       ok: true,
@@ -869,12 +887,19 @@ export class RoomManager {
     }
     const hadPassword = Boolean(ctx.room.roomPassword);
     ctx.room.roomPassword = normalized.value;
+    let autoDisabledGuest = false;
+    if (!normalized.value && ctx.room.entryPolicy === 'guest') {
+      ctx.room.entryPolicy = 'registered';
+      autoDisabledGuest = true;
+    }
     ctx.room.updatedAt = Date.now();
     const message = normalized.value
       ? hadPassword
         ? '已更新房间密码'
         : '已开启房间密码'
-      : '已关闭房间密码';
+      : autoDisabledGuest
+        ? '已关闭房间密码，并自动关闭「允许游客」（仅注册玩家可进）'
+        : '已关闭房间密码';
     return {
       ok: true,
       room: ctx.room,

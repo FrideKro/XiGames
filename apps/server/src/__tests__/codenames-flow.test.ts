@@ -280,7 +280,9 @@ describe('《行动代号》端到端联机流程、AI 检验、重连与战绩�
             clueCheckMode: 'ai',
             turnSeconds: 0,
             allowExtraGuess: true
-          }
+          },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       assert.equal(createRes.status, 201);
@@ -303,7 +305,8 @@ describe('《行动代号》端到端联机流程、AI 检验、重连与战绩�
             {
               inviteCode: created.room.inviteCode,
               name: `特工${i + 1}`,
-              avatar: '🦊'
+              avatar: '🦊',
+              roomPassword: '123456'
             },
             ack
           )
@@ -533,7 +536,9 @@ describe('《行动代号》端到端联机流程、AI 检验、重连与战绩�
             teamAssignMode: 'auto',
             clueCheckMode: 'local',
             turnSeconds: 1
-          }
+          },
+          entryPolicy: 'guest',
+          password: '123456'
         })
       });
       const created = (await createRes.json()) as {
@@ -551,7 +556,12 @@ describe('《行动代号》端到端联机流程、AI 检验、重连与战绩�
         await emitAck<JoinRoomSuccess>((ack) =>
           sockets[i]!.emit(
             'room:join',
-            { inviteCode: created.room.inviteCode, name: `计时玩家${i + 1}`, avatar: '🦊' },
+            {
+              inviteCode: created.room.inviteCode,
+              name: `计时玩家${i + 1}`,
+              avatar: '🦊',
+              roomPassword: '123456'
+            },
             ack
           )
         );
