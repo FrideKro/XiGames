@@ -1069,7 +1069,27 @@ export function RoomPage() {
                               void runSocketCommand((s, ack) =>
                                 s.emit(
                                   'room:update-config',
-                                  { config: { ...snapshot.gameConfig, scenarioId } },
+                                  {
+                                    config: {
+                                      ...snapshot.gameConfig,
+                                      scenarioId,
+                                      resumeSaveId: undefined
+                                    }
+                                  },
+                                  ack
+                                )
+                              )
+                            }
+                            selectedSaveId={
+                              typeof snapshot.gameConfig.resumeSaveId === 'string'
+                                ? snapshot.gameConfig.resumeSaveId
+                                : undefined
+                            }
+                            onSelectSaveId={(resumeSaveId) =>
+                              void runSocketCommand((s, ack) =>
+                                s.emit(
+                                  'room:update-config',
+                                  { config: { ...snapshot.gameConfig, resumeSaveId } },
                                   ack
                                 )
                               )

@@ -60,6 +60,7 @@ import { AppDatabase } from './db/database.js';
 import { GameRecordRepo, isValidStatsPeriod } from './db/gameRecordRepo.js';
 import { ShareLinkRepo } from './db/shareLinkRepo.js';
 import { InfiniteScriptScenarioRepo } from './db/infiniteScriptScenarioRepo.js';
+import { InfiniteScriptSaveRepo } from './db/infiniteScriptSaveRepo.js';
 import { seedBluffQuestions } from './db/seedBluffQuestions.js';
 import { seedCodenamesWords } from './db/seedCodenamesWords.js';
 import { seedFakeArtistWords } from './db/seedFakeArtistWords.js';
@@ -183,6 +184,7 @@ export async function createApp(options?: {
   const gameRecordRepo = new GameRecordRepo(database);
   const shareLinkRepo = new ShareLinkRepo(database);
   const infiniteScriptScenarioRepo = new InfiniteScriptScenarioRepo(database);
+  const infiniteScriptSaveRepo = new InfiniteScriptSaveRepo(database);
   userRepo.ensureRootAdmin(env.adminUsername, env.adminPassword);
 
   const aiService = new AiService(
@@ -1434,6 +1436,43 @@ export async function createApp(options?: {
     return { ok: true };
   });
 
+  // 《无限流剧本》V2：长局存档列表、删除与跨局主神称号档案
+  fastify.get('/api/infinite-script/saves', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId) return;
+    return {
+      ok: true,
+      saves: infiniteScriptSaveRepo.listByOwner(verified.userId)
+    };
+  });
+
+  fastify.delete('/api/infinite-script/saves/:saveId', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.role) return;
+    const { saveId } = req.params as { saveId: string };
+    const status = infiniteScriptSaveRepo.deleteById(
+      saveId,
+      verified.userId,
+      verified.role === 'admin'
+    );
+    if (status === 'not_found') {
+      return reply.code(404).send({ ok: false, error: '存档不存在' });
+    }
+    if (status === 'forbidden') {
+      return reply.code(403).send({ ok: false, error: '无权删除他人存档' });
+    }
+    return { ok: true };
+  });
+
+  fastify.get('/api/infinite-script/profile', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId) return;
+    return {
+      ok: true,
+      profile: infiniteScriptSaveRepo.getMasterProfile(verified.userId)
+    };
+  });
+
   fastify.get('/api/s/:code', async (req, reply) => {
     const ip = req.ip || 'unknown';
     if (!consumeShareAccessQuota(ip).allowed) {
@@ -1962,19 +2001,42 @@ export async function createApp(options?: {
           });
         } else if (expectedGameId === 'infinite-script') {
           const cfg = check.room.gameConfig as Partial<InfiniteScriptConfig>;
-          const sid = typeof cfg.scenarioId === 'string' ? cfg.scenarioId.trim() : 'subway-404';
-          if (sid && !['subway-404', 'snow-manor', 'wasteland-train'].includes(sid)) {
-            const customSkeleton = infiniteScriptScenarioRepo.getSkeletonById(sid);
-            if (!customSkeleton) {
+          const resumeSaveId = typeof cfg.resumeSaveId === 'string' ? cfg.resumeSaveId.trim() : '';
+          if (resumeSaveId) {
+            const loadedSave = infiniteScriptSaveRepo.getById(
+              resumeSaveId,
+              check.room.ownerUserId,
+              true
+            );
+            if (!loadedSave) {
               ack({
                 ok: false,
-                error: '所选自定义副本不存在，请重新选择副本或切换至内置预置剧本',
-                code: 'SCENARIO_NOT_FOUND'
+                error: '所选存档不存在或已过期，请重新选择或开启新局',
+                code: 'SAVE_NOT_FOUND'
               });
               return;
             }
-            seed = { customScenarioSkeleton: customSkeleton };
-            infiniteScriptScenarioRepo.incrementPlayCount(sid);
+            seed = {
+              restoredSave: {
+                state: loadedSave.state,
+                playersMeta: loadedSave.playersMeta
+              }
+            };
+          } else {
+            const sid = typeof cfg.scenarioId === 'string' ? cfg.scenarioId.trim() : 'subway-404';
+            if (sid && !['subway-404', 'snow-manor', 'wasteland-train'].includes(sid)) {
+              const customSkeleton = infiniteScriptScenarioRepo.getSkeletonById(sid);
+              if (!customSkeleton) {
+                ack({
+                  ok: false,
+                  error: '所选自定义副本不存在，请重新选择副本或切换至内置预置剧本',
+                  code: 'SCENARIO_NOT_FOUND'
+                });
+                return;
+              }
+              seed = { customScenarioSkeleton: customSkeleton };
+              infiniteScriptScenarioRepo.incrementPlayCount(sid);
+            }
           }
         }
 
@@ -2203,6 +2265,26 @@ export async function createApp(options?: {
             persistRoomMatchRecord(applied.room);
           } else {
             syncRoomTimer(applied.room);
+            // 每幕演绎落地后自动写入长局检查点存档
+            const savedState = applied.room.gameState as InfiniteScriptServerState | null;
+            if (savedState && applied.room.ownerUserId) {
+              try {
+                infiniteScriptSaveRepo.upsertSave({
+                  saveId: `save-${applied.room.roomId}`,
+                  ownerUserId: applied.room.ownerUserId,
+                  roomTitle: applied.room.title,
+                  state: savedState,
+                  playersMeta: applied.room.players.map((p) => ({
+                    oldPlayerId: p.id,
+                    userId: p.userId ?? null,
+                    name: p.name,
+                    roleName: savedState.characters[p.id]?.roleName
+                  }))
+                });
+              } catch (saveErr) {
+                console.error('[XiGames] 无限流剧本自动存档失败:', saveErr);
+              }
+            }
           }
           broadcastRoomSnapshots(applied.room);
           broadcastToast(applied.room, applied.toast);

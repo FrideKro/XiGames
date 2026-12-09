@@ -214,6 +214,21 @@ export class AppDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_infinite_script_scenarios_created
         ON infinite_script_scenarios(created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS infinite_script_saves (
+        save_id TEXT PRIMARY KEY,
+        owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        room_title TEXT NOT NULL,
+        scenario_id TEXT NOT NULL,
+        scenario_title TEXT NOT NULL,
+        act_index INTEGER NOT NULL,
+        max_acts INTEGER NOT NULL,
+        state_json TEXT NOT NULL,
+        players_meta_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_infinite_script_saves_owner
+        ON infinite_script_saves(owner_user_id, updated_at DESC);
     `);
 
     this.db.exec('BEGIN IMMEDIATE;');
@@ -241,8 +256,8 @@ export class AppDatabase {
 
       const versionRow = this.db.prepare('PRAGMA user_version').get() as
         { user_version: number } | undefined;
-      if ((versionRow?.user_version ?? 0) < 6) {
-        this.db.exec('PRAGMA user_version = 6;');
+      if ((versionRow?.user_version ?? 0) < 7) {
+        this.db.exec('PRAGMA user_version = 7;');
       }
       this.db.exec('COMMIT;');
     } catch (err) {

@@ -418,8 +418,45 @@ export const api = {
     return requestJson(`/api/infinite-script/scenarios/${encodeURIComponent(scenarioId)}`, {
       method: 'DELETE'
     });
+  },
+  listInfiniteScriptSaves(): Promise<{
+    ok: true;
+    saves: InfiniteScriptSaveSummary[];
+  }> {
+    return requestJson('/api/infinite-script/saves');
+  },
+  deleteInfiniteScriptSave(saveId: string): Promise<{ ok: true }> {
+    return requestJson(`/api/infinite-script/saves/${encodeURIComponent(saveId)}`, {
+      method: 'DELETE'
+    });
+  },
+  getInfiniteScriptProfile(): Promise<{
+    ok: true;
+    profile: InfiniteScriptMasterProfile;
+  }> {
+    return requestJson('/api/infinite-script/profile');
   }
 };
+
+export interface InfiniteScriptSaveSummary {
+  saveId: string;
+  roomTitle: string;
+  scenarioId: string;
+  scenarioTitle: string;
+  actIndex: number;
+  maxActs: number;
+  playerNames: string[];
+  updatedAt: number;
+}
+
+export interface InfiniteScriptMasterProfile {
+  totalPoints: number;
+  totalRuns: number;
+  clearedRuns: number;
+  totalCritSuccess: number;
+  totalCritFail: number;
+  titles: Array<{ id: string; label: string; desc: string }>;
+}
 
 export interface InfiniteScriptScenarioSummary {
   id: string;

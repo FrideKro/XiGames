@@ -1,21 +1,32 @@
 import { useEffect, useState } from 'react';
-import { BookMarked, Loader2, Sparkles, Trash2 } from 'lucide-react';
-import { api, type InfiniteScriptScenarioSummary } from '../lib/api';
+import { Award, BookMarked, History, Loader2, Sparkles, Trash2 } from 'lucide-react';
+import {
+  api,
+  type InfiniteScriptMasterProfile,
+  type InfiniteScriptSaveSummary,
+  type InfiniteScriptScenarioSummary
+} from '../lib/api';
 
 const GENRE_OPTIONS = ['规则怪谈', '悬疑推理', '赛博求生', '搞笑荒诞'] as const;
 
 interface InfiniteScriptScenarioPickerProps {
   selectedScenarioId: string;
   onSelectScenarioId: (scenarioId: string) => void;
+  selectedSaveId?: string;
+  onSelectSaveId?: (saveId: string | undefined) => void;
   currentUserId?: string | null;
 }
 
 export function InfiniteScriptScenarioPicker({
   selectedScenarioId,
   onSelectScenarioId,
+  selectedSaveId,
+  onSelectSaveId,
   currentUserId
 }: InfiniteScriptScenarioPickerProps) {
   const [scenarios, setScenarios] = useState<InfiniteScriptScenarioSummary[]>([]);
+  const [saves, setSaves] = useState<InfiniteScriptSaveSummary[]>([]);
+  const [profile, setProfile] = useState<InfiniteScriptMasterProfile | null>(null);
   const [loading, setLoading] = useState(false);
   const [promptSeed, setPromptSeed] = useState('');
   const [genre, setGenre] = useState<string>(GENRE_OPTIONS[0]);
@@ -25,13 +36,16 @@ export function InfiniteScriptScenarioPicker({
   useEffect(() => {
     let active = true;
     setLoading(true);
-    void api
-      .listInfiniteScriptScenarios()
-      .then((res) => {
-        if (active) setScenarios(res.scenarios);
-      })
-      .catch(() => {
-        // 静默忽略加载失败，不影响使用内置预置副本
+    void Promise.allSettled([
+      api.listInfiniteScriptScenarios(),
+      api.listInfiniteScriptSaves(),
+      api.getInfiniteScriptProfile()
+    ])
+      .then(([scRes, saveRes, profRes]) => {
+        if (!active) return;
+        if (scRes.status === 'fulfilled') setScenarios(scRes.value.scenarios);
+        if (saveRes.status === 'fulfilled') setSaves(saveRes.value.saves);
+        if (profRes.status === 'fulfilled') setProfile(profRes.value.profile);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -247,6 +261,112 @@ export function InfiniteScriptScenarioPicker({
               <div key={idx} style={{ color: 'var(--text-muted)' }}>
                 • 铁律 {idx + 1}：{rule}
               </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 长局存档续关（最多保留 5 份） */}
+      {onSelectSaveId && saves.length > 0 && (
+        <div
+          className="rounded-xl border p-3 space-y-2"
+          style={{
+            borderColor: 'var(--border-subtle)',
+            background: 'var(--bg-surface)'
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span
+              className="flex items-center gap-1.5"
+              style={{ color: 'var(--accent-secondary)' }}
+            >
+              <History className="h-3.5 w-3.5" />
+              <span>从长局存档继续（选填）</span>
+            </span>
+            {selectedSaveId && (
+              <button
+                type="button"
+                onClick={() => onSelectSaveId(undefined)}
+                className="text-xs underline underline-offset-2"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                取消读档
+              </button>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            {saves.map((sv) => {
+              const active = selectedSaveId === sv.saveId;
+              return (
+                <div
+                  key={sv.saveId}
+                  onClick={() => onSelectSaveId(active ? undefined : sv.saveId)}
+                  className="rounded-xl border p-2.5 flex items-center justify-between gap-2 cursor-pointer transition text-xs"
+                  style={{
+                    borderColor: active ? 'var(--accent-secondary)' : 'var(--border-subtle)',
+                    background: active
+                      ? 'color-mix(in srgb, var(--accent-secondary) 12%, var(--bg-elevated))'
+                      : 'var(--bg-elevated)'
+                  }}
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="truncate" style={{ color: 'var(--text-primary)' }}>
+                      《{sv.scenarioTitle}》· 第 {sv.actIndex}/{sv.maxActs} 幕
+                    </div>
+                    <div className="truncate" style={{ color: 'var(--text-muted)' }}>
+                      {sv.roomTitle} · {sv.playerNames.join('、') || '原小队'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void api.deleteInfiniteScriptSave(sv.saveId).then(() => {
+                        setSaves((prev) => prev.filter((item) => item.saveId !== sv.saveId));
+                        if (selectedSaveId === sv.saveId) onSelectSaveId(undefined);
+                      });
+                    }}
+                    className="p-1 rounded-lg transition hover:opacity-80"
+                    style={{ color: 'var(--text-muted)' }}
+                    aria-label="删除存档"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 跨局主神积分与展示称号（纯装饰） */}
+      {profile && (
+        <div
+          className="rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+          style={{
+            borderColor: 'var(--border-subtle)',
+            background: 'var(--bg-surface)'
+          }}
+        >
+          <span className="flex items-center gap-1.5" style={{ color: 'var(--accent-gold)' }}>
+            <Award className="h-3.5 w-3.5" />
+            <span>
+              主神积分 {profile.totalPoints} · 通关 {profile.clearedRuns}/{profile.totalRuns}
+            </span>
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {profile.titles.slice(0, 3).map((t) => (
+              <span
+                key={t.id}
+                title={t.desc}
+                className="rounded-full px-2 py-0.5 text-xs"
+                style={{
+                  background: 'color-mix(in srgb, var(--accent-gold) 14%, transparent)',
+                  color: 'var(--accent-gold)'
+                }}
+              >
+                {t.label}
+              </span>
             ))}
           </div>
         </div>

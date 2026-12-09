@@ -423,7 +423,17 @@ export function CreateRoomConfigPage() {
                   typeof gameConfig.scenarioId === 'string' ? gameConfig.scenarioId : 'subway-404'
                 }
                 onSelectScenarioId={(scenarioId) =>
-                  setConfigDraft(currentGameId, { ...gameConfig, scenarioId })
+                  setConfigDraft(currentGameId, {
+                    ...gameConfig,
+                    scenarioId,
+                    resumeSaveId: undefined
+                  })
+                }
+                selectedSaveId={
+                  typeof gameConfig.resumeSaveId === 'string' ? gameConfig.resumeSaveId : undefined
+                }
+                onSelectSaveId={(resumeSaveId) =>
+                  setConfigDraft(currentGameId, { ...gameConfig, resumeSaveId })
                 }
               />
             )}

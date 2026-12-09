@@ -73,6 +73,7 @@ export const infiniteScriptConfigSchema = z.object({
   discussSeconds: z.number().int().min(0).max(600).default(0),
   autoVoiceNarration: z.boolean().default(true),
   secretAgendaMode: z.enum(['off', 'personal', 'traitor']).default('off'),
+  resumeSaveId: z.string().trim().max(80).optional(),
   customScenarioSkeleton: scenarioSkeletonSchema.optional()
 });
 

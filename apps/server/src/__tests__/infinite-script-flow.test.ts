@@ -345,6 +345,79 @@ describe('《无限流剧本》端到端流程、流式演绎、防泄密与容�
       assert.equal(recordsBody.records.length, 1);
       assert.equal(recordsBody.records[0]?.roomId, roomId);
       assert.ok(recordsBody.records[0]?.winnerSummary.includes('S 级评价'));
+
+      // 验证 V2 自动存档已落库（第 1 幕完成后写入）、可列出且可查询主神档案称号
+      const savesRes = await fetch(`${app.baseUrl}/api/infinite-script/saves`, {
+        headers: { cookie: adminCookie }
+      });
+      const savesBody = (await savesRes.json()) as {
+        saves: Array<{ saveId: string; actIndex: number; scenarioTitle: string }>;
+      };
+      assert.equal(savesBody.saves.length, 1);
+      assert.equal(savesBody.saves[0]?.actIndex, 2);
+
+      // 读档续关：新建房间携带 resumeSaveId，直接恢复第 2 幕与原线索
+      const resumeCreateRes = await fetch(`${app.baseUrl}/api/admin/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          title: '读档续关局',
+          gameId: 'infinite-script',
+          entryPolicy: 'guest',
+          password: '123456',
+          config: { resumeSaveId: savesBody.saves[0]!.saveId }
+        })
+      });
+      assert.equal(resumeCreateRes.status, 201);
+      const resumeRoom = (await resumeCreateRes.json()) as {
+        room: { inviteCode: string };
+      };
+      const rs1 = await pool.connect(app.baseUrl, adminCookie);
+      const rs2 = await pool.connect(app.baseUrl);
+      let rSnap1: RoomPublicSnapshot<InfiniteScriptClientState> | null = null;
+      rs1.on('room:snapshot', (s) => {
+        rSnap1 = s as RoomPublicSnapshot<InfiniteScriptClientState>;
+      });
+      await emitAck<JoinRoomSuccess>((ack) =>
+        rs1.emit(
+          'room:join',
+          {
+            inviteCode: resumeRoom.room.inviteCode,
+            name: '阿明',
+            avatar: '🦊',
+            roomPassword: '123456'
+          },
+          ack
+        )
+      );
+      await emitAck<JoinRoomSuccess>((ack) =>
+        rs2.emit(
+          'room:join',
+          {
+            inviteCode: resumeRoom.room.inviteCode,
+            name: '小红',
+            avatar: '🐼',
+            roomPassword: '123456'
+          },
+          ack
+        )
+      );
+      const resumeStart = await emitAck((ack) => rs1.emit('room:start', ack));
+      assert.equal(resumeStart.ok, true);
+      await waitFor(() => rSnap1?.gameState?.phase === 'scene-discuss');
+      assert.equal(rSnap1!.gameState!.actIndex, 2);
+      assert.equal(rSnap1!.gameState!.publicClues.length, 1);
+
+      // 验证主神称号与积分聚合接口
+      const profileRes = await fetch(`${app.baseUrl}/api/infinite-script/profile`, {
+        headers: { cookie: adminCookie }
+      });
+      const profileBody = (await profileRes.json()) as {
+        profile: { totalRuns: number; clearedRuns: number; titles: Array<{ id: string }> };
+      };
+      assert.ok(profileBody.profile.totalRuns >= 1);
+      assert.ok(profileBody.profile.clearedRuns >= 1);
+      assert.ok(profileBody.profile.titles.some((t) => t.id === 'survivor'));
     } finally {
       pool.disconnectAll();
       await app.close();
@@ -666,11 +739,11 @@ describe('《无限流剧本》端到端流程、流式演绎、防泄密与容�
         snap1 = snap as RoomPublicSnapshot<InfiniteScriptClientState>;
       });
 
-      const j1 = await emitAck((ack) =>
+      const j1 = await emitAck<JoinRoomSuccess>((ack) =>
         s1.emit('room:join', { inviteCode, name: '房主', avatar: 'a', roomPassword: '123456' }, ack)
       );
       assert.equal(j1.ok, true);
-      const j2 = await emitAck((ack) =>
+      const j2 = await emitAck<JoinRoomSuccess>((ack) =>
         s2.emit('room:join', { inviteCode, name: '队友', avatar: 'b', roomPassword: '123456' }, ack)
       );
       assert.equal(j2.ok, true);

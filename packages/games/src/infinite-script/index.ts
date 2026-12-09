@@ -141,8 +141,105 @@ export const infiniteScriptModule: GameModule<
     const parsed = infiniteScriptConfigSchema.parse(config);
     const seedObj =
       seed && typeof seed === 'object'
-        ? (seed as { customScenarioSkeleton?: import('./types.js').ScenarioSkeleton })
+        ? (seed as {
+            customScenarioSkeleton?: import('./types.js').ScenarioSkeleton;
+            restoredSave?: {
+              state: InfiniteScriptServerState;
+              playersMeta: Array<{ oldPlayerId: string; userId?: string | null; name: string }>;
+            };
+          })
         : undefined;
+
+    // 若携带长局存档，将旧存档中的角色卡、私密线索与暴击统计重映射到当前入座玩家
+    if (seedObj?.restoredSave?.state) {
+      const saved = seedObj.restoredSave.state;
+      const metaList = seedObj.restoredSave.playersMeta ?? [];
+      const oldIds = Object.keys(saved.characters);
+      const oldToNew = new Map<string, string>();
+      const usedOld = new Set<string>();
+
+      // 第一轮：按昵称精确匹配原角色席位
+      for (const p of players) {
+        const matched = metaList.find(
+          (m) => m.name === p.name && oldIds.includes(m.oldPlayerId) && !usedOld.has(m.oldPlayerId)
+        );
+        if (matched) {
+          oldToNew.set(matched.oldPlayerId, p.id);
+          usedOld.add(matched.oldPlayerId);
+        }
+      }
+      // 第二轮：未匹配到的新玩家按顺序认领剩余原角色
+      const remainingOld = oldIds.filter((id) => !usedOld.has(id));
+      let cursor = 0;
+      for (const p of players) {
+        if ([...oldToNew.values()].includes(p.id)) continue;
+        const nextOld = remainingOld[cursor];
+        if (nextOld) {
+          oldToNew.set(nextOld, p.id);
+          usedOld.add(nextOld);
+          cursor += 1;
+        }
+      }
+
+      const scenario = resolveScenario(saved);
+      const nextCharacters: Record<string, CharacterSheet> = {};
+      const nextCritSuccess: Record<string, number> = {};
+      const nextCritFail: Record<string, number> = {};
+
+      for (const [oldId, newId] of oldToNew.entries()) {
+        const sheet = saved.characters[oldId];
+        if (sheet) {
+          nextCharacters[newId] = {
+            ...sheet,
+            playerId: newId,
+            stats: { ...sheet.stats },
+            items: sheet.items.map((it) => ({ ...it })),
+            ...(sheet.secretObjective ? { secretObjective: { ...sheet.secretObjective } } : {})
+          };
+        }
+        nextCritSuccess[newId] = saved.critSuccessCounts[oldId] ?? 0;
+        nextCritFail[newId] = saved.critFailCounts[oldId] ?? 0;
+      }
+
+      // 若本次新加入人数多于原存档，为多出的玩家补发默认职业卡
+      for (let i = 0; i < players.length; i += 1) {
+        const p = players[i]!;
+        if (!nextCharacters[p.id]) {
+          const fallbackRole = scenario.roleTemplates[i % scenario.roleTemplates.length];
+          if (fallbackRole) {
+            nextCharacters[p.id] = createCharacterSheet(p.id, fallbackRole, scenario.itemPool);
+          }
+          nextCritSuccess[p.id] = 0;
+          nextCritFail[p.id] = 0;
+        }
+      }
+
+      const nextClues: UnlockedClue[] = saved.clues.map((c) => {
+        if (c.visibility === 'private' && c.ownerPlayerId) {
+          const mappedOwner = oldToNew.get(c.ownerPlayerId);
+          return mappedOwner
+            ? { ...c, ownerPlayerId: mappedOwner }
+            : { ...c, visibility: 'public', ownerPlayerId: undefined };
+        }
+        return { ...c };
+      });
+
+      return {
+        ...saved,
+        phase: 'scene-discuss',
+        discussDeadlineAt: computeDiscussDeadline(saved.discussSeconds, now),
+        characters: nextCharacters,
+        clues: nextClues,
+        submissions: {},
+        currentRolls: [],
+        critSuccessCounts: nextCritSuccess,
+        critFailCounts: nextCritFail,
+        pendingAiJobId: null,
+        lastAiError: null,
+        ending: null
+      };
+    }
+
     const customSkeleton = seedObj?.customScenarioSkeleton ?? parsed.customScenarioSkeleton;
     const scenario = customSkeleton ?? getScenarioSkeleton(parsed.scenarioId);
     const maxActs = parsed.pace === 'fast' ? 6 : 8;
