@@ -433,7 +433,11 @@ describe('《无限流剧本》端到端流程、流式演绎、防泄密与容�
 
       await emitAck((ack) => s2.emit('room:toggle-ready', { ready: true }, ack));
       await emitAck((ack) => s1.emit('room:start', ack));
-      await waitFor(() => snap1?.gameState?.phase === 'character-select');
+      await waitFor(
+        () =>
+          snap1?.gameState?.phase === 'character-select' &&
+          snap2?.gameState?.phase === 'character-select'
+      );
 
       const g1 = snap1!.gameState!;
       const g2 = snap2!.gameState!;
@@ -482,6 +486,209 @@ describe('《无限流剧本》端到端流程、流式演绎、防泄密与容�
       );
       assert.equal(retryRes.ok, true);
       await waitFor(() => snap1?.gameState?.phase === 'action-rolled');
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
+
+  it('V2 自定义 AI 副本：一句话生成沉淀 → 脱敏预览 → 建房开局加载 → 删除清理', async () => {
+    const customSkeletonJson = JSON.stringify({
+      title: '午夜岭南录像厅',
+      genre: '规则怪谈',
+      openingLocation: '二楼放映室门口',
+      openingTitle: '雪花屏里的倒计时',
+      openingHook:
+        '1998 年的潮湿夏夜，停运已久的岭南录像厅突然亮起霓虹灯。你们被反锁在走廊尽头，老式显像管电视正闪烁着雪花，屏幕上出现了你们十分钟后的身影。',
+      openingVoice: '午夜十二点已过，停运的岭南录像厅重新营业，请遵守贴在售票口的守则。',
+      openingSuggestedActions: ['检查售票口纸质守则', '推开放映室铁门', '查看墙上停摆挂钟'],
+      ironRules: [
+        '电视出现雪花时不要直视屏幕超过三秒',
+        '听到粤语老歌响起必须立刻蹲下',
+        '不要相信穿着红色雨衣的检票员'
+      ],
+      coreTruth: '录像厅老板用磁带困住了所有逾期未归还录影带的客人，必须销毁母带才能逃出。',
+      milestones: [
+        { actHint: 1, event: '发现售票口隐藏的旧登记簿' },
+        { actHint: 3, event: '检票员巡逻并触发停电危机' },
+        { actHint: 5, event: '潜入放映室找到母带播放机' },
+        { actHint: 7, event: '在黎明前销毁母带脱逃' }
+      ],
+      cluePool: [
+        { id: 'c-1', title: '泛黄借阅簿', content: '记录着失踪客人的名字', keyClue: true },
+        { id: 'c-2', title: '磁带编号表', content: '标注母带编号 000', keyClue: true },
+        { id: 'c-3', title: '放映室钥匙', content: '藏在爆米花机底座下', keyClue: true },
+        { id: 'c-4', title: '检票员胸牌', content: '照片被刮花', keyClue: false },
+        { id: 'c-5', title: '旧收音机留言', content: '提醒别看红色画面', keyClue: false },
+        { id: 'c-6', title: '电闸维修单', content: '标明备用电源开关', keyClue: false }
+      ],
+      itemPool: [
+        { id: 'it-1', name: '强光手电', desc: '照亮昏暗走廊', consumable: false },
+        { id: 'it-2', name: '空白磁带', desc: '可替换播放机内磁带', consumable: true },
+        { id: 'it-3', name: '螺丝刀', desc: '撬开生锈门锁或电箱', consumable: false },
+        { id: 'it-4', name: '清凉油', desc: '缓解精神恍惚', consumable: true },
+        { id: 'it-5', name: '老式对讲机', desc: '远距离联络队友', consumable: false }
+      ],
+      winCondition: '找到并销毁 000 号母带，打开正门铁闸逃离录像厅。',
+      roleTemplates: [
+        {
+          id: 'r-1',
+          name: '音像店学徒',
+          tagline: '熟悉老式磁带机结构',
+          stats: { body: 2, observe: 3, social: 2, nerve: 3 },
+          talentName: '精准倒带',
+          talentDesc: '操作机械与音像设备时更有把握',
+          startingItemIds: ['it-1', 'it-2']
+        },
+        {
+          id: 'r-2',
+          name: '夜班保安',
+          tagline: '胆大心细的老江湖',
+          stats: { body: 4, observe: 2, social: 1, nerve: 3 },
+          talentName: '铁闸破拆',
+          talentDesc: '体魄对抗与护卫队友更占优',
+          startingItemIds: ['it-1', 'it-3']
+        },
+        {
+          id: 'r-3',
+          name: '报社实习生',
+          tagline: '总能从细节里挖出猛料',
+          stats: { body: 1, observe: 4, social: 3, nerve: 2 },
+          talentName: '速记直觉',
+          talentDesc: '搜证与观察检定更易捕捉关键线索',
+          startingItemIds: ['it-4', 'it-5']
+        },
+        {
+          id: 'r-4',
+          name: '港片发烧友',
+          tagline: '能跟任何人聊成一片',
+          stats: { body: 2, observe: 2, social: 4, nerve: 2 },
+          talentName: '熟脸套话',
+          talentDesc: '与神秘 NPC 交涉时更游刃有余',
+          startingItemIds: ['it-2', 'it-5']
+        },
+        {
+          id: 'r-5',
+          name: '电工师傅',
+          tagline: '线路图刻在脑子里',
+          stats: { body: 3, observe: 3, social: 1, nerve: 3 },
+          talentName: '强电抢修',
+          talentDesc: '处理断电与机械故障极少失手',
+          startingItemIds: ['it-3', 'it-4']
+        },
+        {
+          id: 'r-6',
+          name: '心理系学生',
+          tagline: '面对怪谈仍能保持冷静',
+          stats: { body: 1, observe: 3, social: 2, nerve: 4 },
+          talentName: '情绪锚点',
+          talentDesc: '抵抗理智崩溃与安抚队友更有效',
+          startingItemIds: ['it-4', 'it-1']
+        }
+      ]
+    });
+
+    const app = await createApp({
+      envOverrides: {
+        NODE_ENV: 'test',
+        HOST: '127.0.0.1',
+        PORT: '0',
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'test-password',
+        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: 'sk-mock-custom-key',
+        AI_MODEL: 'mock-gm'
+      },
+      aiFetcher: async () => makeJsonCompletionResponse(customSkeletonJson)
+    });
+
+    const pool = createSocketPool();
+    try {
+      await app.start();
+      const loginRes = await fetch(`${app.baseUrl}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'test-password' })
+      });
+      const adminCookie = (loginRes.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+
+      // 1. 一句话生成自定义副本骨架
+      const genRes = await fetch(`${app.baseUrl}/api/infinite-script/scenarios/generate`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          promptSeed: '1998年停运的岭南录像厅，午夜十二点电视自动播放客人的未来',
+          genre: '规则怪谈'
+        })
+      });
+      assert.equal(genRes.status, 201);
+      const genBody = (await genRes.json()) as {
+        ok: true;
+        scenario: { id: string; title: string; openingHook: string; ironRules: string[] };
+      };
+      assert.equal(genBody.scenario.title, '午夜岭南录像厅');
+      assert.equal('coreTruth' in genBody.scenario, false);
+
+      // 2. 列表接口可见
+      const listRes = await fetch(`${app.baseUrl}/api/infinite-script/scenarios`);
+      const listBody = (await listRes.json()) as {
+        scenarios: Array<{ id: string; title: string }>;
+      };
+      assert.ok(listBody.scenarios.some((s) => s.id === genBody.scenario.id));
+
+      // 3. 用自定义 scenarioId 建房并开局，验证加载自定义标题与铁律且不泄露真相
+      const createRes = await fetch(`${app.baseUrl}/api/admin/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          title: '自定义副本局',
+          gameId: 'infinite-script',
+          entryPolicy: 'guest',
+          password: '123456',
+          config: {
+            scenarioId: genBody.scenario.id,
+            pace: 'fast',
+            secretAgendaMode: 'personal'
+          }
+        })
+      });
+      assert.equal(createRes.status, 201);
+      const createdBody = (await createRes.json()) as {
+        room: { roomId: string; inviteCode: string };
+      };
+      const inviteCode = createdBody.room.inviteCode;
+
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
+      let snap1: RoomPublicSnapshot<InfiniteScriptClientState> | null = null;
+      s1.on('room:snapshot', (snap) => {
+        snap1 = snap as RoomPublicSnapshot<InfiniteScriptClientState>;
+      });
+
+      const j1 = await emitAck((ack) =>
+        s1.emit('room:join', { inviteCode, name: '房主', avatar: 'a', roomPassword: '123456' }, ack)
+      );
+      assert.equal(j1.ok, true);
+      const j2 = await emitAck((ack) =>
+        s2.emit('room:join', { inviteCode, name: '队友', avatar: 'b', roomPassword: '123456' }, ack)
+      );
+      assert.equal(j2.ok, true);
+
+      const startRes = await emitAck((ack) => s1.emit('room:start', ack));
+      assert.equal(startRes.ok, true);
+      await waitFor(() => snap1?.gameState?.phase === 'character-select');
+      assert.equal(snap1!.gameState!.scenarioTitle, '午夜岭南录像厅');
+      assert.equal(snap1!.gameState!.ironRules.length, 3);
+      assert.equal('scenarioSkeleton' in snap1!.gameState!, false);
+      assert.equal(snap1!.gameState!.revealedTruth, undefined);
+
+      // 4. 删除自定义副本
+      const delRes = await fetch(
+        `${app.baseUrl}/api/infinite-script/scenarios/${encodeURIComponent(genBody.scenario.id)}`,
+        { method: 'DELETE', headers: { cookie: adminCookie } }
+      );
+      assert.equal(delRes.status, 200);
     } finally {
       pool.disconnectAll();
       await app.close();

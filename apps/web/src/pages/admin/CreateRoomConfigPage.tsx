@@ -15,6 +15,7 @@ import {
 import { type FormEvent, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { DynamicConfigForm } from '../../components/DynamicConfigForm';
+import { InfiniteScriptScenarioPicker } from '../../components/InfiniteScriptScenarioPicker';
 import { api } from '../../lib/api';
 import { GAME_PLAY_GUIDES } from '../../lib/gameGuides';
 import { recordRecentGameId } from '../../lib/storage';
@@ -414,6 +415,16 @@ export function CreateRoomConfigPage() {
                 value={gameConfig}
                 onChange={(next) => setConfigDraft(currentGameId, next)}
                 twoColumnAt="fold"
+              />
+            )}
+            {currentGameId === 'infinite-script' && (
+              <InfiniteScriptScenarioPicker
+                selectedScenarioId={
+                  typeof gameConfig.scenarioId === 'string' ? gameConfig.scenarioId : 'subway-404'
+                }
+                onSelectScenarioId={(scenarioId) =>
+                  setConfigDraft(currentGameId, { ...gameConfig, scenarioId })
+                }
               />
             )}
           </div>

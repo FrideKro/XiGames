@@ -33,6 +33,7 @@ import { api, type GameCatalogItem } from '../lib/api';
 import { createRoomSocket, emitAck, type TypedSocket } from '../lib/socket';
 import { clearRoomToken, getRoomToken, getSavedProfile, saveRoomToken } from '../lib/storage';
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
+import { InfiniteScriptScenarioPicker } from '../components/InfiniteScriptScenarioPicker';
 import { GamePicker } from '../components/GamePicker';
 import { ModalSheet } from '../components/ModalSheet';
 import { AudioControlButton } from '../components/AudioControlButton';
@@ -1057,6 +1058,24 @@ export function RoomPage() {
                             )
                           }
                         />
+                        {snapshot.gameId === 'infinite-script' && (
+                          <InfiniteScriptScenarioPicker
+                            selectedScenarioId={
+                              typeof snapshot.gameConfig.scenarioId === 'string'
+                                ? snapshot.gameConfig.scenarioId
+                                : 'subway-404'
+                            }
+                            onSelectScenarioId={(scenarioId) =>
+                              void runSocketCommand((s, ack) =>
+                                s.emit(
+                                  'room:update-config',
+                                  { config: { ...snapshot.gameConfig, scenarioId } },
+                                  ack
+                                )
+                              )
+                            }
+                          />
+                        )}
                       </div>
                     )}
 

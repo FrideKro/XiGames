@@ -34,6 +34,7 @@ import {
   type CodenamesServerState,
   type DrawChainConfig,
   type FakeArtistConfig,
+  type InfiniteScriptConfig,
   type InfiniteScriptServerState,
   type OneNightWerewolfServerState,
   type TabooHeadConfig,
@@ -1959,6 +1960,22 @@ export async function createApp(options?: {
             themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
             excludeSpectrums: check.room.usedWavelengthSpectrums
           });
+        } else if (expectedGameId === 'infinite-script') {
+          const cfg = check.room.gameConfig as Partial<InfiniteScriptConfig>;
+          const sid = typeof cfg.scenarioId === 'string' ? cfg.scenarioId.trim() : 'subway-404';
+          if (sid && !['subway-404', 'snow-manor', 'wasteland-train'].includes(sid)) {
+            const customSkeleton = infiniteScriptScenarioRepo.getSkeletonById(sid);
+            if (!customSkeleton) {
+              ack({
+                ok: false,
+                error: '所选自定义副本不存在，请重新选择副本或切换至内置预置剧本',
+                code: 'SCENARIO_NOT_FOUND'
+              });
+              return;
+            }
+            seed = { customScenarioSkeleton: customSkeleton };
+            infiniteScriptScenarioRepo.incrementPlayCount(sid);
+          }
         }
 
         const expected = { epoch: expectedEpoch, gameId: expectedGameId };

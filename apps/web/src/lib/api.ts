@@ -398,5 +398,40 @@ export const api = {
   },
   getPublicShare(code: string): Promise<PublicSharePayload> {
     return requestJson(`/api/s/${encodeURIComponent(code)}`);
+  },
+  listInfiniteScriptScenarios(): Promise<{
+    ok: true;
+    scenarios: InfiniteScriptScenarioSummary[];
+  }> {
+    return requestJson('/api/infinite-script/scenarios');
+  },
+  generateInfiniteScriptScenario(payload: {
+    promptSeed: string;
+    genre: string;
+  }): Promise<{ ok: true; scenario: InfiniteScriptScenarioSummary }> {
+    return requestJson('/api/infinite-script/scenarios/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+  deleteInfiniteScriptScenario(scenarioId: string): Promise<{ ok: true }> {
+    return requestJson(`/api/infinite-script/scenarios/${encodeURIComponent(scenarioId)}`, {
+      method: 'DELETE'
+    });
   }
 };
+
+export interface InfiniteScriptScenarioSummary {
+  id: string;
+  title: string;
+  genre: string;
+  promptSeed: string;
+  openingTitle: string;
+  openingLocation: string;
+  openingHook: string;
+  ironRules: string[];
+  creatorUserId: string | null;
+  source: 'builtin' | 'ai';
+  playCount: number;
+  createdAt: number;
+}

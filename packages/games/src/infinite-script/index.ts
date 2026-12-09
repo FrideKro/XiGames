@@ -137,9 +137,14 @@ export const infiniteScriptModule: GameModule<
   defaultConfig: INFINITE_SCRIPT_DEFAULT_CONFIG,
   configFields: INFINITE_SCRIPT_CONFIG_FIELDS,
 
-  createInitialState({ players, config, now }) {
+  createInitialState({ players, config, now, seed }) {
     const parsed = infiniteScriptConfigSchema.parse(config);
-    const scenario = parsed.customScenarioSkeleton ?? getScenarioSkeleton(parsed.scenarioId);
+    const seedObj =
+      seed && typeof seed === 'object'
+        ? (seed as { customScenarioSkeleton?: import('./types.js').ScenarioSkeleton })
+        : undefined;
+    const customSkeleton = seedObj?.customScenarioSkeleton ?? parsed.customScenarioSkeleton;
+    const scenario = customSkeleton ?? getScenarioSkeleton(parsed.scenarioId);
     const maxActs = parsed.pace === 'fast' ? 6 : 8;
     const maxDoom = parsed.pace === 'fast' ? 8 : 10;
 
@@ -157,7 +162,7 @@ export const infiniteScriptModule: GameModule<
       scenarioTitle: scenario.title,
       scenarioGenre: scenario.genre,
       ironRules: [...scenario.ironRules],
-      scenarioSkeleton: parsed.customScenarioSkeleton ? scenario : undefined,
+      scenarioSkeleton: customSkeleton ? scenario : undefined,
       pace: parsed.pace,
       discussSeconds: parsed.discussSeconds,
       autoVoiceNarration: parsed.autoVoiceNarration,
