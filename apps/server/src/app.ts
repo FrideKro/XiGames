@@ -38,6 +38,7 @@ import {
   type TruthOrDareChoice,
   type TruthOrDareServerState,
   type TurtleSoupConfig,
+  type WavelengthConfig,
   type TurtleSoupServerState,
   type UndercoverConfig
 } from '@xigames/games';
@@ -1872,6 +1873,15 @@ export async function createApp(options?: {
             count: check.room.players.length * 3,
             themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
             excludePrompts: check.room.usedDrawChainPrompts
+          });
+        } else if (expectedGameId === 'wavelength') {
+          const cfg = check.room.gameConfig as Partial<WavelengthConfig>;
+          const rounds = typeof cfg.rounds === 'number' ? cfg.rounds : 4;
+          seed = await aiService.resolveWavelengthSpectrums({
+            roomId,
+            count: rounds * 2 + 2,
+            themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
+            excludeSpectrums: check.room.usedWavelengthSpectrums
           });
         }
 

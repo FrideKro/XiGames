@@ -64,6 +64,7 @@ export interface RoomRecord {
   usedCodenamesWords: Set<string>;
   usedFakeArtistWords: Set<string>;
   usedDrawChainPrompts: Set<string>;
+  usedWavelengthSpectrums: Set<string>;
   createdAt: number;
   updatedAt: number;
 }
@@ -112,7 +113,8 @@ export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>>
   'one-night-werewolf': new Set(['advance-night-step', 'set-ai-recap', 'auto-start-voting']),
   codenames: new Set(['commit-clue', 'timeout-turn']),
   'fake-artist': new Set(['timeout-turn']),
-  'draw-chain': new Set(['timeout-step'])
+  'draw-chain': new Set(['timeout-step']),
+  wavelength: new Set(['timeout-guess'])
 };
 
 export function isInternalOnlyAction(gameId: GameId, actionType: string): boolean {
@@ -309,6 +311,7 @@ export class RoomManager {
       usedCodenamesWords: new Set<string>(),
       usedFakeArtistWords: new Set<string>(),
       usedDrawChainPrompts: new Set<string>(),
+      usedWavelengthSpectrums: new Set<string>(),
       createdAt: now,
       updatedAt: now
     };
@@ -1093,6 +1096,27 @@ export class RoomManager {
           for (const prompt of s.inspirations) {
             if (typeof prompt === 'string' && prompt.trim()) {
               addToBoundedSet(room.usedDrawChainPrompts, prompt.trim());
+            }
+          }
+        }
+      } else if (room.gameId === 'wavelength') {
+        const s = seed as { spectrums?: Array<{ left?: unknown; right?: unknown }> };
+        if (Array.isArray(s.spectrums)) {
+          const cfgRounds =
+            typeof (room.gameConfig as { rounds?: unknown }).rounds === 'number'
+              ? Math.max(1, Math.floor((room.gameConfig as { rounds: number }).rounds))
+              : 4;
+          for (const item of s.spectrums.slice(0, cfgRounds)) {
+            if (
+              typeof item?.left === 'string' &&
+              item.left.trim() &&
+              typeof item?.right === 'string' &&
+              item.right.trim()
+            ) {
+              addToBoundedSet(
+                room.usedWavelengthSpectrums,
+                `${item.left.trim()}—${item.right.trim()}`
+              );
             }
           }
         }

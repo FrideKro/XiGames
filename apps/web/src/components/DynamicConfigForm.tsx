@@ -7,12 +7,14 @@ import {
   TURTLE_SOUP_GENRE_LABELS,
   TURTLE_SOUP_GENRE_PRESETS,
   UNDERCOVER_THEME_PRESETS,
+  WAVELENGTH_THEME_PRESETS,
   parseCodenamesThemes,
   parseDrawChainThemes,
   parseFakeArtistCategories,
   parseTabooDisplayTokens,
   parseTurtleSoupGenrePreference,
-  parseUndercoverThemes
+  parseUndercoverThemes,
+  parseWavelengthThemes
 } from '@xigames/games';
 import { Minus, Plus } from 'lucide-react';
 
@@ -68,6 +70,13 @@ const TEXT_FIELD_PRESETS: Partial<Record<GameId, Record<string, TextPresetConfig
       anyLabel: '任意主题',
       options: DRAW_CHAIN_THEME_PRESETS,
       parse: parseDrawChainThemes
+    }
+  },
+  wavelength: {
+    theme: {
+      anyLabel: '任意主题',
+      options: WAVELENGTH_THEME_PRESETS,
+      parse: parseWavelengthThemes
     }
   }
 };

@@ -9,6 +9,7 @@ import {
   parseTabooScenePreference,
   parseTurtleSoupGenrePreference,
   parseUndercoverThemes,
+  parseWavelengthThemes,
   TABOO_SCENE_LABELS,
   validateCodenamesClueLocal,
   type CodenamesInitSeed,
@@ -23,7 +24,9 @@ import {
   type TabooInitSeed,
   type TruthOrDareChoice,
   type TruthOrDareIntensity,
-  type TruthOrDareRelation
+  type TruthOrDareRelation,
+  type WavelengthInitSeed,
+  type WavelengthSpectrumItem
 } from '@xigames/games';
 import type { ServerEnv } from '../config/env.js';
 import type { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
@@ -2725,6 +2728,212 @@ export class AiService {
     } catch (err) {
       console.warn(
         '[XiGames AI] 传话涂鸦 AI 灵感生成失败，已降级内置灵感库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return pickLocal('ai-fallback');
+    }
+  }
+
+  // -------------------- 《波长》AI 光谱词库生成 --------------------
+
+  async resolveWavelengthSpectrums(params: {
+    roomId: string;
+    count: number;
+    themeRaw: string;
+    excludeSpectrums?: Set<string>;
+  }): Promise<WavelengthInitSeed> {
+    const requestedCount = Math.max(4, Math.min(28, Math.floor(params.count)));
+    const themes = parseWavelengthThemes(params.themeRaw);
+    const themeLabel = themes.length > 0 ? themes.join(' / ') : '综合脑洞';
+    const excludeSpectrums = params.excludeSpectrums ?? new Set<string>();
+
+    const builtinPool: WavelengthSpectrumItem[] = [
+      { left: '冷', right: '热', category: '经典生活' },
+      { left: '便宜货', right: '奢侈品', category: '经典生活' },
+      { left: '很软', right: '很硬', category: '经典生活' },
+      { left: '完全没用', right: '救命神器', category: '经典生活' },
+      { left: '随时能做', right: '一辈子一次', category: '经典生活' },
+      { left: '早睡早起', right: '熬夜冠军', category: '经典生活' },
+      { left: '极简', right: '繁复', category: '经典生活' },
+      { left: '日常必需', right: '纯属智商税', category: '经典生活' },
+      { left: '很小声', right: '震耳欲聋', category: '经典生活' },
+      { left: '慢节奏', right: '火急火燎', category: '经典生活' },
+      { left: '被高估', right: '被低估', category: '脑洞哲学' },
+      { left: '微不足道', right: '改变世界', category: '脑洞哲学' },
+      { left: '纯属巧合', right: '命中注定', category: '脑洞哲学' },
+      { left: '理智冷静', right: '上头冲动', category: '脑洞哲学' },
+      { left: '表面功夫', right: '真材实料', category: '脑洞哲学' },
+      { left: '一眼看穿', right: '深不可测', category: '脑洞哲学' },
+      { left: '小确幸', right: '人生巅峰', category: '脑洞哲学' },
+      { left: '传统守旧', right: '离经叛道', category: '脑洞哲学' },
+      { left: '冷门小众', right: '国民爆款', category: '流行文化' },
+      { left: '过气老梗', right: '顶流热词', category: '流行文化' },
+      { left: '文艺晦涩', right: '爽文下饭', category: '流行文化' },
+      { left: '童年回忆', right: '未来潮流', category: '流行文化' },
+      { left: '硬核烧脑', right: '无脑解压', category: '流行文化' },
+      { left: '配角光环', right: '绝对主角', category: '流行文化' },
+      { left: '黑暗料理', right: '人间美味', category: '美食日常' },
+      { left: '清淡养生', right: '重口放纵', category: '美食日常' },
+      { left: '路边摊烟火', right: '米其林仪式', category: '美食日常' },
+      { left: '吃一口就腻', right: '炫完还想吃', category: '美食日常' },
+      { left: '冰凉清爽', right: '滚烫辛辣', category: '美食日常' },
+      { left: '饱腹硬菜', right: '零负担零食', category: '美食日常' },
+      { left: '尴尬社死', right: '高光时刻', category: '情感社交' },
+      { left: '礼貌客套', right: '掏心掏肺', category: '情感社交' },
+      { left: '塑料情谊', right: '过命交情', category: '情感社交' },
+      { left: '令人窒息', right: '松弛自在', category: '情感社交' },
+      { left: '暗恋试探', right: '直球表白', category: '情感社交' },
+      { left: '无聊透顶', right: '肾上腺素飙升', category: '情感社交' },
+      { left: '纯属虚构', right: '科学事实', category: '科幻奇幻' },
+      { left: '远古魔法', right: '赛博朋克', category: '科幻奇幻' },
+      { left: '战五渣', right: '灭世级', category: '科幻奇幻' },
+      { left: '温馨治愈', right: '细思极恐', category: '科幻奇幻' },
+      { left: '人类常识', right: '外星脑洞', category: '科幻奇幻' },
+      { left: '绝对安全', right: '九死一生', category: '科幻奇幻' }
+    ];
+
+    const keyOf = (item: WavelengthSpectrumItem) => `${item.left}—${item.right}`;
+
+    const shuffleItems = <T>(arr: T[]): T[] => {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = copy[i]!;
+        copy[i] = copy[j]!;
+        copy[j] = tmp;
+      }
+      return copy;
+    };
+
+    const pickLocal = (origin: 'builtin' | 'ai-fallback'): WavelengthInitSeed => {
+      const matched =
+        themes.length > 0
+          ? builtinPool.filter((item) =>
+              themes.some(
+                (t) =>
+                  (item.category && (item.category.includes(t) || t.includes(item.category))) ||
+                  item.left.includes(t) ||
+                  item.right.includes(t)
+              )
+            )
+          : [...builtinPool];
+      const primary = matched.length >= 6 ? matched : builtinPool;
+      const fresh = primary.filter((item) => !excludeSpectrums.has(keyOf(item)));
+      const picked = [...shuffleItems(fresh)];
+      const seen = new Set(picked.map(keyOf));
+      if (picked.length < requestedCount) {
+        for (const item of shuffleItems(primary)) {
+          if (picked.length >= requestedCount) break;
+          if (!seen.has(keyOf(item))) {
+            seen.add(keyOf(item));
+            picked.push(item);
+          }
+        }
+      }
+      if (picked.length < requestedCount) {
+        for (const item of shuffleItems(builtinPool)) {
+          if (picked.length >= requestedCount) break;
+          if (!seen.has(keyOf(item))) {
+            seen.add(keyOf(item));
+            picked.push(item);
+          }
+        }
+      }
+      return {
+        spectrums: picked.slice(0, requestedCount),
+        origin,
+        themeLabel
+      };
+    };
+
+    if (!this.getStatus().configured) {
+      return pickLocal('builtin');
+    }
+
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return pickLocal('ai-fallback');
+    }
+
+    const themeDesc =
+      themes.length > 0
+        ? `指定主题偏好：${themes.map((t) => sanitizePromptInput(t, 20)).join('、')}`
+        : '主题不限（生活、脑洞、文化、美食、情感、科幻等两极概念均可）';
+    const avoidList = Array.from(excludeSpectrums).slice(-20);
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: 700,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是聚会桌游《波长 (Wavelength)》的出题官。请生成一批适合大家联想打分的两极对立概念光谱。严格输出纯 JSON：{"spectrums":[{"left":"左端概念","right":"右端概念","category":"分类"}]}。要求：1. left 和 right 必须是语义明显对立或构成连续渐变光谱的中文短语（2-6字），例如「冷 / 热」「被高估 / 被低估」「路边摊 / 米其林」；2. 避免纯褒贬词重复，尽量画面感强、容易给出中间过渡例子；3. 互不重复；4. 仅输出 JSON，不要 Markdown 代码块或额外解释。'
+          },
+          {
+            role: 'user',
+            content: [
+              `请生成 ${requestedCount} 组两极对立光谱。`,
+              themeDesc,
+              avoidList.length > 0 ? `避开以下已用过的光谱：${avoidList.join('；')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = z
+        .object({
+          spectrums: z
+            .array(
+              z.object({
+                left: z.string().trim().min(1).max(12),
+                right: z.string().trim().min(1).max(12),
+                category: z.string().trim().max(12).optional()
+              })
+            )
+            .min(1)
+        })
+        .parse(extractJsonValue(content));
+
+      const deduped: WavelengthSpectrumItem[] = [];
+      const seen = new Set<string>(excludeSpectrums);
+      for (const item of parsed.spectrums) {
+        const left = item.left.trim();
+        const right = item.right.trim();
+        if (!left || !right || left === right) continue;
+        const k = `${left}—${right}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        deduped.push({ left, right, category: item.category?.trim() || themeLabel });
+        if (deduped.length >= requestedCount) break;
+      }
+
+      if (deduped.length === 0) {
+        return pickLocal('ai-fallback');
+      }
+
+      if (deduped.length < requestedCount) {
+        const localFill = pickLocal('ai-fallback');
+        for (const item of localFill.spectrums) {
+          if (deduped.length >= requestedCount) break;
+          const k = keyOf(item);
+          if (!seen.has(k)) {
+            seen.add(k);
+            deduped.push(item);
+          }
+        }
+      }
+
+      return {
+        spectrums: deduped.slice(0, requestedCount),
+        origin: 'ai',
+        themeLabel
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 波长 AI 光谱生成失败，已降级内置词库:',
         err instanceof Error ? err.message : String(err)
       );
       return pickLocal('ai-fallback');

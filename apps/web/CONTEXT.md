@@ -71,6 +71,7 @@ apps/web/src/
 | `codenames` | [src/games/CodenamesView.tsx](src/games/CodenamesView.tsx) | `packages/games/src/codenames/index.ts` |
 | `fake-artist` | [src/games/FakeArtistView.tsx](src/games/FakeArtistView.tsx) | `packages/games/src/fake-artist/index.ts` |
 | `draw-chain` | [src/games/DrawChainView.tsx](src/games/DrawChainView.tsx) | `packages/games/src/draw-chain/index.ts` |
+| `wavelength` | [src/games/WavelengthView.tsx](src/games/WavelengthView.tsx) | `packages/games/src/wavelength/index.ts` |
 
 ## 基础封装与样式入口
 

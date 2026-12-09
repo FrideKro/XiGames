@@ -12,7 +12,8 @@ export type GameId =
   | 'taboo-head'
   | 'codenames'
   | 'fake-artist'
-  | 'draw-chain';
+  | 'draw-chain'
+  | 'wavelength';
 
 export interface GameConfigOption {
   label: string;

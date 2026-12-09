@@ -10,7 +10,8 @@ import type {
   TabooHeadClientState,
   TruthOrDareClientState,
   TurtleSoupClientState,
-  UndercoverClientState
+  UndercoverClientState,
+  WavelengthClientState
 } from '@xigames/games';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
@@ -49,6 +50,9 @@ const FakeArtistView = lazy(() =>
 );
 const DrawChainView = lazy(() =>
   import('../../games/DrawChainView').then((m) => ({ default: m.DrawChainView }))
+);
+const WavelengthView = lazy(() =>
+  import('../../games/WavelengthView').then((m) => ({ default: m.WavelengthView }))
 );
 
 interface RoomGameStageProps {
@@ -191,6 +195,17 @@ export function RoomGameStage({
         {Boolean(snapshot.gameState) && kind === 'draw-chain' && (
           <DrawChainView
             state={snapshot.gameState as DrawChainClientState}
+            players={snapshot.players}
+            selfPlayerId={snapshot.selfPlayerId}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'wavelength' && (
+          <WavelengthView
+            state={snapshot.gameState as WavelengthClientState}
             players={snapshot.players}
             selfPlayerId={snapshot.selfPlayerId}
             isAdmin={isAdmin}

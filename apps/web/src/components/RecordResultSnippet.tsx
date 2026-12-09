@@ -205,5 +205,32 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'wavelength') {
+    const highlights = Array.isArray(r.roundHighlights)
+      ? (r.roundHighlights as Array<{
+          round?: number;
+          psychicName?: string;
+          left?: string;
+          right?: string;
+          clue?: string;
+          targetValue?: number;
+          maxGuessScore?: number;
+        }>)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          最高得分：{String(r.topScore ?? 0)} 分 · 共 {String(r.roundsPlayed ?? 0)} 轮
+        </div>
+        {highlights.slice(0, 3).map((item, idx) => (
+          <div key={item.round ?? idx} className="truncate">
+            第 {String(item.round ?? idx + 1)} 轮 {item.left ?? ''}↔{item.right ?? ''}：「
+            {item.clue ?? ''}」（靶心 {String(item.targetValue ?? '--')}）
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return null;
 }

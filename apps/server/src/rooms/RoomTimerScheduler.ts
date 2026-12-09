@@ -2,7 +2,8 @@ import type {
   CodenamesServerState,
   DrawChainServerState,
   FakeArtistServerState,
-  OneNightWerewolfServerState
+  OneNightWerewolfServerState,
+  WavelengthServerState
 } from '@xigames/games';
 import type { RoomManager, RoomRecord } from './RoomManager.js';
 
@@ -97,6 +98,48 @@ export class RoomTimerScheduler {
               type: 'timeout-turn',
               payload: { expectedTurnNumber, expectedStage }
             },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+        }, delayMs);
+        timer.unref();
+        this.roomTimers.set(roomId, timer);
+      }
+      return;
+    }
+
+    if (room.gameId === 'wavelength') {
+      const wl = room.gameState as WavelengthServerState;
+      if (wl.stage === 'guessing' && typeof wl.phaseEndsAt === 'number') {
+        const expectedRound = wl.currentRound;
+        const delayMs = Math.max(20, wl.phaseEndsAt - Date.now());
+        const timer = setTimeout(() => {
+          if (this.roomTimers.get(roomId) !== timer) return;
+          this.roomTimers.delete(roomId);
+
+          const latestRoom = this.deps.roomManager.getRoom(roomId);
+          if (
+            !latestRoom ||
+            latestRoom.phase !== 'playing' ||
+            latestRoom.gameId !== 'wavelength' ||
+            latestRoom.sessionEpoch !== expectedEpoch
+          ) {
+            return;
+          }
+          const latestState = latestRoom.gameState as WavelengthServerState | null;
+          if (
+            !latestState ||
+            latestState.stage !== 'guessing' ||
+            latestState.currentRound !== expectedRound
+          ) {
+            return;
+          }
+
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            { type: 'timeout-guess', payload: { expectedRound } },
             { expectedEpoch }
           );
           this.handleApplied(applied);
