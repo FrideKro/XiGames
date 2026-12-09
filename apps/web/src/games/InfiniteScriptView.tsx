@@ -14,7 +14,13 @@ import type { InfiniteScriptClientState } from '@xigames/games';
 import type { PlayerPublic } from '@xigames/shared';
 import { AudioControlButton } from '../components/AudioControlButton';
 import { CountdownBadge } from '../components/CountdownBadge';
-import { preloadVoiceUrls } from '../lib/audioEngine';
+import {
+  preloadVoiceUrls,
+  setAmbientDucking,
+  startAmbientBed,
+  stopAmbientBed,
+  type AmbientBedPreset
+} from '../lib/audioEngine';
 import { useAudioStore } from '../stores/audioStore';
 import type { StreamListener } from './TurtleSoupView';
 import {
@@ -72,6 +78,29 @@ export function InfiniteScriptView({
     preloadVoiceUrls(getInfiniteScriptPreloadUrls());
   }, []);
 
+  // V2 副本专属低音量环境白噪音轨道（仅公放开启时播放，卸载自动停止）
+  useEffect(() => {
+    if (!audioEnabled || state.phase === 'ending') {
+      stopAmbientBed();
+      return;
+    }
+    const preset: AmbientBedPreset =
+      state.scenarioId === 'snow-manor' || state.scenarioGenre.includes('暴风雪')
+        ? 'blizzard'
+        : state.scenarioId === 'wasteland-train' || state.scenarioGenre.includes('废土')
+          ? 'wasteland'
+          : 'subway';
+    startAmbientBed(preset, 0.12);
+    return () => {
+      stopAmbientBed();
+    };
+  }, [audioEnabled, state.scenarioId, state.scenarioGenre, state.phase]);
+
+  // 语音播报时自动 Ducking 压低环境氛围音量
+  useEffect(() => {
+    setAmbientDucking(isSpeaking);
+  }, [isSpeaking]);
+
   // 订阅 SSE 流式剧情演绎
   useEffect(() => {
     return subscribeStream((ev) => {
@@ -107,6 +136,7 @@ export function InfiniteScriptView({
       setActionText(state.mySubmission.actionText);
       setSelectedItemId(state.mySubmission.useItemId ?? '');
       setAssistPlayerId(state.mySubmission.assistPlayerId ?? '');
+      setUseTalent(Boolean(state.mySubmission.useTalent));
     }
   }, [state.phase, state.mySubmission]);
 
@@ -123,6 +153,7 @@ export function InfiniteScriptView({
         setActionText('');
         setSelectedItemId('');
         setAssistPlayerId('');
+        setUseTalent(false);
         setStreamNarrative(null);
         store.speak([INFINITE_SCRIPT_VOICE_CLIPS.opening]);
       } else if (state.phase === 'scene-discuss') {

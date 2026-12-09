@@ -222,6 +222,18 @@ export function InfiniteScriptModals({
                       >
                         SAN {ch.san}/{ch.maxSan}
                       </span>
+                      {(ch.statusEffects ?? []).map((eff) => (
+                        <span
+                          key={eff}
+                          className="rounded-lg px-1.5 py-0.5 text-xs"
+                          style={{
+                            background: 'color-mix(in srgb, var(--accent-danger) 16%, transparent)',
+                            color: 'var(--accent-danger)'
+                          }}
+                        >
+                          {eff === 'bleeding' ? '流血' : '恐慌'}
+                        </span>
+                      ))}
                     </div>
                   </div>
 

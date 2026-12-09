@@ -660,3 +660,97 @@ export async function playVoiceSequence(
     }
   }
 }
+
+export type AmbientBedPreset = 'subway' | 'blizzard' | 'wasteland';
+
+interface ActiveAmbientBed {
+  preset: AmbientBedPreset;
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  baseVolume: number;
+}
+
+let activeAmbientBed: ActiveAmbientBed | null = null;
+
+/** 启动低音量程序化环境白噪音氛围轨道（仅公放设备使用，支持语音播报 Ducking） */
+export function startAmbientBed(preset: AmbientBedPreset, baseVolume = 0.12): void {
+  if (activeAmbientBed?.preset === preset) return;
+  stopAmbientBed();
+
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  try {
+    const sampleRate = ctx.sampleRate || 44100;
+    const bufferLength = sampleRate * 2;
+    const buffer = ctx.createBuffer(1, bufferLength, sampleRate);
+    const data = buffer.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < bufferLength; i += 1) {
+      const white = Math.random() * 2 - 1;
+      // 柔和布朗/粉红滤波，避免刺耳高频噪声
+      lastOut = (lastOut + 0.04 * white) / 1.04;
+      data[i] = lastOut * 2.4;
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    if (preset === 'subway') {
+      filter.type = 'lowpass';
+      filter.frequency.value = 140;
+    } else if (preset === 'blizzard') {
+      filter.type = 'bandpass';
+      filter.frequency.value = 420;
+      filter.Q.value = 1.4;
+    } else {
+      filter.type = 'lowpass';
+      filter.frequency.value = 220;
+    }
+
+    const safeVolume = Math.max(0.02, Math.min(0.25, baseVolume));
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(safeVolume, ctx.currentTime + 0.6);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    source.start();
+
+    activeAmbientBed = { preset, source, gain, baseVolume: safeVolume };
+  } catch {
+    // 浏览器音频受限时静默忽略
+  }
+}
+
+/** 语音播报时自动压低环境氛围音量（Ducking），结束后恢复 */
+export function setAmbientDucking(ducked: boolean): void {
+  if (!activeAmbientBed) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const target = ducked
+      ? Math.max(0.01, activeAmbientBed.baseVolume * 0.25)
+      : activeAmbientBed.baseVolume;
+    activeAmbientBed.gain.gain.setTargetAtTime(target, ctx.currentTime, 0.15);
+  } catch {
+    // ignore
+  }
+}
+
+/** 停止并释放环境白噪音氛围轨道 */
+export function stopAmbientBed(): void {
+  if (!activeAmbientBed) return;
+  const bed = activeAmbientBed;
+  activeAmbientBed = null;
+  try {
+    bed.source.stop();
+    bed.source.disconnect();
+    bed.gain.disconnect();
+  } catch {
+    // ignore
+  }
+}
