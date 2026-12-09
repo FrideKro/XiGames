@@ -89,4 +89,3 @@ pnpm test        # 运行服务端全套端到端集成测试
 
 - [系统架构设计](./docs/architecture.md)
 - [生产部署指南](./docs/deployment.md)
-- [后续聚会游戏规划清单](./docs/game-backlog.md)

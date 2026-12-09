@@ -62,4 +62,4 @@ pnpm build                            # 按 shared → games → server → web 
 | `@xigames/server` | [apps/server/AGENTS.md](apps/server/AGENTS.md) | [apps/server/CONTEXT.md](apps/server/CONTEXT.md) |
 | `@xigames/web` | [apps/web/AGENTS.md](apps/web/AGENTS.md) | [apps/web/CONTEXT.md](apps/web/CONTEXT.md) |
 
-深入文档按主题查阅：系统架构 → [docs/architecture.md](docs/architecture.md)；生产部署 → [docs/deployment.md](docs/deployment.md)；后续玩法规划 → [docs/game-backlog.md](docs/game-backlog.md)
+深入文档按主题查阅：系统架构 → [docs/architecture.md](docs/architecture.md)；生产部署 → [docs/deployment.md](docs/deployment.md)
