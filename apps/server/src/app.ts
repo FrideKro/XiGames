@@ -58,6 +58,7 @@ import { FakeArtistWordRepo } from './db/fakeArtistWordRepo.js';
 import { AppDatabase } from './db/database.js';
 import { GameRecordRepo, isValidStatsPeriod } from './db/gameRecordRepo.js';
 import { ShareLinkRepo } from './db/shareLinkRepo.js';
+import { InfiniteScriptScenarioRepo } from './db/infiniteScriptScenarioRepo.js';
 import { seedBluffQuestions } from './db/seedBluffQuestions.js';
 import { seedCodenamesWords } from './db/seedCodenamesWords.js';
 import { seedFakeArtistWords } from './db/seedFakeArtistWords.js';
@@ -180,6 +181,7 @@ export async function createApp(options?: {
   const userRepo = new UserRepo(database);
   const gameRecordRepo = new GameRecordRepo(database);
   const shareLinkRepo = new ShareLinkRepo(database);
+  const infiniteScriptScenarioRepo = new InfiniteScriptScenarioRepo(database);
   userRepo.ensureRootAdmin(env.adminUsername, env.adminPassword);
 
   const aiService = new AiService(
@@ -1355,6 +1357,78 @@ export async function createApp(options?: {
     }
     if (status === 'forbidden') {
       return reply.code(403).send({ ok: false, error: '无权删除他人的分享链接' });
+    }
+    return { ok: true };
+  });
+
+  // 《无限流剧本》V2：自定义副本骨架列表、一句话 AI 生成沉淀与删除
+  const generateInfiniteScenarioBodySchema = z.object({
+    promptSeed: z.string().trim().min(10, '脑洞主题至少 10 个字').max(120, '脑洞主题最多 120 个字'),
+    genre: z.string().trim().min(2).max(24).default('悬疑推理')
+  });
+
+  fastify.get('/api/infinite-script/scenarios', async () => {
+    return {
+      ok: true,
+      scenarios: infiniteScriptScenarioRepo.list(40)
+    };
+  });
+
+  fastify.post('/api/infinite-script/scenarios/generate', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId) return;
+
+    const parsed = generateInfiniteScenarioBodySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? '自定义副本参数无效'
+      });
+    }
+
+    const generatedId = `custom-${crypto.randomUUID().slice(0, 12)}`;
+    try {
+      const skeleton = await aiService.generateInfiniteScriptScenario({
+        quotaKey: verified.userId,
+        promptSeed: parsed.data.promptSeed,
+        genre: parsed.data.genre,
+        generatedId
+      });
+      const summary = infiniteScriptScenarioRepo.create({
+        skeleton,
+        promptSeed: parsed.data.promptSeed,
+        creatorUserId: verified.userId,
+        source: 'ai'
+      });
+      return reply.code(201).send({ ok: true, scenario: summary });
+    } catch (err) {
+      const status =
+        err instanceof AiServiceError && err.code === 'AI_RATE_LIMITED'
+          ? 429
+          : err instanceof AiServiceError && err.code === 'AI_NOT_CONFIGURED'
+            ? 503
+            : 502;
+      return reply.code(status).send({
+        ok: false,
+        error: err instanceof Error ? err.message : '自定义副本生成失败，可切换至预置副本'
+      });
+    }
+  });
+
+  fastify.delete('/api/infinite-script/scenarios/:scenarioId', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.role) return;
+    const { scenarioId } = req.params as { scenarioId: string };
+    const status = infiniteScriptScenarioRepo.deleteById(
+      scenarioId,
+      verified.userId,
+      verified.role === 'admin'
+    );
+    if (status === 'not_found') {
+      return reply.code(404).send({ ok: false, error: '自定义副本不存在' });
+    }
+    if (status === 'forbidden') {
+      return reply.code(403).send({ ok: false, error: '无权删除他人的自定义副本' });
     }
     return { ok: true };
   });

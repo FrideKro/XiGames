@@ -98,6 +98,12 @@ export const INFINITE_SCRIPT_CONFIG_FIELDS: GameConfigField[] = [
   }
 ];
 
+function resolveScenario(
+  state: Pick<InfiniteScriptServerState, 'scenarioId' | 'scenarioSkeleton'>
+) {
+  return state.scenarioSkeleton ?? getScenarioSkeleton(state.scenarioId);
+}
+
 function computeDiscussDeadline(discussSeconds: number, now: number): number | null {
   return discussSeconds > 0 ? now + discussSeconds * 1000 : null;
 }
@@ -133,7 +139,7 @@ export const infiniteScriptModule: GameModule<
 
   createInitialState({ players, config, now }) {
     const parsed = infiniteScriptConfigSchema.parse(config);
-    const scenario = getScenarioSkeleton(parsed.scenarioId);
+    const scenario = parsed.customScenarioSkeleton ?? getScenarioSkeleton(parsed.scenarioId);
     const maxActs = parsed.pace === 'fast' ? 6 : 8;
     const maxDoom = parsed.pace === 'fast' ? 8 : 10;
 
@@ -151,6 +157,7 @@ export const infiniteScriptModule: GameModule<
       scenarioTitle: scenario.title,
       scenarioGenre: scenario.genre,
       ironRules: [...scenario.ironRules],
+      scenarioSkeleton: parsed.customScenarioSkeleton ? scenario : undefined,
       pace: parsed.pace,
       discussSeconds: parsed.discussSeconds,
       autoVoiceNarration: parsed.autoVoiceNarration,
@@ -188,7 +195,7 @@ export const infiniteScriptModule: GameModule<
       return { state };
     }
 
-    const scenario = getScenarioSkeleton(state.scenarioId);
+    const scenario = resolveScenario(state);
 
     switch (action.type) {
       case 'select-role': {
@@ -646,7 +653,7 @@ export const infiniteScriptModule: GameModule<
 
   projectState(state, playerId) {
     const isEnded = state.phase === 'ending';
-    const scenario = getScenarioSkeleton(state.scenarioId);
+    const scenario = resolveScenario(state);
 
     const privateCountByPlayer: Record<string, number> = {};
     for (const clue of state.clues) {

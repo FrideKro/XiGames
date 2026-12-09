@@ -200,6 +200,20 @@ export class AppDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_share_links_creator ON share_links(creator_user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_share_links_expires ON share_links(expires_at);
+
+      CREATE TABLE IF NOT EXISTS infinite_script_scenarios (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        genre TEXT NOT NULL,
+        prompt_seed TEXT NOT NULL,
+        skeleton_json TEXT NOT NULL,
+        creator_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+        source TEXT NOT NULL DEFAULT 'ai',
+        play_count INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_infinite_script_scenarios_created
+        ON infinite_script_scenarios(created_at DESC);
     `);
 
     this.db.exec('BEGIN IMMEDIATE;');
@@ -227,8 +241,8 @@ export class AppDatabase {
 
       const versionRow = this.db.prepare('PRAGMA user_version').get() as
         { user_version: number } | undefined;
-      if ((versionRow?.user_version ?? 0) < 5) {
-        this.db.exec('PRAGMA user_version = 5;');
+      if ((versionRow?.user_version ?? 0) < 6) {
+        this.db.exec('PRAGMA user_version = 6;');
       }
       this.db.exec('COMMIT;');
     } catch (err) {

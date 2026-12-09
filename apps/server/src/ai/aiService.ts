@@ -50,9 +50,11 @@ import {
 
 import {
   buildAssessmentMessages,
+  buildGenerateScenarioMessages,
   buildResolutionMessages,
   extractStreamingNarrative,
   parseAssessmentOutput,
+  parseGeneratedScenarioOutput,
   parseResolutionOutput,
   type InfiniteScriptAssessmentItem,
   type PlayerBriefForAi
@@ -3022,5 +3024,34 @@ export class AiService {
     const parsed = parseResolutionOutput(fullText);
     onDelta?.(parsed.narrative);
     return parsed;
+  }
+
+  /** 《无限流剧本》V2：房主一句话 AI 生成完整副本骨架（每窗口限流 2 次） */
+  async generateInfiniteScriptScenario(params: {
+    quotaKey: string;
+    promptSeed: string;
+    genre: string;
+    generatedId: string;
+  }) {
+    if (!this.isConfigured()) {
+      throw new AiServiceError(
+        'AI_NOT_CONFIGURED',
+        '未配置 AI 主神节点，请先在服务端配置 AI_API_KEY，或直接选择内置副本'
+      );
+    }
+    if (!this.consumeAiQuota(`infinite-script-gen:${params.quotaKey}`, 2)) {
+      throw new AiServiceError(
+        'AI_RATE_LIMITED',
+        '自定义副本生成过于频繁（每 5 分钟最多 2 次），请稍候或直接选择内置副本'
+      );
+    }
+
+    const content = await this.requestChatCompletion({
+      temperature: 0.75,
+      maxTokens: 2400,
+      messages: buildGenerateScenarioMessages(params.promptSeed, params.genre)
+    });
+
+    return parseGeneratedScenarioOutput(content, params.generatedId);
   }
 }
