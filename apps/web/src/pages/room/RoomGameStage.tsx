@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import type {
   BluffClientState,
   CodenamesClientState,
@@ -17,6 +17,7 @@ import type { RoomPublicSnapshot } from '@xigames/shared';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import type { CodenamesActionOutcome } from '../../games/CodenamesView';
 import type { StreamListener } from '../../games/TurtleSoupView';
+import { useAudioStore } from '../../stores/audioStore';
 
 const BluffView = lazy(() =>
   import('../../games/BluffView').then((m) => ({ default: m.BluffView }))
@@ -72,7 +73,55 @@ export function RoomGameStage({
   onCodenamesAction,
   onRestart
 }: RoomGameStageProps) {
-  const kind = (snapshot.gameState as { kind?: string } | null)?.kind;
+  const rawState = snapshot.gameState as {
+    kind?: string;
+    stage?: string;
+    exploded?: boolean;
+  } | null;
+  const kind = rawState?.kind;
+  const stage = rawState?.stage;
+  const exploded = rawState?.exploded;
+
+  const prevGameTrackRef = useRef<{
+    kind?: string;
+    stage?: string;
+    exploded?: boolean;
+  } | null>(null);
+
+  // 为全站游戏提供统一的关键节点音效（一夜终极狼人杀由专属语音法官编排，避免重复发声）
+  useEffect(() => {
+    const prev = prevGameTrackRef.current;
+    prevGameTrackRef.current = { kind, stage, exploded };
+
+    if (!prev || !kind || kind === 'one-night-werewolf') return;
+
+    const store = useAudioStore.getState();
+    if (prev.kind !== kind) {
+      store.playSfx('phase-start');
+      return;
+    }
+
+    if (kind === 'number-bomb' && exploded && !prev.exploded) {
+      store.playSfx('alarm');
+      return;
+    }
+
+    if (stage && stage !== prev.stage) {
+      if (stage === 'voting' || stage === 'tiebreak') {
+        store.playSfx('vote-start');
+      } else if (
+        stage === 'reveal' ||
+        stage === 'round-result' ||
+        stage === 'judging' ||
+        stage === 'whiteboard-guess' ||
+        stage === 'spy-guess'
+      ) {
+        store.playSfx('reveal');
+      } else if (stage === 'finished' || stage === 'ended') {
+        store.playSfx(kind === 'number-bomb' ? 'alarm' : 'victory');
+      }
+    }
+  }, [kind, stage, exploded]);
 
   return (
     <ErrorBoundary compact title="游戏视图加载或渲染异常">

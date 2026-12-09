@@ -35,7 +35,9 @@ import { clearRoomToken, getRoomToken, getSavedProfile, saveRoomToken } from '..
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { GamePicker } from '../components/GamePicker';
 import { ModalSheet } from '../components/ModalSheet';
+import { AudioControlButton } from '../components/AudioControlButton';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { useAudioStore } from '../stores/audioStore';
 import { useSiteStore } from '../stores/siteStore';
 import type { ActiveStreamState, StreamListener } from '../games/TurtleSoupView';
 import { RoomGameStage } from './room/RoomGameStage';
@@ -53,6 +55,13 @@ export function RoomPage() {
   const hideSite = useSiteStore((s) => s.hideSite);
   const authenticated = useSiteStore((s) => s.authenticated);
   const stealthActive = !siteInitialized || (hideSite && !authenticated);
+  const prevRoomPhaseRef = useRef<RoomPublicSnapshot['phase'] | null>(null);
+
+  useEffect(() => {
+    return () => {
+      useAudioStore.getState().stopVoice();
+    };
+  }, [roomId]);
 
   const navState =
     (location.state as {
@@ -75,6 +84,15 @@ export function RoomPage() {
 
   const [connected, setConnected] = useState(false);
   const [snapshot, setSnapshot] = useState<RoomPublicSnapshot | null>(null);
+
+  useEffect(() => {
+    const phase = snapshot?.phase ?? null;
+    const prevPhase = prevRoomPhaseRef.current;
+    prevRoomPhaseRef.current = phase;
+    if (prevPhase === 'lobby' && phase === 'playing' && snapshot?.gameId !== 'one-night-werewolf') {
+      useAudioStore.getState().playSfx('phase-start');
+    }
+  }, [snapshot?.phase, snapshot?.gameId]);
   const [joinError, setJoinError] = useState('');
   const [closedMessage, setClosedMessage] = useState('');
   const [toast, setToast] = useState<{ level: string; message: string } | null>(null);
@@ -490,6 +508,7 @@ export function RoomPage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <AudioControlButton compactOnNarrow />
             <ThemeSwitcher compactOnNarrow />
             {isAdmin && snapshot.inviteCode && (
               <button

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import {
   ArrowRight,
   Award,
@@ -20,19 +20,25 @@ import {
   Sparkles,
   Sun,
   Users,
+  Volume2,
   Vote
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import {
+  ONUW_NIGHT_ORDER,
   ONUW_ROLE_META,
   type OneNightWerewolfClientState,
+  type OnuwNightStepRole,
   type OnuwRole,
   type OnuwTeam
 } from '@xigames/games';
 import { ModalSheet } from '../components/ModalSheet';
 import { SecretCard } from '../components/SecretCard';
+import { preloadVoiceUrls } from '../lib/audioEngine';
+import { useAudioStore } from '../stores/audioStore';
 import { OnuwDiscussionCountdown, OnuwNightCountdown } from './onuw/OnuwCountdownBar';
+import { getOnuwPreloadUrls, ONUW_ROLE_WAKE_CLIPS, ONUW_VOICE_CLIPS } from './onuw/onuwVoice';
 
 interface OneNightWerewolfViewProps {
   state: OneNightWerewolfClientState;
@@ -95,6 +101,109 @@ export function OneNightWerewolfView({
 
   // 复盘折叠态
   const [showTimeline, setShowTimeline] = useState(false);
+
+  // 语音法官状态与播报去重
+  const audioEnabled = useAudioStore((s) => s.enabled);
+  const voiceEnabled = useAudioStore((s) => s.voiceEnabled);
+  const enableAudio = useAudioStore((s) => s.enableAudio);
+  const setVoiceEnabled = useAudioStore((s) => s.setVoiceEnabled);
+  const prevStageRef = useRef<OneNightWerewolfClientState['stage'] | null>(null);
+  const prevNightStepKeyRef = useRef<string | null>(null);
+
+  // 预热本局可能用到的语音包，避免入夜首句网络延迟
+  const activeNightRoles = useMemo<OnuwNightStepRole[]>(() => {
+    if (state.nightProgress.steps.length > 0) {
+      return state.nightProgress.steps;
+    }
+    const deckSet = new Set<OnuwRole>(state.deckRoles);
+    return ONUW_NIGHT_ORDER.filter((role) => deckSet.has(role));
+  }, [state.deckRoles, state.nightProgress.steps]);
+
+  useEffect(() => {
+    if (!audioEnabled || !voiceEnabled) return;
+    preloadVoiceUrls(getOnuwPreloadUrls(activeNightRoles));
+  }, [audioEnabled, voiceEnabled, activeNightRoles]);
+
+  // 卸载时中止未播完的语音
+  useEffect(() => {
+    return () => {
+      useAudioStore.getState().stopVoice();
+    };
+  }, []);
+
+  // 驱动语音法官与阶段氛围音效
+  useEffect(() => {
+    const store = useAudioStore.getState();
+    const prevStage = prevStageRef.current;
+    const stepRole = state.nightProgress.currentStepRole;
+    const stepKey =
+      state.stage === 'night' && stepRole
+        ? `${state.nightProgress.currentStepIndex}:${stepRole}`
+        : null;
+
+    if (prevStage === null) {
+      prevStageRef.current = state.stage;
+      prevNightStepKeyRef.current = stepKey;
+      return;
+    }
+
+    if (prevStage !== state.stage) {
+      prevStageRef.current = state.stage;
+      prevNightStepKeyRef.current = stepKey;
+
+      if (state.stage === 'night') {
+        store.playSfx('night-fall');
+        const wakeClip = stepRole ? ONUW_ROLE_WAKE_CLIPS[stepRole] : null;
+        store.speak(
+          wakeClip ? [ONUW_VOICE_CLIPS.nightStart, wakeClip] : [ONUW_VOICE_CLIPS.nightStart],
+          260
+        );
+      } else if (state.stage === 'discussion') {
+        store.playSfx('day-break');
+        store.speak([ONUW_VOICE_CLIPS.dayBreak]);
+      } else if (state.stage === 'voting') {
+        store.playSfx('vote-start');
+        store.speak([ONUW_VOICE_CLIPS.votingStart]);
+      } else if (state.stage === 'finished') {
+        store.playSfx('reveal');
+        store.speak([ONUW_VOICE_CLIPS.revealResult]);
+      }
+      return;
+    }
+
+    if (state.stage === 'night' && stepKey && stepKey !== prevNightStepKeyRef.current) {
+      prevNightStepKeyRef.current = stepKey;
+      store.playSfx('step-chime');
+      if (stepRole) {
+        const wakeClip = ONUW_ROLE_WAKE_CLIPS[stepRole];
+        store.speak([ONUW_VOICE_CLIPS.nightClose, wakeClip], 240);
+      }
+    }
+  }, [state.stage, state.nightProgress.currentStepIndex, state.nightProgress.currentStepRole]);
+
+  const handleEnableJudgeVoice = useCallback(() => {
+    enableAudio({ playConfirmSfx: false });
+    if (!voiceEnabled) {
+      setVoiceEnabled(true);
+    }
+    preloadVoiceUrls(getOnuwPreloadUrls(activeNightRoles));
+    const store = useAudioStore.getState();
+    store.playSfx('step-chime');
+    store.speak([ONUW_VOICE_CLIPS.testVoice]);
+  }, [enableAudio, voiceEnabled, setVoiceEnabled, activeNightRoles]);
+
+  const handleReplayCurrentNightPrompt = useCallback(() => {
+    const role = state.nightProgress.currentStepRole;
+    if (!role) return;
+    const store = useAudioStore.getState();
+    if (!store.enabled) {
+      store.enableAudio({ playConfirmSfx: false });
+    }
+    if (!store.voiceEnabled) {
+      store.setVoiceEnabled(true);
+    }
+    store.speak([ONUW_ROLE_WAKE_CLIPS[role]]);
+  }, [state.nightProgress.currentStepRole]);
 
   // 夜晚步骤切换时重置暂存选区
   useEffect(() => {
@@ -851,6 +960,77 @@ export function OneNightWerewolfView({
                   })}
                 </div>
 
+                {/* 语音法官引导条：优先引导房主开启公放，避免多端同时发声 */}
+                {isAdmin && !audioEnabled && (
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5"
+                    style={{
+                      borderColor: 'var(--accent-gold)',
+                      background: 'color-mix(in srgb, var(--accent-gold) 12%, var(--bg-elevated))'
+                    }}
+                  >
+                    <div className="flex min-w-0 items-center gap-2 text-xs">
+                      <Volume2
+                        className="h-4 w-4 shrink-0"
+                        style={{ color: 'var(--accent-gold)' }}
+                      />
+                      <span className="leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                        建议由本机作为公放端开启语音法官，入夜后自动播报各角色睁闭眼口令
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleEnableJudgeVoice}
+                      className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs transition active:scale-95"
+                      style={{
+                        background: 'var(--accent-gold)',
+                        color: 'var(--text-inverse)'
+                      }}
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      <span>开启并试听法官</span>
+                    </button>
+                  </div>
+                )}
+
+                {audioEnabled && (
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 text-xs"
+                    style={{
+                      borderColor: 'var(--border-glow)',
+                      background:
+                        'color-mix(in srgb, var(--accent-primary) 10%, var(--bg-elevated))'
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Volume2
+                        className="h-3.5 w-3.5 shrink-0"
+                        style={{ color: 'var(--accent-primary)' }}
+                      />
+                      <span>
+                        {voiceEnabled
+                          ? '本机公放语音法官已就绪，其余玩家保持静音即可'
+                          : '本机已开启音效（语音法官已关闭，可在顶栏声音按钮中开启）'}
+                      </span>
+                    </span>
+                    {voiceEnabled && (
+                      <button
+                        type="button"
+                        onClick={handleEnableJudgeVoice}
+                        className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs transition active:scale-95"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-elevated)',
+                          color: 'var(--accent-primary)'
+                        }}
+                      >
+                        <Play className="h-3 w-3" />
+                        <span>试听</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <button
                     type="button"
@@ -902,34 +1082,52 @@ export function OneNightWerewolfView({
                   />
 
                   {/* 夜晚唤醒顺序胶囊 */}
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {state.nightProgress.steps.map((role, idx) => {
-                      const active = idx === state.nightProgress.currentStepIndex;
-                      const done = idx < state.nightProgress.currentStepIndex;
-                      return (
-                        <span
-                          key={role}
-                          className="rounded-full border px-2.5 py-0.5 text-xs"
-                          style={{
-                            borderColor: active
-                              ? 'var(--accent-gold)'
-                              : done
-                                ? 'var(--accent-success)'
-                                : 'var(--border-subtle)',
-                            background: active
-                              ? 'color-mix(in srgb, var(--accent-gold) 16%, transparent)'
-                              : 'var(--bg-elevated)',
-                            color: active
-                              ? 'var(--accent-gold)'
-                              : done
-                                ? 'var(--accent-success)'
-                                : 'var(--text-muted)'
-                          }}
-                        >
-                          {idx + 1}. {ONUW_ROLE_META[role].name}
-                        </span>
-                      );
-                    })}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap gap-1.5">
+                      {state.nightProgress.steps.map((role, idx) => {
+                        const active = idx === state.nightProgress.currentStepIndex;
+                        const done = idx < state.nightProgress.currentStepIndex;
+                        return (
+                          <span
+                            key={role}
+                            className="rounded-full border px-2.5 py-0.5 text-xs"
+                            style={{
+                              borderColor: active
+                                ? 'var(--accent-gold)'
+                                : done
+                                  ? 'var(--accent-success)'
+                                  : 'var(--border-subtle)',
+                              background: active
+                                ? 'color-mix(in srgb, var(--accent-gold) 16%, transparent)'
+                                : 'var(--bg-elevated)',
+                              color: active
+                                ? 'var(--accent-gold)'
+                                : done
+                                  ? 'var(--accent-success)'
+                                  : 'var(--text-muted)'
+                            }}
+                          >
+                            {idx + 1}. {ONUW_ROLE_META[role].name}
+                          </span>
+                        );
+                      })}
+                    </div>
+
+                    {audioEnabled && voiceEnabled && state.nightProgress.currentStepRole && (
+                      <button
+                        type="button"
+                        onClick={handleReplayCurrentNightPrompt}
+                        className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs transition active:scale-95"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-elevated)',
+                          color: 'var(--accent-primary)'
+                        }}
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                        <span>重播口令</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 

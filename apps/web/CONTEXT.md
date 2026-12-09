@@ -49,6 +49,7 @@ apps/web/src/
 | `ShareReportModal` | [src/components/ShareReportModal.tsx](src/components/ShareReportModal.tsx) | 生成与管理战报分享短链弹窗 |
 | `StatsBoardSection` | [src/components/StatsBoardSection.tsx](src/components/StatsBoardSection.tsx) | 熟人圈战绩总榜与 4 项趣味成就展示组件 |
 | `ThemeSwitcher` | [src/components/ThemeSwitcher.tsx](src/components/ThemeSwitcher.tsx) | 双主题切换控件（窄屏支持紧凑模式） |
+| `AudioControlButton` | [src/components/AudioControlButton.tsx](src/components/AudioControlButton.tsx) | 房内本机公放语音与音效开关及音量/试听抽屉（默认静音防重音） |
 | `StealthLoginView` | [src/components/StealthLoginView.tsx](src/components/StealthLoginView.tsx) | 隐藏站点模式下的极简无信息登录界面 |
 | `FingerChooserPanel` | [src/components/FingerChooserPanel.tsx](src/components/FingerChooserPanel.tsx) | 多指触摸抽签面板（聚会工具箱使用） |
 | `LuckyWheel` | [src/components/LuckyWheel.tsx](src/components/LuckyWheel.tsx) | 幸运转盘组件（聚会工具箱使用） |
@@ -77,7 +78,8 @@ apps/web/src/
 
 - HTTP 请求：[src/lib/api.ts](src/lib/api.ts)（`api` 对象与 `requestJson`）
 - 实时连接：[src/lib/socket.ts](src/lib/socket.ts)（`createRoomSocket`、`emitAck`）
-- 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（主题、昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID）
+- 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（主题、昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID、音频偏好）
+- 音频与语音引擎：[src/lib/audioEngine.ts](src/lib/audioEngine.ts)（Web Audio 合成音效 + 预生成 MP3 / Web Speech 混合语音队列）、[src/stores/audioStore.ts](src/stores/audioStore.ts)（本机公放状态管理，会话默认静音）
 - 头像与交互工具：[src/lib/avatarImage.ts](src/lib/avatarImage.ts)、[src/lib/avatarCache.ts](src/lib/avatarCache.ts)、[src/lib/clipboard.ts](src/lib/clipboard.ts)、[src/lib/shareReport.ts](src/lib/shareReport.ts)、[src/lib/useBodyScrollLock.ts](src/lib/useBodyScrollLock.ts)、[src/lib/useFocusTrap.ts](src/lib/useFocusTrap.ts)
 - 主题 Store：[src/stores/themeStore.ts](src/stores/themeStore.ts)（同步 `document.documentElement[data-theme]`）
 - 站点 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态与 `hideSite` 状态）

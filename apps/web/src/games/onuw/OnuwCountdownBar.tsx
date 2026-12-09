@@ -1,5 +1,6 @@
 import { Clock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useAudioStore } from '../../stores/audioStore';
 
 function formatClockSeconds(sec: number): string {
   const safe = Math.max(0, Math.ceil(sec));
@@ -23,12 +24,14 @@ export function OnuwNightCountdown({
 }) {
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [clockOffset, setClockOffset] = useState(() => serverNow - Date.now());
+  const lastTickSecRef = useRef<number | null>(null);
 
   useEffect(() => {
     setClockOffset(serverNow - Date.now());
   }, [serverNow]);
 
   useEffect(() => {
+    lastTickSecRef.current = null;
     setNowTick(Date.now());
     const id = window.setInterval(() => {
       setNowTick(Date.now());
@@ -38,7 +41,16 @@ export function OnuwNightCountdown({
 
   const totalMs = Math.max(1000, totalSeconds * 1000);
   const remainingMs = stepEndsAt !== null ? Math.max(0, stepEndsAt - (nowTick + clockOffset)) : 0;
+  const remainingSec = Math.max(0, Math.ceil(remainingMs / 1000));
   const progressPct = Math.max(0, Math.min(100, (remainingMs / totalMs) * 100));
+
+  useEffect(() => {
+    if (stepEndsAt === null) return;
+    if (remainingSec >= 1 && remainingSec <= 3 && lastTickSecRef.current !== remainingSec) {
+      lastTickSecRef.current = remainingSec;
+      useAudioStore.getState().playSfx('tick');
+    }
+  }, [stepEndsAt, remainingSec]);
 
   return (
     <>
@@ -84,12 +96,14 @@ export function OnuwDiscussionCountdown({
 }) {
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [clockOffset, setClockOffset] = useState(() => serverNow - Date.now());
+  const lastTickSecRef = useRef<number | null>(null);
 
   useEffect(() => {
     setClockOffset(serverNow - Date.now());
   }, [serverNow]);
 
   useEffect(() => {
+    lastTickSecRef.current = null;
     setNowTick(Date.now());
     const id = window.setInterval(() => {
       setNowTick(Date.now());
@@ -99,6 +113,15 @@ export function OnuwDiscussionCountdown({
 
   const remainingMs =
     discussionEndsAt !== null ? Math.max(0, discussionEndsAt - (nowTick + clockOffset)) : 0;
+  const remainingSec = Math.max(0, Math.ceil(remainingMs / 1000));
+
+  useEffect(() => {
+    if (discussionEndsAt === null) return;
+    if (remainingSec >= 1 && remainingSec <= 5 && lastTickSecRef.current !== remainingSec) {
+      lastTickSecRef.current = remainingSec;
+      useAudioStore.getState().playSfx(remainingSec <= 3 ? 'tick-urgent' : 'tick');
+    }
+  }, [discussionEndsAt, remainingSec]);
 
   return (
     <span

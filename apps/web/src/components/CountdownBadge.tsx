@@ -1,5 +1,6 @@
 import { Clock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useAudioStore } from '../stores/audioStore';
 
 interface CountdownBadgeProps {
   endsAt: number | null;
@@ -13,17 +14,28 @@ export function CountdownBadge({
   variant = 'pill'
 }: CountdownBadgeProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const lastTickSecRef = useRef<number | null>(null);
 
   useEffect(() => {
+    lastTickSecRef.current = null;
     if (endsAt === null) return;
     setNowMs(Date.now());
     const timer = window.setInterval(() => setNowMs(Date.now()), 500);
     return () => window.clearInterval(timer);
   }, [endsAt]);
 
+  const remainSeconds = endsAt !== null ? Math.max(0, Math.ceil((endsAt - nowMs) / 1000)) : 0;
+
+  useEffect(() => {
+    if (endsAt === null) return;
+    if (remainSeconds >= 1 && remainSeconds <= 5 && lastTickSecRef.current !== remainSeconds) {
+      lastTickSecRef.current = remainSeconds;
+      useAudioStore.getState().playSfx(remainSeconds <= 3 ? 'tick-urgent' : 'tick');
+    }
+  }, [endsAt, remainSeconds]);
+
   if (endsAt === null) return null;
 
-  const remainSeconds = Math.max(0, Math.ceil((endsAt - nowMs) / 1000));
   const isWarning = remainSeconds <= warnThresholdSec;
 
   if (variant === 'chip') {
