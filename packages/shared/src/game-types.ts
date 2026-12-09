@@ -13,7 +13,8 @@ export type GameId =
   | 'codenames'
   | 'fake-artist'
   | 'draw-chain'
-  | 'wavelength';
+  | 'wavelength'
+  | 'infinite-script';
 
 export interface GameConfigOption {
   label: string;

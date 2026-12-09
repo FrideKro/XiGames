@@ -11,6 +11,7 @@ import { codenamesModule } from './codenames/index.js';
 import { fakeArtistModule } from './fake-artist/index.js';
 import { drawChainModule } from './draw-chain/index.js';
 import { wavelengthModule } from './wavelength/index.js';
+import { infiniteScriptModule } from './infinite-script/index.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
@@ -25,7 +26,8 @@ export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
   codenames: codenamesModule,
   'fake-artist': fakeArtistModule,
   'draw-chain': drawChainModule,
-  wavelength: wavelengthModule
+  wavelength: wavelengthModule,
+  'infinite-script': infiniteScriptModule
 };
 
 export const GAME_LIST: GameMeta[] = Object.values(GAME_REGISTRY).map((mod) => mod.meta);
