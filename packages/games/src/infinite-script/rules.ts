@@ -40,7 +40,9 @@ export interface ComputeRollInput {
   statValue: number;
   itemBonus?: number;
   assistBonus?: number;
+  talentBonus?: number;
   isCollapsed?: boolean;
+  isPanicked?: boolean;
   reason?: string;
 }
 
@@ -62,6 +64,7 @@ export function computeActionRollResult(input: ComputeRollInput): ActionRollResu
       statBonus: 0,
       itemBonus: 0,
       assistBonus: 0,
+      talentBonus: 0,
       collapsePenalty: 0
     };
   }
@@ -70,9 +73,11 @@ export function computeActionRollResult(input: ComputeRollInput): ActionRollResu
   const d2 = clampInt(input.dice[1], 1, 6);
   const statBonus = clampInt(input.statValue, 1, 4);
   const itemBonus = clampInt(input.itemBonus ?? 0, 0, 2);
-  const assistBonus = clampInt(input.assistBonus ?? 0, 0, 1);
-  const collapsePenalty = input.isCollapsed ? -1 : 0;
-  const bonus = statBonus + itemBonus + assistBonus + collapsePenalty;
+  const assistBonus = clampInt(input.assistBonus ?? 0, 0, 2);
+  const talentBonus = clampInt(input.talentBonus ?? 0, 0, 2);
+  const panicPenalty = input.isPanicked && input.stat === 'nerve' ? -1 : 0;
+  const collapsePenalty = (input.isCollapsed ? -1 : 0) + panicPenalty;
+  const bonus = statBonus + itemBonus + assistBonus + talentBonus + collapsePenalty;
   const total = d1 + d2 + bonus;
 
   let tier: RollTier;
@@ -102,6 +107,7 @@ export function computeActionRollResult(input: ComputeRollInput): ActionRollResu
     statBonus,
     itemBonus,
     assistBonus,
+    talentBonus,
     collapsePenalty
   };
 }

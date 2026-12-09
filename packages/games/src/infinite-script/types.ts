@@ -136,6 +136,8 @@ export interface ScenarioSkeleton {
   roleTemplates: RoleTemplate[];
 }
 
+export type CharacterStatusEffect = 'bleeding' | 'panicked';
+
 export interface SecretObjective {
   id: string;
   title: string;
@@ -158,6 +160,7 @@ export interface CharacterSheet {
   talentDesc: string;
   talentUsed: boolean;
   items: ScenarioItem[];
+  statusEffects?: CharacterStatusEffect[];
   secretObjective?: SecretObjective;
 }
 
@@ -166,6 +169,7 @@ export interface PlayerActionSubmission {
   actionText: string;
   useItemId?: string;
   assistPlayerId?: string;
+  useTalent?: boolean;
   submittedAt: number;
 }
 
@@ -183,6 +187,7 @@ export interface ActionRollResult {
   statBonus: number;
   itemBonus: number;
   assistBonus: number;
+  talentBonus?: number;
   collapsePenalty: number;
 }
 
@@ -236,6 +241,8 @@ export interface StateDeltaInput {
   sanDelta: number;
   consumeItemId?: string;
   gainItemId?: string;
+  addStatus?: CharacterStatusEffect;
+  removeStatus?: CharacterStatusEffect;
 }
 
 export interface UnlockClueInput {
@@ -297,6 +304,7 @@ export interface InfiniteScriptServerState {
   critFailCounts: Record<string, number>;
   pendingAiJobId: string | null;
   lastAiError: string | null;
+  offlineFallbackMode?: boolean;
   ending: InfiniteScriptEnding | null;
   startedAt: number;
 }
@@ -315,6 +323,7 @@ export interface PublicCharacterView {
   talentDesc: string;
   talentUsed: boolean;
   items: ScenarioItem[];
+  statusEffects?: CharacterStatusEffect[];
   privateClueCount: number;
   hasSubmitted: boolean;
   critSuccessCount: number;
@@ -350,6 +359,7 @@ export interface InfiniteScriptClientState {
   myPrivateClues: UnlockedClue[];
   history: ActHistoryEntry[];
   lastAiError: string | null;
+  offlineFallbackMode?: boolean;
   ending: InfiniteScriptEnding | null;
   revealedTruth?: string;
   allCluesRevealed?: UnlockedClue[];
@@ -369,6 +379,7 @@ export type InfiniteScriptAction =
         actionText: string;
         useItemId?: string;
         assistPlayerId?: string;
+        useTalent?: boolean;
       };
     }
   | { type: 'lock-actions'; payload?: { jobId?: string } }
@@ -394,4 +405,8 @@ export type InfiniteScriptAction =
         message: string;
         revertPhase: 'scene-discuss' | 'action-rolled';
       };
+    }
+  | {
+      type: 'toggle-offline-fallback';
+      payload: { enabled: boolean };
     };

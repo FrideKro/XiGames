@@ -36,7 +36,9 @@ export const InfiniteScriptResolveOutputSchema = z.object({
         hpDelta: z.number().int().min(-4).max(3).default(0),
         sanDelta: z.number().int().min(-4).max(3).default(0),
         consumeItemId: z.string().trim().min(1).optional(),
-        gainItemId: z.string().trim().min(1).optional()
+        gainItemId: z.string().trim().min(1).optional(),
+        addStatus: z.enum(['bleeding', 'panicked']).optional(),
+        removeStatus: z.enum(['bleeding', 'panicked']).optional()
       })
     )
     .default([]),

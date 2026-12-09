@@ -32,6 +32,7 @@ import {
 export * from './types.js';
 export * from './rules.js';
 export * from './agendas.js';
+export * from './offlineFallback.js';
 export * from './scenarios/index.js';
 
 export const INFINITE_SCRIPT_META: GameMeta = {
@@ -431,6 +432,8 @@ export const infiniteScriptModule: GameModule<
           assistPlayerId = targetId;
         }
 
+        const useTalent = Boolean(action.payload?.useTalent) && !sheet.talentUsed;
+
         const nextSubmissions = {
           ...state.submissions,
           [ctx.playerId]: {
@@ -438,6 +441,7 @@ export const infiniteScriptModule: GameModule<
             actionText,
             ...(useItemId ? { useItemId } : {}),
             ...(assistPlayerId ? { assistPlayerId } : {}),
+            ...(useTalent ? { useTalent: true } : {}),
             submittedAt: ctx.now
           }
         };
@@ -500,10 +504,21 @@ export const infiniteScriptModule: GameModule<
           }
         }
 
+        const nextCharacters: Record<string, CharacterSheet> = { ...state.characters };
+        for (const sub of Object.values(state.submissions)) {
+          if (sub.useTalent && nextCharacters[sub.playerId]) {
+            nextCharacters[sub.playerId] = {
+              ...nextCharacters[sub.playerId]!,
+              talentUsed: true
+            };
+          }
+        }
+
         return {
           state: {
             ...state,
             phase: 'action-rolled',
+            characters: nextCharacters,
             currentRolls: results,
             critSuccessCounts: nextCritSuccess,
             critFailCounts: nextCritFail,
@@ -551,8 +566,29 @@ export const infiniteScriptModule: GameModule<
             ...sheet,
             stats: { ...sheet.stats },
             items: sheet.items.map((item) => ({ ...item })),
+            statusEffects: [...(sheet.statusEffects ?? [])],
             ...(sheet.secretObjective ? { secretObjective: { ...sheet.secretObjective } } : {})
           };
+        }
+
+        // 1.1 流血状态每幕结算自动 HP -1
+        for (const ch of Object.values(nextCharacters)) {
+          if (ch.hp > 0 && ch.statusEffects?.includes('bleeding')) {
+            ch.hp = clampInt(ch.hp - 1, 0, ch.maxHp);
+          }
+        }
+
+        // 1.2 多人联合检定大失败共担代价：协助对象掷出 crit-fail 时，协助者分担 SAN -1
+        const critFailedIds = new Set(
+          state.currentRolls.filter((r) => r.tier === 'crit-fail').map((r) => r.playerId)
+        );
+        for (const sub of Object.values(state.submissions)) {
+          if (sub.assistPlayerId && critFailedIds.has(sub.assistPlayerId)) {
+            const helper = nextCharacters[sub.playerId];
+            if (helper) {
+              helper.san = clampInt(helper.san - 1, 0, helper.maxSan);
+            }
+          }
         }
 
         for (const delta of res.stateDeltas ?? []) {
@@ -577,6 +613,15 @@ export const infiniteScriptModule: GameModule<
               target.items.push({ ...poolItem });
             }
           }
+
+          const statuses = new Set(target.statusEffects ?? []);
+          if (delta.addStatus === 'bleeding' || delta.addStatus === 'panicked') {
+            statuses.add(delta.addStatus);
+          }
+          if (delta.removeStatus === 'bleeding' || delta.removeStatus === 'panicked') {
+            statuses.delete(delta.removeStatus);
+          }
+          target.statusEffects = [...statuses];
         }
 
         // 1.5 暗线完成状态校验更新
@@ -748,6 +793,24 @@ export const infiniteScriptModule: GameModule<
         };
       }
 
+      case 'toggle-offline-fallback': {
+        if (!ctx.isAdmin) return { state };
+        const enabled = Boolean(action.payload?.enabled);
+        return {
+          state: {
+            ...state,
+            offlineFallbackMode: enabled,
+            ...(enabled ? { lastAiError: null } : {})
+          },
+          toast: {
+            level: 'info',
+            message: enabled
+              ? '已开启「离线骨架推进模式」：跳过外部 AI，按本地规则与 2d6 掷骰推进'
+              : '已切回在线 AI 主神模式'
+          }
+        };
+      }
+
       default:
         return { state };
     }
@@ -779,6 +842,7 @@ export const infiniteScriptModule: GameModule<
       talentDesc: sheet.talentDesc,
       talentUsed: sheet.talentUsed,
       items: sheet.items.map((item) => ({ ...item })),
+      statusEffects: [...(sheet.statusEffects ?? [])],
       privateClueCount: privateCountByPlayer[sheet.playerId] ?? 0,
       hasSubmitted: Boolean(state.submissions[sheet.playerId]),
       critSuccessCount: state.critSuccessCounts[sheet.playerId] ?? 0,
@@ -833,6 +897,7 @@ export const infiniteScriptModule: GameModule<
       myPrivateClues,
       history: state.history,
       lastAiError: state.lastAiError,
+      offlineFallbackMode: Boolean(state.offlineFallbackMode),
       ending: state.ending,
       ...(isEnded
         ? {

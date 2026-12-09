@@ -54,6 +54,7 @@ export function InfiniteScriptView({
   const [actionText, setActionText] = useState('');
   const [selectedItemId, setSelectedItemId] = useState('');
   const [assistPlayerId, setAssistPlayerId] = useState('');
+  const [useTalent, setUseTalent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [streamNarrative, setStreamNarrative] = useState<string | null>(null);
 
@@ -95,6 +96,7 @@ export function InfiniteScriptView({
       setActionText('');
       setSelectedItemId('');
       setAssistPlayerId('');
+      setUseTalent(false);
       setStreamNarrative(null);
     }
   }, [state.actIndex]);
@@ -220,7 +222,8 @@ export function InfiniteScriptView({
     await runAction('submit-action', {
       actionText: trimmed,
       ...(selectedItemId ? { useItemId: selectedItemId } : {}),
-      ...(assistPlayerId ? { assistPlayerId } : {})
+      ...(assistPlayerId ? { assistPlayerId } : {}),
+      ...(useTalent && !state.myCharacter?.talentUsed ? { useTalent: true } : {})
     });
   };
 
@@ -319,6 +322,18 @@ export function InfiniteScriptView({
               >
                 SAN {state.myCharacter.san}/{state.myCharacter.maxSan}
               </span>
+              {(state.myCharacter.statusEffects ?? []).map((eff) => (
+                <span
+                  key={eff}
+                  className="rounded-lg px-2 py-0.5 text-xs"
+                  style={{
+                    background: 'color-mix(in srgb, var(--accent-danger) 16%, transparent)',
+                    color: 'var(--accent-danger)'
+                  }}
+                >
+                  {eff === 'bleeding' ? '流血' : '恐慌'}
+                </span>
+              ))}
             </div>
           )}
         </div>
@@ -500,16 +515,51 @@ export function InfiniteScriptView({
             </span>
           </div>
 
+          {state.offlineFallbackMode && (
+            <div
+              className="rounded-2xl border p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+              style={{
+                borderColor: 'var(--accent-gold)',
+                background: 'color-mix(in srgb, var(--accent-gold) 12%, transparent)',
+                color: 'var(--accent-gold)'
+              }}
+            >
+              <span>当前处于「离线骨架推进模式」：跳过外部 AI，按本地规则与 2d6 掷骰推进</span>
+              {isAdmin && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void runAction('toggle-offline-fallback', { enabled: false })}
+                  className="rounded-lg border px-2.5 py-1 text-xs"
+                  style={{ borderColor: 'var(--accent-gold)' }}
+                >
+                  切回在线 AI
+                </button>
+              )}
+            </div>
+          )}
+
           {state.lastAiError && (
             <div
-              className="rounded-2xl border p-3 text-xs"
+              className="rounded-2xl border p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
               style={{
                 borderColor: 'var(--accent-danger)',
                 background: 'color-mix(in srgb, var(--accent-danger) 12%, transparent)',
                 color: 'var(--accent-danger)'
               }}
             >
-              {state.lastAiError}
+              <span>{state.lastAiError}</span>
+              {isAdmin && !state.offlineFallbackMode && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void runAction('toggle-offline-fallback', { enabled: true })}
+                  className="rounded-lg border px-2.5 py-1 text-xs shrink-0"
+                  style={{ borderColor: 'var(--accent-danger)' }}
+                >
+                  启用离线骨架推进
+                </button>
+              )}
             </div>
           )}
 
@@ -580,7 +630,7 @@ export function InfiniteScriptView({
                 </label>
 
                 <label className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  <span>协助 1 名队友（被协助者检定 +1）</span>
+                  <span>协助 1 名队友（多人协作最高 +2）</span>
                   <select
                     value={assistPlayerId}
                     onChange={(e) => setAssistPlayerId(e.target.value)}
@@ -595,6 +645,37 @@ export function InfiniteScriptView({
                   </select>
                 </label>
               </div>
+
+              {/* 专属天赋主动技开关 */}
+              {state.myCharacter && (
+                <button
+                  type="button"
+                  disabled={state.myCharacter.talentUsed}
+                  onClick={() => setUseTalent((prev) => !prev)}
+                  className="w-full rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-xs transition disabled:opacity-50"
+                  style={{
+                    borderColor:
+                      useTalent && !state.myCharacter.talentUsed
+                        ? 'var(--accent-gold)'
+                        : 'var(--border-subtle)',
+                    background:
+                      useTalent && !state.myCharacter.talentUsed
+                        ? 'color-mix(in srgb, var(--accent-gold) 14%, var(--bg-elevated))'
+                        : 'var(--bg-elevated)',
+                    color:
+                      useTalent && !state.myCharacter.talentUsed
+                        ? 'var(--accent-gold)'
+                        : 'var(--text-secondary)'
+                  }}
+                >
+                  <span className="truncate">
+                    专属天赋 · {state.myCharacter.talentName}（本幕检定 +2，每局限 1 次）
+                  </span>
+                  <span className="shrink-0">
+                    {state.myCharacter.talentUsed ? '已耗尽' : useTalent ? '已开启' : '点击发动'}
+                  </span>
+                </button>
+              )}
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button

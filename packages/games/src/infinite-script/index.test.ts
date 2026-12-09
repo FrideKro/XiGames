@@ -511,4 +511,103 @@ describe('infiniteScriptModule 状态机、防泄密与护栏', () => {
     const traitorRecord = summary?.players.find((p) => p.playerSeatId === traitorId);
     expect(traitorRecord?.isWinner).toBe(true);
   });
+
+  it('V2 进阶规则：天赋主动技 +2、多人协助 +2 与大失败共担、流血/恐慌词条与离线兜底', () => {
+    // 检定修正：多人协助上限 +2，天赋 +2，恐慌仅惩罚 nerve -1
+    const rNerve = computeActionRollResult({
+      playerId: 'p1',
+      stat: 'nerve',
+      difficulty: 11,
+      dice: [3, 3],
+      statValue: 2,
+      assistBonus: 3, // 上限裁剪为 2
+      talentBonus: 2,
+      isPanicked: true
+    });
+    expect(rNerve.assistBonus).toBe(2);
+    expect(rNerve.talentBonus).toBe(2);
+    expect(rNerve.collapsePenalty).toBe(-1);
+    expect(rNerve.total).toBe(6 + 2 + 2 + 2 - 1);
+    expect(rNerve.tier).toBe('success');
+
+    // 天赋发动消耗 + 流血扣血 + 大失败共担 + 离线兜底切换
+    let state = setupDiscussState();
+    state = infiniteScriptModule.reduce(
+      state,
+      { type: 'toggle-offline-fallback', payload: { enabled: true } },
+      makeCtx('p1')
+    ).state;
+    expect(state.offlineFallbackMode).toBe(true);
+
+    state = infiniteScriptModule.reduce(
+      state,
+      { type: 'submit-action', payload: { actionText: '硬扛铁门', useTalent: true } },
+      makeCtx('p1')
+    ).state;
+    state = infiniteScriptModule.reduce(
+      state,
+      { type: 'submit-action', payload: { actionText: '掩护阿明', assistPlayerId: 'p1' } },
+      makeCtx('p2')
+    ).state;
+    state = infiniteScriptModule.reduce(
+      state,
+      { type: 'lock-actions', payload: { jobId: 'adv-1' } },
+      makeCtx('p1')
+    ).state;
+    state = infiniteScriptModule.reduce(
+      state,
+      {
+        type: 'apply-assessment-rolls',
+        payload: {
+          jobId: 'adv-1',
+          results: [
+            computeActionRollResult({
+              playerId: 'p1',
+              stat: 'body',
+              difficulty: 11,
+              dice: [1, 1],
+              statValue: 2,
+              assistBonus: 1,
+              talentBonus: 2
+            })
+          ]
+        }
+      },
+      makeCtx('p1')
+    ).state;
+    expect(state.characters.p1?.talentUsed).toBe(true);
+
+    // 预置 p1 流血状态，演绎结算时 p1 流血 HP -1，协助者 p2 共担 SAN -1
+    state.characters.p1!.statusEffects = ['bleeding'];
+    state = infiniteScriptModule.reduce(
+      state,
+      { type: 'begin-resolve', payload: { jobId: 'adv-2' } },
+      makeCtx('p1')
+    ).state;
+    const afterRes = infiniteScriptModule.reduce(
+      state,
+      {
+        type: 'apply-scene-resolution',
+        payload: {
+          jobId: 'adv-2',
+          resolution: {
+            sceneTitle: '铁门反震',
+            narrative: '铁门剧烈震颤，阿明流血不止，协助他的小红也受到惊吓。',
+            voiceSummary: '铁门剧烈震颤，小队受挫。',
+            location: '3 号车厢',
+            suggestedActions: ['急救处理', '暂退商议'],
+            stateDeltas: [{ playerId: 'p1', hpDelta: 0, sanDelta: 0, addStatus: 'panicked' }],
+            doomDelta: 1,
+            unlockClues: [],
+            memorySummary: '铁门反震。'
+          }
+        }
+      },
+      makeCtx('p1')
+    ).state;
+
+    expect(afterRes.characters.p1?.hp).toBe(9);
+    expect(afterRes.characters.p1?.statusEffects).toContain('panicked');
+    expect(afterRes.characters.p2?.san).toBe(9);
+  });
 });

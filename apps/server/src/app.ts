@@ -24,10 +24,13 @@ import type {
   ServerToClientEvents
 } from '@xigames/shared';
 import {
+  buildOfflineAssessmentDrafts,
+  buildOfflineSceneResolution,
   computeActionRollResult,
   GAME_REGISTRY,
   getGameModule,
   getGameWithSchema,
+  getScenarioSkeleton,
   isValidGameId,
   type BluffConfig,
   type CodenamesConfig,
@@ -2110,11 +2113,13 @@ export async function createApp(options?: {
 
       aiBusyRooms.add(roomId);
       try {
-        const assessments = await aiService.assessInfiniteScriptActions({
-          roomId,
-          state: scriptState,
-          players: room.players.map((p) => ({ playerId: p.id, name: p.name }))
-        });
+        const assessments = scriptState.offlineFallbackMode
+          ? buildOfflineAssessmentDrafts(scriptState)
+          : await aiService.assessInfiniteScriptActions({
+              roomId,
+              state: scriptState,
+              players: room.players.map((p) => ({ playerId: p.id, name: p.name }))
+            });
 
         const latestRoom = roomManager.getRoom(roomId);
         if (!latestRoom || latestRoom.sessionEpoch !== expectedEpoch) {
@@ -2126,11 +2131,15 @@ export async function createApp(options?: {
         }
 
         const assessmentByPlayer = new Map(assessments.map((item) => [item.playerId, item]));
-        const assistedTargetIds = new Set(
-          Object.values(latestState.submissions)
-            .map((sub) => sub.assistPlayerId)
-            .filter((id): id is string => Boolean(id))
-        );
+        const assistCountByTarget = new Map<string, number>();
+        for (const sub of Object.values(latestState.submissions)) {
+          if (sub.assistPlayerId) {
+            assistCountByTarget.set(
+              sub.assistPlayerId,
+              (assistCountByTarget.get(sub.assistPlayerId) ?? 0) + 1
+            );
+          }
+        }
 
         const results = Object.values(latestState.submissions).map((sub) => {
           const sheet = latestState.characters[sub.playerId];
@@ -2150,8 +2159,10 @@ export async function createApp(options?: {
             dice,
             statValue,
             itemBonus,
-            assistBonus: assistedTargetIds.has(sub.playerId) ? 1 : 0,
+            assistBonus: Math.min(2, assistCountByTarget.get(sub.playerId) ?? 0),
+            talentBonus: sub.useTalent && sheet && !sheet.talentUsed ? 2 : 0,
             isCollapsed: (sheet?.san ?? 1) <= 0,
+            isPanicked: Boolean(sheet?.statusEffects?.includes('panicked')),
             reason
           });
         });
@@ -2221,22 +2232,28 @@ export async function createApp(options?: {
       });
 
       try {
-        const resolution = await aiService.resolveInfiniteScriptScene({
-          roomId,
-          state: scriptState,
-          players: room.players.map((p) => ({ playerId: p.id, name: p.name })),
-          rolls: scriptState.currentRolls,
-          onDelta: (narrativeSoFar) => {
-            if (roomManager.getRoom(roomId)?.sessionEpoch !== expectedEpoch) return;
-            io.to(roomId).emit('game:stream', {
-              streamId,
-              gameId: 'infinite-script',
-              status: 'delta',
-              label,
-              text: narrativeSoFar
+        const resolution = scriptState.offlineFallbackMode
+          ? buildOfflineSceneResolution(
+              scriptState,
+              scriptState.scenarioSkeleton ?? getScenarioSkeleton(scriptState.scenarioId),
+              scriptState.currentRolls
+            )
+          : await aiService.resolveInfiniteScriptScene({
+              roomId,
+              state: scriptState,
+              players: room.players.map((p) => ({ playerId: p.id, name: p.name })),
+              rolls: scriptState.currentRolls,
+              onDelta: (narrativeSoFar) => {
+                if (roomManager.getRoom(roomId)?.sessionEpoch !== expectedEpoch) return;
+                io.to(roomId).emit('game:stream', {
+                  streamId,
+                  gameId: 'infinite-script',
+                  status: 'delta',
+                  label,
+                  text: narrativeSoFar
+                });
+              }
             });
-          }
-        });
 
         if (roomManager.getRoom(roomId)?.sessionEpoch !== expectedEpoch) {
           return;
