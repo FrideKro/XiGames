@@ -396,7 +396,7 @@ export const fakeArtistModule: GameModule<
     minPlayers: 4,
     maxPlayers: 8,
     estimatedMinutes: '5-10 分钟',
-    tags: ['画画', '接力', '推理', '聚会'],
+    tags: ['灵魂画手', '接力一笔', '推理抓鬼'],
     aiPowered: true,
     status: 'ready'
   },
@@ -436,10 +436,11 @@ export const fakeArtistModule: GameModule<
     },
     {
       key: 'category',
-      label: '大类偏好（可选）',
-      description: '点击可多选或输入大类关键词，留空为随机大类',
+      label: '大类偏好',
+      description:
+        '留空为任意大类随机出题；可点选多个内置大类或输入自定义关键词（逗号/顿号/空格分隔）',
       type: 'text',
-      placeholder: '如：动物、美食、交通工具',
+      placeholder: '例如：动物、美食、交通工具',
       maxLength: 80
     }
   ],

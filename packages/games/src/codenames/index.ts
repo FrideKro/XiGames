@@ -521,13 +521,13 @@ export const codenamesModule: GameModule<
     id: 'codenames',
     name: '行动代号',
     category: 'reasoning',
-    tagline: '双队对抗，队长一言串联 25 格秘密词汇',
+    tagline: '红蓝双队对抗，队长用一言一数串联 25 格秘密词汇避开杀手',
     description:
       '桌面共享 5×5 共 25 个词语，红蓝两队各自选出队长。唯有两位队长能看到底色密钥图，用「1 个线索词 + 1 个数字」引导队员精准破译本方全部词汇，避开对方词与致命杀手词',
     minPlayers: 4,
     maxPlayers: 10,
     estimatedMinutes: '10-20 分钟',
-    tags: ['分队对抗', '联想推理', '非对称视角', 'AI 词板'],
+    tags: ['分队对抗', '联想推理', '非对称视角'],
     aiPowered: true,
     status: 'ready'
   },
@@ -540,14 +540,6 @@ export const codenamesModule: GameModule<
     allowExtraGuess: true
   },
   configFields: [
-    {
-      key: 'theme',
-      label: '主题偏好',
-      description: '可多选预设主题或输入自定义题材，留空表示任意主题混合抽取',
-      type: 'text',
-      placeholder: '例如：科幻电影、美食餐饮、二次元',
-      maxLength: 80
-    },
     {
       key: 'teamAssignMode',
       label: '分队与队长模式',
@@ -583,6 +575,15 @@ export const codenamesModule: GameModule<
       label: '开启 +1 追猜机会',
       description: '标准规则：队员最多可猜「线索数字 + 1」次，用于补猜上一轮遗留线索',
       type: 'boolean'
+    },
+    {
+      key: 'theme',
+      label: '主题偏好',
+      description:
+        '留空为任意主题混合抽取；可点选多个内置主题或输入自定义题材（逗号/顿号/空格分隔）',
+      type: 'text',
+      placeholder: '例如：科幻电影、美食餐饮、二次元',
+      maxLength: 80
     }
   ],
 

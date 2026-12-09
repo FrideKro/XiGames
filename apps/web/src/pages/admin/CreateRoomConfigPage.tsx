@@ -147,17 +147,17 @@ export function CreateRoomConfigPage() {
                 </span>
               )}
               <span
-                className="inline-flex items-center gap-1 text-xs"
+                className="inline-flex items-center gap-1 text-xs tabular-nums"
                 style={{ color: 'var(--text-muted)' }}
               >
-                <Users className="h-3.5 w-3.5" />
+                <Users className="h-3.5 w-3.5 shrink-0" />
                 {selectedGame.meta.minPlayers}-{selectedGame.meta.maxPlayers} 人
               </span>
               <span
-                className="inline-flex items-center gap-1 text-xs"
+                className="inline-flex items-center gap-1 text-xs tabular-nums"
                 style={{ color: 'var(--text-muted)' }}
               >
-                <Clock className="h-3.5 w-3.5" />
+                <Clock className="h-3.5 w-3.5 shrink-0" />
                 {selectedGame.meta.status === 'ready'
                   ? selectedGame.meta.estimatedMinutes
                   : '预览中'}

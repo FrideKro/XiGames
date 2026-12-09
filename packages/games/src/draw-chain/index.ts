@@ -578,11 +578,11 @@ export const drawChainModule: GameModule<
     category: 'party',
     tagline: '写一句话传给下家画，再传给下家猜，公屏回放离谱变形记',
     description:
-      '每位玩家同时开启一条传话链：先写脑洞短句，再轮流“看句画画”“看画猜词”。所有手机并行创作零等待，最后公屏逐条揭晓全场灵魂涂鸦并点赞评选。',
+      '每位玩家同时开启一条传话链：先写脑洞短句，再轮流「看句画画」「看画猜词」。所有手机并行创作零等待，最后公屏逐条揭晓全场灵魂涂鸦并点赞评选',
     minPlayers: 3,
     maxPlayers: 8,
     estimatedMinutes: '10-20 分钟',
-    tags: ['画画', '脑洞', '接力', '回放'],
+    tags: ['灵魂涂鸦', '脑洞接力', '公屏回放'],
     aiPowered: true,
     status: 'ready'
   },
@@ -624,10 +624,11 @@ export const drawChainModule: GameModule<
     },
     {
       key: 'theme',
-      label: '灵感主题（可选）',
-      description: '支持选择或输入多个主题；留空则由全部主题随机出题',
+      label: '灵感主题偏好',
+      description:
+        '留空为任意主题随机出题；可点选多个内置主题或输入自定义主题（逗号/顿号/空格分隔）',
       type: 'text',
-      placeholder: '例如：动物整活、美食奇遇（留空表示任意主题）',
+      placeholder: '例如：动物整活、美食奇遇',
       maxLength: 80
     }
   ],

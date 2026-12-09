@@ -170,10 +170,10 @@ export const numberBombModule: GameModule<
       description: '越大越耐玩，小人数推荐 50 或 100',
       type: 'select',
       options: [
-        { label: '1 - 50（极速破冰）', value: '50' },
-        { label: '1 - 100（经典标准）', value: '100' },
-        { label: '1 - 200（多人加长）', value: '200' },
-        { label: '1 - 500（拉锯挑战）', value: '500' }
+        { label: '1-50（极速破冰）', value: '50' },
+        { label: '1-100（经典标准）', value: '100' },
+        { label: '1-200（多人加长）', value: '200' },
+        { label: '1-500（拉锯挑战）', value: '500' }
       ]
     },
     {

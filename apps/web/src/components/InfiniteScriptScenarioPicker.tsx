@@ -151,22 +151,17 @@ export function InfiniteScriptScenarioPicker({
             value={promptSeed}
             onChange={(e) => setPromptSeed(e.target.value)}
             maxLength={120}
-            placeholder="输入 10-120 字脑洞主题，例如：1998年停运的岭南录像厅，午夜播放客人的未来"
-            className="flex-1 rounded-xl border px-3 py-2 text-xs outline-none"
-            style={{
-              borderColor: 'var(--border-subtle)',
-              background: 'var(--bg-surface)',
-              color: 'var(--text-primary)'
-            }}
+            placeholder="输入 10-120 字脑洞主题，例如：1998 年停运的岭南录像厅，午夜播放客人的未来"
+            className="cyber-input min-h-11 short-landscape:min-h-10 flex-1 rounded-xl px-3 py-2 text-sm"
           />
           <button
             type="button"
             disabled={generating}
             onClick={() => void handleGenerate()}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs shrink-0 transition disabled:opacity-50"
+            className="inline-flex min-h-11 short-landscape:min-h-10 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs shrink-0 transition disabled:opacity-50"
             style={{
               background: 'var(--accent-primary)',
-              color: 'var(--bg-canvas)'
+              color: 'var(--text-inverse)'
             }}
           >
             {generating ? (
@@ -256,10 +251,20 @@ export function InfiniteScriptScenarioPicker({
           <p className="leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             {selectedCustom.openingHook}
           </p>
-          <div className="space-y-0.5 pt-1">
+          <div className="space-y-1 pt-1">
             {selectedCustom.ironRules.map((rule, idx) => (
-              <div key={idx} style={{ color: 'var(--text-muted)' }}>
-                • 铁律 {idx + 1}：{rule}
+              <div
+                key={idx}
+                className="flex items-start gap-2 leading-relaxed"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <span
+                  className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                  style={{ background: 'var(--accent-gold)' }}
+                />
+                <span>
+                  铁律 {idx + 1}：{rule}
+                </span>
               </div>
             ))}
           </div>

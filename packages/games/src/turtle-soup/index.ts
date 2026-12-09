@@ -227,7 +227,7 @@ export const turtleSoupMeta: GameMeta = {
   category: 'reasoning',
   tagline: '全员共看离奇汤面，自由提出是非问题抽丝剥茧，逐步还原背后真相',
   description:
-    '无需牺牲朋友当主持人！全员一起看汤面自由提问，AI 裁判实时流式判定“是/否/无关/部分正确”并自动归档关键线索，支持猜汤底自动评分通关',
+    '无需牺牲朋友当主持人，全员一起看汤面自由提问，AI 裁判实时流式判定「是 / 否 / 无关 / 部分正确」并自动归档关键线索，支持猜汤底自动评分通关',
   minPlayers: 1,
   maxPlayers: 10,
   estimatedMinutes: '10-20 分钟',
@@ -238,14 +238,6 @@ export const turtleSoupMeta: GameMeta = {
 
 export const turtleSoupConfigFields: GameConfigField[] = [
   {
-    key: 'genre',
-    label: '题材偏好',
-    description: '留空为任意题材随机出题；可点选多个内置题材或输入自定义方向（逗号/顿号/空格分隔）',
-    type: 'text',
-    placeholder: '任意题材（或输入如：本格推理、微恐脑洞）',
-    maxLength: 80
-  },
-  {
     key: 'maxHints',
     label: 'AI 提示次数上限',
     description: '卡壳时房主可消耗提示次数解锁一条关键线索',
@@ -253,6 +245,14 @@ export const turtleSoupConfigFields: GameConfigField[] = [
     min: 0,
     max: 5,
     step: 1
+  },
+  {
+    key: 'genre',
+    label: '题材偏好',
+    description: '留空为任意题材随机出题；可点选多个内置题材或输入自定义方向（逗号/顿号/空格分隔）',
+    type: 'text',
+    placeholder: '例如：本格推理、微恐脑洞',
+    maxLength: 80
   }
 ];
 

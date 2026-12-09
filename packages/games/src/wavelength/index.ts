@@ -289,12 +289,12 @@ export const wavelengthMeta: GameMeta = {
   id: 'wavelength',
   name: '波长',
   category: 'party',
-  tagline: '读心光谱对波，一句线索猜中隐藏靶心',
+  tagline: '心灵感应者给出脑洞线索，全员拨动半圆光谱表盘精准对波',
   description:
     '每轮一名心灵感应者看到两极光谱上的隐藏目标刻度并给出脑洞线索，其余玩家拖动半圆表盘猜测位置，越靠近靶心得分越高',
   minPlayers: 2,
   maxPlayers: 12,
-  estimatedMinutes: '10-20',
+  estimatedMinutes: '10-20 分钟',
   tags: ['脑洞破冰', '表盘猜词', '心有灵犀'],
   aiPowered: true,
   status: 'ready'
@@ -311,14 +311,6 @@ export const wavelengthConfigFields: GameConfigField[] = [
     step: 1
   },
   {
-    key: 'theme',
-    label: '光谱主题偏好',
-    description: '可多选预设标签或输入自定义主题，留空则全题材随机生成',
-    type: 'text',
-    placeholder: '如：经典生活、脑洞哲学',
-    maxLength: 60
-  },
-  {
     key: 'guessSeconds',
     label: '猜刻度限时（秒）',
     description: '全员锁定或房主提前揭晓可跳过剩余等待',
@@ -332,6 +324,14 @@ export const wavelengthConfigFields: GameConfigField[] = [
     label: '允许出题人换光谱',
     description: '每轮心灵感应者可免费更换 1 次不顺手的光谱卡',
     type: 'boolean'
+  },
+  {
+    key: 'theme',
+    label: '光谱主题偏好',
+    description: '留空为任意题材随机生成；可点选多个内置标签或输入自定义主题（逗号/顿号/空格分隔）',
+    type: 'text',
+    placeholder: '例如：经典生活、脑洞哲学',
+    maxLength: 60
   }
 ];
 

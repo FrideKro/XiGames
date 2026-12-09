@@ -272,7 +272,7 @@ export const bluffMeta: GameMeta = {
   category: 'party',
   tagline: '针对冷门词条匿名编造假解释骗投票，混入真答案后互猜得分',
   description:
-    '面对极度冷门的生僻词或离谱冷知识，全员匿名编造“看起来最像真的”解释。系统混入真答案后乱序投票，选对 +2 分、每骗到一人 +1 分！',
+    '面对极度冷门的生僻词或离谱冷知识，全员匿名编造「看起来最像真的」解释，系统混入真答案后乱序投票，选对 +2 分、每骗到一人 +1 分',
   minPlayers: 3,
   maxPlayers: 10,
   estimatedMinutes: '10-15 分钟',
@@ -285,6 +285,7 @@ export const bluffConfigFields: GameConfigField[] = [
   {
     key: 'rounds',
     label: '总轮数',
+    description: '每轮公布一题并匿名编造投票，结束后按总分排行',
     type: 'number',
     min: 1,
     max: 8,
@@ -293,6 +294,7 @@ export const bluffConfigFields: GameConfigField[] = [
   {
     key: 'questionType',
     label: '题库类型',
+    description: '决定本局出题偏向生僻冷词、冷知识或混合抽取',
     type: 'select',
     options: [
       { label: '冷词 + 冷知识混合', value: 'mixed' },
@@ -303,6 +305,7 @@ export const bluffConfigFields: GameConfigField[] = [
   {
     key: 'writeSeconds',
     label: '每轮编造参考计时（秒）',
+    description: '每轮匿名编写假答案的参考倒计时',
     type: 'number',
     min: 20,
     max: 120,

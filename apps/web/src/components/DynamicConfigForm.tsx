@@ -128,18 +128,21 @@ export function DynamicConfigForm({
           return (
             <div
               key={field.key}
-              className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5"
+              className="flex h-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 short-landscape:py-2.5"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <div className="min-w-0">
-                <div className="text-base">{field.label}</div>
+                <div className="text-sm leading-5">{field.label}</div>
                 {field.description && (
-                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div
+                    className="mt-0.5 text-xs leading-relaxed"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     {field.description}
                   </div>
                 )}
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   aria-label={`减少 ${field.label}`}
@@ -150,7 +153,9 @@ export function DynamicConfigForm({
                 >
                   <Minus className="h-4 w-4" />
                 </button>
-                <span className="w-8 text-center font-mono text-base">{num}</span>
+                <span className="min-w-12 px-1 text-center font-mono text-sm tabular-nums">
+                  {num}
+                </span>
                 <button
                   type="button"
                   aria-label={`增加 ${field.label}`}
@@ -171,13 +176,16 @@ export function DynamicConfigForm({
           return (
             <div
               key={field.key}
-              className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5"
+              className="flex h-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 short-landscape:py-2.5"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <div className="min-w-0">
-                <div className="text-base">{field.label}</div>
+                <div className="text-sm leading-5">{field.label}</div>
                 {field.description && (
-                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div
+                    className="mt-0.5 text-xs leading-relaxed"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     {field.description}
                   </div>
                 )}
@@ -212,15 +220,25 @@ export function DynamicConfigForm({
           return (
             <div
               key={field.key}
-              className="rounded-xl border px-3.5 py-2.5"
+              className="flex h-full flex-col justify-between gap-2 rounded-2xl border px-4 py-3 short-landscape:py-2.5"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
-              <div className="mb-1.5 text-base">{field.label}</div>
+              <div className="min-w-0">
+                <div className="text-sm leading-5">{field.label}</div>
+                {field.description && (
+                  <div
+                    className="mt-0.5 text-xs leading-relaxed"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    {field.description}
+                  </div>
+                )}
+              </div>
               <select
                 disabled={disabled}
                 value={selected}
                 onChange={(e) => updateKey(field.key, e.target.value)}
-                className="cyber-input min-h-11 w-full rounded-lg px-3 py-2 text-sm"
+                className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
               >
                 {field.options.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -252,17 +270,22 @@ export function DynamicConfigForm({
         return (
           <div
             key={field.key}
-            className={`rounded-xl border px-3.5 py-2.5 ${TEXT_SPAN_CLASS_MAP[twoColumnAt]}`.trim()}
+            className={`space-y-2 rounded-2xl border px-4 py-3 short-landscape:py-2.5 ${TEXT_SPAN_CLASS_MAP[twoColumnAt]}`.trim()}
             style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
           >
-            <div className="mb-1 text-base">{field.label}</div>
-            {field.description && (
-              <div className="mb-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-                {field.description}
-              </div>
-            )}
+            <div className="min-w-0">
+              <div className="text-sm leading-5">{field.label}</div>
+              {field.description && (
+                <div
+                  className="mt-0.5 text-xs leading-relaxed"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {field.description}
+                </div>
+              )}
+            </div>
             {presetConfig && (
-              <div className="mb-2 flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   disabled={disabled}
@@ -312,7 +335,7 @@ export function DynamicConfigForm({
               maxLength={maxLength}
               placeholder={field.placeholder}
               onChange={(e) => updateKey(field.key, e.target.value)}
-              className="cyber-input min-h-11 w-full rounded-lg px-3 py-2 text-sm"
+              className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
             />
           </div>
         );

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Crown,
   Dices,
   KeyRound,
@@ -796,9 +797,9 @@ export function RoomPage() {
               <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
                 <div className="mb-3 short-landscape:mb-2 flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="mb-1 flex flex-wrap items-center gap-2">
+                    <div className="mb-1.5 flex flex-wrap items-center gap-2">
                       <span className="text-lg short-landscape:text-base">
-                        《{gameMeta?.name ?? snapshot.gameId}》
+                        {gameMeta?.name ?? snapshot.gameId}
                       </span>
                       {gameMeta?.aiPowered && (
                         <span
@@ -811,6 +812,24 @@ export function RoomPage() {
                           <Sparkles className="h-3.5 w-3.5" />
                           AI 赋能
                         </span>
+                      )}
+                      {gameMeta && (
+                        <>
+                          <span
+                            className="inline-flex items-center gap-1 text-xs tabular-nums"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            <Users className="h-3.5 w-3.5 shrink-0" />
+                            {gameMeta.minPlayers}-{gameMeta.maxPlayers} 人
+                          </span>
+                          <span
+                            className="inline-flex items-center gap-1 text-xs tabular-nums"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            <Clock className="h-3.5 w-3.5 shrink-0" />
+                            {gameMeta.status === 'ready' ? gameMeta.estimatedMinutes : '预览中'}
+                          </span>
+                        </>
                       )}
                     </div>
                     <p

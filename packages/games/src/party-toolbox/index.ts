@@ -134,6 +134,7 @@ export const partyToolboxModule: GameModule<
     {
       key: 'defaultTab',
       label: '默认打开工具页签',
+      description: '进入房间后默认展示的聚会工具页签，局内可随时切换',
       type: 'select',
       options: [
         { label: '随机转盘（抽先手/抽签）', value: 'wheel' },

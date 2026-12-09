@@ -55,7 +55,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         }}
       >
         <AlertTriangle className="mb-3 h-10 w-10" style={{ color: 'var(--accent-gold)' }} />
-        <h2 className="text-base font-medium">{this.props.title ?? '页面加载遇到异常'}</h2>
+        <h2 className="text-base">{this.props.title ?? '页面加载遇到异常'}</h2>
         <p className="mt-1.5 max-w-sm text-xs break-words" style={{ color: 'var(--text-muted)' }}>
           {this.state.message}
         </p>
@@ -63,10 +63,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <button
             type="button"
             onClick={this.handleReload}
-            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium"
+            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
             style={{
               background: 'var(--accent-primary)',
-              color: 'var(--bg-canvas)'
+              color: 'var(--text-inverse)'
             }}
           >
             <RotateCcw className="h-3.5 w-3.5" />

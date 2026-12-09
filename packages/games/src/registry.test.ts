@@ -50,6 +50,36 @@ describe('GAME_REGISTRY', () => {
     }
   });
 
+  it('所有游戏元数据与参数描述格式对齐（标签数量、时长单位、字段说明与通栏顺序）', () => {
+    for (const [id, mod] of Object.entries(GAME_REGISTRY)) {
+      const { meta, configFields } = mod;
+      expect(meta.tags.length, `${id} tags should have 3 items`).toBe(3);
+      expect(
+        meta.estimatedMinutes === '随时使用' || meta.estimatedMinutes.endsWith(' 分钟'),
+        `${id} estimatedMinutes format: ${meta.estimatedMinutes}`
+      ).toBe(true);
+      expect(meta.tagline, `${id} tagline trailing punctuation`).not.toMatch(/[。！!]$/);
+      expect(meta.description, `${id} description trailing punctuation`).not.toMatch(/[。！!]$/);
+
+      let seenTextField = false;
+      for (const field of configFields) {
+        expect(field.label.trim().length, `${id}.${field.key} label`).toBeGreaterThan(0);
+        expect(
+          field.description?.trim().length ?? 0,
+          `${id}.${field.key} should have non-empty description`
+        ).toBeGreaterThan(0);
+        if (field.type === 'text') {
+          seenTextField = true;
+        } else {
+          expect(
+            seenTextField,
+            `${id}.${field.key} (${field.type}) should appear before full-width text fields`
+          ).toBe(false);
+        }
+      }
+    }
+  });
+
   it('所有游戏在面对未知 action 时保持纯函数不可变且非参与者视图不泄漏敏感底牌', () => {
     for (const [id, mod] of Object.entries(GAME_REGISTRY)) {
       const players = TEST_PLAYERS.slice(0, Math.max(mod.meta.minPlayers, 4));

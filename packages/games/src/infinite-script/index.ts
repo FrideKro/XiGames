@@ -39,13 +39,13 @@ export const INFINITE_SCRIPT_META: GameMeta = {
   id: 'infinite-script',
   name: '无限流剧本',
   category: 'reasoning',
-  tagline: 'AI 主神主持，掷骰检定与多结局合作跑团',
+  tagline: 'AI 主神沉浸主持，2d6 掷骰检定与多结局合作闯关轻跑团',
   description:
-    '2 - 6 人围坐合作闯关多元副本。AI 担任主神演绎剧情，服务端严格接管角色属性、2d6 掷骰检定、道具与危机倒计时，支持公放语音播报与私密线索防窥',
+    '2-6 人围坐合作闯关多元副本。AI 担任主神演绎剧情，服务端严格接管角色属性、2d6 掷骰检定、道具与危机倒计时，支持公放语音播报与私密线索防窥',
   minPlayers: 2,
   maxPlayers: 6,
   estimatedMinutes: '40-80 分钟',
-  tags: ['AI主神', '轻跑团', '合作推理', '语音播报'],
+  tags: ['AI 主神', '合作跑团', '语音播报'],
   aiPowered: true,
   status: 'ready'
 };
@@ -67,8 +67,19 @@ export const INFINITE_SCRIPT_CONFIG_FIELDS: GameConfigField[] = [
     description: '快本 6 幕（约 40 分钟），标准 8 幕（约 60-80 分钟）',
     type: 'select',
     options: [
-      { value: 'fast', label: '快本模式 · 6 幕 / 8 格危机' },
-      { value: 'standard', label: '标准模式 · 8 幕 / 10 格危机' }
+      { value: 'fast', label: '快本模式（6 幕 / 8 格危机）' },
+      { value: 'standard', label: '标准模式（8 幕 / 10 格危机）' }
+    ]
+  },
+  {
+    key: 'secretAgendaMode',
+    label: '隐藏暗线模式',
+    description: '个人暗线为全员分配轻度私密执念；暗线内鬼在 ≥ 4 人时秘密抽取 1 名破坏者',
+    type: 'select',
+    options: [
+      { value: 'off', label: '关闭（纯合作闯关）' },
+      { value: 'personal', label: '个人暗线（各怀私心）' },
+      { value: 'traitor', label: '暗线内鬼（≥ 4 人抽取 1 名破坏者）' }
     ]
   },
   {
@@ -85,17 +96,6 @@ export const INFINITE_SCRIPT_CONFIG_FIELDS: GameConfigField[] = [
     label: '公放自动语音旁白',
     description: '开启公放的设备在每幕切入时自动朗读主神口播摘要',
     type: 'boolean'
-  },
-  {
-    key: 'secretAgendaMode',
-    label: '隐藏暗线模式',
-    description: '个人暗线为全员分配轻度私密执念；暗线内鬼在 ≥ 4 人时秘密抽取 1 名破坏者',
-    type: 'select',
-    options: [
-      { value: 'off', label: '关闭 · 纯合作闯关' },
-      { value: 'personal', label: '个人暗线 · 各怀私心' },
-      { value: 'traitor', label: '暗线内鬼 · ≥4人抽取 1 名破坏者' }
-    ]
   }
 ];
 

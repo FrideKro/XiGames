@@ -411,18 +411,18 @@ export const undercoverConfigFields: GameConfigField[] = [
     step: 1
   },
   {
-    key: 'theme',
-    label: 'AI / 词库主题',
-    description: '留空为任意类型随机出词；可点选多个内置主题或输入自定义主题（逗号/顿号/空格分隔）',
-    type: 'text',
-    placeholder: '任意类型（或输入如：日常美食、二次元动漫）',
-    maxLength: 80
-  },
-  {
     key: 'allowBlankGuess',
     label: '允许白板猜词翻盘',
     description: '白板出局时若猜中平民词可直接逆转获胜',
     type: 'boolean'
+  },
+  {
+    key: 'theme',
+    label: '词库主题偏好',
+    description: '留空为任意类型随机出词；可点选多个内置主题或输入自定义主题（逗号/顿号/空格分隔）',
+    type: 'text',
+    placeholder: '例如：日常美食、二次元动漫',
+    maxLength: 80
   }
 ];
 

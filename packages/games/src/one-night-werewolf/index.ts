@@ -992,11 +992,11 @@ export const oneNightWerewolfModule: GameModule<
     category: 'reasoning',
     tagline: '静默手机入夜换牌、三张中央底牌与一轮极限推理投票',
     description:
-      '告别实体摸牌撞手与法官语音播报！全员在各自手机上静默完成夜晚查验与偷换底牌，系统精准追踪 3 张中央底牌与真实换牌链路，天亮后一轮嘴炮直接投票结算胜负，赛后更有 AI 生成趣味夜晚复盘战报。',
+      '告别实体摸牌撞手与法官语音播报，全员在各自手机上静默完成夜晚查验与偷换底牌，系统精准追踪 3 张中央底牌与真实换牌链路，天亮后一轮嘴炮直接投票结算胜负，赛后更有 AI 生成趣味夜晚复盘战报',
     minPlayers: 3,
     maxPlayers: 8,
     estimatedMinutes: '5-10 分钟',
-    tags: ['推理', '一夜一票', '无中途出局', '静默换牌'],
+    tags: ['一夜一票', '静默换牌', '无中途出局'],
     aiPowered: true,
     status: 'ready'
   },

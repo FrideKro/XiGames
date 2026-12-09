@@ -135,6 +135,7 @@ export const truthOrDareModule: GameModule<
     {
       key: 'intensity',
       label: '题目尺度档位',
+      description: '控制题库整体尺度，温和适合通用聚会，刺激更偏高能热场',
       type: 'select',
       options: [
         { label: '温和轻松（聚会通用）', value: 'mild' },

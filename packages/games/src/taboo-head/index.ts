@@ -535,21 +535,25 @@ export const tabooHeadModule: GameModule<
 
   configFields: [
     {
-      key: 'scene',
-      label: '聚会场景（支持多选/自定义）',
-      description: '不选或留空表示任意场景；可点选多个预设，或直接输入如“露营烧烤、室友夜谈”',
-      type: 'text',
-      placeholder: '任意场景（或点选 / 输入自定义场景）',
-      maxLength: 80
-    },
-    {
       key: 'cardMode',
       label: '禁忌类型',
+      description: '决定发放到额头的是禁忌词、禁忌动作或两者混合',
       type: 'select',
       options: [
         { label: '词 + 动作混合（推荐）', value: 'mixed' },
         { label: '纯禁忌词（说话踩雷）', value: 'word' },
         { label: '纯禁忌动作（肢体踩雷）', value: 'action' }
+      ]
+    },
+    {
+      key: 'confirmRule',
+      label: '抓现行确认规则',
+      description: '决定触发抓现行时需要多少人同意才会生效',
+      type: 'select',
+      options: [
+        { label: '多数确认（除本人外过半同意）', value: 'majority' },
+        { label: '双人确认（2 人同意即生效）', value: 'two' },
+        { label: '仅房主裁定（房主或本人自首生效）', value: 'host' }
       ]
     },
     {
@@ -562,14 +566,13 @@ export const tabooHeadModule: GameModule<
       step: 1
     },
     {
-      key: 'confirmRule',
-      label: '抓现行确认规则',
-      type: 'select',
-      options: [
-        { label: '多数确认（除本人外过半同意）', value: 'majority' },
-        { label: '双人确认（2 人同意即生效）', value: 'two' },
-        { label: '仅房主裁定（房主或本人自首生效）', value: 'host' }
-      ]
+      key: 'scene',
+      label: '聚会场景偏好',
+      description:
+        '留空为任意场景随机出题；可点选多个内置场景或输入自定义场景（逗号/顿号/空格分隔）',
+      type: 'text',
+      placeholder: '例如：露营烧烤、室友夜谈',
+      maxLength: 80
     }
   ],
 

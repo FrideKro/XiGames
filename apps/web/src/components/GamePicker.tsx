@@ -318,9 +318,9 @@ export function GamePicker({
                 }}
               >
                 <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span className="text-base">{meta.name}</span>
+                      <span className="truncate text-base leading-6">{meta.name}</span>
                     </div>
 
                     {isSelected ? (
@@ -360,7 +360,7 @@ export function GamePicker({
                   </p>
 
                   {meta.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex min-h-[26px] flex-wrap items-center gap-1.5">
                       {meta.tags.slice(0, 3).map((tag) => (
                         <span
                           key={tag}
@@ -385,11 +385,11 @@ export function GamePicker({
                     className="flex min-w-0 items-center gap-2.5"
                     style={{ color: 'var(--text-muted)' }}
                   >
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
                       <Users className="h-3.5 w-3.5 shrink-0" />
                       {meta.minPlayers}-{meta.maxPlayers} 人
                     </span>
-                    <span className="inline-flex items-center gap-1 truncate">
+                    <span className="inline-flex items-center gap-1 truncate tabular-nums">
                       <Clock className="h-3.5 w-3.5 shrink-0" />
                       {meta.status === 'ready' ? meta.estimatedMinutes : '预览中'}
                     </span>
