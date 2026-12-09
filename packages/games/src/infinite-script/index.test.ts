@@ -408,4 +408,107 @@ describe('infiniteScriptModule 状态机、防泄密与护栏', () => {
     expect(failed.state.lastAiError).toContain('AI 节点超时');
     expect(failed.state.submissions.p1?.actionText).toBe('尝试重启应急广播');
   });
+
+  it('隐藏暗线模式：personal 视角隔离、traitor 4 人局精确抽 1 内鬼、终局统一揭晓', () => {
+    const fourPlayers = [...PLAYERS, { id: 'p4', name: '小赵', avatar: 'd', isAdmin: false }];
+    let state = infiniteScriptModule.createInitialState({
+      players: fourPlayers,
+      config: {
+        scenarioId: 'subway-404',
+        pace: 'fast',
+        discussSeconds: 0,
+        autoVoiceNarration: true,
+        secretAgendaMode: 'traitor'
+      },
+      now: 1700000100000
+    });
+
+    // 房主强制开局，触发暗线分配
+    state = infiniteScriptModule.reduce(
+      state,
+      { type: 'force-start-scene' },
+      { players: fourPlayers, playerId: 'p1', isAdmin: true, now: 1700000105000 }
+    ).state;
+
+    expect(state.phase).toBe('scene-discuss');
+    const objectives = fourPlayers.map((p) => state.characters[p.id]?.secretObjective);
+    expect(objectives.every(Boolean)).toBe(true);
+    const traitors = objectives.filter((o) => o?.isTraitor);
+    expect(traitors.length).toBe(1);
+
+    // 视角隔离：对局中仅本人 myCharacter 可见 secretObjective，公共 characters 不含
+    const p1View = infiniteScriptModule.projectState(state, 'p1');
+    expect(p1View.myCharacter?.secretObjective).toBeTruthy();
+    expect(p1View.revealedObjectives).toBeUndefined();
+    for (const pub of p1View.characters) {
+      expect('secretObjective' in pub).toBe(false);
+    }
+
+    // 3 人局选 traitor 自动降级为全员 personal（无内鬼）
+    let smallState = infiniteScriptModule.createInitialState({
+      players: PLAYERS,
+      config: {
+        scenarioId: 'subway-404',
+        pace: 'fast',
+        discussSeconds: 0,
+        autoVoiceNarration: true,
+        secretAgendaMode: 'traitor'
+      },
+      now: 1700000200000
+    });
+    smallState = infiniteScriptModule.reduce(
+      smallState,
+      { type: 'force-start-scene' },
+      makeCtx('p1')
+    ).state;
+    const smallTraitors = PLAYERS.map((p) => smallState.characters[p.id]?.secretObjective).filter(
+      (o) => o?.isTraitor
+    );
+    expect(smallTraitors.length).toBe(0);
+
+    // 推进至终局并验证 objectiveUpdates 与 revealedObjectives
+    const traitorId = fourPlayers.find(
+      (p) => state.characters[p.id]?.secretObjective?.isTraitor
+    )!.id;
+    state = { ...state, phase: 'scene-resolving', pendingAiJobId: 'end-obj' };
+    const endedRes = infiniteScriptModule.reduce(
+      state,
+      {
+        type: 'apply-scene-resolution',
+        payload: {
+          jobId: 'end-obj',
+          resolution: {
+            sceneTitle: '暗流涌动的终点站',
+            narrative: '内鬼暗中破坏了列车制动阀，全队错失最佳脱逃时机。',
+            voiceSummary: '制动阀遭暗中破坏，列车滑向失控边缘。',
+            location: '控制室',
+            suggestedActions: ['复盘真相', '重新挑战'],
+            stateDeltas: [],
+            doomDelta: 2,
+            unlockClues: [],
+            objectiveUpdates: [{ playerId: traitorId, completed: true }],
+            memorySummary: '内鬼达成目标。',
+            ending: {
+              outcome: 'defeat',
+              grade: 'C',
+              epilogue: '暗线执行者在最后关头引爆了危机，独自笑到最后。',
+              highlights: ['内鬼反杀成功']
+            }
+          }
+        }
+      },
+      { players: fourPlayers, playerId: 'p1', isAdmin: true, now: 1700000110000 }
+    );
+
+    expect(endedRes.ended).toBe(true);
+    const endView = infiniteScriptModule.projectState(endedRes.state, 'p1');
+    expect(endView.revealedObjectives?.length).toBe(4);
+    const traitorReveal = endView.revealedObjectives?.find((item) => item.playerId === traitorId);
+    expect(traitorReveal?.objective.isTraitor).toBe(true);
+    expect(traitorReveal?.objective.completed).toBe(true);
+
+    const summary = infiniteScriptModule.extractRecordSummary?.(endedRes.state, fourPlayers);
+    const traitorRecord = summary?.players.find((p) => p.playerSeatId === traitorId);
+    expect(traitorRecord?.isWinner).toBe(true);
+  });
 });

@@ -14,6 +14,7 @@ import {
   MAX_ITEMS_PER_PLAYER,
   MAX_MEMORY_SUMMARY_LENGTH
 } from './rules.js';
+import { assignSecretObjectives } from './agendas.js';
 import { getScenarioSkeleton, INFINITE_SCRIPT_SCENARIO_OPTIONS } from './scenarios/index.js';
 import {
   infiniteScriptConfigSchema,
@@ -24,11 +25,13 @@ import {
   type InfiniteScriptConfig,
   type InfiniteScriptServerState,
   type PublicCharacterView,
+  type SecretObjective,
   type UnlockedClue
 } from './types.js';
 
 export * from './types.js';
 export * from './rules.js';
+export * from './agendas.js';
 export * from './scenarios/index.js';
 
 export const INFINITE_SCRIPT_META: GameMeta = {
@@ -81,6 +84,17 @@ export const INFINITE_SCRIPT_CONFIG_FIELDS: GameConfigField[] = [
     label: '公放自动语音旁白',
     description: '开启公放的设备在每幕切入时自动朗读主神口播摘要',
     type: 'boolean'
+  },
+  {
+    key: 'secretAgendaMode',
+    label: '隐藏暗线模式',
+    description: '个人暗线为全员分配轻度私密执念；暗线内鬼在 ≥ 4 人时秘密抽取 1 名破坏者',
+    type: 'select',
+    options: [
+      { value: 'off', label: '关闭 · 纯合作闯关' },
+      { value: 'personal', label: '个人暗线 · 各怀私心' },
+      { value: 'traitor', label: '暗线内鬼 · ≥4人抽取 1 名破坏者' }
+    ]
   }
 ];
 
@@ -140,6 +154,7 @@ export const infiniteScriptModule: GameModule<
       pace: parsed.pace,
       discussSeconds: parsed.discussSeconds,
       autoVoiceNarration: parsed.autoVoiceNarration,
+      secretAgendaMode: parsed.secretAgendaMode,
       actIndex: 1,
       maxActs,
       doom: 0,
@@ -196,18 +211,32 @@ export const infiniteScriptModule: GameModule<
           [ctx.playerId]: createCharacterSheet(ctx.playerId, picked, scenario.itemPool)
         };
         const allSelected = ctx.players.every((p) => Boolean(nextCharacters[p.id]));
+        const finalCharacters = allSelected
+          ? assignSecretObjectives(
+              nextCharacters,
+              ctx.players.map((p) => p.id),
+              state.secretAgendaMode,
+              ctx.now + state.startedAt
+            )
+          : nextCharacters;
 
         return {
           state: {
             ...state,
-            characters: nextCharacters,
+            characters: finalCharacters,
             phase: allSelected ? 'scene-discuss' : 'character-select',
             discussDeadlineAt: allSelected
               ? computeDiscussDeadline(state.discussSeconds, ctx.now)
               : null
           },
           toast: allSelected
-            ? { level: 'success', message: '全员建卡完成，第 1 幕正式开启' }
+            ? {
+                level: 'success',
+                message:
+                  state.secretAgendaMode === 'off'
+                    ? '全员建卡完成，第 1 幕正式开启'
+                    : '全员建卡完成，隐藏暗线已秘密下发，第 1 幕开启'
+              }
             : undefined
         };
       }
@@ -225,10 +254,16 @@ export const infiniteScriptModule: GameModule<
             }
           }
         }
+        const finalCharacters = assignSecretObjectives(
+          nextCharacters,
+          ctx.players.map((p) => p.id),
+          state.secretAgendaMode,
+          ctx.now + state.startedAt
+        );
         return {
           state: {
             ...state,
-            characters: nextCharacters,
+            characters: finalCharacters,
             phase: 'scene-discuss',
             discussDeadlineAt: computeDiscussDeadline(state.discussSeconds, ctx.now)
           },
@@ -406,7 +441,8 @@ export const infiniteScriptModule: GameModule<
           nextCharacters[pid] = {
             ...sheet,
             stats: { ...sheet.stats },
-            items: sheet.items.map((item) => ({ ...item }))
+            items: sheet.items.map((item) => ({ ...item })),
+            ...(sheet.secretObjective ? { secretObjective: { ...sheet.secretObjective } } : {})
           };
         }
 
@@ -431,6 +467,14 @@ export const infiniteScriptModule: GameModule<
             if (poolItem && !target.items.some((item) => item.id === poolItem.id)) {
               target.items.push({ ...poolItem });
             }
+          }
+        }
+
+        // 1.5 暗线完成状态校验更新
+        for (const upd of res.objectiveUpdates ?? []) {
+          const target = nextCharacters[upd.playerId];
+          if (target?.secretObjective) {
+            target.secretObjective.completed = Boolean(upd.completed);
           }
         }
 
@@ -654,6 +698,7 @@ export const infiniteScriptModule: GameModule<
       pace: state.pace,
       discussSeconds: state.discussSeconds,
       autoVoiceNarration: state.autoVoiceNarration,
+      secretAgendaMode: state.secretAgendaMode,
       actIndex: state.actIndex,
       maxActs: state.maxActs,
       doom: state.doom,
@@ -683,7 +728,16 @@ export const infiniteScriptModule: GameModule<
       ...(isEnded
         ? {
             revealedTruth: scenario.coreTruth,
-            allCluesRevealed: state.clues
+            allCluesRevealed: state.clues,
+            revealedObjectives: Object.values(state.characters)
+              .filter((sheet): sheet is CharacterSheet & { secretObjective: SecretObjective } =>
+                Boolean(sheet.secretObjective)
+              )
+              .map((sheet) => ({
+                playerId: sheet.playerId,
+                roleName: sheet.roleName,
+                objective: { ...sheet.secretObjective }
+              }))
           }
         : {})
     };
@@ -709,6 +763,7 @@ export const infiniteScriptModule: GameModule<
         scenarioId: state.scenarioId,
         scenarioTitle: state.scenarioTitle,
         scenarioGenre: state.scenarioGenre,
+        secretAgendaMode: state.secretAgendaMode,
         outcome: state.ending.outcome,
         grade: state.ending.grade,
         actIndex: state.actIndex,
@@ -722,17 +777,26 @@ export const infiniteScriptModule: GameModule<
         const sheet = state.characters[p.id];
         const critSuccess = state.critSuccessCounts[p.id] ?? 0;
         const critFail = state.critFailCounts[p.id] ?? 0;
+        const obj = sheet?.secretObjective;
+        const playerWon = obj?.isTraitor ? obj.completed : isWin && (sheet ? sheet.hp > 0 : false);
         return {
           playerSeatId: p.id,
           roleLabel: sheet?.roleName ?? '轮回者',
-          score: sheet ? sheet.hp + sheet.san : 0,
-          isWinner: isWin && (sheet ? sheet.hp > 0 : false),
+          score: (sheet ? sheet.hp + sheet.san : 0) + (obj?.completed ? 5 : 0),
+          isWinner: playerWon,
           detail: {
             alive: sheet ? sheet.hp > 0 : false,
             hp: sheet?.hp ?? 0,
             san: sheet?.san ?? 0,
             critSuccessCount: critSuccess,
-            critFailCount: critFail
+            critFailCount: critFail,
+            ...(obj
+              ? {
+                  secretObjectiveTitle: obj.title,
+                  isTraitor: obj.isTraitor,
+                  secretObjectiveCompleted: obj.completed
+                }
+              : {})
           }
         };
       })

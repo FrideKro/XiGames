@@ -3,12 +3,14 @@ import { z } from 'zod';
 export type InfiniteScriptScenarioId = 'subway-404' | 'snow-manor' | 'wasteland-train';
 export type InfiniteScriptPace = 'fast' | 'standard';
 export type InfiniteScriptStatKey = 'body' | 'observe' | 'social' | 'nerve';
+export type InfiniteScriptSecretAgendaMode = 'off' | 'personal' | 'traitor';
 
 export const infiniteScriptConfigSchema = z.object({
   scenarioId: z.enum(['subway-404', 'snow-manor', 'wasteland-train']).default('subway-404'),
   pace: z.enum(['fast', 'standard']).default('fast'),
   discussSeconds: z.number().int().min(0).max(600).default(0),
-  autoVoiceNarration: z.boolean().default(true)
+  autoVoiceNarration: z.boolean().default(true),
+  secretAgendaMode: z.enum(['off', 'personal', 'traitor']).default('off')
 });
 
 export type InfiniteScriptConfig = z.infer<typeof infiniteScriptConfigSchema>;
@@ -70,6 +72,14 @@ export interface ScenarioSkeleton {
   roleTemplates: RoleTemplate[];
 }
 
+export interface SecretObjective {
+  id: string;
+  title: string;
+  desc: string;
+  isTraitor: boolean;
+  completed: boolean;
+}
+
 export interface CharacterSheet {
   playerId: string;
   roleId: string;
@@ -84,6 +94,7 @@ export interface CharacterSheet {
   talentDesc: string;
   talentUsed: boolean;
   items: ScenarioItem[];
+  secretObjective?: SecretObjective;
 }
 
 export interface PlayerActionSubmission {
@@ -169,6 +180,11 @@ export interface UnlockClueInput {
   ownerPlayerId?: string;
 }
 
+export interface ObjectiveUpdateInput {
+  playerId: string;
+  completed: boolean;
+}
+
 export interface SceneResolutionPayload {
   sceneTitle: string;
   narrative: string;
@@ -178,6 +194,7 @@ export interface SceneResolutionPayload {
   stateDeltas: StateDeltaInput[];
   doomDelta: number;
   unlockClues: UnlockClueInput[];
+  objectiveUpdates?: ObjectiveUpdateInput[];
   memorySummary: string;
   ending?: {
     outcome: EndingOutcome;
@@ -196,6 +213,7 @@ export interface InfiniteScriptServerState {
   pace: InfiniteScriptPace;
   discussSeconds: number;
   autoVoiceNarration: boolean;
+  secretAgendaMode: InfiniteScriptSecretAgendaMode;
   actIndex: number;
   maxActs: number;
   doom: number;
@@ -247,6 +265,7 @@ export interface InfiniteScriptClientState {
   pace: InfiniteScriptPace;
   discussSeconds: number;
   autoVoiceNarration: boolean;
+  secretAgendaMode: InfiniteScriptSecretAgendaMode;
   actIndex: number;
   maxActs: number;
   doom: number;
@@ -268,6 +287,11 @@ export interface InfiniteScriptClientState {
   ending: InfiniteScriptEnding | null;
   revealedTruth?: string;
   allCluesRevealed?: UnlockedClue[];
+  revealedObjectives?: Array<{
+    playerId: string;
+    roleName: string;
+    objective: SecretObjective;
+  }>;
 }
 
 export type InfiniteScriptAction =
