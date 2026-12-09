@@ -16,7 +16,11 @@ export type SfxName =
   | 'action-confirm'
   | 'reveal'
   | 'victory'
-  | 'alarm';
+  | 'alarm'
+  | 'dice-roll'
+  | 'crit-success'
+  | 'crit-fail'
+  | 'clue-found';
 
 export interface VoiceQueueItem {
   /** 静态音频路径（如 /audio/onuw/night-start.mp3），缺省时直接走浏览器语音合成 */
@@ -353,6 +357,72 @@ export function playSynthesizedSfx(name: SfxName): void {
         duration: 0.3,
         gain: 0.26,
         type: 'sawtooth'
+      });
+      break;
+    case 'dice-roll': {
+      const freqs = [320, 440, 380, 520, 460];
+      freqs.forEach((f, idx) => {
+        scheduleTone(ctx, {
+          freq: f,
+          endFreq: f * 0.82,
+          startOffset: idx * 0.055,
+          duration: 0.045,
+          gain: 0.18,
+          type: 'triangle'
+        });
+      });
+      break;
+    }
+    case 'crit-success':
+      scheduleTone(ctx, { freq: 523.25, duration: 0.12, gain: 0.22, type: 'triangle' });
+      scheduleTone(ctx, {
+        freq: 659.25,
+        startOffset: 0.09,
+        duration: 0.12,
+        gain: 0.24,
+        type: 'triangle'
+      });
+      scheduleTone(ctx, {
+        freq: 783.99,
+        startOffset: 0.18,
+        duration: 0.14,
+        gain: 0.26,
+        type: 'triangle'
+      });
+      scheduleTone(ctx, {
+        freq: 1046.5,
+        startOffset: 0.28,
+        duration: 0.32,
+        gain: 0.28,
+        type: 'sine'
+      });
+      scheduleTone(ctx, {
+        freq: 1318.5,
+        startOffset: 0.36,
+        duration: 0.42,
+        gain: 0.22,
+        type: 'sine'
+      });
+      break;
+    case 'crit-fail':
+      scheduleTone(ctx, { freq: 240, endFreq: 140, duration: 0.26, gain: 0.28, type: 'sawtooth' });
+      scheduleTone(ctx, {
+        freq: 175,
+        endFreq: 98,
+        startOffset: 0.22,
+        duration: 0.38,
+        gain: 0.3,
+        type: 'sawtooth'
+      });
+      break;
+    case 'clue-found':
+      scheduleTone(ctx, { freq: 783.99, duration: 0.1, gain: 0.2, type: 'sine' });
+      scheduleTone(ctx, {
+        freq: 1174.66,
+        startOffset: 0.09,
+        duration: 0.24,
+        gain: 0.22,
+        type: 'sine'
       });
       break;
   }
