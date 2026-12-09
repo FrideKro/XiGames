@@ -2690,6 +2690,10 @@ export async function createApp(options?: {
           return;
         }
 
+        const hadInfiniteScriptErrorBefore =
+          ctxCheck?.room.gameId === 'infinite-script' &&
+          Boolean((ctxCheck.room.gameState as InfiniteScriptServerState | null)?.lastAiError);
+
         if (
           ctxCheck?.room.gameId === 'infinite-script' &&
           (actionType === 'lock-actions' || actionType === 'begin-resolve') &&
@@ -2746,7 +2750,8 @@ export async function createApp(options?: {
           if (
             scriptState &&
             actionType === 'submit-action' &&
-            scriptState.phase === 'scene-discuss'
+            scriptState.phase === 'scene-discuss' &&
+            !hadInfiniteScriptErrorBefore
           ) {
             const activeIds = res.room.players
               .map((p) => p.id)

@@ -64,6 +64,7 @@ export function InfiniteScriptView({
   const prevActRef = useRef<number>(state.actIndex);
   const prevClueCountRef = useRef<number>(state.publicClues.length + state.myPrivateClues.length);
   const doomWarnedRef = useRef<boolean>(false);
+  const lastNarratedActRef = useRef<number>(0);
 
   // 预热固定阶段语音 MP3
   useEffect(() => {
@@ -115,16 +116,29 @@ export function InfiniteScriptView({
 
     if (prevPhase !== state.phase) {
       if (state.phase === 'character-select') {
+        doomWarnedRef.current = false;
+        lastNarratedActRef.current = 0;
+        setActionText('');
+        setSelectedItemId('');
+        setAssistPlayerId('');
+        setStreamNarrative(null);
         store.speak([INFINITE_SCRIPT_VOICE_CLIPS.opening]);
       } else if (state.phase === 'scene-discuss') {
         setStreamNarrative(null);
-        if (state.autoVoiceNarration && state.currentScene.voiceSummary) {
+        if (
+          state.autoVoiceNarration &&
+          state.currentScene.voiceSummary &&
+          !state.lastAiError &&
+          lastNarratedActRef.current !== state.actIndex
+        ) {
+          lastNarratedActRef.current = state.actIndex;
           store.speakText(state.currentScene.voiceSummary);
         }
       } else if (state.phase === 'action-assessing') {
         store.playSfx('dice-roll');
         store.speak([INFINITE_SCRIPT_VOICE_CLIPS.rollStart]);
       } else if (state.phase === 'action-rolled') {
+        setStreamNarrative(null);
         const hasCritSuccess = state.currentRolls.some((r) => r.tier === 'crit-success');
         const hasCritFail = state.currentRolls.some((r) => r.tier === 'crit-fail');
         if (hasCritFail) {
@@ -135,6 +149,7 @@ export function InfiniteScriptView({
           store.playSfx('reveal');
         }
       } else if (state.phase === 'ending') {
+        setStreamNarrative(null);
         const isDefeat = state.ending?.outcome === 'defeat';
         store.playSfx(isDefeat ? 'alarm' : 'victory');
         store.speak([INFINITE_SCRIPT_VOICE_CLIPS.ending]);
@@ -144,6 +159,7 @@ export function InfiniteScriptView({
     state.phase,
     state.actIndex,
     state.autoVoiceNarration,
+    state.lastAiError,
     state.currentScene.voiceSummary,
     state.currentRolls,
     state.ending?.outcome

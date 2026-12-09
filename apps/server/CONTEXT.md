@@ -28,11 +28,11 @@ apps/server/src/
 | 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 房间生命周期（`ROOM_HARD_TTL_MS = 24h` 硬过期）、`ownerUserId` 房主隔离、`entryPolicy` 进房门槛（`guest` / `registered`）、`sessionEpoch` 防异步 AI 竞态、有界去重 `Set`（上限 500）、`buildSnapshotForPlayer` |
 | 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL、支持内置超管与 SQLite 多用户 `scrypt` 校验、假哈希防用户名枚举、`token_version` 即时吊销与 `revoked_admin_tokens` 登出吊销）、账号+IP/账号/纯IP 三维登录限流与改密原密码 5 次失败锁定（抗洪水逐出） |
 | 环境配置 | [src/config/env.ts](src/config/env.ts) | `loadServerEnv()`，含 AI 主备/熔断参数、`TRUST_PROXY` 解析与生产口令护栏，支持测试期 `envOverrides` |
-| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | AI 主备故障转移与熔断冷却、卧底出词、一夜狼夜晚复盘战报、海龟汤出题/流式裁判/猜底评分、瞎掰王/真心话/禁忌词出题、行动代号主题词板生成与线索检验、卧底画画出词与扩库、传话涂鸦脑洞灵感生成、波长两极光谱生成 |
+| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | AI 主备故障转移与熔断冷却、卧底出词、一夜狼夜晚复盘战报、海龟汤出题/流式裁判/猜底评分、瞎掰王/真心话/禁忌词出题、行动代号主题词板生成与线索检验、卧底画画出词与扩库、传话涂鸦脑洞灵感生成、波长两极光谱生成、无限流剧本行动评估与流式演绎（`src/ai/infiniteScriptAi.ts`） |
 | 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0/O/1/I/l`）、`roomId`/`playerId`/`userId`/`recordId` 与高熵重连令牌 |
 | 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式、`PRAGMA foreign_keys = ON` 与 `user_version` 迁移 |
 | 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `userRepo`、`gameRecordRepo`、`wordPairRepo`、`turtleSoupRepo`、`bluffQuestionRepo`、`truthOrDareRepo`、`tabooCardRepo`、`codenamesWordRepo`、`fakeArtistWordRepo`、`siteSettingsRepo` |
-| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`one-night-werewolf-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`taboo-head-flow`、`codenames-flow`、`fake-artist-flow`、`draw-chain-flow`、`wavelength-flow`、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records` |
+| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`one-night-werewolf-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`taboo-head-flow`、`codenames-flow`、`fake-artist-flow`、`draw-chain-flow`、`wavelength-flow`、`infinite-script-flow`、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records` |
 
 ## HTTP 路由速查（`src/app.ts`）
 
@@ -63,7 +63,7 @@ apps/server/src/
 
 - **客户端 → 服务端（14 个 + 断连）**：`room:join`、`room:update-profile`、`room:toggle-ready`、`room:update-config`、`room:update-entry-policy`、`room:update-password`、`room:switch-game`、`room:toggle-lock`、`room:reset-invite`、`room:kick`、`room:start`、`room:restart`、`room:return-lobby`、`game:action`、`disconnect`
 - **服务端 → 客户端（5 个）**：`room:snapshot`、`room:kicked`、`room:closed`、`room:toast`、`game:stream`
-- **异步 AI 钩子与定时调度（`src/app.ts`）**：`handleLaunchGame`（开局出题）、`syncRoomTimer`（一夜狼夜晚/讨论定时推进）、`triggerOnuwAiRecap`（一夜狼赛后复盘战报）、`handleTurtleSoupAsyncAction`（`ask-question` / `submit-guess` 流式裁判）、`handleTruthOrDareAsyncAction`（`pick-choice` / `reroll-prompt` 出题）
+- **异步 AI 钩子与定时调度（`src/app.ts`）**：`handleLaunchGame`（开局出题）、`syncRoomTimer`（一夜狼夜晚/讨论定时推进）、`triggerOnuwAiRecap`（一夜狼赛后复盘战报）、`handleTurtleSoupAsyncAction`（`ask-question` / `submit-guess` 流式裁判）、`handleTruthOrDareAsyncAction`（`pick-choice` / `reroll-prompt` 出题）、`triggerInfiniteScriptAssessment` / `triggerInfiniteScriptResolution`（无限流剧本行动评估掷骰与流式演绎）
 
 ## SQLite 表清单（`src/db/database.ts`）
 
