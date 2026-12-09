@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -24,6 +24,7 @@ import type {
   ServerToClientEvents
 } from '@xigames/shared';
 import {
+  computeActionRollResult,
   GAME_REGISTRY,
   getGameModule,
   getGameWithSchema,
@@ -33,6 +34,7 @@ import {
   type CodenamesServerState,
   type DrawChainConfig,
   type FakeArtistConfig,
+  type InfiniteScriptServerState,
   type OneNightWerewolfServerState,
   type TabooHeadConfig,
   type TruthOrDareChoice,
@@ -1937,6 +1939,213 @@ export async function createApp(options?: {
       });
     });
 
+    async function triggerInfiniteScriptAssessment(
+      roomId: string,
+      expectedEpoch: number,
+      actorPlayerId: string,
+      jobId: string
+    ) {
+      if (aiBusyRooms.has(roomId)) return;
+      const room = roomManager.getRoom(roomId);
+      if (!room || room.sessionEpoch !== expectedEpoch || room.gameId !== 'infinite-script') {
+        return;
+      }
+      const scriptState = room.gameState as InfiniteScriptServerState | null;
+      if (!scriptState || scriptState.phase !== 'action-assessing') {
+        return;
+      }
+
+      aiBusyRooms.add(roomId);
+      try {
+        const assessments = await aiService.assessInfiniteScriptActions({
+          roomId,
+          state: scriptState,
+          players: room.players.map((p) => ({ playerId: p.id, name: p.name }))
+        });
+
+        const latestRoom = roomManager.getRoom(roomId);
+        if (!latestRoom || latestRoom.sessionEpoch !== expectedEpoch) {
+          return;
+        }
+        const latestState = latestRoom.gameState as InfiniteScriptServerState | null;
+        if (!latestState || latestState.phase !== 'action-assessing') {
+          return;
+        }
+
+        const assessmentByPlayer = new Map(assessments.map((item) => [item.playerId, item]));
+        const assistedTargetIds = new Set(
+          Object.values(latestState.submissions)
+            .map((sub) => sub.assistPlayerId)
+            .filter((id): id is string => Boolean(id))
+        );
+
+        const results = Object.values(latestState.submissions).map((sub) => {
+          const sheet = latestState.characters[sub.playerId];
+          const assessed = assessmentByPlayer.get(sub.playerId);
+          const stat = assessed?.stat ?? 'observe';
+          const difficulty = assessed?.difficulty ?? 9;
+          const itemBonus = assessed?.itemBonus ?? (sub.useItemId ? 1 : 0);
+          const reason = assessed?.reason ?? '常规行动检定';
+          const statValue = stat === 'none' ? 0 : (sheet?.stats[stat] ?? 2);
+          const dice: [number, number] =
+            difficulty === 0 || stat === 'none' ? [0, 0] : [randomInt(1, 7), randomInt(1, 7)];
+
+          return computeActionRollResult({
+            playerId: sub.playerId,
+            stat,
+            difficulty,
+            dice,
+            statValue,
+            itemBonus,
+            assistBonus: assistedTargetIds.has(sub.playerId) ? 1 : 0,
+            isCollapsed: (sheet?.san ?? 1) <= 0,
+            reason
+          });
+        });
+
+        const applied = roomManager.applyInternalGameAction(
+          roomId,
+          actorPlayerId,
+          {
+            type: 'apply-assessment-rolls',
+            payload: { jobId, results }
+          },
+          { expectedEpoch }
+        );
+        if (applied.ok) {
+          broadcastRoomSnapshots(applied.room);
+          broadcastToast(applied.room, applied.toast);
+        }
+      } catch (err) {
+        console.error('[XiGames] 无限流剧本行动评估异常:', err);
+        const latestRoom = roomManager.getRoom(roomId);
+        if (latestRoom && latestRoom.sessionEpoch === expectedEpoch) {
+          const message = err instanceof Error ? err.message : 'AI 主神评估行动失败，请稍后重试';
+          const reverted = roomManager.applyInternalGameAction(
+            roomId,
+            actorPlayerId,
+            {
+              type: 'ai-failed',
+              payload: { jobId, message, revertPhase: 'scene-discuss' }
+            },
+            { expectedEpoch }
+          );
+          if (reverted.ok) {
+            broadcastRoomSnapshots(reverted.room);
+            broadcastToast(reverted.room, reverted.toast);
+          }
+        }
+      } finally {
+        aiBusyRooms.delete(roomId);
+      }
+    }
+
+    async function triggerInfiniteScriptResolution(
+      roomId: string,
+      expectedEpoch: number,
+      actorPlayerId: string,
+      jobId: string
+    ) {
+      if (aiBusyRooms.has(roomId)) return;
+      const room = roomManager.getRoom(roomId);
+      if (!room || room.sessionEpoch !== expectedEpoch || room.gameId !== 'infinite-script') {
+        return;
+      }
+      const scriptState = room.gameState as InfiniteScriptServerState | null;
+      if (!scriptState || scriptState.phase !== 'scene-resolving') {
+        return;
+      }
+
+      aiBusyRooms.add(roomId);
+      const streamId = randomUUID();
+      const label = `第 ${scriptState.actIndex}/${scriptState.maxActs} 幕 · 主神演绎`;
+      io.to(roomId).emit('game:stream', {
+        streamId,
+        gameId: 'infinite-script',
+        status: 'start',
+        label,
+        text: ''
+      });
+
+      try {
+        const resolution = await aiService.resolveInfiniteScriptScene({
+          roomId,
+          state: scriptState,
+          players: room.players.map((p) => ({ playerId: p.id, name: p.name })),
+          rolls: scriptState.currentRolls,
+          onDelta: (narrativeSoFar) => {
+            if (roomManager.getRoom(roomId)?.sessionEpoch !== expectedEpoch) return;
+            io.to(roomId).emit('game:stream', {
+              streamId,
+              gameId: 'infinite-script',
+              status: 'delta',
+              label,
+              text: narrativeSoFar
+            });
+          }
+        });
+
+        if (roomManager.getRoom(roomId)?.sessionEpoch !== expectedEpoch) {
+          return;
+        }
+
+        io.to(roomId).emit('game:stream', {
+          streamId,
+          gameId: 'infinite-script',
+          status: 'done',
+          label,
+          text: resolution.narrative
+        });
+
+        const applied = roomManager.applyInternalGameAction(
+          roomId,
+          actorPlayerId,
+          {
+            type: 'apply-scene-resolution',
+            payload: { jobId, resolution }
+          },
+          { expectedEpoch }
+        );
+        if (applied.ok) {
+          if (applied.room.phase === 'ended') {
+            clearRoomTimer(applied.room.roomId);
+            persistRoomMatchRecord(applied.room);
+          } else {
+            syncRoomTimer(applied.room);
+          }
+          broadcastRoomSnapshots(applied.room);
+          broadcastToast(applied.room, applied.toast);
+        }
+      } catch (err) {
+        console.error('[XiGames] 无限流剧本剧情演绎异常:', err);
+        if (roomManager.getRoom(roomId)?.sessionEpoch === expectedEpoch) {
+          io.to(roomId).emit('game:stream', {
+            streamId,
+            gameId: 'infinite-script',
+            status: 'done',
+            label,
+            text: ''
+          });
+          const message = err instanceof Error ? err.message : 'AI 主神演绎失败，请点击重试本幕';
+          const reverted = roomManager.applyInternalGameAction(
+            roomId,
+            actorPlayerId,
+            {
+              type: 'ai-failed',
+              payload: { jobId, message, revertPhase: 'action-rolled' }
+            },
+            { expectedEpoch }
+          );
+          if (reverted.ok) {
+            broadcastRoomSnapshots(reverted.room);
+            broadcastToast(reverted.room, reverted.toast);
+          }
+        }
+      } finally {
+        aiBusyRooms.delete(roomId);
+      }
+    }
+
     async function handleTurtleSoupAsyncAction(
       socketId: string,
       actionType: 'ask-question' | 'submit-guess',
@@ -2481,6 +2690,15 @@ export async function createApp(options?: {
           return;
         }
 
+        if (
+          ctxCheck?.room.gameId === 'infinite-script' &&
+          (actionType === 'lock-actions' || actionType === 'begin-resolve') &&
+          aiBusyRooms.has(ctxCheck.room.roomId)
+        ) {
+          ack({ ok: false, error: 'AI 主神正在处理中，请稍候', code: 'AI_BUSY' });
+          return;
+        }
+
         const res = roomManager.handleGameAction(
           socket.id,
           {
@@ -2519,6 +2737,66 @@ export async function createApp(options?: {
           broadcastRoomSnapshots(res.room);
         }
         broadcastToast(res.room, res.toast);
+
+        if (res.room.gameId === 'infinite-script' && res.room.phase === 'playing') {
+          const scriptState = res.room.gameState as InfiniteScriptServerState | null;
+          const actorBinding = roomManager.getSocketBinding(socket.id);
+          const actorId = actorBinding?.player.id ?? res.room.players[0]?.id ?? '';
+
+          if (
+            scriptState &&
+            actionType === 'submit-action' &&
+            scriptState.phase === 'scene-discuss'
+          ) {
+            const activeIds = res.room.players
+              .map((p) => p.id)
+              .filter((id) => (scriptState.characters[id]?.hp ?? 0) > 0);
+            const allSubmitted =
+              activeIds.length > 0 && activeIds.every((id) => Boolean(scriptState.submissions[id]));
+            if (allSubmitted && !aiBusyRooms.has(res.room.roomId)) {
+              const autoJobId = `assess-${scriptState.actIndex}-${Date.now()}`;
+              const locked = roomManager.applyInternalGameAction(
+                res.room.roomId,
+                actorId,
+                { type: 'lock-actions', payload: { jobId: autoJobId } },
+                { expectedEpoch: res.room.sessionEpoch, hasAdminSession: true }
+              );
+              if (locked.ok) {
+                broadcastRoomSnapshots(locked.room);
+                void triggerInfiniteScriptAssessment(
+                  locked.room.roomId,
+                  locked.room.sessionEpoch,
+                  actorId,
+                  autoJobId
+                );
+              }
+            }
+          } else if (
+            scriptState &&
+            actionType === 'lock-actions' &&
+            scriptState.phase === 'action-assessing' &&
+            scriptState.pendingAiJobId
+          ) {
+            void triggerInfiniteScriptAssessment(
+              res.room.roomId,
+              res.room.sessionEpoch,
+              actorId,
+              scriptState.pendingAiJobId
+            );
+          } else if (
+            scriptState &&
+            actionType === 'begin-resolve' &&
+            scriptState.phase === 'scene-resolving' &&
+            scriptState.pendingAiJobId
+          ) {
+            void triggerInfiniteScriptResolution(
+              res.room.roomId,
+              res.room.sessionEpoch,
+              actorId,
+              scriptState.pendingAiJobId
+            );
+          }
+        }
       });
     });
 

@@ -114,7 +114,8 @@ export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>>
   codenames: new Set(['commit-clue', 'timeout-turn']),
   'fake-artist': new Set(['timeout-turn']),
   'draw-chain': new Set(['timeout-step']),
-  wavelength: new Set(['timeout-guess'])
+  wavelength: new Set(['timeout-guess']),
+  'infinite-script': new Set(['apply-assessment-rolls', 'apply-scene-resolution', 'ai-failed'])
 };
 
 export function isInternalOnlyAction(gameId: GameId, actionType: string): boolean {

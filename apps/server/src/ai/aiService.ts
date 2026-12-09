@@ -12,12 +12,15 @@ import {
   parseWavelengthThemes,
   TABOO_SCENE_LABELS,
   validateCodenamesClueLocal,
+  type ActionRollResult,
   type CodenamesInitSeed,
   type DrawChainInitSeed,
   type FakeArtistInitSeed,
+  type InfiniteScriptServerState,
   type OnuwNightEvent,
   type OnuwRole,
   type OnuwTeam,
+  type SceneResolutionPayload,
   type TabooCard,
   type TabooCardKind,
   type TabooHeadConfig,
@@ -45,6 +48,15 @@ import {
   type WordPairRepo
 } from '../db/wordPairRepo.js';
 
+import {
+  buildAssessmentMessages,
+  buildResolutionMessages,
+  extractStreamingNarrative,
+  parseAssessmentOutput,
+  parseResolutionOutput,
+  type InfiniteScriptAssessmentItem,
+  type PlayerBriefForAi
+} from './infiniteScriptAi.js';
 import {
   aiBluffListSchema,
   aiCodenamesClueCheckSchema,
@@ -2938,5 +2950,77 @@ export class AiService {
       );
       return pickLocal('ai-fallback');
     }
+  }
+
+  /** 《无限流剧本》阶段 A：一次性评估全员本幕行动的检定属性与难度 */
+  async assessInfiniteScriptActions(params: {
+    roomId: string;
+    state: InfiniteScriptServerState;
+    players: PlayerBriefForAi[];
+  }): Promise<InfiniteScriptAssessmentItem[]> {
+    const { roomId, state, players } = params;
+    if (!this.isConfigured()) {
+      throw new AiServiceError(
+        'AI_NOT_CONFIGURED',
+        '未配置 AI 主神节点，请先在服务端配置 AI_API_KEY'
+      );
+    }
+    if (!this.consumeAiQuota(`infinite-script:${roomId}`, MAX_JUDGE_PER_WINDOW)) {
+      throw new AiServiceError('AI_RATE_LIMITED', '本房间 AI 请求过于频繁，请稍候再试');
+    }
+
+    const content = await this.requestChatCompletion({
+      temperature: 0.2,
+      maxTokens: 600,
+      messages: buildAssessmentMessages(state, players)
+    });
+
+    return parseAssessmentOutput(content);
+  }
+
+  /** 《无限流剧本》阶段 B：依据锁定的 2d6 骰点结果流式演绎剧情并输出结构化状态结算 */
+  async resolveInfiniteScriptScene(params: {
+    roomId: string;
+    state: InfiniteScriptServerState;
+    players: PlayerBriefForAi[];
+    rolls: ActionRollResult[];
+    onDelta?: (narrativeSoFar: string) => void;
+  }): Promise<SceneResolutionPayload> {
+    const { roomId, state, players, rolls, onDelta } = params;
+    if (!this.isConfigured()) {
+      throw new AiServiceError(
+        'AI_NOT_CONFIGURED',
+        '未配置 AI 主神节点，请先在服务端配置 AI_API_KEY'
+      );
+    }
+    if (!this.consumeAiQuota(`infinite-script:${roomId}`, MAX_JUDGE_PER_WINDOW)) {
+      throw new AiServiceError('AI_RATE_LIMITED', '本房间 AI 请求过于频繁，请稍候再试');
+    }
+
+    let lastDeltaEmitAt = 0;
+    let lastDeltaSent = '';
+
+    const fullText = await this.requestStreamingChatCompletion(
+      {
+        temperature: 0.65,
+        maxTokens: 1400,
+        messages: buildResolutionMessages(state, players, rolls)
+      },
+      (fullContentSoFar) => {
+        if (!onDelta) return;
+        const narrative = extractStreamingNarrative(fullContentSoFar);
+        if (!narrative || narrative === lastDeltaSent) return;
+        const now = Date.now();
+        if (now - lastDeltaEmitAt >= STREAM_DELTA_THROTTLE_MS) {
+          lastDeltaEmitAt = now;
+          lastDeltaSent = narrative;
+          onDelta(narrative);
+        }
+      }
+    );
+
+    const parsed = parseResolutionOutput(fullText);
+    onDelta?.(parsed.narrative);
+    return parsed;
   }
 }
