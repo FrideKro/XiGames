@@ -337,12 +337,19 @@ export function InfiniteScriptView({
               }}
             >
               <BookOpen className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
-              <span>线索本 ({state.publicClues.length + state.myPrivateClues.length})</span>
-              {state.myPrivateClues.length > 0 && (
+              <span>
+                {state.myCharacter?.secretObjective ? '暗线与线索' : '线索本'} (
+                {state.publicClues.length + state.myPrivateClues.length})
+              </span>
+              {(state.myPrivateClues.length > 0 || Boolean(state.myCharacter?.secretObjective)) && (
                 <span
                   className="h-2 w-2 rounded-full"
-                  style={{ background: 'var(--accent-gold)' }}
-                  aria-label="持有私密线索"
+                  style={{
+                    background: state.myCharacter?.secretObjective?.isTraitor
+                      ? 'var(--accent-danger)'
+                      : 'var(--accent-gold)'
+                  }}
+                  aria-label="持有私密情报或暗线"
                 />
               )}
             </button>

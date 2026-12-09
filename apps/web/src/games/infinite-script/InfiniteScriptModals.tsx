@@ -41,6 +41,46 @@ export function InfiniteScriptModals({
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-4">
+          {state.myCharacter?.secretObjective && (
+            <div className="space-y-2.5">
+              <div
+                className="flex items-center justify-between gap-2 text-xs"
+                style={{
+                  color: state.myCharacter.secretObjective.isTraitor
+                    ? 'var(--accent-danger)'
+                    : 'var(--accent-gold)'
+                }}
+              >
+                <span className="flex items-center gap-1.5">
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>
+                    {state.myCharacter.secretObjective.isTraitor
+                      ? '绝密身份 · 暗线执行者（仅你可见，绝不朗读）'
+                      : '我的个人暗线（仅你可见，公放绝不朗读）'}
+                  </span>
+                </span>
+                <span
+                  className="rounded-full px-2 py-0.5 text-xs"
+                  style={{
+                    background: state.myCharacter.secretObjective.completed
+                      ? 'color-mix(in srgb, var(--accent-success) 16%, transparent)'
+                      : 'var(--bg-elevated)',
+                    color: state.myCharacter.secretObjective.completed
+                      ? 'var(--accent-success)'
+                      : 'var(--text-muted)'
+                  }}
+                >
+                  {state.myCharacter.secretObjective.completed ? '已达成' : '进行中'}
+                </span>
+              </div>
+              <SecretCard
+                title={state.myCharacter.secretObjective.title}
+                secretText={state.myCharacter.secretObjective.desc}
+                subtitle="按住查看暗线目标，松手立即遮罩防窥"
+              />
+            </div>
+          )}
+
           {state.myPrivateClues.length > 0 && (
             <div className="space-y-2.5">
               <div

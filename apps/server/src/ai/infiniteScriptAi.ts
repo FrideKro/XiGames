@@ -49,6 +49,14 @@ export const InfiniteScriptResolveOutputSchema = z.object({
     )
     .max(3)
     .default([]),
+  objectiveUpdates: z
+    .array(
+      z.object({
+        playerId: z.string().min(1),
+        completed: z.boolean()
+      })
+    )
+    .default([]),
   memorySummary: z.string().trim().min(1).max(600),
   ending: z
     .object({
@@ -157,6 +165,17 @@ export function buildResolutionMessages(
     .map((m) => `- 约第 ${m.actHint} 幕：${m.event}`)
     .join('\n');
 
+  const objectiveLines =
+    state.secretAgendaMode !== 'off'
+      ? Object.values(state.characters)
+          .filter((ch) => Boolean(ch.secretObjective))
+          .map((ch) => {
+            const pName = sanitizePromptInput(nameById.get(ch.playerId) ?? ch.playerId, 20);
+            const obj = ch.secretObjective!;
+            return `- ${ch.playerId}（${pName}）[${obj.isTraitor ? '暗线执行者/内鬼' : '个人暗线'}]：${obj.title} — ${obj.desc}（当前：${obj.completed ? '已达成' : '未达成'}）`;
+          })
+      : [];
+
   return [
     {
       role: 'system',
@@ -168,12 +187,17 @@ export function buildResolutionMessages(
         'NARRATIVE:',
         '<120-350 字沉浸式中文场景演绎，紧密回应每位玩家的行动与骰点结果>',
         '---JSON---',
-        '{"sceneTitle":"<=20字","narrative":"与上方正文一致或精简版","voiceSummary":"40-80字高感染力口播摘要","location":"<=20字","suggestedActions":["建议1","建议2","建议3"],"stateDeltas":[{"playerId":"...","hpDelta":0,"sanDelta":0}],"doomDelta":1,"unlockClues":[{"clueId":"...","visibility":"public"}],"memorySummary":"<=400字滚动剧情摘要"}',
+        '{"sceneTitle":"<=20字","narrative":"与上方正文一致或精简版","voiceSummary":"40-80字高感染力口播摘要","location":"<=20字","suggestedActions":["建议1","建议2","建议3"],"stateDeltas":[{"playerId":"...","hpDelta":0,"sanDelta":0}],"doomDelta":1,"unlockClues":[{"clueId":"...","visibility":"public"}],"objectiveUpdates":[{"playerId":"...","completed":true}],"memorySummary":"<=400字滚动剧情摘要"}',
         mustEndNow
           ? '【强制终局】本幕已触达最大幕数或危机上限，必须在 JSON 中附带 ending 字段：{"outcome":"victory|pyrrhic|defeat","grade":"S|A|B|C","epilogue":"结局收束故事","highlights":["名场面1","名场面2"]}'
           : '若小队已完全满足通关条件，可在 JSON 中附带 ending 提前通关；否则不要返回 ending。',
-        '数值护栏：hpDelta/sanDelta 仅限 [-4, 3]，doomDelta 仅限 [0, 2]，unlockClues 最多 3 条且 clueId 必须来自未解锁线索池；涉及个人独见情报时可使用 visibility="private" 并指定 ownerPlayerId。'
-      ].join('\n')
+        '数值护栏：hpDelta/sanDelta 仅限 [-4, 3]，doomDelta 仅限 [0, 2]，unlockClues 最多 3 条且 clueId 必须来自未解锁线索池；涉及个人独见情报时可使用 visibility="private" 并指定 ownerPlayerId。',
+        objectiveLines.length > 0
+          ? '暗线规则：严禁在公开 narrative 或 voiceSummary 中直接点破任何玩家的暗线或内鬼身份！仅当某玩家行动明显达成其暗线条件时，在 objectiveUpdates 中标记 completed=true。'
+          : ''
+      ]
+        .filter(Boolean)
+        .join('\n')
     },
     {
       role: 'user',
@@ -187,8 +211,13 @@ export function buildResolutionMessages(
         `已解锁线索 ID：${[...unlockedIds].join(', ') || '无'}`,
         `尚未解锁的线索池：\n${remainingClues || '已全部解锁'}`,
         `可用道具池 ID：\n${itemCatalog}`,
+        objectiveLines.length > 0
+          ? `全员隐藏暗线（绝密，仅用于判定 objectiveUpdates）：\n${objectiveLines.join('\n')}`
+          : '',
         `本幕锁定的全员检定结果：\n${rollLines.join('\n')}`
-      ].join('\n\n')
+      ]
+        .filter(Boolean)
+        .join('\n\n')
     }
   ];
 }

@@ -382,6 +382,65 @@ export function EndingReportPanel({
         </div>
       )}
 
+      {state.revealedObjectives && state.revealedObjectives.length > 0 && (
+        <div className="cyber-card rounded-3xl p-4 sm:p-5 space-y-2.5">
+          <div className="text-sm" style={{ color: 'var(--accent-gold)' }}>
+            全员隐藏暗线揭晓
+          </div>
+          <div className="space-y-2">
+            {state.revealedObjectives.map((entry) => {
+              const p = playerMap.get(entry.playerId);
+              const { objective } = entry;
+              return (
+                <div
+                  key={entry.playerId}
+                  className="rounded-2xl border p-3 space-y-1 text-xs"
+                  style={{
+                    borderColor: objective.isTraitor
+                      ? 'color-mix(in srgb, var(--accent-danger) 50%, var(--border-subtle))'
+                      : 'var(--border-subtle)',
+                    background: 'var(--bg-elevated)'
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 truncate">
+                      <span style={{ color: 'var(--text-primary)' }}>{p?.name ?? '轮回者'}</span>
+                      <span className="ml-1.5" style={{ color: 'var(--text-muted)' }}>
+                        {entry.roleName}
+                      </span>
+                      {objective.isTraitor && (
+                        <span
+                          className="ml-1.5 rounded-full px-2 py-0.5 text-xs"
+                          style={{
+                            background: 'color-mix(in srgb, var(--accent-danger) 18%, transparent)',
+                            color: 'var(--accent-danger)'
+                          }}
+                        >
+                          暗线执行者
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className="rounded-full px-2 py-0.5 text-xs shrink-0"
+                      style={{
+                        background: objective.completed
+                          ? 'color-mix(in srgb, var(--accent-success) 16%, transparent)'
+                          : 'var(--bg-surface)',
+                        color: objective.completed ? 'var(--accent-success)' : 'var(--text-muted)'
+                      }}
+                    >
+                      {objective.completed ? '已达成' : '未达成'}
+                    </span>
+                  </div>
+                  <div style={{ color: 'var(--text-primary)' }}>{objective.title}</div>
+                  <div style={{ color: 'var(--text-secondary)' }}>{objective.desc}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="cyber-card rounded-3xl p-4 sm:p-5 space-y-2.5">
         <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
           小队终局结算
