@@ -4,6 +4,7 @@ import type {
   CodenamesClientState,
   DrawChainClientState,
   FakeArtistClientState,
+  InfiniteScriptClientState,
   NumberBombClientState,
   OneNightWerewolfClientState,
   PartyToolboxClientState,
@@ -55,6 +56,9 @@ const DrawChainView = lazy(() =>
 const WavelengthView = lazy(() =>
   import('../../games/WavelengthView').then((m) => ({ default: m.WavelengthView }))
 );
+const InfiniteScriptView = lazy(() =>
+  import('../../games/InfiniteScriptView').then((m) => ({ default: m.InfiniteScriptView }))
+);
 
 interface RoomGameStageProps {
   snapshot: RoomPublicSnapshot;
@@ -93,7 +97,7 @@ export function RoomGameStage({
     const prev = prevGameTrackRef.current;
     prevGameTrackRef.current = { kind, stage, exploded };
 
-    if (!prev || !kind || kind === 'one-night-werewolf') return;
+    if (!prev || !kind || kind === 'one-night-werewolf' || kind === 'infinite-script') return;
 
     const store = useAudioStore.getState();
     if (prev.kind !== kind) {
@@ -258,6 +262,18 @@ export function RoomGameStage({
             players={snapshot.players}
             selfPlayerId={snapshot.selfPlayerId}
             isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'infinite-script' && (
+          <InfiniteScriptView
+            state={snapshot.gameState as InfiniteScriptClientState}
+            players={snapshot.players}
+            selfPlayerId={snapshot.selfPlayerId}
+            isAdmin={isAdmin}
+            subscribeStream={subscribeStream}
             onAction={onAction}
             onRestart={onRestart}
           />

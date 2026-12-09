@@ -232,5 +232,27 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'infinite-script') {
+    const highlights = Array.isArray(r.highlights) ? (r.highlights as unknown[]).map(String) : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          副本：《{String(r.scenarioTitle ?? '未知副本')}》 · 幕数 {String(r.actIndex ?? 1)}/
+          {String(r.maxActs ?? 6)} · 危机 {String(r.doom ?? 0)}/{String(r.maxDoom ?? 8)}
+        </div>
+        {typeof r.epilogue === 'string' && r.epilogue && (
+          <div className="line-clamp-2" style={{ color: 'var(--text-primary)' }}>
+            {r.epilogue}
+          </div>
+        )}
+        {highlights.slice(0, 3).map((line, idx) => (
+          <div key={idx} className="truncate">
+            • {line}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return null;
 }
