@@ -47,37 +47,97 @@ export interface LoginResponse {
   user: AuthUserPublic;
 }
 
-export type AiEndpointRole = 'primary' | 'backup';
+export type AiSortMode = 'manual' | 'auto';
+export type AiNodeSource = 'env' | 'custom';
+export type AiEndpointHealth = 'unconfigured' | 'disabled' | 'healthy' | 'degraded' | 'cooldown';
 
-export type AiEndpointHealth = 'unconfigured' | 'healthy' | 'degraded' | 'cooldown';
+export interface AiPolicyConfig {
+  sortMode: AiSortMode;
+  timeoutMs: number;
+  failoverThreshold: number;
+  failoverCooldownMs: number;
+  envModelEnabled: boolean;
+  envModelPriority: number;
+}
+
+export interface AiChannelView {
+  id: string;
+  source: AiNodeSource;
+  readonly: boolean;
+  name: string;
+  baseUrl: string;
+  hasApiKey: boolean;
+  apiKeyMasked: string;
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
 
 export interface AiEndpointStatus {
+  id: string;
+  source: AiNodeSource;
+  readonly: boolean;
+  channelId: string;
+  channelName: string;
   configured: boolean;
+  enabled: boolean;
+  channelEnabled: boolean;
+  modelEnabled: boolean;
   model: string;
+  label: string;
   baseUrl: string;
+  priority: number;
+  timeoutMs: number | null;
+  effectiveTimeoutMs: number;
+  extraParamsRaw: string | null;
   health: AiEndpointHealth;
   consecutiveFailures: number;
   cooldownRemainingMs: number;
   lastSuccessAt: number | null;
   lastFailureAt: number | null;
   lastError: string | null;
+  ewmaSuccessRate: number;
+  ewmaLatencyMs: number;
+  sampleCount: number;
+  autoScore: number;
+  activeRank: number | null;
+}
+
+export interface AiServiceStatus {
+  configured: boolean;
+  model: string;
+  baseUrl: string;
+  disableThinking: boolean;
+  sortMode: AiSortMode;
+  timeoutMs: number;
+  failoverThreshold: number;
+  failoverCooldownMs: number;
+  activeModelId: string | null;
+  failoverActive: boolean;
+  enabledCount: number;
+  healthyCount: number;
+  endpoints: AiEndpointStatus[];
+}
+
+export interface AiAdminConfigView {
+  policy: AiPolicyConfig;
+  channels: AiChannelView[];
+  status: AiServiceStatus;
+}
+
+export interface AiEndpointTestResult {
+  ok: boolean;
+  modelId: string;
+  channelName: string;
+  model: string;
+  latencyMs: number;
+  replyPreview: string | null;
+  error: string | null;
 }
 
 export interface AdminStatsResponse {
   ok: true;
-  ai: {
-    configured: boolean;
-    model: string;
-    baseUrl: string;
-    disableThinking: boolean;
-    timeoutMs: number;
-    activeRole: AiEndpointRole | null;
-    failoverActive: boolean;
-    failoverThreshold: number;
-    failoverCooldownMs: number;
-    primary: AiEndpointStatus;
-    backup: AiEndpointStatus;
-  };
+  ai: AiServiceStatus;
   wordPairs: {
     total: number;
     builtinCount: number;
@@ -242,6 +302,108 @@ export const api = {
   },
   getAdminStats(): Promise<AdminStatsResponse> {
     return requestJson('/api/admin/stats');
+  },
+  getAdminAiConfig(): Promise<{ ok: true; config: AiAdminConfigView }> {
+    return requestJson('/api/admin/ai/config');
+  },
+  updateAdminAiPolicy(
+    payload: Partial<AiPolicyConfig>
+  ): Promise<{ ok: true; config: AiAdminConfigView }> {
+    return requestJson('/api/admin/ai/policy', {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+  },
+  createAdminAiChannel(payload: {
+    name: string;
+    baseUrl: string;
+    apiKey: string;
+    enabled?: boolean;
+  }): Promise<{ ok: true; channelId: string; config: AiAdminConfigView }> {
+    return requestJson('/api/admin/ai/channels', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+  updateAdminAiChannel(
+    channelId: string,
+    payload: {
+      name?: string;
+      baseUrl?: string;
+      apiKey?: string;
+      enabled?: boolean;
+    }
+  ): Promise<{ ok: true; config: AiAdminConfigView }> {
+    return requestJson(`/api/admin/ai/channels/${encodeURIComponent(channelId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+  },
+  deleteAdminAiChannel(channelId: string): Promise<{ ok: true; config: AiAdminConfigView }> {
+    return requestJson(`/api/admin/ai/channels/${encodeURIComponent(channelId)}`, {
+      method: 'DELETE'
+    });
+  },
+  discoverAdminAiChannelModels(channelId: string): Promise<{ ok: true; models: string[] }> {
+    return requestJson(`/api/admin/ai/channels/${encodeURIComponent(channelId)}/discover-models`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+  },
+  createAdminAiModel(payload: {
+    channelId: string;
+    model: string;
+    label?: string;
+    enabled?: boolean;
+    timeoutMs?: number | null;
+    extraParams?: string | null;
+  }): Promise<{ ok: true; modelId: string; config: AiAdminConfigView }> {
+    return requestJson('/api/admin/ai/models', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+  updateAdminAiModel(
+    modelId: string,
+    payload: {
+      channelId?: string;
+      model?: string;
+      label?: string;
+      enabled?: boolean;
+      priority?: number;
+      timeoutMs?: number | null;
+      extraParams?: string | null;
+    }
+  ): Promise<{ ok: true; config: AiAdminConfigView }> {
+    return requestJson(`/api/admin/ai/models/${encodeURIComponent(modelId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+  },
+  deleteAdminAiModel(modelId: string): Promise<{ ok: true; config: AiAdminConfigView }> {
+    return requestJson(`/api/admin/ai/models/${encodeURIComponent(modelId)}`, {
+      method: 'DELETE'
+    });
+  },
+  reorderAdminAiModels(orderedIds: string[]): Promise<{ ok: true; config: AiAdminConfigView }> {
+    return requestJson('/api/admin/ai/models/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ orderedIds })
+    });
+  },
+  testAdminAiModel(
+    modelId: string
+  ): Promise<{ ok: true; result: AiEndpointTestResult; config: AiAdminConfigView }> {
+    return requestJson(`/api/admin/ai/models/${encodeURIComponent(modelId)}/test`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+  },
+  resetAdminAiModelHealth(modelId: string): Promise<{ ok: true; config: AiAdminConfigView }> {
+    return requestJson(`/api/admin/ai/models/${encodeURIComponent(modelId)}/reset-health`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
   },
   expandWordBank(payload: ExpandWordBankPayload): Promise<ExpandWordBankResponse> {
     return requestJson('/api/admin/wordbank/expand', {

@@ -27,11 +27,11 @@ apps/server/src/
 | 应用装配 | [src/app.ts](src/app.ts) | `createApp()`、HTTP/Socket 注册（Zod 载荷校验与统一 `TRUST_PROXY` 匹配）、异步 AI 协调、一夜狼/行动代号房间定时器调度、零依赖 Brotli/Gzip 压缩、`WEB_DIST_DIR` 缓存托管 |
 | 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 房间生命周期（`ROOM_HARD_TTL_MS = 24h` 硬过期）、`ownerUserId` 房主隔离、`entryPolicy` 进房门槛（`guest` / `registered`）、`sessionEpoch` 防异步 AI 竞态、有界去重 `Set`（上限 500）、`buildSnapshotForPlayer` |
 | 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL、支持内置超管与 SQLite 多用户 `scrypt` 校验、假哈希防用户名枚举、`token_version` 即时吊销与 `revoked_admin_tokens` 登出吊销）、账号+IP/账号/纯IP 三维登录限流与改密原密码 5 次失败锁定（抗洪水逐出） |
-| 环境配置 | [src/config/env.ts](src/config/env.ts) | `loadServerEnv()`，含 AI 主备/熔断参数、`TRUST_PROXY` 解析与生产口令护栏，支持测试期 `envOverrides` |
-| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | AI 主备故障转移与熔断冷却、卧底出词、一夜狼夜晚复盘战报、海龟汤出题/流式裁判/猜底评分、瞎掰王/真心话/禁忌词出题、行动代号主题词板生成与线索检验、卧底画画出词与扩库、传话涂鸦脑洞灵感生成、波长两极光谱生成、无限流剧本行动评估/流式演绎/自定义副本骨架生成（`src/ai/infiniteScriptAi.ts`） |
-| 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0/O/1/I/l`）、`roomId`/`playerId`/`userId`/`recordId` 与高熵重连令牌 |
-| 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式、`PRAGMA foreign_keys = ON` 与 `user_version` 迁移（含 `infinite_script_scenarios` 与 `infinite_script_saves`） |
-| 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `userRepo`、`gameRecordRepo`、`wordPairRepo`、`turtleSoupRepo`、`bluffQuestionRepo`、`truthOrDareRepo`、`tabooCardRepo`、`codenamesWordRepo`、`fakeArtistWordRepo`、`siteSettingsRepo`、`infiniteScriptScenarioRepo`、`infiniteScriptSaveRepo` |
+| 环境配置 | [src/config/env.ts](src/config/env.ts) | `loadServerEnv()`，含默认 AI 打底配置、`TRUST_PROXY` 解析与生产口令护栏，支持测试期 `envOverrides` |
+| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 多渠道/多模型池热更新、手动与稳健优先自动排序、推理参数合并、熔断冷却、卧底出词、一夜狼夜晚复盘战报、海龟汤出题/流式裁判/猜底评分、瞎掰王/真心话/禁忌词出题、行动代号主题词板生成与线索检验、卧底画画出词与扩库、传话涂鸦脑洞灵感生成、波长两极光谱生成、无限流剧本行动评估/流式演绎/自定义副本骨架生成（`src/ai/infiniteScriptAi.ts`） |
+| 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0/O/1/I/l`）、`roomId`/`playerId`/`userId`/`recordId`/`aiChannelId`/`aiModelId` 与高熵重连令牌 |
+| 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式、`PRAGMA foreign_keys = ON` 与 `user_version` 迁移（v8 含 `ai_channels` 与 `ai_models`） |
+| 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `aiConfigRepo`、`userRepo`、`gameRecordRepo`、`wordPairRepo`、`turtleSoupRepo`、`bluffQuestionRepo`、`truthOrDareRepo`、`tabooCardRepo`、`codenamesWordRepo`、`fakeArtistWordRepo`、`siteSettingsRepo`、`infiniteScriptScenarioRepo`、`infiniteScriptSaveRepo` |
 | 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`one-night-werewolf-flow`、`turtle-soup-flow`、`bluff-flow`、`warmup-tools-flow`、`taboo-head-flow`、`codenames-flow`、`fake-artist-flow`、`draw-chain-flow`、`wavelength-flow`、`infinite-script-flow`、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records` |
 
 ## HTTP 路由速查（`src/app.ts`）
@@ -49,7 +49,8 @@ apps/server/src/
 | `GET /api/users/avatars` | 需登录 | 按 `ids`（最多 50 个）批量获取自定义头像图片与版本号 |
 | `GET /api/admin/users`、`POST /api/admin/users`、`PATCH/DELETE /api/admin/users/:userId` | 需管理员角色 | 统一创建、搜索、维护普通玩家昵称/头像（支持中文与自定义图片）、禁用/启用、重置密码与删除玩家账号（仅 `ADMIN_USERNAME` 为唯一管理员） |
 | `GET /api/rooms`（别名 `/api/admin/rooms`） | 需登录 | 列出当前用户名下活跃房间（管理员传 `?scope=all` 可查看全站） |
-| `GET /api/admin/stats` | 需管理员角色 | 统计 AI 状态与题库总量、内置/AI 占比 |
+| `GET /api/admin/stats` | 需管理员角色 | 统计 AI 多模型池状态与题库总量、内置/AI 占比 |
+| `GET /api/admin/ai/config`、`PATCH /api/admin/ai/policy`、`POST/PATCH/DELETE /api/admin/ai/channels*`、`POST/PATCH/DELETE /api/admin/ai/models*`、`PUT /api/admin/ai/models/reorder`、`POST /api/admin/ai/models/:id/test`、`POST /api/admin/ai/models/:id/reset-health` | 需管理员角色 | 实时管理 AI 渠道、多模型、推理参数、手动/自动排序、容灾策略与连通性测试 |
 | `POST /api/admin/wordbank/expand` | 需管理员角色 | 通过 AI 批量生成并去重预沉淀指定游戏的本地词库 |
 | `GET /api/admin/settings`、`PATCH /api/admin/settings` | 需管理员角色 | 读取与更新系统级设置（含 `hideSite` 开关） |
 | `POST /api/rooms`（别名 `/api/admin/rooms`） | 需登录 | 创建房间、指定进房门槛（`guest`/`registered`）并分配邀请码 |
@@ -81,7 +82,9 @@ apps/server/src/
 | `codenames_words` | `idx_codenames_words_theme`、`idx_codenames_words_used` | `src/db/codenamesWordRepo.ts` / `src/db/seedCodenamesWords.ts` |
 | `fake_artist_words` | `idx_fake_artist_words_category`、`idx_fake_artist_words_used` | `src/db/fakeArtistWordRepo.ts` / `src/db/seedFakeArtistWords.ts` |
 | `revoked_admin_tokens` | `idx_revoked_admin_tokens_exp` | `src/auth/adminAuth.ts`（持久化已登出吊销的令牌哈希与过期时间） |
-| `site_settings` | 主键 `key` | `src/db/siteSettingsRepo.ts`（持久化隐藏站点等系统级配置） |
+| `site_settings` | 主键 `key` | `src/db/siteSettingsRepo.ts`、`src/db/aiConfigRepo.ts`（持久化隐藏站点、AI 策略等系统级配置） |
+| `ai_channels` | 主键 `id` | `src/db/aiConfigRepo.ts`（自定义 AI 渠道名称、接口地址、明文 API Key 与启停状态） |
+| `ai_models` | `idx_ai_models_channel`、`idx_ai_models_priority` | `src/db/aiConfigRepo.ts`（自定义 AI 模型、排序权重、超时与 JSON 推理参数 `extra_params`） |
 
 ## 常见开发任务
 

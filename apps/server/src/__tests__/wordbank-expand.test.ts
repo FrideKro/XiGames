@@ -32,8 +32,7 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
         ADMIN_PASSWORD: 'test-password',
         ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
         DATABASE_PATH: ':memory:',
-        AI_API_KEY: '',
-        AI_BACKUP_API_KEY: ''
+        AI_API_KEY: ''
       }
     });
     await app.start();

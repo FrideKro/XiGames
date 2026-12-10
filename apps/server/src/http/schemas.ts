@@ -153,3 +153,64 @@ export const expandWordBankBodySchema = z.object({
   intensity: z.enum(['mixed', 'mild', 'spicy']).optional(),
   cardMode: z.enum(['mixed', 'word', 'action']).optional()
 });
+
+const httpUrlSchema = z
+  .string()
+  .trim()
+  .min(1, '接口地址不能为空')
+  .max(300, '接口地址过长')
+  .refine((val) => {
+    try {
+      const parsed = new URL(val);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, '请输入合法的 http:// 或 https:// 接口地址');
+
+export const updateAiPolicyBodySchema = z.object({
+  sortMode: z.enum(['manual', 'auto']).optional(),
+  timeoutMs: z.number().int().min(1000).max(120_000).optional(),
+  failoverThreshold: z.number().int().min(1).max(20).optional(),
+  failoverCooldownMs: z.number().int().min(1000).max(3_600_000).optional(),
+  envModelEnabled: z.boolean().optional(),
+  envModelPriority: z.number().int().min(-10_000).max(100_000).optional()
+});
+
+export const createAiChannelBodySchema = z.object({
+  name: z.string().trim().min(1, '渠道名称不能为空').max(60, '渠道名称不能超过 60 字'),
+  baseUrl: httpUrlSchema,
+  apiKey: z.string().trim().min(1, 'API Key 不能为空').max(500, 'API Key 过长'),
+  enabled: z.boolean().optional()
+});
+
+export const updateAiChannelBodySchema = z.object({
+  name: z.string().trim().min(1, '渠道名称不能为空').max(60, '渠道名称不能超过 60 字').optional(),
+  baseUrl: httpUrlSchema.optional(),
+  apiKey: z.string().trim().max(500, 'API Key 过长').optional(),
+  enabled: z.boolean().optional()
+});
+
+export const createAiModelBodySchema = z.object({
+  channelId: z.string().trim().min(1, '请选择所属渠道').max(64),
+  model: z.string().trim().min(1, '模型名称不能为空').max(120, '模型名称过长'),
+  label: z.string().trim().max(60, '显示别名不能超过 60 字').optional(),
+  enabled: z.boolean().optional(),
+  priority: z.number().int().min(-10_000).max(100_000).optional(),
+  timeoutMs: z.number().int().min(1000).max(120_000).nullable().optional(),
+  extraParams: z.string().max(4000, '推理参数不能超过 4000 字符').nullable().optional()
+});
+
+export const updateAiModelBodySchema = z.object({
+  channelId: z.string().trim().min(1).max(64).optional(),
+  model: z.string().trim().min(1, '模型名称不能为空').max(120, '模型名称过长').optional(),
+  label: z.string().trim().max(60, '显示别名不能超过 60 字').optional(),
+  enabled: z.boolean().optional(),
+  priority: z.number().int().min(-10_000).max(100_000).optional(),
+  timeoutMs: z.number().int().min(1000).max(120_000).nullable().optional(),
+  extraParams: z.string().max(4000, '推理参数不能超过 4000 字符').nullable().optional()
+});
+
+export const reorderAiModelsBodySchema = z.object({
+  orderedIds: z.array(z.string().trim().min(1).max(64)).min(1).max(200)
+});

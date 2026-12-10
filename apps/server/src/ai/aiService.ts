@@ -32,6 +32,19 @@ import {
   type WavelengthSpectrumItem
 } from '@xigames/games';
 import type { ServerEnv } from '../config/env.js';
+import {
+  DEFAULT_AI_POLICY,
+  ENV_CHANNEL_ID,
+  ENV_MODEL_ID,
+  maskApiKey,
+  type AiChannelView,
+  type AiConfigRepo,
+  type AiNodeSource,
+  type AiPolicyConfig,
+  type AiResolvedConfigSnapshot,
+  type AiResolvedEndpoint,
+  type AiSortMode
+} from '../db/aiConfigRepo.js';
 import type { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
 import type { CodenamesWordRepo } from '../db/codenamesWordRepo.js';
 import type { FakeArtistWordRepo } from '../db/fakeArtistWordRepo.js';
@@ -104,20 +117,36 @@ import {
   type WordBankKey
 } from './aiHelpers.js';
 
-export type AiEndpointRole = 'primary' | 'backup';
-
-export type AiEndpointHealth = 'unconfigured' | 'healthy' | 'degraded' | 'cooldown';
+export type AiEndpointHealth = 'unconfigured' | 'disabled' | 'healthy' | 'degraded' | 'cooldown';
 
 export interface AiEndpointStatus {
+  id: string;
+  source: AiNodeSource;
+  readonly: boolean;
+  channelId: string;
+  channelName: string;
   configured: boolean;
+  enabled: boolean;
+  channelEnabled: boolean;
+  modelEnabled: boolean;
   model: string;
+  label: string;
   baseUrl: string;
+  priority: number;
+  timeoutMs: number | null;
+  effectiveTimeoutMs: number;
+  extraParamsRaw: string | null;
   health: AiEndpointHealth;
   consecutiveFailures: number;
   cooldownRemainingMs: number;
   lastSuccessAt: number | null;
   lastFailureAt: number | null;
   lastError: string | null;
+  ewmaSuccessRate: number;
+  ewmaLatencyMs: number;
+  sampleCount: number;
+  autoScore: number;
+  activeRank: number | null;
 }
 
 export interface AiServiceStatus {
@@ -125,29 +154,121 @@ export interface AiServiceStatus {
   model: string;
   baseUrl: string;
   disableThinking: boolean;
+  sortMode: AiSortMode;
   timeoutMs: number;
-  activeRole: AiEndpointRole | null;
-  failoverActive: boolean;
   failoverThreshold: number;
   failoverCooldownMs: number;
-  primary: AiEndpointStatus;
-  backup: AiEndpointStatus;
+  activeModelId: string | null;
+  failoverActive: boolean;
+  enabledCount: number;
+  healthyCount: number;
+  endpoints: AiEndpointStatus[];
 }
 
-interface AiEndpointConfig {
-  role: AiEndpointRole;
-  configured: boolean;
-  baseUrl: string;
-  apiKey: string;
+export interface AiAdminConfigView {
+  policy: AiPolicyConfig;
+  channels: AiChannelView[];
+  status: AiServiceStatus;
+}
+
+export interface AiEndpointTestResult {
+  ok: boolean;
+  modelId: string;
+  channelName: string;
   model: string;
+  latencyMs: number;
+  replyPreview: string | null;
+  error: string | null;
 }
 
 interface AiEndpointRuntimeState {
+  connectionFingerprint: string;
   consecutiveFailures: number;
   cooldownUntil: number;
   lastSuccessAt: number | null;
   lastFailureAt: number | null;
   lastError: string | null;
+  ewmaSuccessRate: number;
+  ewmaLatencyMs: number;
+  sampleCount: number;
+}
+
+const DEFAULT_EWMA_SUCCESS_RATE = 0.95;
+const DEFAULT_EWMA_LATENCY_MS = 2500;
+const EWMA_SUCCESS_ALPHA = 0.25;
+const EWMA_LATENCY_ALPHA = 0.3;
+const AUTO_LEADER_HYSTERESIS = 5;
+
+function buildEnvOnlySnapshot(env: ServerEnv): AiResolvedConfigSnapshot {
+  const envApiKey = env.aiApiKey.trim();
+  const envBaseUrl = env.aiBaseUrl.trim().replace(/\/+$/, '');
+  const envModelName = env.aiModel.trim();
+  const policy: AiPolicyConfig = { ...DEFAULT_AI_POLICY };
+  const channel: AiChannelView = {
+    id: ENV_CHANNEL_ID,
+    source: 'env',
+    readonly: true,
+    name: '环境变量默认渠道',
+    baseUrl: envBaseUrl,
+    hasApiKey: Boolean(envApiKey),
+    apiKeyMasked: maskApiKey(envApiKey),
+    enabled: true,
+    createdAt: 0,
+    updatedAt: 0
+  };
+  const endpoint: AiResolvedEndpoint = {
+    id: ENV_MODEL_ID,
+    source: 'env',
+    readonly: true,
+    channelId: ENV_CHANNEL_ID,
+    channelName: channel.name,
+    baseUrl: envBaseUrl,
+    apiKey: envApiKey,
+    model: envModelName,
+    label: 'ENV 默认模型',
+    channelEnabled: true,
+    modelEnabled: true,
+    enabled: true,
+    configured: Boolean(envApiKey && envBaseUrl && envModelName),
+    priority: 0,
+    timeoutMs: null,
+    effectiveTimeoutMs: policy.timeoutMs,
+    extraParams: null,
+    extraParamsRaw: null,
+    createdAt: 0,
+    updatedAt: 0
+  };
+  return {
+    policy,
+    channels: [channel],
+    endpoints: [endpoint],
+    allApiKeys: envApiKey ? [envApiKey] : []
+  };
+}
+
+function makeConnectionFingerprint(endpoint: AiResolvedEndpoint): string {
+  return `${endpoint.baseUrl}\0${endpoint.apiKey}\0${endpoint.model}\0${endpoint.extraParamsRaw ?? ''}`;
+}
+
+function createInitialRuntimeState(fingerprint: string): AiEndpointRuntimeState {
+  return {
+    connectionFingerprint: fingerprint,
+    consecutiveFailures: 0,
+    cooldownUntil: 0,
+    lastSuccessAt: null,
+    lastFailureAt: null,
+    lastError: null,
+    ewmaSuccessRate: DEFAULT_EWMA_SUCCESS_RATE,
+    ewmaLatencyMs: DEFAULT_EWMA_LATENCY_MS,
+    sampleCount: 0
+  };
+}
+
+function computeAutoScore(state: AiEndpointRuntimeState): number {
+  const stability = Math.max(0, 75 * state.ewmaSuccessRate - 12 * state.consecutiveFailures);
+  const latencyRatio = Math.min(1, Math.max(0, 1 - (state.ewmaLatencyMs - 500) / 10_000));
+  const speed = 25 * latencyRatio;
+  return Number((stability + speed).toFixed(2));
 }
 
 export {
@@ -168,6 +289,7 @@ export {
 
 export class AiService {
   private readonly env: ServerEnv;
+  private readonly aiConfig?: AiConfigRepo;
   private readonly wordPairs: WordPairRepo;
   private readonly turtleSoups: TurtleSoupRepo;
   private readonly bluffQuestions: BluffQuestionRepo;
@@ -176,17 +298,17 @@ export class AiService {
   private readonly codenamesWords: CodenamesWordRepo;
   private readonly fakeArtistWords: FakeArtistWordRepo;
   private readonly fetcher: typeof fetch;
-  private readonly timeoutMs: number;
-  private readonly hasExplicitTimeout: boolean;
+  private readonly explicitTimeoutMs?: number;
   private readonly now: () => number;
-  private readonly primary: AiEndpointConfig;
-  private readonly backup: AiEndpointConfig;
-  private readonly endpointStates: Record<AiEndpointRole, AiEndpointRuntimeState>;
+  private activeSnapshot: AiResolvedConfigSnapshot;
+  private readonly endpointStates = new Map<string, AiEndpointRuntimeState>();
+  private lastAutoLeaderId: string | null = null;
   private readonly rateBuckets = new Map<string, number[]>();
 
   constructor(
     env: ServerEnv,
     repos: {
+      aiConfig?: AiConfigRepo;
       wordPairs: WordPairRepo;
       turtleSoups: TurtleSoupRepo;
       bluffQuestions: BluffQuestionRepo;
@@ -198,6 +320,7 @@ export class AiService {
     options?: { fetcher?: typeof fetch; timeoutMs?: number; now?: () => number }
   ) {
     this.env = env;
+    this.aiConfig = repos.aiConfig;
     this.wordPairs = repos.wordPairs;
     this.turtleSoups = repos.turtleSoups;
     this.bluffQuestions = repos.bluffQuestions;
@@ -206,78 +329,164 @@ export class AiService {
     this.codenamesWords = repos.codenamesWords;
     this.fakeArtistWords = repos.fakeArtistWords;
     this.fetcher = options?.fetcher ?? fetch;
-    this.timeoutMs = options?.timeoutMs ?? env.aiTimeoutMs;
-    this.hasExplicitTimeout = options?.timeoutMs !== undefined;
+    this.explicitTimeoutMs = options?.timeoutMs;
     this.now = options?.now ?? Date.now;
+    this.activeSnapshot = this.resolveSnapshot();
+    this.syncRuntimeStates(this.activeSnapshot);
+  }
 
-    this.primary = {
-      role: 'primary',
-      configured: Boolean(env.aiApiKey.trim()),
-      baseUrl: env.aiBaseUrl,
-      apiKey: env.aiApiKey,
-      model: env.aiModel
-    };
-    this.backup = {
-      role: 'backup',
-      configured: Boolean(env.aiBackupApiKey.trim()),
-      baseUrl: env.aiBackupBaseUrl,
-      apiKey: env.aiBackupApiKey,
-      model: env.aiBackupModel
-    };
-    this.endpointStates = {
-      primary: {
-        consecutiveFailures: 0,
-        cooldownUntil: 0,
-        lastSuccessAt: null,
-        lastFailureAt: null,
-        lastError: null
-      },
-      backup: {
-        consecutiveFailures: 0,
-        cooldownUntil: 0,
-        lastSuccessAt: null,
-        lastFailureAt: null,
-        lastError: null
+  private resolveSnapshot(): AiResolvedConfigSnapshot {
+    return this.aiConfig ? this.aiConfig.resolveSnapshot(this.env) : buildEnvOnlySnapshot(this.env);
+  }
+
+  private syncRuntimeStates(snapshot: AiResolvedConfigSnapshot): void {
+    const validIds = new Set<string>();
+    for (const endpoint of snapshot.endpoints) {
+      validIds.add(endpoint.id);
+      const fingerprint = makeConnectionFingerprint(endpoint);
+      const existing = this.endpointStates.get(endpoint.id);
+      if (!existing || existing.connectionFingerprint !== fingerprint) {
+        this.endpointStates.set(endpoint.id, createInitialRuntimeState(fingerprint));
       }
-    };
+    }
+    for (const id of this.endpointStates.keys()) {
+      if (!validIds.has(id)) {
+        this.endpointStates.delete(id);
+      }
+    }
+    if (this.lastAutoLeaderId && !validIds.has(this.lastAutoLeaderId)) {
+      this.lastAutoLeaderId = null;
+    }
   }
 
-  private isConfigured(): boolean {
-    return this.primary.configured || this.backup.configured;
+  reloadConfig(): AiAdminConfigView {
+    const nextSnapshot = this.resolveSnapshot();
+    this.syncRuntimeStates(nextSnapshot);
+    this.activeSnapshot = nextSnapshot;
+    return this.getAdminConfigView();
   }
 
-  private getAttemptOrder(now: number): AiEndpointConfig[] {
-    if (!this.primary.configured && !this.backup.configured) {
+  resetEndpointHealth(modelId: string): boolean {
+    const endpoint = this.activeSnapshot.endpoints.find((item) => item.id === modelId);
+    if (!endpoint) {
+      return false;
+    }
+    this.endpointStates.set(
+      modelId,
+      createInitialRuntimeState(makeConnectionFingerprint(endpoint))
+    );
+    return true;
+  }
+
+  private getOrCreateState(endpoint: AiResolvedEndpoint): AiEndpointRuntimeState {
+    const fingerprint = makeConnectionFingerprint(endpoint);
+    let state = this.endpointStates.get(endpoint.id);
+    if (!state || state.connectionFingerprint !== fingerprint) {
+      state = createInitialRuntimeState(fingerprint);
+      this.endpointStates.set(endpoint.id, state);
+    }
+    return state;
+  }
+
+  private isConfigured(snapshot = this.activeSnapshot): boolean {
+    return snapshot.endpoints.some((ep) => ep.enabled && ep.configured);
+  }
+
+  private resolveEndpointTimeoutMs(
+    endpoint: AiResolvedEndpoint,
+    overrideTimeoutMs?: number
+  ): number {
+    if (overrideTimeoutMs !== undefined) {
+      return overrideTimeoutMs;
+    }
+    if (this.explicitTimeoutMs !== undefined) {
+      return this.explicitTimeoutMs;
+    }
+    return endpoint.effectiveTimeoutMs;
+  }
+
+  private getAttemptOrder(
+    now: number,
+    snapshot = this.activeSnapshot,
+    updateAutoLeader = false
+  ): AiResolvedEndpoint[] {
+    const candidates = snapshot.endpoints.filter((ep) => ep.enabled && ep.configured);
+    if (candidates.length === 0) {
       return [];
     }
-    if (!this.primary.configured) {
-      return [this.backup];
-    }
-    if (!this.backup.configured) {
-      return [this.primary];
+
+    const active: AiResolvedEndpoint[] = [];
+    const cooling: AiResolvedEndpoint[] = [];
+
+    for (const ep of candidates) {
+      const state = this.getOrCreateState(ep);
+      if (state.cooldownUntil > now) {
+        cooling.push(ep);
+      } else {
+        active.push(ep);
+      }
     }
 
-    const primaryCooldownUntil = this.endpointStates.primary.cooldownUntil;
-    const backupCooldownUntil = this.endpointStates.backup.cooldownUntil;
-    const primaryInCooldown = primaryCooldownUntil > now;
-    const backupInCooldown = backupCooldownUntil > now;
+    if (snapshot.policy.sortMode === 'auto') {
+      const scoreMap = new Map<string, number>();
+      for (const ep of active) {
+        scoreMap.set(ep.id, computeAutoScore(this.getOrCreateState(ep)));
+      }
+      active.sort((a, b) => {
+        const scoreDiff = (scoreMap.get(b.id) ?? 0) - (scoreMap.get(a.id) ?? 0);
+        if (Math.abs(scoreDiff) >= 1) {
+          return scoreDiff;
+        }
+        if (a.priority !== b.priority) {
+          return a.priority - b.priority;
+        }
+        return a.createdAt - b.createdAt;
+      });
 
-    if (!primaryInCooldown) {
-      return [this.primary, this.backup];
-    }
-    if (!backupInCooldown) {
-      return [this.backup];
+      // 防抖：当前头名健康且无失败时，需新候选领先超过阈值才切头名
+      if (active.length > 1 && this.lastAutoLeaderId) {
+        const leaderIdx = active.findIndex((ep) => ep.id === this.lastAutoLeaderId);
+        if (leaderIdx > 0) {
+          const currentLeader = active[leaderIdx]!;
+          const topCandidate = active[0]!;
+          const leaderState = this.getOrCreateState(currentLeader);
+          const leaderScore = scoreMap.get(currentLeader.id) ?? 0;
+          const topScore = scoreMap.get(topCandidate.id) ?? 0;
+          if (
+            leaderState.consecutiveFailures === 0 &&
+            topScore - leaderScore <= AUTO_LEADER_HYSTERESIS
+          ) {
+            active.splice(leaderIdx, 1);
+            active.unshift(currentLeader);
+          }
+        }
+      }
+
+      if (updateAutoLeader && active[0]) {
+        this.lastAutoLeaderId = active[0].id;
+      }
+    } else {
+      active.sort((a, b) => {
+        if (a.priority !== b.priority) return a.priority - b.priority;
+        if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
+        return a.id.localeCompare(b.id);
+      });
     }
 
-    return primaryCooldownUntil <= backupCooldownUntil
-      ? [this.primary, this.backup]
-      : [this.backup, this.primary];
+    cooling.sort((a, b) => {
+      const aUntil = this.getOrCreateState(a).cooldownUntil;
+      const bUntil = this.getOrCreateState(b).cooldownUntil;
+      if (aUntil !== bUntil) return aUntil - bUntil;
+      return a.priority - b.priority;
+    });
+
+    return [...active, ...cooling];
   }
 
-  private sanitizeAiError(err: unknown): string {
+  private sanitizeAiError(err: unknown, snapshot = this.activeSnapshot): string {
     let message = err instanceof Error ? err.message : String(err);
     message = message.replace(/\s+/g, ' ').trim() || '未知错误';
-    for (const key of [this.primary.apiKey.trim(), this.backup.apiKey.trim()]) {
+    for (const key of snapshot.allApiKeys) {
       if (key) {
         message = message.split(key).join('***');
       }
@@ -285,30 +494,66 @@ export class AiService {
     return message.length > 160 ? `${message.slice(0, 157)}...` : message;
   }
 
-  private recordEndpointSuccess(role: AiEndpointRole, now: number): void {
-    const state = this.endpointStates[role];
+  private recordEndpointSuccess(
+    endpoint: AiResolvedEndpoint,
+    latencyMs: number,
+    now: number
+  ): void {
+    if (!this.activeSnapshot.endpoints.some((item) => item.id === endpoint.id)) {
+      return;
+    }
+    const state = this.getOrCreateState(endpoint);
+    const clampedLatency = Math.max(1, Math.round(latencyMs));
     state.consecutiveFailures = 0;
     state.cooldownUntil = 0;
     state.lastSuccessAt = now;
     state.lastError = null;
+    if (state.sampleCount === 0) {
+      state.ewmaSuccessRate = 1;
+      state.ewmaLatencyMs = clampedLatency;
+    } else {
+      state.ewmaSuccessRate =
+        EWMA_SUCCESS_ALPHA * 1 + (1 - EWMA_SUCCESS_ALPHA) * state.ewmaSuccessRate;
+      state.ewmaLatencyMs = Math.round(
+        EWMA_LATENCY_ALPHA * clampedLatency + (1 - EWMA_LATENCY_ALPHA) * state.ewmaLatencyMs
+      );
+    }
+    state.sampleCount += 1;
   }
 
-  private recordEndpointFailure(role: AiEndpointRole, err: unknown, now: number): void {
-    const state = this.endpointStates[role];
+  private recordEndpointFailure(
+    endpoint: AiResolvedEndpoint,
+    err: unknown,
+    now: number,
+    snapshot = this.activeSnapshot
+  ): void {
+    if (!this.activeSnapshot.endpoints.some((item) => item.id === endpoint.id)) {
+      return;
+    }
+    const state = this.getOrCreateState(endpoint);
     state.consecutiveFailures += 1;
     state.lastFailureAt = now;
-    state.lastError = this.sanitizeAiError(err);
-    if (state.consecutiveFailures >= this.env.aiFailoverThreshold) {
-      state.cooldownUntil = now + this.env.aiFailoverCooldownMs;
+    state.lastError = this.sanitizeAiError(err, snapshot);
+    state.ewmaSuccessRate =
+      EWMA_SUCCESS_ALPHA * 0 + (1 - EWMA_SUCCESS_ALPHA) * state.ewmaSuccessRate;
+    state.sampleCount += 1;
+    if (state.consecutiveFailures >= snapshot.policy.failoverThreshold) {
+      state.cooldownUntil = now + snapshot.policy.failoverCooldownMs;
     }
   }
 
-  private buildEndpointStatus(config: AiEndpointConfig, now: number): AiEndpointStatus {
-    const state = this.endpointStates[config.role];
+  private buildEndpointStatus(
+    endpoint: AiResolvedEndpoint,
+    now: number,
+    rankMap: Map<string, number>
+  ): AiEndpointStatus {
+    const state = this.getOrCreateState(endpoint);
     const cooldownRemainingMs = Math.max(0, state.cooldownUntil - now);
     let health: AiEndpointHealth;
-    if (!config.configured) {
+    if (!endpoint.configured) {
       health = 'unconfigured';
+    } else if (!endpoint.enabled) {
+      health = 'disabled';
     } else if (cooldownRemainingMs > 0) {
       health = 'cooldown';
     } else if (state.consecutiveFailures > 0) {
@@ -318,37 +563,193 @@ export class AiService {
     }
 
     return {
-      configured: config.configured,
-      model: config.model,
-      baseUrl: config.baseUrl,
+      id: endpoint.id,
+      source: endpoint.source,
+      readonly: endpoint.readonly,
+      channelId: endpoint.channelId,
+      channelName: endpoint.channelName,
+      configured: endpoint.configured,
+      enabled: endpoint.enabled,
+      channelEnabled: endpoint.channelEnabled,
+      modelEnabled: endpoint.modelEnabled,
+      model: endpoint.model,
+      label: endpoint.label,
+      baseUrl: endpoint.baseUrl,
+      priority: endpoint.priority,
+      timeoutMs: endpoint.timeoutMs,
+      effectiveTimeoutMs:
+        this.explicitTimeoutMs !== undefined ? this.explicitTimeoutMs : endpoint.effectiveTimeoutMs,
+      extraParamsRaw: endpoint.extraParamsRaw,
       health,
       consecutiveFailures: state.consecutiveFailures,
       cooldownRemainingMs,
       lastSuccessAt: state.lastSuccessAt,
       lastFailureAt: state.lastFailureAt,
-      lastError: state.lastError
+      lastError: state.lastError,
+      ewmaSuccessRate: Number(state.ewmaSuccessRate.toFixed(3)),
+      ewmaLatencyMs: Math.round(state.ewmaLatencyMs),
+      sampleCount: state.sampleCount,
+      autoScore: computeAutoScore(state),
+      activeRank: rankMap.get(endpoint.id) ?? null
     };
   }
 
   getStatus(): AiServiceStatus {
+    const snapshot = this.activeSnapshot;
     const now = this.now();
-    const attemptOrder = this.getAttemptOrder(now);
+    const attemptOrder = this.getAttemptOrder(now, snapshot, false);
+    const rankMap = new Map<string, number>();
+    attemptOrder.forEach((ep, idx) => {
+      rankMap.set(ep.id, idx + 1);
+    });
+
     const activeEndpoint = attemptOrder[0] ?? null;
-    const displayEndpoint = activeEndpoint ?? this.primary;
+    const firstManualEnabled = snapshot.endpoints.find((ep) => ep.enabled && ep.configured) ?? null;
+    const displayEndpoint = activeEndpoint ?? snapshot.endpoints[0] ?? null;
+    const endpointStatuses = snapshot.endpoints.map((ep) =>
+      this.buildEndpointStatus(ep, now, rankMap)
+    );
+    const enabledCount = endpointStatuses.filter((ep) => ep.enabled && ep.configured).length;
+    const healthyCount = endpointStatuses.filter(
+      (ep) => ep.enabled && ep.configured && ep.health === 'healthy'
+    ).length;
+
+    const failoverActive = Boolean(
+      snapshot.policy.sortMode === 'manual' &&
+      firstManualEnabled &&
+      activeEndpoint &&
+      activeEndpoint.id !== firstManualEnabled.id
+    );
 
     return {
-      configured: this.isConfigured(),
-      model: displayEndpoint.model,
-      baseUrl: displayEndpoint.baseUrl,
+      configured: enabledCount > 0,
+      model: displayEndpoint?.model ?? this.env.aiModel,
+      baseUrl: displayEndpoint?.baseUrl ?? this.env.aiBaseUrl,
       disableThinking: this.env.aiDisableThinking,
-      timeoutMs: this.timeoutMs,
-      activeRole: activeEndpoint?.role ?? null,
-      failoverActive: Boolean(this.backup.configured && activeEndpoint?.role === 'backup'),
-      failoverThreshold: this.env.aiFailoverThreshold,
-      failoverCooldownMs: this.env.aiFailoverCooldownMs,
-      primary: this.buildEndpointStatus(this.primary, now),
-      backup: this.buildEndpointStatus(this.backup, now)
+      sortMode: snapshot.policy.sortMode,
+      timeoutMs:
+        this.explicitTimeoutMs !== undefined ? this.explicitTimeoutMs : snapshot.policy.timeoutMs,
+      failoverThreshold: snapshot.policy.failoverThreshold,
+      failoverCooldownMs: snapshot.policy.failoverCooldownMs,
+      activeModelId: activeEndpoint?.id ?? null,
+      failoverActive,
+      enabledCount,
+      healthyCount,
+      endpoints: endpointStatuses
     };
+  }
+
+  getAdminConfigView(): AiAdminConfigView {
+    const snapshot = this.activeSnapshot;
+    return {
+      policy: snapshot.policy,
+      channels: snapshot.channels,
+      status: this.getStatus()
+    };
+  }
+
+  async testEndpoint(modelId: string): Promise<AiEndpointTestResult> {
+    const snapshot = this.activeSnapshot;
+    const endpoint = snapshot.endpoints.find((item) => item.id === modelId);
+    if (!endpoint) {
+      throw new AiServiceError('AI_UPSTREAM_ERROR', '指定的 AI 模型不存在');
+    }
+    if (!endpoint.configured) {
+      return {
+        ok: false,
+        modelId: endpoint.id,
+        channelName: endpoint.channelName,
+        model: endpoint.model,
+        latencyMs: 0,
+        replyPreview: null,
+        error: '该模型所属渠道未配置 API Key 或接口地址'
+      };
+    }
+
+    const startedAt = this.now();
+    try {
+      const reply = await this.requestChatCompletionFromEndpoint(endpoint, {
+        messages: [{ role: 'user', content: '请只回复 OK' }],
+        temperature: 0,
+        maxTokens: 16
+      });
+      const latencyMs = Math.max(1, this.now() - startedAt);
+      this.recordEndpointSuccess(endpoint, latencyMs, this.now());
+      return {
+        ok: true,
+        modelId: endpoint.id,
+        channelName: endpoint.channelName,
+        model: endpoint.model,
+        latencyMs,
+        replyPreview: reply.trim().slice(0, 60),
+        error: null
+      };
+    } catch (err) {
+      const latencyMs = Math.max(1, this.now() - startedAt);
+      this.recordEndpointFailure(endpoint, err, this.now(), snapshot);
+      return {
+        ok: false,
+        modelId: endpoint.id,
+        channelName: endpoint.channelName,
+        model: endpoint.model,
+        latencyMs,
+        replyPreview: null,
+        error: this.sanitizeAiError(err, snapshot)
+      };
+    }
+  }
+
+  async discoverChannelModels(channelId: string): Promise<string[]> {
+    const snapshot = this.activeSnapshot;
+    let baseUrl: string;
+    let apiKey: string;
+    if (channelId === ENV_CHANNEL_ID) {
+      baseUrl = this.env.aiBaseUrl.trim().replace(/\/+$/, '');
+      apiKey = this.env.aiApiKey.trim();
+    } else if (this.aiConfig) {
+      const channel = this.aiConfig.getCustomChannel(channelId);
+      if (!channel) {
+        throw new AiServiceError('AI_UPSTREAM_ERROR', '指定的 AI 渠道不存在');
+      }
+      baseUrl = channel.baseUrl.trim().replace(/\/+$/, '');
+      apiKey = channel.apiKey.trim();
+    } else {
+      throw new AiServiceError('AI_UPSTREAM_ERROR', '指定的 AI 渠道不存在');
+    }
+
+    if (!baseUrl || !apiKey) {
+      throw new AiServiceError('AI_NOT_CONFIGURED', '渠道未配置接口地址或 API Key');
+    }
+
+    try {
+      const response = await this.fetcher(`${baseUrl}/models`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${apiKey}`
+        },
+        signal: AbortSignal.timeout(Math.min(snapshot.policy.timeoutMs, 15_000))
+      });
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const rawText = await this.readLimitedResponseText(response, MAX_COMPLETION_RESPONSE_BYTES);
+      const body = JSON.parse(rawText) as {
+        data?: Array<{ id?: unknown }>;
+      };
+      const ids = Array.isArray(body.data)
+        ? body.data
+            .map((item) => (typeof item?.id === 'string' ? item.id.trim() : ''))
+            .filter(Boolean)
+        : [];
+      return [...new Set(ids)].sort((a, b) => a.localeCompare(b)).slice(0, 200);
+    } catch (err) {
+      const sanitized = this.sanitizeAiError(err, {
+        ...snapshot,
+        allApiKeys: apiKey ? [...snapshot.allApiKeys, apiKey] : snapshot.allApiKeys
+      });
+      throw new AiServiceError('AI_UPSTREAM_ERROR', sanitized);
+    }
   }
 
   private getActiveTimestamps(bucketKey: string, windowMs: number, now: number): number[] {
@@ -446,7 +847,10 @@ export class AiService {
     }
   }
 
-  private buildDisableThinkingPayload(endpoint: AiEndpointConfig): Record<string, unknown> {
+  private buildExtraRequestParams(endpoint: AiResolvedEndpoint): Record<string, unknown> {
+    if (endpoint.source === 'custom') {
+      return endpoint.extraParams ? { ...endpoint.extraParams } : {};
+    }
     if (!this.env.aiDisableThinking) {
       return {};
     }
@@ -460,7 +864,7 @@ export class AiService {
   }
 
   private async requestChatCompletionFromEndpoint(
-    endpoint: AiEndpointConfig,
+    endpoint: AiResolvedEndpoint,
     params: {
       messages: Array<{ role: 'system' | 'user'; content: string }>;
       temperature?: number;
@@ -469,6 +873,7 @@ export class AiService {
     }
   ): Promise<string> {
     const baseUrl = endpoint.baseUrl.replace(/\/+$/, '');
+    const extraPayload = this.buildExtraRequestParams(endpoint);
     const response = await this.fetcher(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -476,13 +881,13 @@ export class AiService {
         Authorization: `Bearer ${endpoint.apiKey}`
       },
       body: JSON.stringify({
-        model: endpoint.model,
         temperature: params.temperature ?? 0.85,
         max_tokens: params.maxTokens ?? 400,
-        messages: params.messages,
-        ...this.buildDisableThinkingPayload(endpoint)
+        ...extraPayload,
+        model: endpoint.model,
+        messages: params.messages
       }),
-      signal: AbortSignal.timeout(params.timeoutMs ?? this.timeoutMs)
+      signal: AbortSignal.timeout(this.resolveEndpointTimeoutMs(endpoint, params.timeoutMs))
     });
 
     if (!response.ok) {
@@ -507,19 +912,22 @@ export class AiService {
     maxTokens?: number;
     timeoutMs?: number;
   }): Promise<string> {
-    const endpoints = this.getAttemptOrder(this.now());
+    const snapshot = this.activeSnapshot;
+    const endpoints = this.getAttemptOrder(this.now(), snapshot, true);
     if (endpoints.length === 0) {
       throw new Error('AI 服务未配置');
     }
 
     let lastError: unknown;
     for (const endpoint of endpoints) {
+      const startedAt = this.now();
       try {
         const content = await this.requestChatCompletionFromEndpoint(endpoint, params);
-        this.recordEndpointSuccess(endpoint.role, this.now());
+        const now = this.now();
+        this.recordEndpointSuccess(endpoint, Math.max(1, now - startedAt), now);
         return content;
       } catch (err) {
-        this.recordEndpointFailure(endpoint.role, err, this.now());
+        this.recordEndpointFailure(endpoint, err, this.now(), snapshot);
         lastError = err;
       }
     }
@@ -528,7 +936,7 @@ export class AiService {
   }
 
   private async requestStreamingChatCompletionFromEndpoint(
-    endpoint: AiEndpointConfig,
+    endpoint: AiResolvedEndpoint,
     params: {
       messages: Array<{ role: 'system' | 'user'; content: string }>;
       temperature?: number;
@@ -537,6 +945,7 @@ export class AiService {
     onFullContentProgress?: (fullContentSoFar: string) => void
   ): Promise<string> {
     const baseUrl = endpoint.baseUrl.replace(/\/+$/, '');
+    const extraPayload = this.buildExtraRequestParams(endpoint);
     const response = await this.fetcher(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -544,14 +953,14 @@ export class AiService {
         Authorization: `Bearer ${endpoint.apiKey}`
       },
       body: JSON.stringify({
-        model: endpoint.model,
-        stream: true,
         temperature: params.temperature ?? 0.3,
         max_tokens: params.maxTokens ?? 180,
-        messages: params.messages,
-        ...this.buildDisableThinkingPayload(endpoint)
+        ...extraPayload,
+        model: endpoint.model,
+        stream: true,
+        messages: params.messages
       }),
-      signal: AbortSignal.timeout(this.timeoutMs)
+      signal: AbortSignal.timeout(this.resolveEndpointTimeoutMs(endpoint))
     });
 
     if (!response.ok) {
@@ -638,7 +1047,8 @@ export class AiService {
     },
     onFullContentProgress?: (fullContentSoFar: string) => void
   ): Promise<string> {
-    const endpoints = this.getAttemptOrder(this.now());
+    const snapshot = this.activeSnapshot;
+    const endpoints = this.getAttemptOrder(this.now(), snapshot, true);
     if (endpoints.length === 0) {
       throw new Error('AI 服务未配置');
     }
@@ -646,6 +1056,7 @@ export class AiService {
     let lastError: unknown;
     for (const endpoint of endpoints) {
       let emittedAnyProgress = false;
+      const startedAt = this.now();
       try {
         const fullText = await this.requestStreamingChatCompletionFromEndpoint(
           endpoint,
@@ -657,10 +1068,11 @@ export class AiService {
             onFullContentProgress?.(fullContentSoFar);
           }
         );
-        this.recordEndpointSuccess(endpoint.role, this.now());
+        const now = this.now();
+        this.recordEndpointSuccess(endpoint, Math.max(1, now - startedAt), now);
         return fullText;
       } catch (err) {
-        this.recordEndpointFailure(endpoint.role, err, this.now());
+        this.recordEndpointFailure(endpoint, err, this.now(), snapshot);
         lastError = err;
         if (emittedAnyProgress) {
           throw err;
@@ -1856,9 +2268,12 @@ export class AiService {
       throw new AiServiceError('AI_RATE_LIMITED', 'AI 扩展请求过于频繁，请稍后再试');
     }
 
-    const expandTimeoutMs = this.hasExplicitTimeout
-      ? this.timeoutMs
-      : Math.max(this.timeoutMs, 45_000);
+    const baseTimeout =
+      this.explicitTimeoutMs !== undefined
+        ? this.explicitTimeoutMs
+        : this.activeSnapshot.policy.timeoutMs;
+    const expandTimeoutMs =
+      this.explicitTimeoutMs !== undefined ? baseTimeout : Math.max(baseTimeout, 45_000);
 
     try {
       switch (params.bank) {

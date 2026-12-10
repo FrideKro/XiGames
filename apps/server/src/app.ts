@@ -56,6 +56,12 @@ import {
   type SessionVerifyResult
 } from './auth/adminAuth.js';
 import { loadServerEnv, type ServerEnv } from './config/env.js';
+import {
+  AiConfigRepo,
+  AiConfigValidationError,
+  ENV_CHANNEL_ID,
+  ENV_MODEL_ID
+} from './db/aiConfigRepo.js';
 import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { CodenamesWordRepo } from './db/codenamesWordRepo.js';
 import { FakeArtistWordRepo } from './db/fakeArtistWordRepo.js';
@@ -112,6 +118,8 @@ import {
 import {
   adminUpdateUserBodySchema,
   createRoomBodySchema,
+  createAiChannelBodySchema,
+  createAiModelBodySchema,
   createShareBodySchema,
   createUserBodySchema,
   expandWordBankBodySchema,
@@ -119,8 +127,12 @@ import {
   joinRoomSocketSchema,
   kickSocketSchema,
   loginBodySchema,
+  reorderAiModelsBodySchema,
   switchGameSocketSchema,
   toggleLockSocketSchema,
+  updateAiChannelBodySchema,
+  updateAiModelBodySchema,
+  updateAiPolicyBodySchema,
   toggleReadySocketSchema,
   updateConfigSocketSchema,
   updateEntryPolicySocketSchema,
@@ -152,6 +164,7 @@ export interface AppInstance {
   codenamesWordRepo: CodenamesWordRepo;
   fakeArtistWordRepo: FakeArtistWordRepo;
   siteSettingsRepo: SiteSettingsRepo;
+  aiConfigRepo: AiConfigRepo;
   aiService: AiService;
   port: number;
   baseUrl: string;
@@ -183,6 +196,7 @@ export async function createApp(options?: {
   const codenamesWordRepo = new CodenamesWordRepo(database);
   const fakeArtistWordRepo = new FakeArtistWordRepo(database);
   const siteSettingsRepo = new SiteSettingsRepo(database);
+  const aiConfigRepo = new AiConfigRepo(database);
   const userRepo = new UserRepo(database);
   const gameRecordRepo = new GameRecordRepo(database);
   const shareLinkRepo = new ShareLinkRepo(database);
@@ -193,6 +207,7 @@ export async function createApp(options?: {
   const aiService = new AiService(
     env,
     {
+      aiConfig: aiConfigRepo,
       wordPairs: wordPairRepo,
       turtleSoups: turtleSoupRepo,
       bluffQuestions: bluffQuestionRepo,
@@ -1059,6 +1074,275 @@ export async function createApp(options?: {
       fakeArtistWords: fakeArtistWordRepo.getStats()
     };
   });
+
+  fastify.get('/api/admin/ai/config', async (req, reply) => {
+    if (!requireAdminRole(req, reply)) return;
+    return {
+      ok: true,
+      config: aiService.getAdminConfigView()
+    };
+  });
+
+  fastify.patch('/api/admin/ai/policy', async (req, reply) => {
+    if (!requireAdminRole(req, reply)) return;
+    const parsed = updateAiPolicyBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? 'AI 策略参数无效'
+      });
+    }
+    aiConfigRepo.updatePolicy(parsed.data);
+    const config = aiService.reloadConfig();
+    auditLog('info', 'admin_ai_policy_updated', {
+      ip: req.ip || 'unknown',
+      sortMode: config.policy.sortMode,
+      timeoutMs: config.policy.timeoutMs
+    });
+    return { ok: true, config };
+  });
+
+  fastify.post('/api/admin/ai/channels', async (req, reply) => {
+    if (!requireAdminRole(req, reply)) return;
+    const parsed = createAiChannelBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? '渠道参数无效'
+      });
+    }
+    try {
+      const channel = aiConfigRepo.createChannel(parsed.data);
+      const config = aiService.reloadConfig();
+      auditLog('info', 'admin_ai_channel_created', {
+        ip: req.ip || 'unknown',
+        channelId: channel.id,
+        name: channel.name
+      });
+      return reply.code(201).send({ ok: true, channelId: channel.id, config });
+    } catch (err) {
+      if (err instanceof AiConfigValidationError) {
+        return reply.code(400).send({ ok: false, error: err.message });
+      }
+      throw err;
+    }
+  });
+
+  fastify.patch<{ Params: { channelId: string } }>(
+    '/api/admin/ai/channels/:channelId',
+    async (req, reply) => {
+      if (!requireAdminRole(req, reply)) return;
+      const parsed = updateAiChannelBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          ok: false,
+          error: parsed.error.issues[0]?.message ?? '渠道参数无效'
+        });
+      }
+      try {
+        const updated = aiConfigRepo.updateChannel(req.params.channelId, parsed.data);
+        if (!updated) {
+          return reply.code(404).send({ ok: false, error: '渠道不存在' });
+        }
+        const config = aiService.reloadConfig();
+        auditLog('info', 'admin_ai_channel_updated', {
+          ip: req.ip || 'unknown',
+          channelId: updated.id
+        });
+        return { ok: true, config };
+      } catch (err) {
+        if (err instanceof AiConfigValidationError) {
+          return reply.code(400).send({ ok: false, error: err.message });
+        }
+        throw err;
+      }
+    }
+  );
+
+  fastify.delete<{ Params: { channelId: string } }>(
+    '/api/admin/ai/channels/:channelId',
+    async (req, reply) => {
+      if (!requireAdminRole(req, reply)) return;
+      try {
+        const deleted = aiConfigRepo.deleteChannel(req.params.channelId);
+        if (!deleted) {
+          return reply.code(404).send({ ok: false, error: '渠道不存在' });
+        }
+        const config = aiService.reloadConfig();
+        auditLog('info', 'admin_ai_channel_deleted', {
+          ip: req.ip || 'unknown',
+          channelId: req.params.channelId
+        });
+        return { ok: true, config };
+      } catch (err) {
+        if (err instanceof AiConfigValidationError) {
+          return reply.code(400).send({ ok: false, error: err.message });
+        }
+        throw err;
+      }
+    }
+  );
+
+  fastify.post<{ Params: { channelId: string } }>(
+    '/api/admin/ai/channels/:channelId/discover-models',
+    async (req, reply) => {
+      if (!requireAdminRole(req, reply)) return;
+      if (
+        req.params.channelId !== ENV_CHANNEL_ID &&
+        !aiConfigRepo.getCustomChannel(req.params.channelId)
+      ) {
+        return reply.code(404).send({ ok: false, error: '渠道不存在' });
+      }
+      try {
+        const models = await aiService.discoverChannelModels(req.params.channelId);
+        return { ok: true, models };
+      } catch (err) {
+        if (err instanceof AiServiceError) {
+          const statusCode = err.code === 'AI_NOT_CONFIGURED' ? 400 : 502;
+          return reply.code(statusCode).send({ ok: false, error: err.message });
+        }
+        return reply.code(502).send({
+          ok: false,
+          error: err instanceof Error ? err.message : '拉取模型列表失败'
+        });
+      }
+    }
+  );
+
+  fastify.post('/api/admin/ai/models', async (req, reply) => {
+    if (!requireAdminRole(req, reply)) return;
+    const parsed = createAiModelBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? '模型参数无效'
+      });
+    }
+    try {
+      const model = aiConfigRepo.createModel(parsed.data);
+      const config = aiService.reloadConfig();
+      auditLog('info', 'admin_ai_model_created', {
+        ip: req.ip || 'unknown',
+        modelId: model.id,
+        channelId: model.channelId,
+        model: model.model
+      });
+      return reply.code(201).send({ ok: true, modelId: model.id, config });
+    } catch (err) {
+      if (err instanceof AiConfigValidationError) {
+        return reply.code(400).send({ ok: false, error: err.message });
+      }
+      throw err;
+    }
+  });
+
+  fastify.put('/api/admin/ai/models/reorder', async (req, reply) => {
+    if (!requireAdminRole(req, reply)) return;
+    const parsed = reorderAiModelsBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? '排序参数无效'
+      });
+    }
+    aiConfigRepo.reorderModels(parsed.data.orderedIds);
+    const config = aiService.reloadConfig();
+    auditLog('info', 'admin_ai_models_reordered', {
+      ip: req.ip || 'unknown',
+      count: parsed.data.orderedIds.length
+    });
+    return { ok: true, config };
+  });
+
+  fastify.patch<{ Params: { modelId: string } }>(
+    '/api/admin/ai/models/:modelId',
+    async (req, reply) => {
+      if (!requireAdminRole(req, reply)) return;
+      const parsed = updateAiModelBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          ok: false,
+          error: parsed.error.issues[0]?.message ?? '模型参数无效'
+        });
+      }
+      try {
+        const updated = aiConfigRepo.updateModel(req.params.modelId, parsed.data);
+        if (!updated && req.params.modelId !== ENV_MODEL_ID) {
+          return reply.code(404).send({ ok: false, error: '模型不存在' });
+        }
+        const config = aiService.reloadConfig();
+        auditLog('info', 'admin_ai_model_updated', {
+          ip: req.ip || 'unknown',
+          modelId: req.params.modelId
+        });
+        return { ok: true, config };
+      } catch (err) {
+        if (err instanceof AiConfigValidationError) {
+          return reply.code(400).send({ ok: false, error: err.message });
+        }
+        throw err;
+      }
+    }
+  );
+
+  fastify.delete<{ Params: { modelId: string } }>(
+    '/api/admin/ai/models/:modelId',
+    async (req, reply) => {
+      if (!requireAdminRole(req, reply)) return;
+      try {
+        const deleted = aiConfigRepo.deleteModel(req.params.modelId);
+        if (!deleted) {
+          return reply.code(404).send({ ok: false, error: '模型不存在' });
+        }
+        const config = aiService.reloadConfig();
+        auditLog('info', 'admin_ai_model_deleted', {
+          ip: req.ip || 'unknown',
+          modelId: req.params.modelId
+        });
+        return { ok: true, config };
+      } catch (err) {
+        if (err instanceof AiConfigValidationError) {
+          return reply.code(400).send({ ok: false, error: err.message });
+        }
+        throw err;
+      }
+    }
+  );
+
+  fastify.post<{ Params: { modelId: string } }>(
+    '/api/admin/ai/models/:modelId/test',
+    async (req, reply) => {
+      if (!requireAdminRole(req, reply)) return;
+      try {
+        const result = await aiService.testEndpoint(req.params.modelId);
+        return {
+          ok: true,
+          result,
+          config: aiService.getAdminConfigView()
+        };
+      } catch (err) {
+        if (err instanceof AiServiceError) {
+          return reply.code(404).send({ ok: false, error: err.message });
+        }
+        throw err;
+      }
+    }
+  );
+
+  fastify.post<{ Params: { modelId: string } }>(
+    '/api/admin/ai/models/:modelId/reset-health',
+    async (req, reply) => {
+      if (!requireAdminRole(req, reply)) return;
+      const ok = aiService.resetEndpointHealth(req.params.modelId);
+      if (!ok) {
+        return reply.code(404).send({ ok: false, error: '模型不存在' });
+      }
+      return {
+        ok: true,
+        config: aiService.getAdminConfigView()
+      };
+    }
+  );
 
   fastify.post('/api/admin/wordbank/expand', async (req, reply) => {
     if (!requireAdminRole(req, reply)) return;
@@ -3156,6 +3440,7 @@ export async function createApp(options?: {
     codenamesWordRepo,
     fakeArtistWordRepo,
     siteSettingsRepo,
+    aiConfigRepo,
     aiService,
     get port() {
       return actualPort;

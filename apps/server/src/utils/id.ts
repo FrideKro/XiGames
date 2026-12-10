@@ -30,3 +30,11 @@ export function generateUserId(): string {
 export function generateRecordId(): string {
   return `rec_${randomBytes(6).toString('hex')}`;
 }
+
+export function generateAiChannelId(): string {
+  return `ch_${randomBytes(6).toString('hex')}`;
+}
+
+export function generateAiModelId(): string {
+  return `mdl_${randomBytes(6).toString('hex')}`;
+}

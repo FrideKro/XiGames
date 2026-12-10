@@ -30,7 +30,7 @@ apps/web/src/
 | `/admin/records` | [src/pages/admin/GameRecordsPage.tsx](src/pages/admin/GameRecordsPage.tsx) | 游戏对局记录筛选、结果摘要列表与详情复盘弹窗 |
 | `/admin/profile` | [src/pages/admin/ProfilePage.tsx](src/pages/admin/ProfilePage.tsx) | 个人资料展示与自助修改密码（唯一管理员可改资料与密码，普通玩家仅支持修改密码） |
 | `/admin/users` | [src/pages/admin/AdminUsersPage.tsx](src/pages/admin/AdminUsersPage.tsx) | 管理员统一创建、搜索、点击玩家进入编辑弹窗维护昵称与头像（支持中文与图片头像）、启用/禁用、重置密码与删除账号 |
-| `/admin/settings` | [src/pages/admin/AdminSettingsPage.tsx](src/pages/admin/AdminSettingsPage.tsx) | 系统设置（隐藏站点开关、AI 主备节点状态/健康度与沉淀词库统计，仅管理员可见） |
+| `/admin/settings` | [src/pages/admin/AdminSettingsPage.tsx](src/pages/admin/AdminSettingsPage.tsx) | 系统设置（隐藏站点开关、AI 多渠道/多模型池实时配置与沉淀词库统计，仅管理员可见） |
 | `/j/:code` | [src/pages/JoinPage.tsx](src/pages/JoinPage.tsx) | 校验邀请码、输入玩家昵称（不允许游客时匹配已注册玩家）与房间密码、预校验并入房 |
 | `/s/:code` | [src/pages/ShareLandingPage.tsx](src/pages/ShareLandingPage.tsx) | 免登录只读战报分享落地页（展示单局复盘或时段总榜、趣味成就与对局流水） |
 | `/room/:roomId` | [src/pages/RoomPage.tsx](src/pages/RoomPage.tsx) | 大厅准备、房主控制面板（含允许游客与房间密码设置）、断线重连与游戏视图分发 |
@@ -56,6 +56,7 @@ apps/web/src/
 | `ErrorBoundary` | [src/components/ErrorBoundary.tsx](src/components/ErrorBoundary.tsx) | 全局与游戏级错误边界兜底组件 |
 | `CountdownBadge` | [src/components/CountdownBadge.tsx](src/components/CountdownBadge.tsx) | 独立倒计时徽章组件（避免触发游戏大组件整页重渲染） |
 | `RecordResultSnippet` | [src/components/RecordResultSnippet.tsx](src/components/RecordResultSnippet.tsx) | 对局结果摘要渲染组件（供后台记录与公开分享页复用） |
+| `AdminAiConfigSection` | [src/components/AdminAiConfigSection.tsx](src/components/AdminAiConfigSection.tsx) | 后台 AI 多渠道/多模型池配置面板（支持 ENV 只读启停/排序、自定义渠道与模型 CRUD、JSON 推理参数、手动/自动择优切换与连通性探测） |
 
 ## 游戏视图映射（`src/games/`）
 

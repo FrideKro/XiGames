@@ -14,11 +14,13 @@ import { CodenamesWordRepo } from '../db/codenamesWordRepo.js';
 import { seedCodenamesWords } from '../db/seedCodenamesWords.js';
 import { FakeArtistWordRepo } from '../db/fakeArtistWordRepo.js';
 import { seedFakeArtistWords } from '../db/seedFakeArtistWords.js';
+import { AiConfigRepo, ENV_CHANNEL_ID, ENV_MODEL_ID } from '../db/aiConfigRepo.js';
 import { AiService } from '../ai/aiService.js';
 import { createApp } from '../app.js';
 
 function createTestRepos(db: AppDatabase) {
   return {
+    aiConfig: new AiConfigRepo(db),
     wordPairs: new WordPairRepo(db),
     turtleSoups: new TurtleSoupRepo(db),
     bluffQuestions: new BluffQuestionRepo(db),
@@ -326,44 +328,24 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
     }
   });
 
-  it('loadServerEnv 应正确解析与校验 AI_TIMEOUT_MS 默认值与边界', () => {
-    const prevValue = process.env.AI_TIMEOUT_MS;
-    try {
-      delete process.env.AI_TIMEOUT_MS;
-      assert.equal(loadServerEnv({ NODE_ENV: 'test' }).aiTimeoutMs, 10_000);
-    } finally {
-      if (prevValue === undefined) {
-        delete process.env.AI_TIMEOUT_MS;
-      } else {
-        process.env.AI_TIMEOUT_MS = prevValue;
-      }
-    }
-
-    for (const empty of ['', '   ']) {
-      assert.equal(loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: empty }).aiTimeoutMs, 10_000);
-    }
-
-    assert.equal(loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: '30000' }).aiTimeoutMs, 30_000);
-
-    for (const invalid of ['500', '200000', 'abc']) {
-      assert.throws(() => loadServerEnv({ NODE_ENV: 'test', AI_TIMEOUT_MS: invalid }));
-    }
-  });
-
-  it('AiService 应应用 env.aiTimeoutMs 并在超时后触发本地兜底', async () => {
+  it('AiConfigRepo 策略应使用代码默认超时并支持 SQLite 覆写且在超时后触发本地兜底', async () => {
     const db = new AppDatabase(':memory:');
     let aborted = false;
 
     try {
+      const repos = createTestRepos(db);
+      assert.equal(repos.aiConfig.getPolicy().timeoutMs, 10_000);
+      repos.aiConfig.updatePolicy({ timeoutMs: 1000 });
+      assert.equal(repos.aiConfig.getPolicy().timeoutMs, 1000);
+
       const env = loadServerEnv({
         NODE_ENV: 'test',
         DATABASE_PATH: ':memory:',
         AI_API_KEY: 'sk-mock-key',
-        AI_MODEL: 'mock-model',
-        AI_TIMEOUT_MS: '1000'
+        AI_MODEL: 'mock-model'
       });
 
-      const ai = new AiService(env, createTestRepos(db), {
+      const ai = new AiService(env, repos, {
         fetcher: async (_input, init) =>
           new Promise<Response>((_resolve, reject) => {
             const signal = init?.signal;
@@ -734,8 +716,7 @@ describe('《海龟汤》多题材与任意题材出题', () => {
       const offlineEnv = loadServerEnv({
         NODE_ENV: 'test',
         DATABASE_PATH: ':memory:',
-        AI_API_KEY: '',
-        AI_BACKUP_API_KEY: ''
+        AI_API_KEY: ''
       });
       const offlineAi = new AiService(offlineEnv, createTestRepos(db));
       const fallbackBoard = await offlineAi.resolveCodenamesBoard({
@@ -904,8 +885,7 @@ describe('《海龟汤》多题材与任意题材出题', () => {
       const offlineEnv = loadServerEnv({
         NODE_ENV: 'test',
         DATABASE_PATH: ':memory:',
-        AI_API_KEY: '',
-        AI_BACKUP_API_KEY: ''
+        AI_API_KEY: ''
       });
       const offlineAi = new AiService(offlineEnv, createTestRepos(db));
       const fallbackRes = await offlineAi.resolveFakeArtistWord({
@@ -921,86 +901,49 @@ describe('《海龟汤》多题材与任意题材出题', () => {
   });
 });
 
-describe('AI 主备配置与故障转移熔断', () => {
-  it('loadServerEnv 应正确解析主备环境变量、回退规则与边界校验', () => {
-    const base = loadServerEnv({
-      NODE_ENV: 'test',
-      AI_BASE_URL: 'https://primary.example/v1',
-      AI_API_KEY: 'sk-primary',
-      AI_MODEL: 'primary-model',
-      AI_DISABLE_THINKING: 'true',
-      AI_TIMEOUT_MS: '18000',
-      AI_BACKUP_BASE_URL: '',
-      AI_BACKUP_API_KEY: '',
-      AI_BACKUP_MODEL: '',
-      AI_FAILOVER_THRESHOLD: '',
-      AI_FAILOVER_COOLDOWN_MS: ''
-    });
-    assert.equal(base.aiBackupBaseUrl, 'https://primary.example/v1');
-    assert.equal(base.aiBackupApiKey, '');
-    assert.equal(base.aiBackupModel, 'primary-model');
-    assert.equal(base.aiDisableThinking, true);
-    assert.equal(base.aiTimeoutMs, 18_000);
-    assert.equal(base.aiFailoverThreshold, 2);
-    assert.equal(base.aiFailoverCooldownMs, 60_000);
-
-    const custom = loadServerEnv({
-      NODE_ENV: 'test',
-      AI_BASE_URL: 'https://primary.example/v1',
-      AI_API_KEY: 'sk-primary',
-      AI_MODEL: 'primary-model',
-      AI_TIMEOUT_MS: '15000',
-      AI_BACKUP_BASE_URL: 'https://backup.example/v1/',
-      AI_BACKUP_API_KEY: 'sk-backup',
-      AI_BACKUP_MODEL: 'backup-model',
-      AI_FAILOVER_THRESHOLD: '3',
-      AI_FAILOVER_COOLDOWN_MS: '30000'
-    });
-    assert.equal(custom.aiBackupBaseUrl, 'https://backup.example/v1/');
-    assert.equal(custom.aiBackupApiKey, 'sk-backup');
-    assert.equal(custom.aiBackupModel, 'backup-model');
-    assert.equal(custom.aiFailoverThreshold, 3);
-    assert.equal(custom.aiFailoverCooldownMs, 30_000);
-
-    const blankFallback = loadServerEnv({
-      NODE_ENV: 'test',
-      AI_TIMEOUT_MS: '12000',
-      AI_FAILOVER_THRESHOLD: '   ',
-      AI_FAILOVER_COOLDOWN_MS: ''
-    });
-    assert.equal(blankFallback.aiTimeoutMs, 12_000);
-    assert.equal(blankFallback.aiFailoverThreshold, 2);
-    assert.equal(blankFallback.aiFailoverCooldownMs, 60_000);
-
-    assert.throws(() =>
-      loadServerEnv({
-        NODE_ENV: 'test',
-        AI_FAILOVER_THRESHOLD: '0'
-      })
-    );
-    assert.throws(() =>
-      loadServerEnv({
-        NODE_ENV: 'test',
-        AI_FAILOVER_COOLDOWN_MS: '500'
-      })
-    );
-  });
-
-  it('主节点单次失败时非流式请求应自动切换备节点并透传备节点参数', async () => {
+describe('AI 多渠道/多模型、推理参数、排序与实时热更新', () => {
+  it('ENV 模型只读不可修改或删除但可禁用与排序，自定义模型支持推理参数合并且拦截保留字段', async () => {
     const db = new AppDatabase(':memory:');
     seedFakeArtistWords(db);
 
     try {
+      const repos = createTestRepos(db);
       const env = loadServerEnv({
         NODE_ENV: 'test',
         DATABASE_PATH: ':memory:',
         AI_BASE_URL: 'https://primary.example/v1',
         AI_API_KEY: 'sk-primary-secret',
         AI_MODEL: 'primary-model',
-        AI_DISABLE_THINKING: 'true',
-        AI_BACKUP_BASE_URL: 'https://backup.example/v1',
-        AI_BACKUP_API_KEY: 'sk-backup-secret',
-        AI_BACKUP_MODEL: 'backup-model'
+        AI_DISABLE_THINKING: 'true'
+      });
+
+      // ENV 渠道与模型不可改连接字段、不可删
+      assert.throws(() => repos.aiConfig.updateChannel(ENV_CHANNEL_ID, { name: '改名' }));
+      assert.throws(() => repos.aiConfig.deleteChannel(ENV_CHANNEL_ID));
+      assert.throws(() => repos.aiConfig.updateModel(ENV_MODEL_ID, { model: 'hacked' }));
+      assert.throws(() => repos.aiConfig.deleteModel(ENV_MODEL_ID));
+
+      const ch = repos.aiConfig.createChannel({
+        name: 'Agnes 渠道',
+        baseUrl: 'https://agnes.example/v1/',
+        apiKey: 'sk-agnes-secret'
+      });
+      assert.equal(ch.baseUrl, 'https://agnes.example/v1');
+
+      // 保留字段 model/messages/stream 拦截
+      assert.throws(() =>
+        repos.aiConfig.createModel({
+          channelId: ch.id,
+          model: 'agnes-pro',
+          extraParams: JSON.stringify({ model: 'evil' })
+        })
+      );
+
+      const agnesModel = repos.aiConfig.createModel({
+        channelId: ch.id,
+        model: 'agnes-pro',
+        label: 'Agnes 极速版',
+        extraParams: JSON.stringify({ chat_template_kwargs: { enable_thinking: false } })
       });
 
       const calls: Array<{
@@ -1009,7 +952,7 @@ describe('AI 主备配置与故障转移熔断', () => {
         body: Record<string, unknown>;
       }> = [];
 
-      const ai = new AiService(env, createTestRepos(db), {
+      const ai = new AiService(env, repos, {
         fetcher: async (input, init) => {
           const url = String(input);
           const headers = new Headers(init?.headers);
@@ -1035,6 +978,7 @@ describe('AI 主备配置与故障转移熔断', () => {
         }
       });
 
+      // 默认 priority: env-default-model (0) -> agnesModel (10)，主失败后切 agnes 并透传推理参数
       const res = await ai.resolveFakeArtistWord({
         roomId: 'room-failover-1',
         categoryRaw: '交通工具'
@@ -1048,23 +992,42 @@ describe('AI 主备配置与故障转移熔断', () => {
       assert.equal(calls[0]?.body.model, 'primary-model');
       assert.deepEqual(calls[0]?.body.thinking, { type: 'disabled' });
 
-      assert.equal(calls[1]?.url, 'https://backup.example/v1/chat/completions');
-      assert.equal(calls[1]?.auth, 'Bearer sk-backup-secret');
-      assert.equal(calls[1]?.body.model, 'backup-model');
-      assert.deepEqual(calls[1]?.body.thinking, { type: 'disabled' });
+      assert.equal(calls[1]?.url, 'https://agnes.example/v1/chat/completions');
+      assert.equal(calls[1]?.auth, 'Bearer sk-agnes-secret');
+      assert.equal(calls[1]?.body.model, 'agnes-pro');
+      assert.deepEqual(calls[1]?.body.chat_template_kwargs, { enable_thinking: false });
 
       const status = ai.getStatus();
-      assert.equal(status.activeRole, 'primary');
+      assert.equal(status.activeModelId, ENV_MODEL_ID);
       assert.equal(status.failoverActive, false);
-      assert.equal(status.primary.health, 'degraded');
-      assert.equal(status.primary.consecutiveFailures, 1);
-      assert.equal(status.backup.health, 'healthy');
+      const envEp = status.endpoints.find((e) => e.id === ENV_MODEL_ID);
+      const agnesEp = status.endpoints.find((e) => e.id === agnesModel.id);
+      assert.equal(envEp?.health, 'degraded');
+      assert.equal(envEp?.consecutiveFailures, 1);
+      assert.equal(agnesEp?.health, 'healthy');
+
+      // 禁用 ENV 模型并热更新，下一次请求直接走自定义模型，不再触碰 primary
+      repos.aiConfig.updateModel(ENV_MODEL_ID, { enabled: false });
+      ai.reloadConfig();
+      const afterDisableStatus = ai.getStatus();
+      assert.equal(afterDisableStatus.activeModelId, agnesModel.id);
+      assert.equal(
+        afterDisableStatus.endpoints.find((e) => e.id === ENV_MODEL_ID)?.health,
+        'disabled'
+      );
+
+      await ai.resolveFakeArtistWord({
+        roomId: 'room-failover-2',
+        categoryRaw: '交通工具'
+      });
+      assert.equal(calls.length, 3);
+      assert.equal(calls[2]?.url, 'https://agnes.example/v1/chat/completions');
     } finally {
       db.close();
     }
   });
 
-  it('主节点连续失败达到阈值后进入冷却期，到期后自动探活并支持回切', async () => {
+  it('节点连续失败达到阈值后进入冷却期，到期后自动探活并支持回切', async () => {
     const db = new AppDatabase(':memory:');
     seedFakeArtistWords(db);
 
@@ -1074,20 +1037,30 @@ describe('AI 主备配置与故障转移熔断', () => {
       let primaryCalls = 0;
       let backupCalls = 0;
 
+      const repos = createTestRepos(db);
+      repos.aiConfig.updatePolicy({
+        failoverThreshold: 2,
+        failoverCooldownMs: 60_000
+      });
+      const backupCh = repos.aiConfig.createChannel({
+        name: '备用渠道',
+        baseUrl: 'https://backup.example/v1',
+        apiKey: 'sk-backup-secret'
+      });
+      const backupModel = repos.aiConfig.createModel({
+        channelId: backupCh.id,
+        model: 'backup-model'
+      });
+
       const env = loadServerEnv({
         NODE_ENV: 'test',
         DATABASE_PATH: ':memory:',
         AI_BASE_URL: 'https://primary.example/v1',
         AI_API_KEY: 'sk-primary-secret',
-        AI_MODEL: 'primary-model',
-        AI_BACKUP_BASE_URL: 'https://backup.example/v1',
-        AI_BACKUP_API_KEY: 'sk-backup-secret',
-        AI_BACKUP_MODEL: 'backup-model',
-        AI_FAILOVER_THRESHOLD: '2',
-        AI_FAILOVER_COOLDOWN_MS: '60000'
+        AI_MODEL: 'primary-model'
       });
 
-      const ai = new AiService(env, createTestRepos(db), {
+      const ai = new AiService(env, repos, {
         now: () => fakeNow,
         fetcher: async (input) => {
           const url = String(input);
@@ -1126,11 +1099,13 @@ describe('AI 主备配置与故障转移熔断', () => {
         }
       });
 
+      const getEnvEp = () => ai.getStatus().endpoints.find((e) => e.id === ENV_MODEL_ID)!;
+
       // 第 1 次：主失败（1 次）-> 切备成功，主状态 degraded
       await ai.resolveFakeArtistWord({ roomId: 'r-cb-1', categoryRaw: '日常物品' });
       assert.equal(primaryCalls, 1);
       assert.equal(backupCalls, 1);
-      assert.equal(ai.getStatus().primary.health, 'degraded');
+      assert.equal(getEnvEp().health, 'degraded');
 
       // 第 2 次：主再失败（达到阈值 2）-> 切备成功，主进入 cooldown
       fakeNow += 1000;
@@ -1139,26 +1114,26 @@ describe('AI 主备配置与故障转移熔断', () => {
       assert.equal(backupCalls, 2);
 
       const cooldownStatus = ai.getStatus();
-      assert.equal(cooldownStatus.activeRole, 'backup');
+      assert.equal(cooldownStatus.activeModelId, backupModel.id);
       assert.equal(cooldownStatus.failoverActive, true);
       assert.equal(cooldownStatus.model, 'backup-model');
-      assert.equal(cooldownStatus.primary.health, 'cooldown');
-      assert.equal(cooldownStatus.primary.cooldownRemainingMs, 60_000);
+      assert.equal(getEnvEp().health, 'cooldown');
+      assert.equal(getEnvEp().cooldownRemainingMs, 60_000);
 
       // 冷却期内请求应直连备节点，不触发主节点调用
       fakeNow += 30_000;
       await ai.resolveFakeArtistWord({ roomId: 'r-cb-3', categoryRaw: '日常物品' });
       assert.equal(primaryCalls, 2);
       assert.equal(backupCalls, 3);
-      assert.equal(ai.getStatus().primary.cooldownRemainingMs, 30_000);
+      assert.equal(getEnvEp().cooldownRemainingMs, 30_000);
 
       // 冷却期满后若主节点仍失败，应探活一次后重新冷却并切备
       fakeNow += 30_001;
       await ai.resolveFakeArtistWord({ roomId: 'r-cb-4', categoryRaw: '日常物品' });
       assert.equal(primaryCalls, 3);
       assert.equal(backupCalls, 4);
-      assert.equal(ai.getStatus().primary.health, 'cooldown');
-      assert.equal(ai.getStatus().primary.cooldownRemainingMs, 60_000);
+      assert.equal(getEnvEp().health, 'cooldown');
+      assert.equal(getEnvEp().cooldownRemainingMs, 60_000);
 
       // 主节点恢复后再次到期探活，应成功回切主节点
       primaryShouldFail = false;
@@ -1172,100 +1147,108 @@ describe('AI 主备配置与故障转移熔断', () => {
       assert.equal(backupCalls, 4);
 
       const recoveredStatus = ai.getStatus();
-      assert.equal(recoveredStatus.activeRole, 'primary');
+      assert.equal(recoveredStatus.activeModelId, ENV_MODEL_ID);
       assert.equal(recoveredStatus.failoverActive, false);
       assert.equal(recoveredStatus.model, 'primary-model');
-      assert.equal(recoveredStatus.primary.health, 'healthy');
-      assert.equal(recoveredStatus.primary.consecutiveFailures, 0);
+      assert.equal(getEnvEp().health, 'healthy');
+      assert.equal(getEnvEp().consecutiveFailures, 0);
     } finally {
       db.close();
     }
   });
 
-  it('主备双节点均失败时应降级本地词库，仅配置备节点时应直接使用备节点', async () => {
+  it('自动排序（稳健优先）应优先选择成功率高且延迟稳定的模型', async () => {
     const db = new AppDatabase(':memory:');
     seedFakeArtistWords(db);
 
     try {
-      const bothFailEnv = loadServerEnv({
-        NODE_ENV: 'test',
-        DATABASE_PATH: ':memory:',
-        AI_BASE_URL: 'https://primary.example/v1',
-        AI_API_KEY: 'sk-primary-secret',
-        AI_BACKUP_BASE_URL: 'https://backup.example/v1',
-        AI_BACKUP_API_KEY: 'sk-backup-secret'
+      let fakeNow = 2_000_000;
+      const repos = createTestRepos(db);
+      repos.aiConfig.updatePolicy({ sortMode: 'auto', failoverThreshold: 5 });
+
+      const ch = repos.aiConfig.createChannel({
+        name: '稳健渠道',
+        baseUrl: 'https://steady.example/v1',
+        apiKey: 'sk-steady'
+      });
+      const steadyModel = repos.aiConfig.createModel({
+        channelId: ch.id,
+        model: 'steady-model'
       });
 
-      const bothFailAi = new AiService(bothFailEnv, createTestRepos(db), {
-        fetcher: async () => new Response('down', { status: 500 })
-      });
-      const fallback = await bothFailAi.resolveFakeArtistWord({
-        roomId: 'r-both-fail',
-        categoryRaw: '动物'
-      });
-      assert.equal(fallback.wordOrigin, 'ai-fallback');
-      assert.ok(fallback.word.length > 0);
-
-      const backupOnlyEnv = loadServerEnv({
+      const env = loadServerEnv({
         NODE_ENV: 'test',
         DATABASE_PATH: ':memory:',
-        AI_API_KEY: '',
-        AI_BACKUP_BASE_URL: 'https://backup.example/v1',
-        AI_BACKUP_API_KEY: 'sk-backup-only',
-        AI_BACKUP_MODEL: 'backup-only-model'
+        AI_BASE_URL: 'https://flaky.example/v1',
+        AI_API_KEY: 'sk-flaky',
+        AI_MODEL: 'flaky-model'
       });
-      const backupOnlyAi = new AiService(backupOnlyEnv, createTestRepos(db), {
-        fetcher: async () =>
-          new Response(
+
+      const calledUrls: string[] = [];
+      const ai = new AiService(env, repos, {
+        now: () => fakeNow,
+        fetcher: async (input) => {
+          const url = String(input);
+          calledUrls.push(url);
+          if (url.startsWith('https://flaky.example')) {
+            fakeNow += 3000;
+            return new Response('flaky error', { status: 500 });
+          }
+          fakeNow += 300;
+          return new Response(
             JSON.stringify({
               choices: [
                 {
                   message: {
-                    content: JSON.stringify({ word: '竹蜻蜓', category: '日常物品' })
+                    content: JSON.stringify({ word: '指南针', category: '日常物品' })
                   }
                 }
               ]
             }),
             { status: 200, headers: { 'content-type': 'application/json' } }
-          )
+          );
+        }
       });
 
-      const status = backupOnlyAi.getStatus();
-      assert.equal(status.configured, true);
-      assert.equal(status.activeRole, 'backup');
-      assert.equal(status.failoverActive, true);
-      assert.equal(status.model, 'backup-only-model');
-      assert.equal(status.primary.health, 'unconfigured');
-      assert.equal(status.backup.health, 'healthy');
+      // 第 1 次：flaky 失败后切 steady 成功，steady 分数立刻领先
+      await ai.resolveFakeArtistWord({ roomId: 'r-auto-1', categoryRaw: '日常物品' });
+      assert.equal(ai.getStatus().activeModelId, steadyModel.id);
 
-      const res = await backupOnlyAi.resolveFakeArtistWord({
-        roomId: 'r-backup-only',
-        categoryRaw: '日常物品'
-      });
-      assert.equal(res.word, '竹蜻蜓');
-      assert.equal(res.wordOrigin, 'ai');
+      // 第 2 次：在 auto 模式下即使 flaky 未冷却，也直接首选 steady
+      calledUrls.length = 0;
+      await ai.resolveFakeArtistWord({ roomId: 'r-auto-2', categoryRaw: '日常物品' });
+      assert.deepEqual(calledUrls, ['https://steady.example/v1/chat/completions']);
     } finally {
       db.close();
     }
   });
 
-  it('流式裁判首包前主节点失败应切备节点，已输出片段后中断不应重放', async () => {
+  it('流式裁判首包前首节点失败应切下一模型，已输出片段后中断不应重放', async () => {
     const db = new AppDatabase(':memory:');
     seedTurtleSoups(db);
 
     try {
+      const repos = createTestRepos(db);
+      repos.aiConfig.updatePolicy({ failoverThreshold: 3 });
+      const backupCh = repos.aiConfig.createChannel({
+        name: '流式备渠道',
+        baseUrl: 'https://backup.example/v1',
+        apiKey: 'sk-backup-secret'
+      });
+      repos.aiConfig.createModel({
+        channelId: backupCh.id,
+        model: 'backup-stream-model'
+      });
+
       const env = loadServerEnv({
         NODE_ENV: 'test',
         DATABASE_PATH: ':memory:',
         AI_BASE_URL: 'https://primary.example/v1',
-        AI_API_KEY: 'sk-primary-secret',
-        AI_BACKUP_BASE_URL: 'https://backup.example/v1',
-        AI_BACKUP_API_KEY: 'sk-backup-secret',
-        AI_FAILOVER_THRESHOLD: '3'
+        AI_API_KEY: 'sk-primary-secret'
       });
 
       const encoder = new TextEncoder();
-      const preChunkFailAi = new AiService(env, createTestRepos(db), {
+      const preChunkFailAi = new AiService(env, repos, {
         fetcher: async (input) => {
           const url = String(input);
           if (url.startsWith('https://primary.example')) {
@@ -1305,7 +1288,7 @@ describe('AI 主备配置与故障转移熔断', () => {
 
       let backupStreamCalls = 0;
       let chunkSent = false;
-      const midStreamFailAi = new AiService(env, createTestRepos(db), {
+      const midStreamFailAi = new AiService(env, repos, {
         fetcher: async (input) => {
           const url = String(input);
           if (url.startsWith('https://backup.example')) {
@@ -1348,9 +1331,9 @@ describe('AI 主备配置与故障转移熔断', () => {
     }
   });
 
-  it('GET /api/admin/stats 应返回主备健康状态且绝不泄露任何 API Key', async () => {
-    const primaryKey = 'sk-super-secret-primary-999';
-    const backupKey = 'sk-super-secret-backup-888';
+  it('AI 管理接口应支持多渠道/多模型 CRUD、排序、测试连通实时生效且绝不泄露明文 API Key', async () => {
+    const envKey = 'sk-super-secret-env-999';
+    const customKey = 'sk-super-secret-custom-888';
 
     const app = await createApp({
       envOverrides: {
@@ -1361,17 +1344,34 @@ describe('AI 主备配置与故障转移熔断', () => {
         ADMIN_USERNAME: 'admin',
         ADMIN_PASSWORD: 'test-admin-password',
         AI_BASE_URL: 'https://primary.example/v1',
-        AI_API_KEY: primaryKey,
-        AI_MODEL: 'primary-gpt',
-        AI_BACKUP_BASE_URL: 'https://backup.example/v1',
-        AI_BACKUP_API_KEY: backupKey,
-        AI_BACKUP_MODEL: 'backup-gpt'
+        AI_API_KEY: envKey,
+        AI_MODEL: 'primary-gpt'
       },
-      aiFetcher: async () => new Response(`bad key ${primaryKey}`, { status: 500 })
+      aiFetcher: async (input, init) => {
+        const url = String(input);
+        if (url.endsWith('/models')) {
+          return new Response(
+            JSON.stringify({ data: [{ id: 'custom-fast' }, { id: 'custom-pro' }] }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          );
+        }
+        const reqBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: `OK:${String(reqBody.model)}` } }]
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
     });
 
     try {
       await app.start();
+
+      // 未登录应被拦截
+      const unauthRes = await fetch(`${app.baseUrl}/api/admin/ai/config`);
+      assert.equal(unauthRes.status, 401);
+
       const loginRes = await fetch(`${app.baseUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -1380,37 +1380,91 @@ describe('AI 主备配置与故障转移熔断', () => {
       assert.equal(loginRes.status, 200);
       const cookie = loginRes.headers.get('set-cookie')?.split(';')[0] ?? '';
 
+      // 1. 新建自定义渠道
+      const createChRes = await fetch(`${app.baseUrl}/api/admin/ai/channels`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify({
+          name: 'OpenRouter',
+          baseUrl: 'https://openrouter.example/v1',
+          apiKey: customKey
+        })
+      });
+      assert.equal(createChRes.status, 201);
+      const createChRaw = await createChRes.text();
+      assert.equal(createChRaw.includes(envKey), false);
+      assert.equal(createChRaw.includes(customKey), false);
+      const { channelId } = JSON.parse(createChRaw) as { channelId: string };
+
+      // 2. 拉取渠道模型列表
+      const discoverRes = await fetch(
+        `${app.baseUrl}/api/admin/ai/channels/${channelId}/discover-models`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', cookie },
+          body: JSON.stringify({})
+        }
+      );
+      assert.equal(discoverRes.status, 200);
+      const discoverBody = (await discoverRes.json()) as { models: string[] };
+      assert.deepEqual(discoverBody.models, ['custom-fast', 'custom-pro']);
+
+      // 3. 新建自定义模型（附带推理参数）
+      const createMdlRes = await fetch(`${app.baseUrl}/api/admin/ai/models`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify({
+          channelId,
+          model: 'custom-fast',
+          label: '高速模型',
+          extraParams: JSON.stringify({ chat_template_kwargs: { enable_thinking: false } })
+        })
+      });
+      assert.equal(createMdlRes.status, 201);
+      const { modelId } = (await createMdlRes.json()) as { modelId: string };
+
+      // 4. 手动将自定义模型排到 ENV 之前，实时生效
+      const reorderRes = await fetch(`${app.baseUrl}/api/admin/ai/models/reorder`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify({ orderedIds: [modelId, ENV_MODEL_ID] })
+      });
+      assert.equal(reorderRes.status, 200);
+      assert.equal(app.aiService.getStatus().activeModelId, modelId);
+
+      // 5. 测试连通
+      const testRes = await fetch(`${app.baseUrl}/api/admin/ai/models/${modelId}/test`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify({})
+      });
+      assert.equal(testRes.status, 200);
+      const testBody = (await testRes.json()) as {
+        result: { ok: boolean; replyPreview: string };
+      };
+      assert.equal(testBody.result.ok, true);
+      assert.equal(testBody.result.replyPreview, 'OK:custom-fast');
+
+      // 6. 校验 /api/admin/stats 脱敏与多模型摘要
       const statsRes = await fetch(`${app.baseUrl}/api/admin/stats`, {
         headers: { cookie }
       });
       assert.equal(statsRes.status, 200);
-      const rawText = await statsRes.text();
-      assert.equal(rawText.includes(primaryKey), false);
-      assert.equal(rawText.includes(backupKey), false);
-
-      const body = JSON.parse(rawText) as {
-        ok: boolean;
+      const statsRaw = await statsRes.text();
+      assert.equal(statsRaw.includes(envKey), false);
+      assert.equal(statsRaw.includes(customKey), false);
+      const statsBody = JSON.parse(statsRaw) as {
         ai: {
           configured: boolean;
-          model: string;
-          baseUrl: string;
-          activeRole: string;
-          failoverActive: boolean;
-          primary: { configured: boolean; model: string; health: string };
-          backup: { configured: boolean; model: string; health: string };
+          activeModelId: string;
+          enabledCount: number;
+          endpoints: Array<{ id: string }>;
         };
       };
-      assert.equal(body.ok, true);
-      assert.equal(body.ai.configured, true);
-      assert.equal(body.ai.model, 'primary-gpt');
-      assert.equal(body.ai.activeRole, 'primary');
-      assert.equal(body.ai.failoverActive, false);
-      assert.equal(body.ai.primary.configured, true);
-      assert.equal(body.ai.primary.model, 'primary-gpt');
-      assert.equal(body.ai.primary.health, 'healthy');
-      assert.equal(body.ai.backup.configured, true);
-      assert.equal(body.ai.backup.model, 'backup-gpt');
-      assert.equal(body.ai.backup.health, 'healthy');
+      assert.equal(statsBody.ai.configured, true);
+      assert.equal(statsBody.ai.activeModelId, modelId);
+      assert.equal(statsBody.ai.enabledCount, 2);
+      assert.equal(statsBody.ai.endpoints.length, 2);
     } finally {
       await app.close();
     }

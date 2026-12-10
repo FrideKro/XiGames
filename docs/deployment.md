@@ -22,16 +22,12 @@ cp .env.example .env
 | `ADMIN_USERNAME` | `admin` | 全站唯一管理员账号，默认 `admin` |
 | `ADMIN_PASSWORD` | `admin@Password` | 可选，仅作初始密码写入（未设置时默认 `admin@Password`），后续可在页面修改 |
 | `ADMIN_SESSION_SECRET` | 32 位以上随机字符串 | 可选（推荐 `openssl rand -hex 32`）；未设置或不足 16 位时每次重启将随机生成临时密钥，导致已登录 Cookie 失效 |
-| `AI_BASE_URL` | `https://api.deepseek.com/v1` | 主节点 OpenAI 兼容接口地址 |
-| `AI_API_KEY` | `sk-xxxx` | 主节点 AI Key（主备均留空则自动全部走本地精选词库/题库） |
-| `AI_MODEL` | `deepseek-flash` | 主节点使用的模型名称 |
-| `AI_DISABLE_THINKING` | `true` | 主备通用：默认 `true`，请求体附带 `thinking: { type: "disabled" }`（`agnes` 节点为 `chat_template_kwargs.enable_thinking: false`）以关闭推理模型思考输出；严格 OpenAI 上游可设为 `false` |
-| `AI_TIMEOUT_MS` | `10000` | 主备通用：单次 AI 请求超时时间（毫秒，范围 `1000`–`120000`，默认 `10000`） |
-| `AI_BACKUP_BASE_URL` | 空（回退 `AI_BASE_URL`） | 备节点 OpenAI 兼容接口地址 |
-| `AI_BACKUP_API_KEY` | 空 | 备节点 AI Key（留空时不启用备节点容灾） |
-| `AI_BACKUP_MODEL` | 空（回退 `AI_MODEL`） | 备节点使用的模型名称 |
-| `AI_FAILOVER_THRESHOLD` | `2` | 主节点连续失败多少次触发熔断冷却（范围 `1`–`20`，默认 `2`） |
-| `AI_FAILOVER_COOLDOWN_MS` | `60000` | 主节点冷却时间（毫秒，范围 `1000`–`3600000`，默认 `60000`，到期后自动探活回切） |
+| `AI_BASE_URL` | `https://api.deepseek.com/v1` | 默认打底渠道 OpenAI 兼容接口地址（后台只读） |
+| `AI_API_KEY` | `sk-xxxx` | 默认打底渠道 AI Key（若未配置且未在后台新增自定义渠道，则自动全部走本地精选词库/题库） |
+| `AI_MODEL` | `deepseek-flash` | 默认打底渠道使用的模型名称 |
+| `AI_DISABLE_THINKING` | `true` | 默认打底渠道：默认 `true`，请求体附带 `thinking: { type: "disabled" }`（`agnes` 节点为 `chat_template_kwargs.enable_thinking: false`）以关闭推理模型思考输出；严格 OpenAI 上游可设为 `false` |
+
+> **多渠道、多模型与容灾策略**：更多 AI 渠道、自定义模型、模型级推理参数（JSON）、单模型超时、手动/自动择优排序以及熔断冷却阈值均可在管理员「系统设置」页实时配置并持久化至 SQLite（无需重启容器）
 
 宿主机默认映射 `3000:3000`（如需调整宿主机端口，直接修改 `docker-compose.yaml` 中的 `ports` 映射即可；公网部署且使用宿主机反向代理时，建议改为 `'127.0.0.1:3000:3000'` 以避免 3000 端口绕过反代直接暴露外网）
 

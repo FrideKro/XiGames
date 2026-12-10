@@ -229,6 +229,31 @@ export class AppDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_infinite_script_saves_owner
         ON infinite_script_saves(owner_user_id, updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS ai_channels (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        base_url TEXT NOT NULL,
+        api_key TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS ai_models (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL REFERENCES ai_channels(id) ON DELETE CASCADE,
+        model TEXT NOT NULL,
+        label TEXT NOT NULL DEFAULT '',
+        enabled INTEGER NOT NULL DEFAULT 1,
+        priority INTEGER NOT NULL DEFAULT 100,
+        timeout_ms INTEGER,
+        extra_params TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_ai_models_channel ON ai_models(channel_id);
+      CREATE INDEX IF NOT EXISTS idx_ai_models_priority ON ai_models(priority ASC, created_at ASC);
     `);
 
     this.db.exec('BEGIN IMMEDIATE;');
@@ -256,8 +281,8 @@ export class AppDatabase {
 
       const versionRow = this.db.prepare('PRAGMA user_version').get() as
         { user_version: number } | undefined;
-      if ((versionRow?.user_version ?? 0) < 7) {
-        this.db.exec('PRAGMA user_version = 7;');
+      if ((versionRow?.user_version ?? 0) < 8) {
+        this.db.exec('PRAGMA user_version = 8;');
       }
       this.db.exec('COMMIT;');
     } catch (err) {
