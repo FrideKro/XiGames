@@ -59,6 +59,7 @@ apps/web/src/
 | `AmbientSceneBackdrop` | [src/components/AmbientSceneBackdrop.tsx](src/components/AmbientSceneBackdrop.tsx) | 全局暖木桌游场景氛围层（动态光晕、纸纹肌理、暗角与漂浮光尘粒子，支持按游戏/阶段自动切换氛围，隐藏站点模式下自动静默） |
 | `CelebrationBurst` | [src/components/CelebrationBurst.tsx](src/components/CelebrationBurst.tsx) | 轻量 Canvas 结算庆祝礼花与光屑特效（对局进入结算阶段时触发） |
 | `GameCoverBanner` | [src/components/GameCoverBanner.tsx](src/components/GameCoverBanner.tsx) | 统一的游戏封面插画画幅组件（含暖光渐变叠层、场景标签、AI 徽章与加载兜底） |
+| `BrandLogo` | [src/components/BrandLogo.tsx](src/components/BrandLogo.tsx) | 暖木桌游立体宝盒品牌 Logo 组件（支持 `badge` 深胡桃木圆角底板与 `mark` 透明底图形两种变体） |
 
 ## 游戏视图映射（`src/games/`）
 

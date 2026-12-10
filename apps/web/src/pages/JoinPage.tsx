@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { BrandLogo } from '../components/BrandLogo';
 import { ArrowRight, Dices, KeyRound, Lock, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
 import {
   AVATAR_PRESETS,
@@ -154,8 +155,9 @@ export function JoinPage() {
         <header className="mb-4 sm:mb-6 short-landscape:mb-2 flex items-center justify-between gap-2">
           <Link
             to="/"
-            className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 tracking-wide"
+            className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-2 tracking-wide"
           >
+            <BrandLogo className="h-7 w-7 shrink-0 rounded-lg shadow-xs" />
             <span className="text-base">嘻游宝盒</span>
             <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
               XiGames

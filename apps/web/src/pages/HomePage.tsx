@@ -3,6 +3,7 @@ import { QrCode, ShieldCheck, Sparkles, Terminal } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router';
+import { BrandLogo } from '../components/BrandLogo';
 import { GAME_VISUALS, HERO_TABLETOP_IMAGE } from '../lib/gameVisuals';
 import { useSceneStore } from '../stores/sceneStore';
 
@@ -43,17 +44,7 @@ export function HomePage() {
     <div className="mx-auto flex min-h-dvh w-full max-w-md fold:max-w-3xl short-landscape:max-w-4xl lg:max-w-5xl flex-col justify-between safe-x safe-pt safe-pb short-landscape:pt-2.5 short-landscape:pb-2.5">
       <header className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div
-            className="shimmer-surface flex h-10 w-10 short-landscape:h-8 short-landscape:w-8 shrink-0 items-center justify-center rounded-xl border font-mono text-sm shadow-sm"
-            style={{
-              borderColor: 'var(--border-glow)',
-              background:
-                'linear-gradient(145deg, var(--bg-elevated) 0%, color-mix(in srgb, var(--accent-primary) 12%, var(--bg-elevated)) 100%)',
-              color: 'var(--accent-primary)'
-            }}
-          >
-            XI
-          </div>
+          <BrandLogo className="h-10 w-10 short-landscape:h-8 short-landscape:w-8 shrink-0 rounded-xl shadow-sm" />
           <div className="min-w-0">
             <div className="flex items-baseline gap-1.5 tracking-wide">
               <span className="text-base">嘻游宝盒</span>

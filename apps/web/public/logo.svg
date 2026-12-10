@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="xigames-logo-top" x1="28" y1="18" x2="100" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="55%" stop-color="#e58a14" />
+      <stop offset="100%" stop-color="#c25e0a" />
+    </linearGradient>
+    <linearGradient id="xigames-logo-left" x1="22" y1="44" x2="64" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ea580c" />
+      <stop offset="100%" stop-color="#b43509" />
+    </linearGradient>
+    <linearGradient id="xigames-logo-right" x1="64" y1="64" x2="106" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14b8a6" />
+      <stop offset="100%" stop-color="#0f766e" />
+    </linearGradient>
+  </defs>
+
+  <!-- 宝盒顶盖（微启上浮，形成开盒负空间缝隙） -->
+  <g id="xigames-lid">
+    <path
+      d="M59.2 16.4 Q64 13.6 68.8 16.4 L101.2 35.1 Q106 37.9 101.2 40.7 L68.8 59.4 Q64 62.2 59.2 59.4 L26.8 40.7 Q22 37.9 26.8 35.1 Z"
+      fill="url(#xigames-logo-top)"
+    />
+    <!-- 盒盖中央四芒星（贴合等轴测透视） -->
+    <path
+      d="M64 27.5 Q65.8 35.6 77.5 37.9 Q65.8 40.2 64 48.3 Q62.2 40.2 50.5 37.9 Q62.2 35.6 64 27.5 Z"
+      fill="#fffaf5"
+    />
+  </g>
+
+  <!-- 宝盒左前侧面（陶土暖橙 + 光学校正的透视 X 刻纹） -->
+  <g id="xigames-left-face">
+    <path
+      d="M23.5 49.4 Q23.5 44.2 28.1 46.8 L57.4 63.8 Q61.2 66 61.2 70.4 L61.2 106.8 Q61.2 111.8 56.8 109.2 L27.7 92.4 Q23.5 90 23.5 85.2 Z"
+      fill="url(#xigames-logo-left)"
+    />
+    <path
+      d="M34.8 64.5 L50 91.5 M33.4 84.5 L51.4 71.5"
+      stroke="#fffaf5"
+      stroke-width="5.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+
+  <!-- 宝盒右前侧面（墨青 + 透视 I 刻纹） -->
+  <g id="xigames-right-face">
+    <path
+      d="M66.8 70.4 Q66.8 66 70.6 63.8 L99.9 46.8 Q104.5 44.2 104.5 49.4 L104.5 85.2 Q104.5 90 100.3 92.4 L71.2 109.2 Q66.8 111.8 66.8 106.8 Z"
+      fill="url(#xigames-logo-right)"
+    />
+    <path
+      d="M79.8 70.9 L91.4 64.2 M85.6 67.6 L85.6 88.4 M79.8 91.8 L91.4 85.1"
+      stroke="#fffaf5"
+      stroke-width="5.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+</svg>
