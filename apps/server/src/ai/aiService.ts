@@ -1,10 +1,14 @@
 import { z } from 'zod';
 import {
+  BUILTIN_SYNC_PICK_QUESTIONS,
+  computeSyncRate,
   DRAW_CHAIN_BUILTIN_PROMPTS,
+  getSyncPickRelationBadge,
   ONUW_ROLE_META,
   parseCodenamesThemes,
   parseDrawChainThemes,
   parseFakeArtistCategories,
+  parseSyncPickThemes,
   parseTabooDisplayTokens,
   parseTabooScenePreference,
   parseTurtleSoupGenrePreference,
@@ -21,6 +25,10 @@ import {
   type OnuwRole,
   type OnuwTeam,
   type SceneResolutionPayload,
+  type SyncPickInitSeed,
+  type SyncPickQuestion,
+  type SyncPickRoundResult,
+  type SyncPickSeat,
   type TabooCard,
   type TabooCardKind,
   type TabooHeadConfig,
@@ -3468,5 +3476,264 @@ export class AiService {
     });
 
     return parseGeneratedScenarioOutput(content, params.generatedId);
+  }
+
+  // -------------------- 《灵魂同步》AI 出题与局末默契小报告 --------------------
+
+  async resolveSyncPickQuestions(params: {
+    roomId: string;
+    count: number;
+    themeRaw: string;
+    excludePrompts?: Set<string>;
+  }): Promise<SyncPickInitSeed> {
+    const requestedCount = Math.max(4, Math.min(28, Math.floor(params.count)));
+    const themes = parseSyncPickThemes(params.themeRaw);
+    const themeLabel = themes.length > 0 ? themes.join(' / ') : '综合默契';
+    const excludePrompts = params.excludePrompts ?? new Set<string>();
+
+    const shuffle = <T>(arr: T[]): T[] => {
+      const next = [...arr];
+      for (let i = next.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = next[i]!;
+        next[i] = next[j]!;
+        next[j] = tmp;
+      }
+      return next;
+    };
+
+    const pickLocal = (origin: 'builtin' | 'ai-fallback'): SyncPickInitSeed => {
+      const matched =
+        themes.length > 0
+          ? BUILTIN_SYNC_PICK_QUESTIONS.filter((item) => themes.includes(item.category))
+          : BUILTIN_SYNC_PICK_QUESTIONS;
+      const primary = matched.length > 0 ? matched : BUILTIN_SYNC_PICK_QUESTIONS;
+      const freshPrimary = shuffle(primary.filter((q) => !excludePrompts.has(q.prompt)));
+      const fallbackAll = shuffle(
+        BUILTIN_SYNC_PICK_QUESTIONS.filter((q) => !excludePrompts.has(q.prompt))
+      );
+      const pool: SyncPickQuestion[] = [];
+      const seen = new Set<string>();
+      for (const list of [
+        freshPrimary,
+        fallbackAll,
+        shuffle(primary),
+        shuffle(BUILTIN_SYNC_PICK_QUESTIONS)
+      ]) {
+        for (const q of list) {
+          if (pool.length >= requestedCount) break;
+          if (!seen.has(q.prompt)) {
+            seen.add(q.prompt);
+            pool.push(q);
+          }
+        }
+        if (pool.length >= requestedCount) break;
+      }
+      return {
+        questions: pool.slice(0, requestedCount),
+        origin,
+        themeLabel
+      };
+    };
+
+    if (!this.isConfigured()) {
+      return pickLocal('builtin');
+    }
+
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return pickLocal('ai-fallback');
+    }
+
+    const themeDesc =
+      themes.length > 0
+        ? `指定题包方向：${themes.map((t) => sanitizePromptInput(t, 20)).join('、')}`
+        : '题包方向综合混搭（微甜破冰、日常习惯、深度三观、脑洞假设、恋爱偏好）';
+    const avoidList = Array.from(excludePrompts).slice(-16);
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: 1100,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是双人桌游《灵魂同步》的出题策划师，面向情侣或暧昧期两人设计轻松不尬场的二选一默契题。严格输出纯 JSON：{"questions":[{"prompt":"题目","optionA":"选项A","optionB":"选项B","category":"分类","discussHint":"延伸聊天提示"}]}。要求：1. 题目自然有生活画面感，不低俗不越界；2. optionA 和 optionB 均控制在 18 字以内且各有魅力，避免一边倒；3. discussHint 控制在 28 字以内，帮助双方揭晓后轻松展开语音或面对面聊天；4. 互不重复，仅输出纯 JSON。'
+          },
+          {
+            role: 'user',
+            content: [
+              `请生成 ${requestedCount} 道双人默契二选一题目。`,
+              themeDesc,
+              avoidList.length > 0 ? `避开以下已出过的题目：${avoidList.join('；')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = z
+        .object({
+          questions: z
+            .array(
+              z.object({
+                prompt: z.string().trim().min(4).max(60),
+                optionA: z.string().trim().min(1).max(32),
+                optionB: z.string().trim().min(1).max(32),
+                category: z.string().trim().max(16).optional(),
+                discussHint: z.string().trim().max(50).optional()
+              })
+            )
+            .min(1)
+        })
+        .parse(extractJsonValue(content));
+
+      const deduped: SyncPickQuestion[] = [];
+      const seen = new Set<string>(excludePrompts);
+      for (const item of parsed.questions) {
+        if (seen.has(item.prompt) || item.optionA === item.optionB) continue;
+        seen.add(item.prompt);
+        deduped.push({
+          prompt: item.prompt,
+          optionA: item.optionA,
+          optionB: item.optionB,
+          category: item.category?.trim() || themeLabel,
+          discussHint: item.discussHint?.trim() || undefined
+        });
+        if (deduped.length >= requestedCount) break;
+      }
+
+      if (deduped.length === 0) {
+        return pickLocal('ai-fallback');
+      }
+
+      if (deduped.length < requestedCount) {
+        const localFill = pickLocal('ai-fallback');
+        for (const item of localFill.questions) {
+          if (deduped.length >= requestedCount) break;
+          if (!seen.has(item.prompt)) {
+            seen.add(item.prompt);
+            deduped.push(item);
+          }
+        }
+      }
+
+      return {
+        questions: deduped.slice(0, requestedCount),
+        origin: 'ai',
+        themeLabel
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 灵魂同步 AI 出题失败，已降级内置题库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return pickLocal('ai-fallback');
+    }
+  }
+
+  private buildLocalSyncPickReport(params: {
+    seats: [SyncPickSeat, SyncPickSeat];
+    history: SyncPickRoundResult[];
+    totalScore: number;
+    maxPossibleScore: number;
+    bestStreak: number;
+  }): { relationTag: string; summary: string; highlight: string } {
+    const syncRate = computeSyncRate(params.totalScore, params.maxPossibleScore);
+    const relationTag = getSyncPickRelationBadge(syncRate);
+    const matchedRounds = params.history.filter((r) => r.matched);
+    const diffRounds = params.history.filter((r) => !r.matched);
+    const topName = params.seats[0].name;
+    const bottomName = params.seats[1].name;
+
+    const summary =
+      syncRate >= 75
+        ? `${topName}与${bottomName}在 ${params.history.length} 道题中拿下 ${syncRate}% 默契度，同频 ${matchedRounds.length} 次、最高连击 ${params.bestStreak}，很多生活直觉几乎不用商量就能想到一块去`
+        : syncRate >= 45
+          ? `${topName}与${bottomName}本局默契度 ${syncRate}%，既有 ${matchedRounds.length} 次自然同频，也有 ${diffRounds.length} 次有趣的反差选择，正好给彼此留出了继续探索和聊天的新鲜感`
+          : `${topName}与${bottomName}本局默契度 ${syncRate}%，反差感拉满！不同的偏好往往最容易擦出意想不到的火花，不妨挑刚才分歧最大的那题接着聊下去`;
+
+    const sampleRound = matchedRounds[0] ?? diffRounds[0];
+    const highlight = sampleRound
+      ? sampleRound.matched
+        ? `高光瞬间：在「${sampleRound.question.prompt}」一题中不约而同选了同一项`
+        : `待解锁话题：「${sampleRound.question.prompt}」意见不同，很适合语音展开聊聊`
+      : '下一局试试切换「猜 TA 选什么」模式，测测彼此的读心术';
+
+    return { relationTag, summary, highlight };
+  }
+
+  async generateSyncPickReport(params: {
+    roomId: string;
+    seats: [SyncPickSeat, SyncPickSeat];
+    history: SyncPickRoundResult[];
+    totalScore: number;
+    maxPossibleScore: number;
+    bestStreak: number;
+  }): Promise<{ relationTag: string; summary: string; highlight: string; origin: 'ai' | 'local' }> {
+    const localFallback = () => ({
+      ...this.buildLocalSyncPickReport(params),
+      origin: 'local' as const
+    });
+
+    if (!this.isConfigured()) {
+      return localFallback();
+    }
+
+    if (!this.consumeAiQuota(`sync-report:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return localFallback();
+    }
+
+    const syncRate = computeSyncRate(params.totalScore, params.maxPossibleScore);
+    const topName = sanitizePromptInput(params.seats[0].name, 16);
+    const bottomName = sanitizePromptInput(params.seats[1].name, 16);
+    const digest = params.history
+      .slice(0, 12)
+      .map((r) => {
+        const topChoice = r.picks.top === 'A' ? r.question.optionA : r.question.optionB;
+        const bottomChoice = r.picks.bottom === 'A' ? r.question.optionA : r.question.optionB;
+        return `第${r.round}题(${r.question.category})「${r.question.prompt}」：${topName}选「${topChoice}」，${bottomName}选「${bottomChoice}」(${r.matched ? '一致' : '不同'})`;
+      })
+      .join('\n');
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.85,
+        maxTokens: 450,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是双人默契桌游《灵魂同步》的温柔观察员。请根据两人的作答记录生成一份简短温暖、带点俏皮感的「今日默契小报告」。严格输出纯 JSON：{"relationTag":"4-10字关系标签","summary":"60-110字默契点评","highlight":"25-45字高光瞬间或聊天建议"}。要求：语气温柔自然不油腻，结合具体题目细节，仅输出纯 JSON。'
+          },
+          {
+            role: 'user',
+            content: `参与双方：${topName} 与 ${bottomName}\n最终默契度：${syncRate}%（最高连击 ${params.bestStreak}）\n作答记录：\n${digest}`
+          }
+        ]
+      });
+
+      const parsed = z
+        .object({
+          relationTag: z.string().trim().min(2).max(24),
+          summary: z.string().trim().min(10).max(240),
+          highlight: z.string().trim().min(6).max(120)
+        })
+        .parse(extractJsonValue(content));
+
+      return {
+        relationTag: parsed.relationTag,
+        summary: parsed.summary,
+        highlight: parsed.highlight,
+        origin: 'ai'
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 灵魂同步默契报告生成失败，已降级本地分析:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return localFallback();
+    }
   }
 }

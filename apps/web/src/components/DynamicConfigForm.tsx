@@ -3,6 +3,7 @@ import {
   CODENAMES_THEME_PRESETS,
   DRAW_CHAIN_THEME_PRESETS,
   FAKE_ARTIST_CATEGORY_PRESETS,
+  SYNC_PICK_THEME_PRESETS,
   TABOO_SCENE_PRESETS,
   TURTLE_SOUP_GENRE_LABELS,
   TURTLE_SOUP_GENRE_PRESETS,
@@ -11,6 +12,7 @@ import {
   parseCodenamesThemes,
   parseDrawChainThemes,
   parseFakeArtistCategories,
+  parseSyncPickThemes,
   parseTabooDisplayTokens,
   parseTurtleSoupGenrePreference,
   parseUndercoverThemes,
@@ -77,6 +79,13 @@ const TEXT_FIELD_PRESETS: Partial<Record<GameId, Record<string, TextPresetConfig
       anyLabel: '任意主题',
       options: WAVELENGTH_THEME_PRESETS,
       parse: parseWavelengthThemes
+    }
+  },
+  'sync-pick': {
+    theme: {
+      anyLabel: '综合混搭',
+      options: SYNC_PICK_THEME_PRESETS,
+      parse: parseSyncPickThemes
     }
   }
 };

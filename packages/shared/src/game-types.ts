@@ -14,7 +14,8 @@ export type GameId =
   | 'fake-artist'
   | 'draw-chain'
   | 'wavelength'
-  | 'infinite-script';
+  | 'infinite-script'
+  | 'sync-pick';
 
 export interface GameConfigOption {
   label: string;

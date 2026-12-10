@@ -12,3 +12,4 @@ export * from './fake-artist/index.js';
 export * from './draw-chain/index.js';
 export * from './wavelength/index.js';
 export * from './infinite-script/index.js';
+export * from './sync-pick/index.js';

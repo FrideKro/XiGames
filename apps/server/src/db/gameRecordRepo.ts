@@ -122,6 +122,7 @@ export class GameRecordRepo {
   private readonly insertPlayerStmt: PreparedStmt;
   private readonly findRecordByIdStmt: PreparedStmt;
   private readonly findPlayersByRecordIdStmt: PreparedStmt;
+  private readonly updateRecordSummaryStmt: PreparedStmt;
   private readonly deleteRecordStmt: PreparedStmt;
 
   constructor(private readonly database: AppDatabase) {
@@ -144,7 +145,22 @@ export class GameRecordRepo {
     this.findPlayersByRecordIdStmt = db.prepare(
       'SELECT * FROM game_record_players WHERE record_id = ? ORDER BY id ASC'
     );
+    this.updateRecordSummaryStmt = db.prepare(
+      'UPDATE game_records SET winner_summary = ?, topic_summary = ?, result_json = ? WHERE id = ?'
+    );
     this.deleteRecordStmt = db.prepare('DELETE FROM game_records WHERE id = ?');
+  }
+
+  updateRecordSummary(
+    id: string,
+    summary: { winnerSummary: string; topicSummary: string; result: Record<string, unknown> }
+  ): void {
+    this.updateRecordSummaryStmt.run(
+      summary.winnerSummary,
+      summary.topicSummary,
+      JSON.stringify(summary.result ?? {}),
+      id
+    );
   }
 
   private resolveExistingUserId(userId: string | null | undefined): string | null {

@@ -23,7 +23,8 @@ const MORE_GAMES = [
   '聚会工具箱',
   '头上禁词',
   '假面画家',
-  '画画传声筒'
+  '画画传声筒',
+  '灵魂同步'
 ] as const;
 
 function handleSpotlightMove(e: PointerEvent<HTMLElement>) {

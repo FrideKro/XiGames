@@ -8,6 +8,7 @@ import type {
   NumberBombClientState,
   OneNightWerewolfClientState,
   PartyToolboxClientState,
+  SyncPickClientState,
   TabooHeadClientState,
   TruthOrDareClientState,
   TurtleSoupClientState,
@@ -58,6 +59,9 @@ const WavelengthView = lazy(() =>
 );
 const InfiniteScriptView = lazy(() =>
   import('../../games/InfiniteScriptView').then((m) => ({ default: m.InfiniteScriptView }))
+);
+const SyncPickView = lazy(() =>
+  import('../../games/SyncPickView').then((m) => ({ default: m.SyncPickView }))
 );
 
 interface RoomGameStageProps {
@@ -274,6 +278,17 @@ export function RoomGameStage({
             selfPlayerId={snapshot.selfPlayerId}
             isAdmin={isAdmin}
             subscribeStream={subscribeStream}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'sync-pick' && (
+          <SyncPickView
+            state={snapshot.gameState as SyncPickClientState}
+            players={snapshot.players}
+            selfPlayerId={snapshot.selfPlayerId}
+            isAdmin={isAdmin}
             onAction={onAction}
             onRestart={onRestart}
           />

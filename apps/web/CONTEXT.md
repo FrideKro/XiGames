@@ -60,6 +60,7 @@ apps/web/src/
 | `CelebrationBurst` | [src/components/CelebrationBurst.tsx](src/components/CelebrationBurst.tsx) | 轻量 Canvas 结算庆祝礼花与光屑特效（对局进入结算阶段时触发） |
 | `GameCoverBanner` | [src/components/GameCoverBanner.tsx](src/components/GameCoverBanner.tsx) | 统一的游戏封面插画画幅组件（含暖光渐变叠层、场景标签、AI 徽章与加载兜底） |
 | `BrandLogo` | [src/components/BrandLogo.tsx](src/components/BrandLogo.tsx) | 暖木桌游立体宝盒品牌 Logo 组件（支持 `badge` 深胡桃木圆角底板与 `mark` 透明底图形两种变体） |
+| `SplitScreenLayout` | [src/components/SplitScreenLayout.tsx](src/components/SplitScreenLayout.tsx) | 双人线下单机 180° 上下对向分屏布局容器（含中央共享揭晓区与防误触安全间距） |
 
 ## 游戏视图映射（`src/games/`）
 
@@ -78,6 +79,7 @@ apps/web/src/
 | `draw-chain` | [src/games/DrawChainView.tsx](src/games/DrawChainView.tsx) | `packages/games/src/draw-chain/index.ts` |
 | `wavelength` | [src/games/WavelengthView.tsx](src/games/WavelengthView.tsx) | `packages/games/src/wavelength/index.ts` |
 | `infinite-script` | [src/games/InfiniteScriptView.tsx](src/games/InfiniteScriptView.tsx) | `packages/games/src/infinite-script/index.ts`（配套 `InfiniteScriptScenarioPicker.tsx` 自定义副本/存档续关/主神称号） |
+| `sync-pick` | [src/games/SyncPickView.tsx](src/games/SyncPickView.tsx) | `packages/games/src/sync-pick/index.ts`（支持单机 180° 分屏与双端联机盲选、AI 默契小报告） |
 
 ## 基础封装与样式入口
 

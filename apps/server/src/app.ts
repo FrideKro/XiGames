@@ -40,6 +40,8 @@ import {
   type InfiniteScriptConfig,
   type InfiniteScriptServerState,
   type OneNightWerewolfServerState,
+  type SyncPickConfig,
+  type SyncPickServerState,
   type TabooHeadConfig,
   type TruthOrDareChoice,
   type TruthOrDareServerState,
@@ -589,6 +591,106 @@ export async function createApp(options?: {
 
   function syncRoomTimer(room: RoomRecord): void {
     timerScheduler?.syncRoomTimer(room);
+  }
+
+  async function triggerSyncPickAiReport(roomId: string, expectedEpoch: number): Promise<void> {
+    if (aiBusyRooms.has(roomId)) return;
+    const room = roomManager.getRoom(roomId);
+    if (
+      !room ||
+      room.phase !== 'ended' ||
+      room.gameId !== 'sync-pick' ||
+      room.sessionEpoch !== expectedEpoch ||
+      !room.gameState
+    ) {
+      return;
+    }
+
+    const syncState = room.gameState as SyncPickServerState;
+    if (syncState.stage !== 'finished' || !syncState.config.enableAiReport) return;
+
+    aiBusyRooms.add(roomId);
+    try {
+      const actorId = room.players[0]?.id ?? '';
+      const report = await aiService.generateSyncPickReport({
+        roomId,
+        seats: syncState.seats,
+        history: syncState.history,
+        totalScore: syncState.totalScore,
+        maxPossibleScore: syncState.maxPossibleScore,
+        bestStreak: syncState.bestStreak
+      });
+
+      const latestRoom = roomManager.getRoom(roomId);
+      if (
+        !latestRoom ||
+        latestRoom.phase !== 'ended' ||
+        latestRoom.gameId !== 'sync-pick' ||
+        latestRoom.sessionEpoch !== expectedEpoch
+      ) {
+        return;
+      }
+
+      const applied = roomManager.applyInternalGameAction(
+        roomId,
+        actorId,
+        {
+          type: 'set-ai-report',
+          payload: {
+            status: 'ready',
+            relationTag: report.relationTag,
+            summary: report.summary,
+            highlight: report.highlight,
+            origin: report.origin
+          }
+        },
+        { expectedEpoch, allowEnded: true }
+      );
+      if (applied.ok) {
+        if (
+          applied.room.currentMatchId &&
+          applied.room.currentMatchRecorded &&
+          applied.room.gameState
+        ) {
+          const mod = getGameModule(applied.room.gameId);
+          const draft = mod.extractRecordSummary?.(
+            applied.room.gameState,
+            applied.room.players.map((p) => ({
+              id: p.id,
+              name: p.name,
+              avatar: p.avatar,
+              isAdmin: p.isAdmin
+            }))
+          );
+          if (draft) {
+            try {
+              gameRecordRepo.updateRecordSummary(applied.room.currentMatchId, {
+                winnerSummary: draft.winnerSummary,
+                topicSummary: draft.topicSummary,
+                result: draft.result
+              });
+            } catch (err) {
+              console.error('[XiGames] 回写灵魂同步默契报告战绩失败:', err);
+            }
+          }
+        }
+        broadcastRoomSnapshots(applied.room);
+      }
+    } catch (err) {
+      console.error('[XiGames] 灵魂同步默契报告生成异常:', err);
+      const actorId = roomManager.getRoom(roomId)?.players[0]?.id ?? '';
+      const failed = roomManager.applyInternalGameAction(
+        roomId,
+        actorId,
+        { type: 'set-ai-report', payload: { status: 'failed' } },
+        { expectedEpoch, allowEnded: true }
+      );
+      if (failed.ok) {
+        broadcastRoomSnapshots(failed.room);
+      }
+    } finally {
+      aiBusyRooms.delete(roomId);
+    }
   }
 
   async function triggerOnuwAiRecap(roomId: string, expectedEpoch: number): Promise<void> {
@@ -2286,6 +2388,15 @@ export async function createApp(options?: {
             themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
             excludeSpectrums: check.room.usedWavelengthSpectrums
           });
+        } else if (expectedGameId === 'sync-pick') {
+          const cfg = check.room.gameConfig as Partial<SyncPickConfig>;
+          const rounds = typeof cfg.rounds === 'number' ? cfg.rounds : 6;
+          seed = await aiService.resolveSyncPickQuestions({
+            roomId,
+            count: rounds * 2 + 4,
+            themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
+            excludePrompts: check.room.usedSyncPickPrompts
+          });
         } else if (expectedGameId === 'infinite-script') {
           const cfg = check.room.gameConfig as Partial<InfiniteScriptConfig>;
           const resumeSaveId = typeof cfg.resumeSaveId === 'string' ? cfg.resumeSaveId.trim() : '';
@@ -3197,6 +3308,11 @@ export async function createApp(options?: {
             (res.room.gameState as OneNightWerewolfServerState | null)?.config.enableAiRecap
           ) {
             void triggerOnuwAiRecap(res.room.roomId, res.room.sessionEpoch);
+          } else if (
+            res.room.gameId === 'sync-pick' &&
+            (res.room.gameState as SyncPickServerState | null)?.config.enableAiReport
+          ) {
+            void triggerSyncPickAiReport(res.room.roomId, res.room.sessionEpoch);
           }
         } else {
           syncRoomTimer(res.room);

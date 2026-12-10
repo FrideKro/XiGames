@@ -65,6 +65,7 @@ export interface RoomRecord {
   usedFakeArtistWords: Set<string>;
   usedDrawChainPrompts: Set<string>;
   usedWavelengthSpectrums: Set<string>;
+  usedSyncPickPrompts: Set<string>;
   createdAt: number;
   updatedAt: number;
 }
@@ -115,7 +116,8 @@ export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>>
   'fake-artist': new Set(['timeout-turn']),
   'draw-chain': new Set(['timeout-step']),
   wavelength: new Set(['timeout-guess']),
-  'infinite-script': new Set(['apply-assessment-rolls', 'apply-scene-resolution', 'ai-failed'])
+  'infinite-script': new Set(['apply-assessment-rolls', 'apply-scene-resolution', 'ai-failed']),
+  'sync-pick': new Set(['set-ai-report'])
 };
 
 export function isInternalOnlyAction(gameId: GameId, actionType: string): boolean {
@@ -313,6 +315,7 @@ export class RoomManager {
       usedFakeArtistWords: new Set<string>(),
       usedDrawChainPrompts: new Set<string>(),
       usedWavelengthSpectrums: new Set<string>(),
+      usedSyncPickPrompts: new Set<string>(),
       createdAt: now,
       updatedAt: now
     };
@@ -1118,6 +1121,19 @@ export class RoomManager {
                 room.usedWavelengthSpectrums,
                 `${item.left.trim()}—${item.right.trim()}`
               );
+            }
+          }
+        }
+      } else if (room.gameId === 'sync-pick') {
+        const s = seed as { questions?: Array<{ prompt?: unknown }> };
+        if (Array.isArray(s.questions)) {
+          const cfgRounds =
+            typeof (room.gameConfig as { rounds?: unknown }).rounds === 'number'
+              ? Math.max(1, Math.floor((room.gameConfig as { rounds: number }).rounds))
+              : 6;
+          for (const item of s.questions.slice(0, cfgRounds)) {
+            if (typeof item?.prompt === 'string' && item.prompt.trim()) {
+              addToBoundedSet(room.usedSyncPickPrompts, item.prompt.trim());
             }
           }
         }

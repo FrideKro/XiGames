@@ -254,5 +254,35 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'sync-pick') {
+    const highlights = Array.isArray(r.roundHighlights)
+      ? (r.roundHighlights as Array<{
+          round?: number;
+          prompt?: string;
+          matched?: boolean;
+          roundScore?: number;
+        }>)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          默契度：{String(r.syncRate ?? 0)}% · {String(r.relationTag ?? '灵魂同步')} · 最高连击{' '}
+          {String(r.bestStreak ?? 0)}
+        </div>
+        {typeof r.aiSummary === 'string' && r.aiSummary && (
+          <div className="line-clamp-2" style={{ color: 'var(--text-primary)' }}>
+            {r.aiSummary}
+          </div>
+        )}
+        {highlights.slice(0, 3).map((item, idx) => (
+          <div key={item.round ?? idx} className="truncate">
+            第 {String(item.round ?? idx + 1)} 题：{item.prompt ?? ''}（
+            {item.matched ? '同频' : '分歧'}）
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return null;
 }

@@ -117,6 +117,14 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     accentHex: '#b45309',
     glowHex: '#15803d',
     fallbackGradient: 'linear-gradient(135deg, #1f241c 0%, #14532d 46%, #b45309 100%)'
+  },
+  'sync-pick': {
+    coverImage: '/images/games/sync-pick.svg',
+    mood: 'party',
+    sceneTag: '双人默契',
+    accentHex: '#be123c',
+    glowHex: '#d97706',
+    fallbackGradient: 'linear-gradient(135deg, #3a1f1c 0%, #7c2d23 50%, #b45309 100%)'
   }
 };
 

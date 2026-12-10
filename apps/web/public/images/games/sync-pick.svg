@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3a1f1c"/>
+      <stop offset="52%" stop-color="#7c2d23"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.34"/>
+      <stop offset="65%" stop-color="#f97316" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#3a1f1c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cardLeft" x1="170" y1="100" x2="360" y2="355" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fdf6ec"/>
+      <stop offset="100%" stop-color="#f1dcc4"/>
+    </linearGradient>
+    <linearGradient id="cardRight" x1="440" y1="100" x2="630" y2="355" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef3e6"/>
+      <stop offset="100%" stop-color="#eccfb1"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg)"/>
+  <rect width="800" height="450" fill="url(#glow)"/>
+  <circle cx="400" cy="225" r="145" stroke="#fde68a" stroke-opacity="0.18" stroke-width="1.5" stroke-dasharray="6 8"/>
+  <circle cx="400" cy="225" r="96" stroke="#fde68a" stroke-opacity="0.25" stroke-width="1.5"/>
+
+  <g transform="rotate(-7 275 225)">
+    <rect x="175" y="102" width="190" height="246" rx="22" fill="url(#cardLeft)" stroke="#d97706" stroke-opacity="0.45" stroke-width="2"/>
+    <rect x="193" y="120" width="154" height="210" rx="14" stroke="#b45309" stroke-opacity="0.24" stroke-width="1.5"/>
+    <circle cx="270" cy="198" r="34" fill="#c2410c" fill-opacity="0.14"/>
+    <text x="270" y="211" text-anchor="middle" fill="#9a3412" font-size="36" font-family="sans-serif">A</text>
+    <line x1="226" y1="264" x2="314" y2="264" stroke="#b45309" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/>
+    <line x1="242" y1="284" x2="298" y2="284" stroke="#b45309" stroke-opacity="0.24" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <g transform="rotate(7 525 225)">
+    <rect x="435" y="102" width="190" height="246" rx="22" fill="url(#cardRight)" stroke="#be123c" stroke-opacity="0.4" stroke-width="2"/>
+    <rect x="453" y="120" width="154" height="210" rx="14" stroke="#9f1239" stroke-opacity="0.22" stroke-width="1.5"/>
+    <circle cx="530" cy="198" r="34" fill="#be123c" fill-opacity="0.14"/>
+    <text x="530" y="211" text-anchor="middle" fill="#9f1239" font-size="36" font-family="sans-serif">B</text>
+    <line x1="486" y1="264" x2="574" y2="264" stroke="#9f1239" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/>
+    <line x1="502" y1="284" x2="558" y2="284" stroke="#9f1239" stroke-opacity="0.24" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <circle cx="400" cy="225" r="32" fill="#451a17" stroke="#fbbf24" stroke-width="2"/>
+  <path d="M400 239c-1.2-1.1-13-9.8-13-17.8 0-4.6 3.5-8.2 7.8-8.2 2.5 0 4.6 1.2 5.2 3.1.6-1.9 2.7-3.1 5.2-3.1 4.3 0 7.8 3.6 7.8 8.2 0 8-11.8 16.7-13 17.8Z" fill="#fbbf24"/>
+</svg>
