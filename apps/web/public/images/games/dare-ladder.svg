@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e1411" />
+      <stop offset="50%" stop-color="#452319" />
+      <stop offset="100%" stop-color="#882d1d" />
+    </linearGradient>
+    <radialGradient id="peakGlow" cx="445" cy="112" r="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f97316" stop-opacity="0.5" />
+      <stop offset="60%" stop-color="#be123c" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#1e1411" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="640" height="400" fill="url(#bg)" />
+  <circle cx="445" cy="112" r="180" fill="url(#peakGlow)" />
+
+  <!-- 5 ascending warm wood steps -->
+  <g>
+    <rect x="108" y="274" width="76" height="58" rx="12" fill="#6b3e26" stroke="#d97706" stroke-opacity="0.45" stroke-width="2" />
+    <text x="146" y="308" text-anchor="middle" fill="#fde68a" font-size="15" font-family="sans-serif">1 阶</text>
+
+    <rect x="196" y="232" width="76" height="100" rx="12" fill="#7c3d22" stroke="#d97706" stroke-opacity="0.55" stroke-width="2" />
+    <text x="234" y="286" text-anchor="middle" fill="#fde68a" font-size="15" font-family="sans-serif">2 阶</text>
+
+    <rect x="284" y="188" width="76" height="144" rx="12" fill="#9a3412" stroke="#f59e0b" stroke-opacity="0.65" stroke-width="2" />
+    <text x="322" y="264" text-anchor="middle" fill="#fef3c7" font-size="15" font-family="sans-serif">3 阶</text>
+
+    <rect x="372" y="142" width="76" height="190" rx="12" fill="#b4232c" stroke="#fb923c" stroke-opacity="0.75" stroke-width="2" />
+    <text x="410" y="242" text-anchor="middle" fill="#fff7ed" font-size="15" font-family="sans-serif">4 阶</text>
+
+    <rect x="460" y="92" width="84" height="240" rx="14" fill="#be123c" stroke="#fbbf24" stroke-width="2.5" />
+    <text x="502" y="168" text-anchor="middle" fill="#fef3c7" font-size="16" font-family="sans-serif">5 阶</text>
+    <text x="502" y="196" text-anchor="middle" fill="#fde68a" font-size="13" font-family="sans-serif">双人顶峰</text>
+  </g>
+
+  <!-- Title badge -->
+  <rect x="96" y="54" width="224" height="36" rx="18" fill="#2c1710" fill-opacity="0.82" stroke="#fbbf24" stroke-opacity="0.5" />
+  <text x="208" y="77" text-anchor="middle" fill="#fde68a" font-size="14" font-family="sans-serif">寸步不让 · 5 阶胆小鬼博弈</text>
+</svg>

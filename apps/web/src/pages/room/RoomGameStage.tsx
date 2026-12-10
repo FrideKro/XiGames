@@ -2,19 +2,25 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 import type {
   BluffClientState,
   CodenamesClientState,
+  DareLadderClientState,
   DeepTalkClientState,
+  DesireMatchClientState,
   DrawChainClientState,
   DuoCipherClientState,
   FakeArtistClientState,
+  FlirtBluffClientState,
   GuessWhoDuoClientState,
   InfiniteScriptClientState,
+  IntimateBoardClientState,
   LoveAuctionClientState,
   MicroDuelsClientState,
   NumberBombClientState,
   OneNightWerewolfClientState,
   PartyToolboxClientState,
+  SensoryDiceClientState,
   SyncPickClientState,
   TabooHeadClientState,
+  TeaseHoldClientState,
   TruthOrDareClientState,
   TurtleSoupClientState,
   UndercoverClientState,
@@ -83,6 +89,24 @@ const GuessWhoDuoView = lazy(() =>
 const MicroDuelsView = lazy(() =>
   import('../../games/MicroDuelsView').then((m) => ({ default: m.MicroDuelsView }))
 );
+const DesireMatchView = lazy(() =>
+  import('../../games/DesireMatchView').then((m) => ({ default: m.DesireMatchView }))
+);
+const SensoryDiceView = lazy(() =>
+  import('../../games/SensoryDiceView').then((m) => ({ default: m.SensoryDiceView }))
+);
+const TeaseHoldView = lazy(() =>
+  import('../../games/TeaseHoldView').then((m) => ({ default: m.TeaseHoldView }))
+);
+const DareLadderView = lazy(() =>
+  import('../../games/DareLadderView').then((m) => ({ default: m.DareLadderView }))
+);
+const FlirtBluffView = lazy(() =>
+  import('../../games/FlirtBluffView').then((m) => ({ default: m.FlirtBluffView }))
+);
+const IntimateBoardView = lazy(() =>
+  import('../../games/IntimateBoardView').then((m) => ({ default: m.IntimateBoardView }))
+);
 
 interface RoomGameStageProps {
   snapshot: RoomPublicSnapshot;
@@ -139,6 +163,7 @@ export function RoomGameStage({
         store.playSfx('vote-start');
       } else if (
         stage === 'reveal' ||
+        stage === 'execute' ||
         stage === 'round-result' ||
         stage === 'judging' ||
         stage === 'whiteboard-guess' ||
@@ -355,6 +380,60 @@ export function RoomGameStage({
         {Boolean(snapshot.gameState) && kind === 'micro-duels' && (
           <MicroDuelsView
             state={snapshot.gameState as MicroDuelsClientState}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'desire-match' && (
+          <DesireMatchView
+            state={snapshot.gameState as DesireMatchClientState}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'sensory-dice' && (
+          <SensoryDiceView
+            state={snapshot.gameState as SensoryDiceClientState}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'tease-hold' && (
+          <TeaseHoldView
+            state={snapshot.gameState as TeaseHoldClientState}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'dare-ladder' && (
+          <DareLadderView
+            state={snapshot.gameState as DareLadderClientState}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'flirt-bluff' && (
+          <FlirtBluffView
+            state={snapshot.gameState as FlirtBluffClientState}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'intimate-board' && (
+          <IntimateBoardView
+            state={snapshot.gameState as IntimateBoardClientState}
             isAdmin={isAdmin}
             onAction={onAction}
             onRestart={onRestart}

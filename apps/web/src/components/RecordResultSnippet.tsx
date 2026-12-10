@@ -382,5 +382,87 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'desire-match') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          探索 {String(r.totalCards ?? 0)} 张心愿卡 · 共振 {String(r.resonanceCount ?? 0)}{' '}
+          项（双双想试 {String(r.strongCount ?? 0)}）
+        </div>
+        {Boolean(r.blindBoxTitle) && <div>今晚盲盒：{String(r.blindBoxTitle)}</div>}
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'sensory-dice') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          完成 {String(r.completedRounds ?? 0)} / {String(r.targetRounds ?? 0)} 轮 · 最终温度「
+          {String(r.finalTempLabel ?? '')}」
+        </div>
+        <div>
+          热度 {String(r.heatMeter ?? 0)}% · 使用战术筹码 {String(r.chipsUsedCount ?? 0)} 次
+        </div>
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'tease-hold') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          心动筹码 {String(r.scoreBottom ?? 0)} : {String(r.scoreTop ?? 0)} · 胜者{' '}
+          {String(r.winnerName ?? '')}
+        </div>
+        <div>
+          共 {String(r.roundsPlayed ?? 0)} 轮 · 破防 {String(r.totalBreaks ?? 0)} 次 · 稳住{' '}
+          {String(r.totalHolds ?? 0)} 次
+        </div>
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'dare-ladder') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          特权筹码 {String(r.chipsBottom ?? 0)} : {String(r.chipsTop ?? 0)} · 胜者{' '}
+          {String(r.winnerName ?? '')}
+        </div>
+        <div>
+          完成 {String(r.roundsPlayed ?? 0)} 套阶梯 · 登顶第 5 阶 {String(r.peaksReachedCount ?? 0)}{' '}
+          次
+        </div>
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'flirt-bluff') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          心动筹码 {String(r.chipsBottom ?? 0)} : {String(r.chipsTop ?? 0)} · 胜者{' '}
+          {String(r.winnerName ?? '')}
+        </div>
+        <div>
+          共 {String(r.roundsPlayed ?? 0)} 轮 · 识破谎言反杀 {String(r.counterCount ?? 0)} 次
+        </div>
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'intimate-board') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          棋子落位 第 {String(r.posBottom ?? 0)} 格 vs 第 {String(r.posTop ?? 0)} 格 · 胜者{' '}
+          {String(r.winnerName ?? '')}
+        </div>
+        {Boolean(r.ultimateVoucher) && <div>终极特权：{String(r.ultimateVoucher)}</div>}
+      </div>
+    );
+  }
+
   return null;
 }

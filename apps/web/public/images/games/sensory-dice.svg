@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1f1410" />
+      <stop offset="50%" stop-color="#452417" />
+      <stop offset="100%" stop-color="#7c331c" />
+    </linearGradient>
+    <radialGradient id="amberGlow" cx="320" cy="205" r="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.42" />
+      <stop offset="60%" stop-color="#be123c" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#1f1410" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="woodDie" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8ead6" />
+      <stop offset="100%" stop-color="#dfbf94" />
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="400" fill="url(#bg)" />
+  <circle cx="320" cy="205" r="200" fill="url(#amberGlow)" />
+
+  <!-- Die 1: Action -->
+  <g transform="translate(124 128) rotate(-8)">
+    <rect x="0" y="0" width="124" height="124" rx="22" fill="url(#woodDie)" stroke="#92400e" stroke-width="2.5" />
+    <rect x="10" y="10" width="104" height="104" rx="15" stroke="#b45309" stroke-opacity="0.35" stroke-width="1.2" />
+    <text x="62" y="54" text-anchor="middle" fill="#9a3412" font-size="13" font-family="sans-serif">动作骰</text>
+    <text x="62" y="84" text-anchor="middle" fill="#451a03" font-size="18" font-family="sans-serif">贴耳低语</text>
+  </g>
+
+  <!-- Die 2: Target (Center elevated) -->
+  <g transform="translate(258 98)">
+    <rect x="0" y="0" width="128" height="128" rx="22" fill="url(#woodDie)" stroke="#be123c" stroke-width="2.5" />
+    <rect x="10" y="10" width="108" height="108" rx="15" stroke="#be123c" stroke-opacity="0.32" stroke-width="1.2" />
+    <text x="64" y="54" text-anchor="middle" fill="#be123c" font-size="13" font-family="sans-serif">部位骰</text>
+    <text x="64" y="86" text-anchor="middle" fill="#451a03" font-size="18" font-family="sans-serif">耳垂颈侧</text>
+  </g>
+
+  <!-- Die 3: Manner -->
+  <g transform="translate(394 126) rotate(8)">
+    <rect x="0" y="0" width="124" height="124" rx="22" fill="url(#woodDie)" stroke="#92400e" stroke-width="2.5" />
+    <rect x="10" y="10" width="104" height="104" rx="15" stroke="#b45309" stroke-opacity="0.35" stroke-width="1.2" />
+    <text x="62" y="54" text-anchor="middle" fill="#9a3412" font-size="13" font-family="sans-serif">方式骰</text>
+    <text x="62" y="84" text-anchor="middle" fill="#451a03" font-size="18" font-family="sans-serif">闭眼 15 秒</text>
+  </g>
+
+  <!-- Heat thermometer bar -->
+  <rect x="180" y="294" width="280" height="14" rx="7" fill="#2c1710" stroke="#b45309" stroke-opacity="0.5" stroke-width="1.5" />
+  <rect x="183" y="297" width="196" height="8" rx="4" fill="#ea580c" />
+  <text x="320" y="334" text-anchor="middle" fill="#fde68a" font-size="14" font-family="sans-serif">氛围温度计 · 暖木感官剧本</text>
+</svg>

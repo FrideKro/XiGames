@@ -18,6 +18,12 @@ import { loveAuctionModule } from './love-auction/index.js';
 import { deepTalkModule } from './deep-talk/index.js';
 import { guessWhoDuoModule } from './guess-who-duo/index.js';
 import { microDuelsModule } from './micro-duels/index.js';
+import { desireMatchModule } from './desire-match/index.js';
+import { sensoryDiceModule } from './sensory-dice/index.js';
+import { teaseHoldModule } from './tease-hold/index.js';
+import { dareLadderModule } from './dare-ladder/index.js';
+import { flirtBluffModule } from './flirt-bluff/index.js';
+import { intimateBoardModule } from './intimate-board/index.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
@@ -39,7 +45,13 @@ export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
   'love-auction': loveAuctionModule,
   'deep-talk': deepTalkModule,
   'guess-who-duo': guessWhoDuoModule,
-  'micro-duels': microDuelsModule
+  'micro-duels': microDuelsModule,
+  'desire-match': desireMatchModule,
+  'sensory-dice': sensoryDiceModule,
+  'tease-hold': teaseHoldModule,
+  'dare-ladder': dareLadderModule,
+  'flirt-bluff': flirtBluffModule,
+  'intimate-board': intimateBoardModule
 };
 
 export const GAME_LIST: GameMeta[] = Object.values(GAME_REGISTRY).map((mod) => mod.meta);

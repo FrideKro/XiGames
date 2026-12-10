@@ -86,6 +86,12 @@ apps/web/src/
 | `deep-talk` | [src/games/DeepTalkView.tsx](src/games/DeepTalkView.tsx) | `packages/games/src/deep-talk/index.ts`（三层升温抽卡翻面、同屏共享/双端同步、跳过券/反问卡/AI 深挖一问、手写卡与心动收藏海报） |
 | `guess-who-duo` | [src/games/GuessWhoDuoView.tsx](src/games/GuessWhoDuoView.tsx) | `packages/games/src/guess-who-duo/index.ts`（16 卡联机 / 12 卡 180° 分屏翻牌推理、长按防窥底牌与 AI 自定义主题牌组） |
 | `micro-duels` | [src/games/MicroDuelsView.tsx](src/games/MicroDuelsView.tsx) | `packages/games/src/micro-duels/index.ts`（心跳 5.20s、木灯反应、领地抢点、双指实时/回合弹射冰球与输家夸夸/惩罚卡） |
+| `desire-match` | [src/games/DesireMatchView.tsx](src/games/DesireMatchView.tsx) | `packages/games/src/desire-match/index.ts`（双盲三态表态、禁区静默屏蔽、好奇信号筹码、双向共振清单与今晚行动盲盒） |
+| `sensory-dice` | [src/games/SensoryDiceView.tsx](src/games/SensoryDiceView.tsx) | `packages/games/src/sensory-dice/index.ts`（线下感官三面骰/线上声控指令骰、氛围温度计自动升温与重掷/反转/升级筹码反制） |
+| `tease-hold` | [src/games/TeaseHoldView.tsx](src/games/TeaseHoldView.tsx) | `packages/games/src/tease-hold/index.ts`（限时推拉倒计时、克制守则/危险禁词、私密挑逗战术卡与稳住赌注翻倍） |
+| `dare-ladder` | [src/games/DareLadderView.tsx](src/games/DareLadderView.tsx) | `packages/games/src/dare-ladder/index.ts`（5 阶渐进胆小鬼博弈、交替推进/暗标最高阶分屏盲选与第 5 阶双人高能兑现） |
+| `flirt-bluff` | [src/games/FlirtBluffView.tsx](src/games/FlirtBluffView.tsx) | `packages/games/src/flirt-bluff/index.ts`（1v1 测谎调情、命运真假底牌隔离、20s 追问盘查与识破反杀补偿） |
+| `intimate-board` | [src/games/IntimateBoardView.tsx](src/games/IntimateBoardView.tsx) | `packages/games/src/intimate-board/index.ts`（22 格三幕暖木亲密飞行棋、命运岔路捷径、同格贴贴重合与道具卡抢夺） |
 
 ## 基础封装与样式入口
 

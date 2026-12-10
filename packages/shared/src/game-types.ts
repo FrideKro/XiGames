@@ -20,7 +20,13 @@ export type GameId =
   | 'love-auction'
   | 'deep-talk'
   | 'guess-who-duo'
-  | 'micro-duels';
+  | 'micro-duels'
+  | 'desire-match'
+  | 'sensory-dice'
+  | 'tease-hold'
+  | 'dare-ladder'
+  | 'flirt-bluff'
+  | 'intimate-board';
 
 export interface GameConfigOption {
   label: string;

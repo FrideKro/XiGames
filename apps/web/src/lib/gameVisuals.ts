@@ -165,6 +165,54 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     accentHex: '#d97706',
     glowHex: '#0f766e',
     fallbackGradient: 'linear-gradient(135deg, #221814 0%, #4d2c1b 50%, #92400e 100%)'
+  },
+  'desire-match': {
+    coverImage: '/images/games/desire-match.svg',
+    mood: 'salon',
+    sceneTag: '双盲共振',
+    accentHex: '#be123c',
+    glowHex: '#d97706',
+    fallbackGradient: 'linear-gradient(135deg, #241418 0%, #5c2231 50%, #8a3324 100%)'
+  },
+  'sensory-dice': {
+    coverImage: '/images/games/sensory-dice.svg',
+    mood: 'night',
+    sceneTag: '感官剧本',
+    accentHex: '#ea580c',
+    glowHex: '#be123c',
+    fallbackGradient: 'linear-gradient(135deg, #1f1410 0%, #4a2618 50%, #7c331c 100%)'
+  },
+  'tease-hold': {
+    coverImage: '/images/games/tease-hold.svg',
+    mood: 'party',
+    sceneTag: '推拉博弈',
+    accentHex: '#e11d48',
+    glowHex: '#d97706',
+    fallbackGradient: 'linear-gradient(135deg, #221216 0%, #4d1d29 50%, #882920 100%)'
+  },
+  'dare-ladder': {
+    coverImage: '/images/games/dare-ladder.svg',
+    mood: 'night',
+    sceneTag: '五阶升温',
+    accentHex: '#be123c',
+    glowHex: '#ea580c',
+    fallbackGradient: 'linear-gradient(135deg, #1e1411 0%, #452319 50%, #882d1d 100%)'
+  },
+  'flirt-bluff': {
+    coverImage: '/images/games/flirt-bluff.svg',
+    mood: 'mystery',
+    sceneTag: '测谎调情',
+    accentHex: '#e11d48',
+    glowHex: '#f59e0b',
+    fallbackGradient: 'linear-gradient(135deg, #1f131b 0%, #481f30 50%, #7c2e24 100%)'
+  },
+  'intimate-board': {
+    coverImage: '/images/games/intimate-board.svg',
+    mood: 'salon',
+    sceneTag: '暖木棋盘',
+    accentHex: '#d97706',
+    glowHex: '#be123c',
+    fallbackGradient: 'linear-gradient(135deg, #1d130f 0%, #442317 50%, #7c2d1c 100%)'
   }
 };
 
