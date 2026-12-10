@@ -1,19 +1,19 @@
-/* 暖木桌游语义化视觉变量 */
+/* 暖木桌游语义化视觉变量与场景氛围光影 Token */
 
 :root {
   color-scheme: light;
   --bg-canvas: #f5efe6;
-  --bg-surface: rgba(255, 252, 246, 0.94);
-  --bg-elevated: #ffffff;
+  --bg-surface: rgba(255, 252, 246, 0.92);
+  --bg-elevated: #fffcf8;
   --bg-input: #f8f3eb;
-  --bg-header: rgba(245, 239, 230, 0.88);
-  --bg-tabbar: rgba(255, 252, 246, 0.95);
-  --bg-ambient-a: rgba(194, 65, 12, 0.09);
-  --bg-ambient-b: rgba(15, 118, 110, 0.07);
-  --surface-highlight: rgba(255, 255, 255, 0.72);
+  --bg-header: rgba(245, 239, 230, 0.86);
+  --bg-tabbar: rgba(255, 252, 246, 0.94);
+  --bg-ambient-a: rgba(194, 65, 12, 0.11);
+  --bg-ambient-b: rgba(15, 118, 110, 0.08);
+  --surface-highlight: rgba(255, 255, 255, 0.78);
   --border-subtle: rgba(120, 82, 48, 0.2);
   --border-strong: rgba(120, 82, 48, 0.36);
-  --border-glow: rgba(180, 83, 9, 0.42);
+  --border-glow: rgba(180, 83, 9, 0.44);
   --text-primary: #2b1e16;
   --text-muted: #665041;
   --text-inverse: #fffaf5;
@@ -24,9 +24,15 @@
   --accent-gold: #b45309;
   --accent-success: #15803d;
   --accent-danger: #be123c;
-  --grid-color: rgba(120, 82, 48, 0.055);
-  --glow-shadow: 0 12px 28px -12px rgba(194, 65, 12, 0.28);
+  --grid-color: rgba(120, 82, 48, 0.048);
+  --glow-shadow: 0 14px 32px -12px rgba(194, 65, 12, 0.28);
   --card-shadow: 0 14px 32px -16px rgba(66, 40, 20, 0.22);
+  --card-hover-shadow: 0 20px 38px -16px rgba(120, 62, 22, 0.28);
+  --spotlight-color: rgba(217, 119, 6, 0.14);
+  --scene-orb-top: rgba(217, 119, 6, 0.16);
+  --scene-orb-left: rgba(194, 65, 12, 0.11);
+  --scene-orb-right: rgba(15, 118, 110, 0.1);
+  --scene-vignette: rgba(82, 48, 22, 0.07);
   --cn-red-bg: rgba(190, 18, 60, 0.14);
   --cn-red-border: rgba(190, 18, 60, 0.52);
   --cn-red-text: #881337;
@@ -39,4 +45,40 @@
   --cn-assassin-bg: #2b1e16;
   --cn-assassin-border: #b45309;
   --cn-assassin-text: #fef3c7;
+}
+
+/* 场景氛围光影切换（保持高可读浅色暖木基调，仅柔化周边光晕与暗角） */
+:root[data-scene-mood='mystery'] {
+  --scene-orb-top: rgba(180, 83, 9, 0.18);
+  --scene-orb-left: rgba(15, 118, 110, 0.14);
+  --scene-orb-right: rgba(66, 40, 20, 0.12);
+  --scene-vignette: rgba(43, 30, 22, 0.12);
+}
+
+:root[data-scene-mood='party'] {
+  --scene-orb-top: rgba(217, 119, 6, 0.2);
+  --scene-orb-left: rgba(194, 65, 12, 0.14);
+  --scene-orb-right: rgba(190, 18, 60, 0.09);
+  --scene-vignette: rgba(120, 62, 22, 0.06);
+}
+
+:root[data-scene-mood='creative'] {
+  --scene-orb-top: rgba(15, 118, 110, 0.15);
+  --scene-orb-left: rgba(217, 119, 6, 0.14);
+  --scene-orb-right: rgba(194, 65, 12, 0.1);
+  --scene-vignette: rgba(48, 62, 54, 0.07);
+}
+
+:root[data-scene-mood='epic'] {
+  --scene-orb-top: rgba(180, 83, 9, 0.22);
+  --scene-orb-left: rgba(21, 128, 61, 0.12);
+  --scene-orb-right: rgba(15, 118, 110, 0.14);
+  --scene-vignette: rgba(43, 30, 22, 0.11);
+}
+
+:root[data-scene-mood='night'] {
+  --scene-orb-top: rgba(15, 118, 110, 0.2);
+  --scene-orb-left: rgba(180, 83, 9, 0.16);
+  --scene-orb-right: rgba(43, 30, 22, 0.18);
+  --scene-vignette: rgba(28, 22, 18, 0.2);
 }

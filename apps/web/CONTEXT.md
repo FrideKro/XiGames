@@ -14,7 +14,7 @@ apps/web/src/
 ├── games/            # 13 款内置游戏交互视图（*View.tsx）
 ├── components/       # 跨页面/跨游戏复用的 UI 与防窥组件
 ├── lib/              # HTTP 客户端、Socket.IO 封装、localStorage 读写
-├── stores/           # Zustand 全局状态（siteStore.ts / audioStore.ts）
+├── stores/           # Zustand 全局状态（siteStore.ts / audioStore.ts / sceneStore.ts）
 └── styles/           # Tailwind v4 入口、响应式工具类与暖木桌游视觉 Token
 ```
 
@@ -56,6 +56,9 @@ apps/web/src/
 | `CountdownBadge` | [src/components/CountdownBadge.tsx](src/components/CountdownBadge.tsx) | 独立倒计时徽章组件（避免触发游戏大组件整页重渲染） |
 | `RecordResultSnippet` | [src/components/RecordResultSnippet.tsx](src/components/RecordResultSnippet.tsx) | 对局结果摘要渲染组件（供后台记录与公开分享页复用） |
 | `AdminAiConfigSection` | [src/components/AdminAiConfigSection.tsx](src/components/AdminAiConfigSection.tsx) | 后台 AI 多渠道/多模型池配置面板（支持 ENV 只读启停/排序、自定义渠道与模型 CRUD、JSON 推理参数、手动/自动择优切换与连通性探测） |
+| `AmbientSceneBackdrop` | [src/components/AmbientSceneBackdrop.tsx](src/components/AmbientSceneBackdrop.tsx) | 全局暖木桌游场景氛围层（动态光晕、纸纹肌理、暗角与漂浮光尘粒子，支持按游戏/阶段自动切换氛围，隐藏站点模式下自动静默） |
+| `CelebrationBurst` | [src/components/CelebrationBurst.tsx](src/components/CelebrationBurst.tsx) | 轻量 Canvas 结算庆祝礼花与光屑特效（对局进入结算阶段时触发） |
+| `GameCoverBanner` | [src/components/GameCoverBanner.tsx](src/components/GameCoverBanner.tsx) | 统一的游戏封面插画画幅组件（含暖光渐变叠层、场景标签、AI 徽章与加载兜底） |
 
 ## 游戏视图映射（`src/games/`）
 
@@ -82,7 +85,7 @@ apps/web/src/
 - 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID、音频偏好）
 - 音频与语音引擎：[src/lib/audioEngine.ts](src/lib/audioEngine.ts)（Web Audio 合成音效 + 低音量环境白噪音与语音 Ducking + 预生成 MP3 / Web Speech 混合语音队列）、[src/stores/audioStore.ts](src/stores/audioStore.ts)（本机公放状态管理，会话默认静音）
 - 头像与交互工具：[src/lib/avatarImage.ts](src/lib/avatarImage.ts)、[src/lib/avatarCache.ts](src/lib/avatarCache.ts)、[src/lib/clipboard.ts](src/lib/clipboard.ts)、[src/lib/shareReport.ts](src/lib/shareReport.ts)、[src/lib/useBodyScrollLock.ts](src/lib/useBodyScrollLock.ts)、[src/lib/useFocusTrap.ts](src/lib/useFocusTrap.ts)
-- 站点 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态与 `hideSite` 状态）
+- 站点与场景 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态与 `hideSite` 状态）、[src/stores/sceneStore.ts](src/stores/sceneStore.ts)（维护场景氛围模式与结算粒子触发）、[src/lib/gameVisuals.ts](src/lib/gameVisuals.ts)（13 款游戏封面与氛围映射）
 - 样式与构建：[src/styles/themes.css](src/styles/themes.css)、[src/styles/index.css](src/styles/index.css)、[vite.config.ts](vite.config.ts)、[public/manifest.webmanifest](public/manifest.webmanifest)
 
 ## 常见开发任务

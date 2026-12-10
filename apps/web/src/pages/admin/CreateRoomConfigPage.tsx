@@ -9,16 +9,18 @@ import {
   Dices,
   KeyRound,
   RefreshCw,
-  Sparkles,
   Users
 } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { DynamicConfigForm } from '../../components/DynamicConfigForm';
+import { GameCoverBanner } from '../../components/GameCoverBanner';
 import { InfiniteScriptScenarioPicker } from '../../components/InfiniteScriptScenarioPicker';
 import { api } from '../../lib/api';
 import { GAME_PLAY_GUIDES } from '../../lib/gameGuides';
+import { getGameVisual } from '../../lib/gameVisuals';
 import { recordRecentGameId } from '../../lib/storage';
+import { useSceneStore } from '../../stores/sceneStore';
 import { useAdminContext } from './AdminLayout';
 
 export function CreateRoomConfigPage() {
@@ -41,6 +43,17 @@ export function CreateRoomConfigPage() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
 
+  const selectedGame = dataLoaded ? games.find((g) => g.meta.id === gameId) : undefined;
+  const selectedGameId = selectedGame?.meta.id;
+
+  useEffect(() => {
+    if (!selectedGameId) return;
+    useSceneStore.getState().setMood(getGameVisual(selectedGameId).mood);
+    return () => {
+      useSceneStore.getState().resetMood();
+    };
+  }, [selectedGameId]);
+
   if (!dataLoaded) {
     return (
       <div
@@ -52,7 +65,6 @@ export function CreateRoomConfigPage() {
     );
   }
 
-  const selectedGame = games.find((g) => g.meta.id === gameId);
   if (!selectedGame) {
     return <Navigate to="/admin/create" replace />;
   }
@@ -126,60 +138,60 @@ export function CreateRoomConfigPage() {
         </span>
       </div>
 
-      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
+      <section className="cyber-card-glow overflow-hidden rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
         <div
-          className="mb-4 short-landscape:mb-3 flex flex-col gap-3 rounded-2xl border p-4 short-landscape:p-3.5 sm:flex-row short-landscape:flex-row sm:items-start short-landscape:items-start sm:justify-between short-landscape:justify-between"
+          className="mb-4 short-landscape:mb-3 overflow-hidden rounded-2xl border"
           style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
         >
-          <div className="min-w-0 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg">{selectedGame.meta.name}</h1>
-              {selectedGame.meta.aiPowered && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
-                  style={{
-                    background: 'color-mix(in srgb, var(--accent-gold) 18%, transparent)',
-                    color: 'var(--accent-gold)'
-                  }}
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  AI 赋能
-                </span>
-              )}
-              <span
-                className="inline-flex items-center gap-1 text-xs tabular-nums"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <Users className="h-3.5 w-3.5 shrink-0" />
-                {selectedGame.meta.minPlayers}-{selectedGame.meta.maxPlayers} 人
-              </span>
-              <span
-                className="inline-flex items-center gap-1 text-xs tabular-nums"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <Clock className="h-3.5 w-3.5 shrink-0" />
-                {selectedGame.meta.status === 'ready'
-                  ? selectedGame.meta.estimatedMinutes
-                  : '预览中'}
-              </span>
-            </div>
-            <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              {selectedGame.meta.description}
-            </p>
-          </div>
-
-          <Link
-            to="/admin/create"
-            className="inline-flex min-h-10 short-landscape:min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition hover:opacity-90"
-            style={{
-              borderColor: 'var(--border-subtle)',
-              background: 'var(--bg-surface)',
-              color: 'var(--accent-primary)'
-            }}
+          <GameCoverBanner
+            gameId={currentGameId}
+            gameName={selectedGame.meta.name}
+            heightClass="h-32 sm:h-40 short-landscape:h-24"
+            roundedClass="rounded-none"
+            aiPowered={Boolean(selectedGame.meta.aiPowered)}
+            priority
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span>更换游戏</span>
-          </Link>
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <h1 className="text-lg sm:text-xl drop-shadow-sm" style={{ color: '#fffaf5' }}>
+                {selectedGame.meta.name}
+              </h1>
+              <div
+                className="flex flex-wrap items-center gap-2.5 text-xs tabular-nums"
+                style={{ color: 'rgba(255, 250, 245, 0.9)' }}
+              >
+                <span className="inline-flex items-center gap-1">
+                  <Users className="h-3.5 w-3.5 shrink-0" />
+                  {selectedGame.meta.minPlayers}-{selectedGame.meta.maxPlayers} 人
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  {selectedGame.meta.status === 'ready'
+                    ? selectedGame.meta.estimatedMinutes
+                    : '预览中'}
+                </span>
+              </div>
+            </div>
+          </GameCoverBanner>
+          <div className="flex flex-col gap-3 p-4 short-landscape:p-3.5 sm:flex-row short-landscape:flex-row sm:items-start short-landscape:items-start sm:justify-between short-landscape:justify-between">
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                {selectedGame.meta.description}
+              </p>
+            </div>
+
+            <Link
+              to="/admin/create"
+              className="inline-flex min-h-10 short-landscape:min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition hover:opacity-90"
+              style={{
+                borderColor: 'var(--border-subtle)',
+                background: 'var(--bg-surface)',
+                color: 'var(--accent-primary)'
+              }}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>更换游戏</span>
+            </Link>
+          </div>
         </div>
 
         <div

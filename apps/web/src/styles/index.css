@@ -16,7 +16,6 @@
     overscroll-behavior-y: contain;
     text-size-adjust: 100%;
     -webkit-text-size-adjust: 100%;
-    background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family:
       'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
@@ -24,12 +23,8 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  b,
-  strong {
-    font-weight: 400;
-  }
-
-  body {
+  html {
+    background-color: var(--bg-canvas);
     background-image:
       radial-gradient(ellipse 80% 50% at 50% -10%, var(--bg-ambient-a), transparent 65%),
       radial-gradient(ellipse 60% 40% at 100% 100%, var(--bg-ambient-b), transparent 60%),
@@ -41,6 +36,15 @@
       28px 28px,
       28px 28px;
     background-position: center top;
+  }
+
+  b,
+  strong {
+    font-weight: 400;
+  }
+
+  body {
+    background: transparent;
   }
 
   button,
@@ -73,16 +77,208 @@
     inset 0 1px 0 var(--surface-highlight),
     var(--card-shadow);
   backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition:
+    border-color 220ms ease,
+    box-shadow 260ms ease,
+    background-color 220ms ease;
 }
 
 .cyber-card-glow {
+  position: relative;
   background: var(--bg-surface);
   border: 1px solid var(--border-glow);
   box-shadow:
     inset 0 1px 0 var(--surface-highlight),
     var(--glow-shadow),
     var(--card-shadow);
-  backdrop-filter: blur(14px);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition:
+    border-color 220ms ease,
+    box-shadow 260ms ease;
+}
+
+/* 动态场景背景光晕、羊皮纸肌理与暗角 */
+.scene-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(72px);
+  transition:
+    background 600ms ease,
+    opacity 600ms ease;
+  will-change: transform, opacity;
+}
+
+.scene-orb-top {
+  top: -18%;
+  left: 50%;
+  width: min(86vw, 760px);
+  height: min(44vh, 360px);
+  transform: translateX(-50%);
+  background: radial-gradient(circle, var(--scene-orb-top) 0%, transparent 72%);
+  animation: lantern-breathe 9s ease-in-out infinite;
+}
+
+.scene-orb-left {
+  top: 28%;
+  left: -14%;
+  width: min(56vw, 460px);
+  height: min(56vw, 460px);
+  background: radial-gradient(circle, var(--scene-orb-left) 0%, transparent 72%);
+  animation: ambient-drift-a 16s ease-in-out infinite alternate;
+}
+
+.scene-orb-right {
+  right: -12%;
+  bottom: -10%;
+  width: min(58vw, 500px);
+  height: min(58vw, 500px);
+  background: radial-gradient(circle, var(--scene-orb-right) 0%, transparent 72%);
+  animation: ambient-drift-b 18s ease-in-out infinite alternate;
+}
+
+.tabletop-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+}
+
+.scene-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 85% 75% at 50% 42%,
+    transparent 52%,
+    var(--scene-vignette) 100%
+  );
+  transition: background 600ms ease;
+}
+
+/* 可交互卡片聚光扫光质感（桌面端跟随光标，移动端保持干净触控反馈） */
+.wood-interactive-card {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    box-shadow 260ms ease;
+}
+
+.wood-interactive-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    360px circle at var(--spot-x, 50%) var(--spot-y, 20%),
+    var(--spotlight-color),
+    transparent 68%
+  );
+  transition: opacity 240ms ease;
+  z-index: 1;
+}
+
+@media (hover: hover) {
+  .wood-interactive-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--card-hover-shadow);
+  }
+
+  .wood-interactive-card:hover::before {
+    opacity: 1;
+  }
+}
+
+/* 主按钮与徽章暖金扫光 */
+.shimmer-surface {
+  position: relative;
+  overflow: hidden;
+}
+
+.shimmer-surface::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 30%,
+    rgba(255, 250, 240, 0.34) 48%,
+    transparent 66%
+  );
+  transform: translateX(-130%);
+  animation: shimmer-sweep 6.5s ease-in-out infinite;
+}
+
+/* 底牌长按揭秘时的暖金光环 */
+.secret-peek-halo {
+  position: absolute;
+  inset: -25%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(217, 119, 6, 0.24) 0%,
+    rgba(194, 65, 12, 0.1) 36%,
+    transparent 68%
+  );
+  animation: seal-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes lantern-breathe {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: translateX(-50%) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.06);
+  }
+}
+
+@keyframes ambient-drift-a {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(24px, -18px, 0) scale(1.08);
+  }
+}
+
+@keyframes ambient-drift-b {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(-22px, 16px, 0) scale(1.06);
+  }
+}
+
+@keyframes shimmer-sweep {
+  0%,
+  72% {
+    transform: translateX(-130%);
+  }
+  100% {
+    transform: translateX(130%);
+  }
+}
+
+@keyframes seal-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
 }
 
 .cyber-bar-glass {

@@ -16,7 +16,6 @@ import {
   RotateCcw,
   Settings2,
   ShieldCheck,
-  Sparkles,
   Users,
   UserX,
   Wifi,
@@ -34,11 +33,14 @@ import { api, type GameCatalogItem } from '../lib/api';
 import { createRoomSocket, emitAck, type TypedSocket } from '../lib/socket';
 import { clearRoomToken, getRoomToken, getSavedProfile, saveRoomToken } from '../lib/storage';
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
+import { GameCoverBanner } from '../components/GameCoverBanner';
 import { InfiniteScriptScenarioPicker } from '../components/InfiniteScriptScenarioPicker';
 import { GamePicker } from '../components/GamePicker';
 import { ModalSheet } from '../components/ModalSheet';
 import { AudioControlButton } from '../components/AudioControlButton';
+import { getGameVisual } from '../lib/gameVisuals';
 import { useAudioStore } from '../stores/audioStore';
+import { useSceneStore } from '../stores/sceneStore';
 import { useSiteStore } from '../stores/siteStore';
 import type { ActiveStreamState, StreamListener } from '../games/TurtleSoupView';
 import { RoomGameStage } from './room/RoomGameStage';
@@ -46,6 +48,8 @@ import { RoomGameStage } from './room/RoomGameStage';
 const QrInviteModal = lazy(() =>
   import('../components/QrInviteModal').then((m) => ({ default: m.QrInviteModal }))
 );
+
+const FINISHED_GAME_STAGES = new Set(['finished', 'ended', 'ending', 'revealed', 'exploded']);
 
 export function RoomPage() {
   const { roomId = '' } = useParams();
@@ -158,6 +162,44 @@ export function RoomPage() {
         // ignore
       });
   }, [games.length]);
+
+  const activeGameId = snapshot?.gameId;
+  const rawGameState = snapshot?.gameState as
+    { stage?: unknown; phase?: unknown } | null | undefined;
+  const activeGameStage =
+    typeof rawGameState?.stage === 'string'
+      ? rawGameState.stage
+      : typeof rawGameState?.phase === 'string'
+        ? rawGameState.phase
+        : '';
+  const prevGameStageRef = useRef<string>('');
+
+  useEffect(() => {
+    if (!activeGameId) return;
+    const visual = getGameVisual(activeGameId);
+    const nextMood =
+      snapshot?.phase === 'playing' && activeGameStage === 'night' ? 'night' : visual.mood;
+    useSceneStore.getState().setMood(nextMood);
+    return () => {
+      useSceneStore.getState().resetMood();
+    };
+  }, [activeGameId, activeGameStage, snapshot?.phase]);
+
+  useEffect(() => {
+    prevGameStageRef.current = '';
+  }, [roomId]);
+
+  useEffect(() => {
+    const prev = prevGameStageRef.current;
+    prevGameStageRef.current = activeGameStage;
+    if (!activeGameId || !activeGameStage || prev === activeGameStage) return;
+    if (FINISHED_GAME_STAGES.has(activeGameStage) && prev && !FINISHED_GAME_STAGES.has(prev)) {
+      const mood = getGameVisual(activeGameId).mood;
+      useSceneStore
+        .getState()
+        .triggerBurst(mood === 'mystery' ? 'mystery' : mood === 'party' ? 'party' : 'gold');
+    }
+  }, [activeGameId, activeGameStage]);
 
   useEffect(() => {
     if (!roomId || !siteInitialized) return;
@@ -792,44 +834,44 @@ export function RoomPage() {
           {/* 游戏主视图：大厅模式 vs 对局模式 */}
           <div className="min-w-0 space-y-4 short-landscape:space-y-3">
             {snapshot.phase === 'lobby' ? (
-              <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
-                <div className="mb-3 short-landscape:mb-2 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                      <span className="text-lg short-landscape:text-base">
+              <section className="cyber-card-glow overflow-hidden rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
+                <div className="mb-4 short-landscape:mb-2.5">
+                  <GameCoverBanner
+                    gameId={snapshot.gameId}
+                    gameName={gameMeta?.name ?? snapshot.gameId}
+                    heightClass="h-32 sm:h-40 short-landscape:h-24"
+                    roundedClass="rounded-2xl"
+                    aiPowered={Boolean(gameMeta?.aiPowered)}
+                    priority
+                  >
+                    <div className="flex flex-wrap items-end justify-between gap-2">
+                      <span
+                        className="text-lg sm:text-xl short-landscape:text-base drop-shadow-sm"
+                        style={{ color: '#fffaf5' }}
+                      >
                         {gameMeta?.name ?? snapshot.gameId}
                       </span>
-                      {gameMeta?.aiPowered && (
-                        <span
-                          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
-                          style={{
-                            background: 'color-mix(in srgb, var(--accent-gold) 18%, transparent)',
-                            color: 'var(--accent-gold)'
-                          }}
-                        >
-                          <Sparkles className="h-3.5 w-3.5" />
-                          AI 赋能
-                        </span>
-                      )}
                       {gameMeta && (
-                        <>
-                          <span
-                            className="inline-flex items-center gap-1 text-xs tabular-nums"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
+                        <div
+                          className="flex items-center gap-2.5 text-xs tabular-nums"
+                          style={{ color: 'rgba(255, 250, 245, 0.92)' }}
+                        >
+                          <span className="inline-flex items-center gap-1">
                             <Users className="h-3.5 w-3.5 shrink-0" />
                             {gameMeta.minPlayers}-{gameMeta.maxPlayers} 人
                           </span>
-                          <span
-                            className="inline-flex items-center gap-1 text-xs tabular-nums"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
+                          <span className="inline-flex items-center gap-1">
                             <Clock className="h-3.5 w-3.5 shrink-0" />
                             {gameMeta.status === 'ready' ? gameMeta.estimatedMinutes : '预览中'}
                           </span>
-                        </>
+                        </div>
                       )}
                     </div>
+                  </GameCoverBanner>
+                </div>
+
+                <div className="mb-3 short-landscape:mb-2 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
                     <p
                       className="text-sm short-landscape:text-xs leading-relaxed"
                       style={{ color: 'var(--text-muted)' }}

@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router';
+import { AmbientSceneBackdrop } from './components/AmbientSceneBackdrop';
+import { CelebrationBurst } from './components/CelebrationBurst';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { StealthLoginView } from './components/StealthLoginView';
 import { api } from './lib/api';
@@ -151,6 +153,8 @@ export function App() {
     <ErrorBoundary>
       <BrowserRouter>
         <SiteHeadSync />
+        <AmbientSceneBackdrop />
+        <CelebrationBurst />
         <Suspense
           fallback={
             <div

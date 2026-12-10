@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 432" width="768" height="432" role="img" aria-label="画画传声筒暖木桌游插画">
+  <defs>
+    <linearGradient id="woodBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3f2818" />
+      <stop offset="48%" stop-color="#5d3a22" />
+      <stop offset="100%" stop-color="#2b1b11" />
+    </linearGradient>
+    <radialGradient id="lampGlow" cx="50%" cy="22%" r="62%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.46" />
+      <stop offset="48%" stop-color="#c2410c" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#2b1b11" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="tealGlow" cx="85%" cy="82%" r="48%">
+      <stop offset="0%" stop-color="#0f766e" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#0f766e" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="paperA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fffaf0" />
+      <stop offset="100%" stop-color="#f1e4cf" />
+    </linearGradient>
+    <linearGradient id="paperB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8eedc" />
+      <stop offset="100%" stop-color="#e4d0b2" />
+    </linearGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#1c1008" flood-opacity="0.48" />
+    </filter>
+  </defs>
+
+  <!-- 暖胡桃木桌面 -->
+  <rect width="768" height="432" fill="url(#woodBg)" />
+  <g opacity="0.12" stroke="#f5deb3" stroke-width="1.2" fill="none">
+    <path d="M0 44 Q210 34 420 48 T768 42" />
+    <path d="M0 108 Q260 120 510 102 T768 112" />
+    <path d="M0 202 Q190 190 410 208 T768 198" />
+    <path d="M0 306 Q280 318 540 300 T768 312" />
+    <path d="M0 382 Q240 374 490 388 T768 380" />
+  </g>
+  <rect width="768" height="432" fill="url(#lampGlow)" />
+  <rect width="768" height="432" fill="url(#tealGlow)" />
+
+  <!-- 折叠手风琴素描本（四折页） -->
+  <g filter="url(#softShadow)">
+    <!-- 折页 1：小猫涂鸦 -->
+    <polygon points="84,126 232,102 244,300 98,322" fill="url(#paperA)" stroke="#8c5a32" stroke-width="2" />
+    <g transform="translate(124, 152) rotate(-8)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M18,74 C12,48 22,22 44,22 C66,22 76,48 70,74 C60,86 28,86 18,74 Z" fill="#fef3c7" stroke="#c2410c" stroke-width="3.5" />
+      <path d="M22,34 L16,10 L36,24" fill="#fde68a" stroke="#c2410c" stroke-width="3.5" />
+      <path d="M66,34 L74,10 L54,24" fill="#fde68a" stroke="#c2410c" stroke-width="3.5" />
+      <circle cx="34" cy="48" r="3" fill="#2b1e16" />
+      <circle cx="54" cy="48" r="3" fill="#2b1e16" />
+      <path d="M40,58 Q44,64 48,58" stroke="#2b1e16" stroke-width="2.6" />
+      <path d="M6,52 L20,54 M6,60 L20,60 M68,54 L82,52 M68,60 L82,60" stroke="#7c2d12" stroke-width="2" />
+    </g>
+
+    <!-- 折页 2：火箭涂鸦 -->
+    <polygon points="232,102 384,126 376,322 244,300" fill="url(#paperB)" stroke="#8c5a32" stroke-width="2" />
+    <g transform="translate(274, 158) rotate(8)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M42,8 C58,28 60,58 52,82 L32,82 C24,58 26,28 42,8 Z" fill="#e0f2fe" stroke="#0f766e" stroke-width="3.5" />
+      <circle cx="42" cy="44" r="9" fill="#fbbf24" stroke="#0f766e" stroke-width="3" />
+      <path d="M28,64 L12,78 L28,78 M56,64 L72,78 L56,78" fill="#c2410c" stroke="#c2410c" stroke-width="3" />
+      <path d="M36,84 Q42,104 48,84" fill="#f59e0b" stroke="#c2410c" stroke-width="3" />
+    </g>
+
+    <!-- 折页 3：暖茶杯涂鸦 -->
+    <polygon points="384,126 534,100 546,298 376,322" fill="url(#paperA)" stroke="#8c5a32" stroke-width="2" />
+    <g transform="translate(418, 166) rotate(-7)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M16,42 L74,42 L68,78 C66,88 24,88 22,78 Z" fill="#fed7aa" stroke="#b45309" stroke-width="3.5" />
+      <path d="M72,50 C88,50 88,72 70,72" stroke="#b45309" stroke-width="3.5" />
+      <path d="M32,30 Q26,18 34,8 M48,28 Q42,16 50,6 M62,30 Q56,18 64,8" stroke="#0f766e" stroke-width="2.8" />
+    </g>
+
+    <!-- 折页 4：彩虹与星辰 -->
+    <polygon points="534,100 682,126 670,322 546,298" fill="url(#paperB)" stroke="#8c5a32" stroke-width="2" />
+    <g transform="translate(566, 162) rotate(7)" stroke-linecap="round" fill="none">
+      <path d="M12,72 A36,36 0 0 1 84,72" stroke="#c2410c" stroke-width="6" />
+      <path d="M22,72 A26,26 0 0 1 74,72" stroke="#d97706" stroke-width="5.5" />
+      <path d="M32,72 A16,16 0 0 1 64,72" stroke="#0f766e" stroke-width="5" />
+      <circle cx="24" cy="24" r="4" fill="#f59e0b" />
+      <circle cx="72" cy="18" r="3.5" fill="#c2410c" />
+      <circle cx="82" cy="36" r="3" fill="#0f766e" />
+    </g>
+  </g>
+
+  <!-- 桌面木质彩铅 -->
+  <g transform="translate(54, 344) rotate(-6)" filter="url(#softShadow)">
+    <rect x="20" y="0" width="166" height="14" rx="3" fill="#c2410c" />
+    <polygon points="20,0 0,7 20,14" fill="#f3d5b5" />
+    <polygon points="7,4.5 0,7 7,9.5" fill="#c2410c" />
+    <rect x="186" y="0" width="12" height="14" rx="2" fill="#d4a373" />
+  </g>
+  <g transform="translate(524, 342) rotate(8)" filter="url(#softShadow)">
+    <rect x="0" y="0" width="164" height="14" rx="3" fill="#0f766e" />
+    <polygon points="164,0 184,7 164,14" fill="#f3d5b5" />
+    <polygon points="177,4.5 184,7 177,9.5" fill="#0f766e" />
+    <rect x="-12" y="0" width="12" height="14" rx="2" fill="#d97706" />
+  </g>
+
+  <!-- 悬浮暖金光尘与光斑 -->
+  <g opacity="0.72">
+    <circle cx="142" cy="72" r="4" fill="#fde68a" />
+    <circle cx="384" cy="64" r="5.5" fill="#fbbf24" opacity="0.8" />
+    <circle cx="628" cy="78" r="3.5" fill="#fef3c7" />
+    <circle cx="290" cy="368" r="4.5" fill="#fbbf24" opacity="0.65" />
+    <circle cx="476" cy="356" r="3.5" fill="#fde68a" opacity="0.7" />
+  </g>
+</svg>

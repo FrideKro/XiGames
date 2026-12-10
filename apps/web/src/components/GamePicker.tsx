@@ -1,7 +1,15 @@
 import { GAME_CATEGORIES, type GameCategory, type GameId } from '@xigames/shared';
 import { ArrowRight, Clock, History, RotateCcw, Search, Users, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type PointerEvent } from 'react';
 import type { GameCatalogItem } from '../lib/api';
+import { GameCoverBanner } from './GameCoverBanner';
+
+function handleCardSpotlightMove(e: PointerEvent<HTMLButtonElement>) {
+  if (e.pointerType !== 'mouse') return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty('--spot-x', `${e.clientX - rect.left}px`);
+  e.currentTarget.style.setProperty('--spot-y', `${e.clientY - rect.top}px`);
+}
 
 type PlayerRangeFilter = 'all' | '1-3' | '4-6' | '7+';
 
@@ -299,87 +307,107 @@ export function GamePicker({
               }
             }
 
+            const statusBadge = isSelected ? (
+              <span
+                className="shrink-0 rounded-full border px-2.5 py-0.5 text-xs backdrop-blur-md"
+                style={{
+                  borderColor: 'rgba(255, 250, 245, 0.35)',
+                  background: 'var(--accent-primary)',
+                  color: 'var(--text-inverse)'
+                }}
+              >
+                当前
+              </span>
+            ) : fitBadge ? (
+              <span
+                className="shrink-0 rounded-full border px-2.5 py-0.5 text-xs backdrop-blur-md"
+                style={{
+                  borderColor: fitBadge.highlight
+                    ? 'rgba(255, 250, 245, 0.38)'
+                    : 'rgba(255, 250, 245, 0.22)',
+                  background: fitBadge.highlight
+                    ? 'rgba(194, 65, 12, 0.88)'
+                    : 'rgba(43, 30, 22, 0.68)',
+                  color: '#fffaf5'
+                }}
+              >
+                {fitBadge.label}
+              </span>
+            ) : null;
+
             return (
               <button
                 key={item.meta.id}
                 type="button"
                 onClick={() => onSelect(item)}
-                className={`group flex h-full flex-col justify-between rounded-2xl border text-left transition active:scale-[0.985] ${
-                  compact ? 'p-3.5' : 'p-4'
-                }`}
+                onPointerMove={handleCardSpotlightMove}
+                className="wood-interactive-card group flex h-full flex-col justify-between overflow-hidden rounded-2xl border text-left active:scale-[0.985]"
                 style={{
                   borderColor: isSelected ? 'var(--accent-primary)' : 'var(--border-subtle)',
                   background: isSelected
-                    ? 'color-mix(in srgb, var(--accent-primary) 11%, var(--bg-elevated))'
+                    ? 'color-mix(in srgb, var(--accent-primary) 9%, var(--bg-elevated))'
                     : 'var(--bg-elevated)',
                   boxShadow: isSelected
-                    ? '0 0 0 1px color-mix(in srgb, var(--accent-primary) 35%, transparent)'
-                    : 'none'
+                    ? '0 0 0 1px color-mix(in srgb, var(--accent-primary) 40%, transparent), var(--glow-shadow)'
+                    : 'var(--card-shadow)'
                 }}
               >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span className="truncate text-base leading-6">{meta.name}</span>
-                    </div>
-
-                    {isSelected ? (
+                <div className="relative z-10 w-full">
+                  <GameCoverBanner
+                    gameId={meta.id}
+                    gameName={meta.name}
+                    heightClass={compact ? 'h-24' : 'h-32 sm:h-36'}
+                    roundedClass="rounded-none"
+                    aiPowered={Boolean(meta.aiPowered)}
+                    topRight={statusBadge}
+                    interactiveZoom
+                  >
+                    <div className="flex items-end justify-between gap-2">
                       <span
-                        className="shrink-0 rounded-full px-2 py-0.5 text-xs"
-                        style={{
-                          background: 'color-mix(in srgb, var(--accent-primary) 18%, transparent)',
-                          color: 'var(--accent-primary)'
-                        }}
+                        className="truncate text-base leading-6 drop-shadow-sm"
+                        style={{ color: '#fffaf5' }}
                       >
-                        当前
+                        {meta.name}
                       </span>
-                    ) : (
-                      fitBadge && (
-                        <span
-                          className="shrink-0 rounded-full px-2 py-0.5 text-xs"
-                          style={{
-                            background: fitBadge.highlight
-                              ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
-                              : 'color-mix(in srgb, var(--text-muted) 14%, transparent)',
-                            color: fitBadge.highlight
-                              ? 'var(--accent-primary)'
-                              : 'var(--text-muted)'
-                          }}
-                        >
-                          {fitBadge.label}
-                        </span>
-                      )
+                    </div>
+                  </GameCoverBanner>
+
+                  <div className={`space-y-2 ${compact ? 'p-3' : 'p-3.5 sm:p-4'}`}>
+                    <p
+                      className="line-clamp-2 h-12 text-sm leading-6"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {meta.tagline}
+                    </p>
+
+                    {meta.tags.length > 0 && (
+                      <div className="flex min-h-[26px] flex-wrap items-center gap-1.5">
+                        {meta.tags.slice(0, 3).map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-md border px-2 py-0.5 text-xs"
+                            style={{
+                              borderColor: 'var(--border-subtle)',
+                              background: 'var(--bg-surface)',
+                              color: 'var(--text-muted)'
+                            }}
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
-
-                  <p
-                    className="line-clamp-2 h-12 text-sm leading-6"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {meta.tagline}
-                  </p>
-
-                  {meta.tags.length > 0 && (
-                    <div className="flex min-h-[26px] flex-wrap items-center gap-1.5">
-                      {meta.tags.slice(0, 3).map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-md border px-2 py-0.5 text-xs"
-                          style={{
-                            borderColor: 'var(--border-subtle)',
-                            color: 'var(--text-muted)'
-                          }}
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
                 </div>
 
                 <div
-                  className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5 text-xs"
-                  style={{ borderColor: 'var(--border-subtle)' }}
+                  className={`relative z-10 flex items-center justify-between gap-2 border-t text-xs ${
+                    compact ? 'px-3 py-2.5' : 'px-3.5 py-2.5 sm:px-4'
+                  }`}
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    background: 'color-mix(in srgb, var(--bg-canvas) 45%, var(--bg-elevated))'
+                  }}
                 >
                   <div
                     className="flex min-w-0 items-center gap-2.5"

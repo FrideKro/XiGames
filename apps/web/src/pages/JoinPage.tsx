@@ -8,7 +8,10 @@ import {
   type InviteCheckResponse
 } from '@xigames/shared';
 import { api } from '../lib/api';
+import { getGameVisual } from '../lib/gameVisuals';
 import { getRoomToken, getSavedProfile, saveProfile } from '../lib/storage';
+import { GameCoverBanner } from '../components/GameCoverBanner';
+import { useSceneStore } from '../stores/sceneStore';
 import { useSiteStore } from '../stores/siteStore';
 
 export function JoinPage() {
@@ -74,6 +77,15 @@ export function JoinPage() {
       setAvatar(authUser.avatar);
     }
   }, [authenticated, authUser]);
+
+  const invitedGameId = inviteInfo?.valid ? inviteInfo.gameId : undefined;
+  useEffect(() => {
+    if (!invitedGameId) return;
+    useSceneStore.getState().setMood(getGameVisual(invitedGameId).mood);
+    return () => {
+      useSceneStore.getState().resetMood();
+    };
+  }, [invitedGameId]);
 
   const needPasswordInput = Boolean(inviteInfo?.hasPassword && !inviteInfo.isOwner);
   const allowGuest = inviteInfo?.entryPolicy !== 'registered';
@@ -198,6 +210,19 @@ export function JoinPage() {
           >
             <div className="grid grid-cols-1 gap-4 xs:gap-5 fold:grid-cols-[minmax(200px,0.82fr)_minmax(0,1.18fr)] fold:items-start fold:gap-7 short-landscape:grid-cols-[minmax(200px,0.85fr)_minmax(0,1.15fr)] short-landscape:items-start short-landscape:gap-5">
               <div className="space-y-3 sm:space-y-4 short-landscape:space-y-2.5">
+                {inviteInfo.gameId && (
+                  <GameCoverBanner
+                    gameId={inviteInfo.gameId}
+                    gameName={inviteInfo.gameName || '桌游'}
+                    heightClass="h-28 sm:h-32 short-landscape:h-22"
+                    roundedClass="rounded-2xl"
+                    priority
+                  >
+                    <div className="truncate text-sm drop-shadow-sm" style={{ color: '#fffaf5' }}>
+                      {inviteInfo.gameName}
+                    </div>
+                  </GameCoverBanner>
+                )}
                 <div>
                   <div
                     className="mb-1 flex flex-wrap items-center gap-2 text-xs uppercase tracking-wider"
