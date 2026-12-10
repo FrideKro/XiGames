@@ -1,7 +1,6 @@
 import { QrCode, ShieldCheck, Sparkles, Terminal } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Link } from 'react-router';
-import { ThemeSwitcher } from '../components/ThemeSwitcher';
 
 const BUILTIN_GAMES = [
   '谁是卧底',
@@ -42,7 +41,6 @@ export function HomePage() {
             </div>
           </div>
         </div>
-        <ThemeSwitcher />
       </header>
 
       <main className="my-auto py-4 xs:py-6 fold:py-8 short-landscape:py-2">

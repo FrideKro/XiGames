@@ -22,7 +22,6 @@ import {
   useOutletContext
 } from 'react-router';
 import { StealthLoginView } from '../../components/StealthLoginView';
-import { ThemeSwitcher } from '../../components/ThemeSwitcher';
 import { api, type GameCatalogItem } from '../../lib/api';
 import { useSiteStore } from '../../stores/siteStore';
 
@@ -357,7 +356,6 @@ export function AdminLayout() {
             </Link>
           )}
           <div className="flex items-center gap-2">
-            <ThemeSwitcher compactOnNarrow />
             {authenticated && (
               <button
                 type="button"

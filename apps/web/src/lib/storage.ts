@@ -1,6 +1,5 @@
-import type { GameId, ThemeId } from '@xigames/shared';
+import type { GameId } from '@xigames/shared';
 
-const THEME_KEY = 'xigames:theme';
 const PROFILE_KEY = 'xigames:profile';
 const ROOM_TOKEN_PREFIX = 'xigames:room-token:';
 const RECENT_GAMES_KEY = 'xigames:recent-games';
@@ -15,23 +14,6 @@ export interface SavedAudioPref {
 export interface SavedProfile {
   name: string;
   avatar: string;
-}
-
-export function getSavedTheme(): ThemeId | null {
-  try {
-    const val = localStorage.getItem(THEME_KEY);
-    return val === 'cyber-board' || val === 'warm-tabletop' ? val : null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveTheme(theme: ThemeId): void {
-  try {
-    localStorage.setItem(THEME_KEY, theme);
-  } catch {
-    // ignore storage quota errors
-  }
 }
 
 export function getSavedProfile(): SavedProfile | null {

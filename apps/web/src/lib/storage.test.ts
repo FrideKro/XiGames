@@ -4,11 +4,9 @@ import {
   getRecentGameIds,
   getRoomToken,
   getSavedProfile,
-  getSavedTheme,
   recordRecentGameId,
   saveProfile,
-  saveRoomToken,
-  saveTheme
+  saveRoomToken
 } from './storage';
 
 describe('storage', () => {
@@ -16,14 +14,7 @@ describe('storage', () => {
     localStorage.clear();
   });
 
-  it('正确读写主题、个人资料与房间重连令牌', () => {
-    expect(getSavedTheme()).toBeNull();
-    saveTheme('warm-tabletop');
-    expect(getSavedTheme()).toBe('warm-tabletop');
-
-    localStorage.setItem('xigames:theme', 'invalid-theme');
-    expect(getSavedTheme()).toBeNull();
-
+  it('正确读写个人资料与房间重连令牌', () => {
     saveProfile({ name: '阿明', avatar: '🦊' });
     expect(getSavedProfile()).toEqual({ name: '阿明', avatar: '🦊' });
 

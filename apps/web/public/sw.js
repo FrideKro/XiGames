@@ -8,7 +8,7 @@ const OFFLINE_HTML = `<!doctype html>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#090d16" />
+    <meta name="theme-color" content="#f5efe6" />
     <title>嘻游宝盒 · 离线</title>
     <style>
       body {
@@ -16,8 +16,8 @@ const OFFLINE_HTML = `<!doctype html>
         min-height: 100dvh;
         display: grid;
         place-items: center;
-        background: #090d16;
-        color: #e2e8f0;
+        background: #f5efe6;
+        color: #2b1e16;
         font-family: system-ui, -apple-system, sans-serif;
         text-align: center;
         padding: 24px;
@@ -26,9 +26,9 @@ const OFFLINE_HTML = `<!doctype html>
         margin-top: 16px;
         padding: 10px 20px;
         border-radius: 10px;
-        border: 1px solid rgba(34, 211, 238, 0.45);
-        background: rgba(34, 211, 238, 0.14);
-        color: #67e8f9;
+        border: 1px solid rgba(180, 83, 9, 0.42);
+        background: rgba(194, 65, 12, 0.12);
+        color: #c2410c;
         font-size: 14px;
         cursor: pointer;
       }

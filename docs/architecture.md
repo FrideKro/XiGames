@@ -19,8 +19,8 @@
 | 运行时 | **Node.js 24.22 LTS** | 原生 ESM，匹配服务器与本地开发环境 |
 | 工程组织 | **pnpm workspace Monorepo** | `packages/shared`、`packages/games`、`apps/server`、`apps/web` |
 | 前端框架 | **React 19 + Vite + TypeScript** | 按游戏模块分包、附带 PWA 清单，配合 Motion 实现卡牌翻牌与入场动效 |
-| 样式与主题 | **Tailwind CSS v4 + CSS Variables** | 全站语义化主题 Token，支持动态换肤 |
-| 状态管理 | **Zustand** | 订阅服务端推送的权威房间快照与个人主题偏好 |
+| 样式与视觉 | **Tailwind CSS v4 + CSS Variables** | 全站语义化暖木桌游视觉 Token |
+| 状态管理 | **Zustand** | 订阅站点登录态与本机音频偏好 |
 | 后端框架 | **Fastify 5** | 高性能 HTTP 服务；生产态直接托管 `apps/web/dist` 静态产物与 SPA 路由回退 |
 | 实时通信 | **Socket.IO 4** | 内置心跳保活、自动重连、页面切回主动重连与长轮询降级，适配微信内置浏览器弱网 |
 | 持久化 | **Node 24 原生 `node:sqlite` (WAL)** | 活跃房间驻留内存，题库沉淀、用户账号（`scrypt` 哈希）与对局汇总记录存单文件 SQLite，开启 `foreign_keys = ON`，零原生编译依赖 |
@@ -54,11 +54,10 @@
 
 ---
 
-## 4. 主题皮肤体系
+## 4. 视觉样式与防窥体系
 
-- 全站视觉色板、表面层级、阴影、边框发光与底纹网格均抽象为语义 CSS Variables，挂载于 `document.documentElement[data-theme]`
-- **默认暗色：`cyber-board`（赛博桌游）**：深空暗底 + 战术网格底纹 + 霓虹青 / 赛博洋红 / 琥珀金强调色，降低夜间或暗光聚会屏幕刺眼感
-- **浅色备选：`warm-tabletop`（暖木桌游）**：暖米与胡桃木棕调，适配明亮环境
+- 全站视觉色板、表面层级、阴影、边框与底纹网格统一抽象为语义 CSS Variables，固定于 `:root`
+- **暖木桌游风格**：暖米与胡桃木棕调（`#f5efe6` 画布底色搭配焦糖橙与黛青强调色），营造明亮舒适的聚会桌面氛围
 - **防窥交互组件 (`SecretCard`)**：默认加密遮罩，支持移动端长按查看、松手自动隐藏
 
 ---

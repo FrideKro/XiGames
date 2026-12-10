@@ -38,7 +38,6 @@ import { InfiniteScriptScenarioPicker } from '../components/InfiniteScriptScenar
 import { GamePicker } from '../components/GamePicker';
 import { ModalSheet } from '../components/ModalSheet';
 import { AudioControlButton } from '../components/AudioControlButton';
-import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { useAudioStore } from '../stores/audioStore';
 import { useSiteStore } from '../stores/siteStore';
 import type { ActiveStreamState, StreamListener } from '../games/TurtleSoupView';
@@ -511,7 +510,6 @@ export function RoomPage() {
 
           <div className="flex shrink-0 items-center gap-2">
             <AudioControlButton compactOnNarrow />
-            <ThemeSwitcher compactOnNarrow />
             {isAdmin && snapshot.inviteCode && (
               <button
                 type="button"

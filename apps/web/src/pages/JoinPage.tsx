@@ -9,7 +9,6 @@ import {
 } from '@xigames/shared';
 import { api } from '../lib/api';
 import { getRoomToken, getSavedProfile, saveProfile } from '../lib/storage';
-import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { useSiteStore } from '../stores/siteStore';
 
 export function JoinPage() {
@@ -139,10 +138,8 @@ export function JoinPage() {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md fold:max-w-2xl short-landscape:max-w-3xl lg:max-w-3xl flex-col safe-x safe-pt safe-pb short-landscape:pt-2.5 short-landscape:pb-2.5">
-      <header className="mb-4 sm:mb-6 short-landscape:mb-2 flex items-center justify-between gap-2">
-        {stealthActive ? (
-          <div />
-        ) : (
+      {!stealthActive && (
+        <header className="mb-4 sm:mb-6 short-landscape:mb-2 flex items-center justify-between gap-2">
           <Link
             to="/"
             className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 tracking-wide"
@@ -152,9 +149,8 @@ export function JoinPage() {
               XiGames
             </span>
           </Link>
-        )}
-        <ThemeSwitcher />
-      </header>
+        </header>
+      )}
 
       <main className="my-auto py-2 short-landscape:py-1">
         {checking ? (

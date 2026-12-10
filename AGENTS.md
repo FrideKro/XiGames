@@ -8,10 +8,10 @@ pnpm workspace Monorepo（Node `>=24.22.0`，`.node-version` 为 `24.22.2`，`pn
 
 | 子包 | 路径 | 技术栈 | 职责 |
 | ---- | ---- | ------ | ---- |
-| `@xigames/shared` | `packages/shared/` | TypeScript + Zod | 共享游戏、房间、主题类型与 Socket 事件契约（零运行时业务） |
+| `@xigames/shared` | `packages/shared/` | TypeScript + Zod | 共享游戏、房间类型与 Socket 事件契约（零运行时业务） |
 | `@xigames/games` | `packages/games/` | TypeScript + Zod | 12 款内置游戏纯函数插件与 `GAME_REGISTRY` |
 | `@xigames/server` | `apps/server/` | Fastify 5 + Socket.IO 4 + `node:sqlite` | 鉴权、内存房间状态机、AI 编排、词库持久化与生产静态托管 |
-| `@xigames/web` | `apps/web/` | React 19 + Router 7 + Vite 6 + Tailwind v4 + Zustand | 移动优先 SPA、双主题皮肤、12 款游戏视图与房控台 |
+| `@xigames/web` | `apps/web/` | React 19 + Router 7 + Vite 6 + Tailwind v4 + Zustand | 移动优先 SPA、暖木桌游视觉、12 款游戏视图与房控台 |
 
 ## 工作原则
 

@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { CopyFallbackModal } from '../components/CopyFallbackModal';
 import { StatsBoardSection } from '../components/StatsBoardSection';
-import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { api } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
 import {
@@ -119,7 +118,6 @@ export function ShareLandingPage() {
                 <span>{copied ? '已复制战报' : '复制微信战报'}</span>
               </button>
             )}
-            <ThemeSwitcher compactOnNarrow />
           </div>
         </header>
 

@@ -1,4 +1,3 @@
-export * from './themes.js';
 export * from './game-types.js';
 export * from './room-types.js';
 export * from './record-types.js';

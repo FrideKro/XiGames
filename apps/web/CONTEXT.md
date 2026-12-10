@@ -14,8 +14,8 @@ apps/web/src/
 ├── games/            # 13 款内置游戏交互视图（*View.tsx）
 ├── components/       # 跨页面/跨游戏复用的 UI 与防窥组件
 ├── lib/              # HTTP 客户端、Socket.IO 封装、localStorage 读写
-├── stores/           # Zustand 全局状态（themeStore.ts）
-└── styles/           # Tailwind v4 入口、响应式工具类与双主题 Token
+├── stores/           # Zustand 全局状态（siteStore.ts / audioStore.ts）
+└── styles/           # Tailwind v4 入口、响应式工具类与暖木桌游视觉 Token
 ```
 
 ## 路由映射（`src/App.tsx`）
@@ -48,7 +48,6 @@ apps/web/src/
 | `QrInviteModal` | [src/components/QrInviteModal.tsx](src/components/QrInviteModal.tsx) | 邀请短链复制（带兜底弹窗）与二维码弹窗 |
 | `ShareReportModal` | [src/components/ShareReportModal.tsx](src/components/ShareReportModal.tsx) | 生成与管理战报分享短链弹窗 |
 | `StatsBoardSection` | [src/components/StatsBoardSection.tsx](src/components/StatsBoardSection.tsx) | 熟人圈战绩总榜与 4 项趣味成就展示组件 |
-| `ThemeSwitcher` | [src/components/ThemeSwitcher.tsx](src/components/ThemeSwitcher.tsx) | 双主题切换控件（窄屏支持紧凑模式） |
 | `AudioControlButton` | [src/components/AudioControlButton.tsx](src/components/AudioControlButton.tsx) | 房内本机公放语音与音效开关及音量/试听抽屉（默认静音防重音） |
 | `StealthLoginView` | [src/components/StealthLoginView.tsx](src/components/StealthLoginView.tsx) | 隐藏站点模式下的极简无信息登录界面 |
 | `FingerChooserPanel` | [src/components/FingerChooserPanel.tsx](src/components/FingerChooserPanel.tsx) | 多指触摸抽签面板（聚会工具箱使用） |
@@ -80,10 +79,9 @@ apps/web/src/
 
 - HTTP 请求：[src/lib/api.ts](src/lib/api.ts)（`api` 对象与 `requestJson`）
 - 实时连接：[src/lib/socket.ts](src/lib/socket.ts)（`createRoomSocket`、`emitAck`）
-- 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（主题、昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID、音频偏好）
+- 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID、音频偏好）
 - 音频与语音引擎：[src/lib/audioEngine.ts](src/lib/audioEngine.ts)（Web Audio 合成音效 + 低音量环境白噪音与语音 Ducking + 预生成 MP3 / Web Speech 混合语音队列）、[src/stores/audioStore.ts](src/stores/audioStore.ts)（本机公放状态管理，会话默认静音）
 - 头像与交互工具：[src/lib/avatarImage.ts](src/lib/avatarImage.ts)、[src/lib/avatarCache.ts](src/lib/avatarCache.ts)、[src/lib/clipboard.ts](src/lib/clipboard.ts)、[src/lib/shareReport.ts](src/lib/shareReport.ts)、[src/lib/useBodyScrollLock.ts](src/lib/useBodyScrollLock.ts)、[src/lib/useFocusTrap.ts](src/lib/useFocusTrap.ts)
-- 主题 Store：[src/stores/themeStore.ts](src/stores/themeStore.ts)（同步 `document.documentElement[data-theme]`）
 - 站点 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态与 `hideSite` 状态）
 - 样式与构建：[src/styles/themes.css](src/styles/themes.css)、[src/styles/index.css](src/styles/index.css)、[vite.config.ts](vite.config.ts)、[public/manifest.webmanifest](public/manifest.webmanifest)
 
@@ -92,6 +90,6 @@ apps/web/src/
 | 任务 | 涉及文件 |
 | ---- | -------- |
 | 新增游戏前端接入 | `packages/games` 导出与构建 → 新增 `src/games/<Game>View.tsx` → 在 [src/pages/RoomPage.tsx](src/pages/RoomPage.tsx) 分发渲染 → 更新本文件表 |
-| 新增或调整主题皮肤 | `packages/shared/src/themes.ts`（先 `build`）→ [src/styles/themes.css](src/styles/themes.css) → [src/components/ThemeSwitcher.tsx](src/components/ThemeSwitcher.tsx) |
+| 调整暖木桌游视觉变量 | [src/styles/themes.css](src/styles/themes.css) → [src/styles/index.css](src/styles/index.css) |
 | 修改建房或控制台流程 | [src/pages/admin/AdminLayout.tsx](src/pages/admin/AdminLayout.tsx)、`AdminRoomsPage.tsx`、`CreateGameSelectPage.tsx`、`CreateRoomConfigPage.tsx` |
 | 调整移动端适配与动效 | [src/styles/index.css](src/styles/index.css)、[index.html](index.html)、对应页面与组件 |
