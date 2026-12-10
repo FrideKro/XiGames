@@ -83,6 +83,8 @@ apps/web/src/
 | `duo-cipher` | [src/games/DuoCipherView.tsx](src/games/DuoCipherView.tsx) | `packages/games/src/duo-cipher/index.ts`（4 种木质拆弹机关、背靠背视角隔离与单机记忆接力） |
 | `love-auction` | [src/games/LoveAuctionView.tsx](src/games/LoveAuctionView.tsx) | `packages/games/src/love-auction/index.ts`（单机 180° 分屏/双端暗拍、平局加注、自定义券与清单长图导出） |
 | `deep-talk` | [src/games/DeepTalkView.tsx](src/games/DeepTalkView.tsx) | `packages/games/src/deep-talk/index.ts`（三层升温抽卡翻面、同屏共享/双端同步、跳过券/反问卡/AI 深挖一问、手写卡与心动收藏海报） |
+| `guess-who-duo` | [src/games/GuessWhoDuoView.tsx](src/games/GuessWhoDuoView.tsx) | `packages/games/src/guess-who-duo/index.ts`（16 卡联机 / 12 卡 180° 分屏翻牌推理、长按防窥底牌与 AI 自定义主题牌组） |
+| `micro-duels` | [src/games/MicroDuelsView.tsx](src/games/MicroDuelsView.tsx) | `packages/games/src/micro-duels/index.ts`（心跳 5.20s、木灯反应、领地抢点、双指实时/回合弹射冰球与输家夸夸/惩罚卡） |
 
 ## 基础封装与样式入口
 

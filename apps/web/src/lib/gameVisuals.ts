@@ -149,6 +149,22 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     accentHex: '#ea580c',
     glowHex: '#be123c',
     fallbackGradient: 'linear-gradient(135deg, #221512 0%, #5c2718 50%, #9a3412 100%)'
+  },
+  'guess-who-duo': {
+    coverImage: '/images/games/guess-who-duo.svg',
+    mood: 'mystery',
+    sceneTag: '翻牌推理',
+    accentHex: '#be123c',
+    glowHex: '#d97706',
+    fallbackGradient: 'linear-gradient(135deg, #2b1b18 0%, #5c2b22 52%, #9a4b1f 100%)'
+  },
+  'micro-duels': {
+    coverImage: '/images/games/micro-duels.svg',
+    mood: 'party',
+    sceneTag: '桌面微操',
+    accentHex: '#d97706',
+    glowHex: '#0f766e',
+    fallbackGradient: 'linear-gradient(135deg, #221814 0%, #4d2c1b 50%, #92400e 100%)'
   }
 };
 

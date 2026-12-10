@@ -23,8 +23,13 @@ import {
   type DrawChainInitSeed,
   type FakeArtistInitSeed,
   BUILTIN_DEEP_TALK_CARDS,
+  getBuiltinGuessWhoDeck,
+  GUESS_WHO_THEME_LABELS,
   type DeepTalkSeed,
   type DeepTalkTier,
+  type GuessWhoCard,
+  type GuessWhoDuoInitSeed,
+  type GuessWhoTheme,
   type InfiniteScriptServerState,
   type LoveAuctionCard,
   type LoveAuctionInitSeed,
@@ -4055,6 +4060,122 @@ export class AiService {
         err instanceof Error ? err.message : String(err)
       );
       return pickLocal();
+    }
+  }
+
+  // -------------------- 《心动猜猜看》AI 主题牌组生成 --------------------
+
+  async resolveGuessWhoDeck(params: {
+    roomId: string;
+    theme: GuessWhoTheme;
+    customTheme: string;
+    useAiDeck: boolean;
+    excludeTitles?: Set<string>;
+  }): Promise<GuessWhoDuoInitSeed> {
+    const customLabel = params.customTheme.trim();
+    const themeLabel =
+      params.theme === 'custom' && customLabel ? customLabel : GUESS_WHO_THEME_LABELS[params.theme];
+    const shouldTryAi = params.useAiDeck || params.theme === 'custom';
+
+    const buildLocal = (origin: 'builtin' | 'ai-fallback'): GuessWhoDuoInitSeed => ({
+      cards: getBuiltinGuessWhoDeck(params.theme),
+      origin,
+      themeLabel
+    });
+
+    if (!shouldTryAi || !this.isConfigured()) {
+      return buildLocal('builtin');
+    }
+
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return buildLocal('ai-fallback');
+    }
+
+    const avoidList = Array.from(params.excludeTitles ?? [])
+      .slice(-16)
+      .map((item) => sanitizePromptInput(item, 12))
+      .filter(Boolean);
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: 1400,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是双人桌游《心动猜猜看》的卡牌策划师，需要为两人推理翻牌设计 16 张区分度高、方便用「是/否」问题逐步排除的卡片。严格输出纯 JSON：{"cards":[{"title":"卡片名称(2-8字)","subtitle":"一句4-10字补充印象","emoji":"单个贴合Emoji","traits":["标签1","标签2","标签3"]}]}。要求：1. 必须生成 16 张互不重复的卡片；2. 卡片之间要有清晰的维度差异（如时间、地点、风格、性格、口味等），方便通过是/否提问二分排除；3. 内容健康有趣、略带约会与生活感，仅输出纯 JSON。'
+          },
+          {
+            role: 'user',
+            content: [
+              `牌组主题：${sanitizePromptInput(themeLabel, 24)}`,
+              '请生成 16 张该主题的翻牌卡片。',
+              avoidList.length > 0 ? `尽量避开最近已用过的卡片：${avoidList.join('、')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = z
+        .object({
+          cards: z
+            .array(
+              z.object({
+                title: z.string().trim().min(1).max(12),
+                subtitle: z.string().trim().min(1).max(16),
+                emoji: z.string().trim().min(1).max(4),
+                traits: z.array(z.string().trim().min(1).max(8)).min(1).max(4)
+              })
+            )
+            .min(12)
+            .max(24)
+        })
+        .parse(extractJsonValue(content));
+
+      const seen = new Set<string>();
+      const normalized: GuessWhoCard[] = [];
+      for (const item of parsed.cards) {
+        const key = item.title.trim();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        normalized.push({
+          id: `gw-ai-${normalized.length + 1}`,
+          title: key,
+          subtitle: item.subtitle.trim(),
+          emoji: item.emoji.trim(),
+          traits: item.traits.slice(0, 3)
+        });
+        if (normalized.length >= 16) break;
+      }
+
+      if (normalized.length < 12) {
+        return buildLocal('ai-fallback');
+      }
+
+      if (normalized.length < 16) {
+        for (const fallback of getBuiltinGuessWhoDeck(params.theme)) {
+          if (normalized.length >= 16) break;
+          if (!seen.has(fallback.title)) {
+            seen.add(fallback.title);
+            normalized.push({ ...fallback, id: `gw-mix-${normalized.length + 1}` });
+          }
+        }
+      }
+
+      return {
+        cards: normalized,
+        origin: 'ai',
+        themeLabel
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 心动猜猜看 AI 牌组生成失败，已降级内置牌库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return buildLocal('ai-fallback');
     }
   }
 }

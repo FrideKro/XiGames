@@ -74,7 +74,7 @@ export function HomePage() {
           }}
         >
           <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
-          <span>内置 17 款桌游</span>
+          <span>内置 19 款桌游</span>
         </span>
       </header>
 

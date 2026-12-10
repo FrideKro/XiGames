@@ -18,7 +18,9 @@ export type GameId =
   | 'sync-pick'
   | 'duo-cipher'
   | 'love-auction'
-  | 'deep-talk';
+  | 'deep-talk'
+  | 'guess-who-duo'
+  | 'micro-duels';
 
 export interface GameConfigOption {
   label: string;

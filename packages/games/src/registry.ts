@@ -16,6 +16,8 @@ import { syncPickModule } from './sync-pick/index.js';
 import { duoCipherModule } from './duo-cipher/index.js';
 import { loveAuctionModule } from './love-auction/index.js';
 import { deepTalkModule } from './deep-talk/index.js';
+import { guessWhoDuoModule } from './guess-who-duo/index.js';
+import { microDuelsModule } from './micro-duels/index.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
@@ -35,7 +37,9 @@ export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
   'sync-pick': syncPickModule,
   'duo-cipher': duoCipherModule,
   'love-auction': loveAuctionModule,
-  'deep-talk': deepTalkModule
+  'deep-talk': deepTalkModule,
+  'guess-who-duo': guessWhoDuoModule,
+  'micro-duels': microDuelsModule
 };
 
 export const GAME_LIST: GameMeta[] = Object.values(GAME_REGISTRY).map((mod) => mod.meta);

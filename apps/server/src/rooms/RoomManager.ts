@@ -68,6 +68,7 @@ export interface RoomRecord {
   usedSyncPickPrompts: Set<string>;
   usedLoveAuctionTitles: Set<string>;
   usedDeepTalkPrompts: Set<string>;
+  usedGuessWhoTitles: Set<string>;
   createdAt: number;
   updatedAt: number;
 }
@@ -322,6 +323,7 @@ export class RoomManager {
       usedSyncPickPrompts: new Set<string>(),
       usedLoveAuctionTitles: new Set<string>(),
       usedDeepTalkPrompts: new Set<string>(),
+      usedGuessWhoTitles: new Set<string>(),
       createdAt: now,
       updatedAt: now
     };
@@ -1162,6 +1164,15 @@ export class RoomManager {
           for (const item of s.cards.slice(0, 12)) {
             if (typeof item?.prompt === 'string' && item.prompt.trim()) {
               addToBoundedSet(room.usedDeepTalkPrompts, item.prompt.trim());
+            }
+          }
+        }
+      } else if (room.gameId === 'guess-who-duo') {
+        const s = seed as { cards?: Array<{ title?: unknown }> };
+        if (Array.isArray(s.cards)) {
+          for (const item of s.cards.slice(0, 16)) {
+            if (typeof item?.title === 'string' && item.title.trim()) {
+              addToBoundedSet(room.usedGuessWhoTitles, item.title.trim());
             }
           }
         }

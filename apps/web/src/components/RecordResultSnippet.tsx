@@ -356,5 +356,31 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'guess-who-duo') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          主题「{String(r.themeLabel ?? '')}」· 共 {String(r.turnNumber ?? 0)} 回合 · 胜者{' '}
+          {String(r.winnerName ?? '')}
+        </div>
+        <div>
+          底牌揭晓：{String(r.winnerSecretTitle ?? '-')} vs {String(r.loserSecretTitle ?? '-')}
+        </div>
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'micro-duels') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          比分 {String(r.winsBottom ?? 0)} : {String(r.winsTop ?? 0)} · 共{' '}
+          {String(r.roundsPlayed ?? 0)} 小局 · 冠军 {String(r.winnerName ?? '')}
+        </div>
+        {Boolean(r.penaltyTitle) && <div>兑现卡片：{String(r.penaltyTitle)}</div>}
+      </div>
+    );
+  }
+
   return null;
 }

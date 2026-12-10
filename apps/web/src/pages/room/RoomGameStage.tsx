@@ -6,8 +6,10 @@ import type {
   DrawChainClientState,
   DuoCipherClientState,
   FakeArtistClientState,
+  GuessWhoDuoClientState,
   InfiniteScriptClientState,
   LoveAuctionClientState,
+  MicroDuelsClientState,
   NumberBombClientState,
   OneNightWerewolfClientState,
   PartyToolboxClientState,
@@ -74,6 +76,12 @@ const LoveAuctionView = lazy(() =>
 );
 const DeepTalkView = lazy(() =>
   import('../../games/DeepTalkView').then((m) => ({ default: m.DeepTalkView }))
+);
+const GuessWhoDuoView = lazy(() =>
+  import('../../games/GuessWhoDuoView').then((m) => ({ default: m.GuessWhoDuoView }))
+);
+const MicroDuelsView = lazy(() =>
+  import('../../games/MicroDuelsView').then((m) => ({ default: m.MicroDuelsView }))
 );
 
 interface RoomGameStageProps {
@@ -329,6 +337,24 @@ export function RoomGameStage({
         {Boolean(snapshot.gameState) && kind === 'deep-talk' && (
           <DeepTalkView
             state={snapshot.gameState as DeepTalkClientState}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'guess-who-duo' && (
+          <GuessWhoDuoView
+            state={snapshot.gameState as GuessWhoDuoClientState}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'micro-duels' && (
+          <MicroDuelsView
+            state={snapshot.gameState as MicroDuelsClientState}
             isAdmin={isAdmin}
             onAction={onAction}
             onRestart={onRestart}

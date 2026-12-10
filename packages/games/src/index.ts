@@ -16,3 +16,5 @@ export * from './sync-pick/index.js';
 export * from './duo-cipher/index.js';
 export * from './love-auction/index.js';
 export * from './deep-talk/index.js';
+export * from './guess-who-duo/index.js';
+export * from './micro-duels/index.js';

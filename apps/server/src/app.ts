@@ -39,6 +39,7 @@ import {
   type DeepTalkServerState,
   type DrawChainConfig,
   type FakeArtistConfig,
+  type GuessWhoDuoConfig,
   type InfiniteScriptConfig,
   type InfiniteScriptServerState,
   type LoveAuctionConfig,
@@ -2513,6 +2514,15 @@ export async function createApp(options?: {
             roomId,
             themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
             excludePrompts: check.room.usedDeepTalkPrompts
+          });
+        } else if (expectedGameId === 'guess-who-duo') {
+          const cfg = check.room.gameConfig as Partial<GuessWhoDuoConfig>;
+          seed = await aiService.resolveGuessWhoDeck({
+            roomId,
+            theme: cfg.theme ?? 'date-spots',
+            customTheme: typeof cfg.customTheme === 'string' ? cfg.customTheme : '',
+            useAiDeck: Boolean(cfg.useAiDeck),
+            excludeTitles: check.room.usedGuessWhoTitles
           });
         } else if (expectedGameId === 'infinite-script') {
           const cfg = check.room.gameConfig as Partial<InfiniteScriptConfig>;
