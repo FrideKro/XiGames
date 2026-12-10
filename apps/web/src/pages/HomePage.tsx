@@ -25,7 +25,9 @@ const MORE_GAMES = [
   '假面画家',
   '画画传声筒',
   '灵魂同步',
-  '双人密码锁'
+  '双人密码锁',
+  '心动拍卖会',
+  '深夜篝火'
 ] as const;
 
 function handleSpotlightMove(e: PointerEvent<HTMLElement>) {
@@ -72,7 +74,7 @@ export function HomePage() {
           }}
         >
           <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
-          <span>内置 13 款桌游</span>
+          <span>内置 17 款桌游</span>
         </span>
       </header>
 

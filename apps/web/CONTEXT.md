@@ -81,6 +81,8 @@ apps/web/src/
 | `infinite-script` | [src/games/InfiniteScriptView.tsx](src/games/InfiniteScriptView.tsx) | `packages/games/src/infinite-script/index.ts`（配套 `InfiniteScriptScenarioPicker.tsx` 自定义副本/存档续关/主神称号） |
 | `sync-pick` | [src/games/SyncPickView.tsx](src/games/SyncPickView.tsx) | `packages/games/src/sync-pick/index.ts`（支持单机 180° 分屏与双端联机盲选、AI 默契小报告） |
 | `duo-cipher` | [src/games/DuoCipherView.tsx](src/games/DuoCipherView.tsx) | `packages/games/src/duo-cipher/index.ts`（4 种木质拆弹机关、背靠背视角隔离与单机记忆接力） |
+| `love-auction` | [src/games/LoveAuctionView.tsx](src/games/LoveAuctionView.tsx) | `packages/games/src/love-auction/index.ts`（单机 180° 分屏/双端暗拍、平局加注、自定义券与清单长图导出） |
+| `deep-talk` | [src/games/DeepTalkView.tsx](src/games/DeepTalkView.tsx) | `packages/games/src/deep-talk/index.ts`（三层升温抽卡翻面、同屏共享/双端同步、跳过券/反问卡/AI 深挖一问、手写卡与心动收藏海报） |
 
 ## 基础封装与样式入口
 

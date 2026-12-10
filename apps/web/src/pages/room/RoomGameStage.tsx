@@ -2,10 +2,12 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 import type {
   BluffClientState,
   CodenamesClientState,
+  DeepTalkClientState,
   DrawChainClientState,
   DuoCipherClientState,
   FakeArtistClientState,
   InfiniteScriptClientState,
+  LoveAuctionClientState,
   NumberBombClientState,
   OneNightWerewolfClientState,
   PartyToolboxClientState,
@@ -66,6 +68,12 @@ const SyncPickView = lazy(() =>
 );
 const DuoCipherView = lazy(() =>
   import('../../games/DuoCipherView').then((m) => ({ default: m.DuoCipherView }))
+);
+const LoveAuctionView = lazy(() =>
+  import('../../games/LoveAuctionView').then((m) => ({ default: m.LoveAuctionView }))
+);
+const DeepTalkView = lazy(() =>
+  import('../../games/DeepTalkView').then((m) => ({ default: m.DeepTalkView }))
 );
 
 interface RoomGameStageProps {
@@ -301,6 +309,26 @@ export function RoomGameStage({
         {Boolean(snapshot.gameState) && kind === 'duo-cipher' && (
           <DuoCipherView
             state={snapshot.gameState as DuoCipherClientState}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'love-auction' && (
+          <LoveAuctionView
+            state={snapshot.gameState as LoveAuctionClientState}
+            players={snapshot.players}
+            selfPlayerId={snapshot.selfPlayerId}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'deep-talk' && (
+          <DeepTalkView
+            state={snapshot.gameState as DeepTalkClientState}
             isAdmin={isAdmin}
             onAction={onAction}
             onRestart={onRestart}

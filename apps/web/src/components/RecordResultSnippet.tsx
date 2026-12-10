@@ -310,5 +310,51 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'love-auction') {
+    const wonHighlights = Array.isArray(r.wonHighlights)
+      ? (r.wonHighlights as Array<{
+          round?: number;
+          title?: string;
+          winnerName?: string | null;
+          winningBid?: number;
+        }>)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          成交 {String(r.soldCount ?? 0)}/{String(r.totalRounds ?? 0)} 张 · 累计投入{' '}
+          {String(r.totalSpent ?? 0)} 筹码
+        </div>
+        {wonHighlights
+          .filter((item) => item.winnerName)
+          .slice(0, 3)
+          .map((item, idx) => (
+            <div key={item.round ?? idx} className="truncate">
+              《{item.title ?? ''}》→ {item.winnerName}（{String(item.winningBid ?? 0)} 筹码）
+            </div>
+          ))}
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'deep-talk') {
+    const favorites = Array.isArray(r.favorites)
+      ? (r.favorites as Array<{ prompt?: string; tag?: string }>)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          畅聊 {String(r.drawnCount ?? 0)} 题 · 心动收藏 {String(r.favoriteCount ?? 0)} 张 ·
+          深挖追问 {String(r.followupTotal ?? 0)} 次
+        </div>
+        {favorites.slice(0, 2).map((item, idx) => (
+          <div key={idx} className="truncate">
+            ❤ {item.prompt ?? ''}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return null;
 }

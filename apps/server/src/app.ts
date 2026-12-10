@@ -35,10 +35,13 @@ import {
   type BluffConfig,
   type CodenamesConfig,
   type CodenamesServerState,
+  type DeepTalkConfig,
+  type DeepTalkServerState,
   type DrawChainConfig,
   type FakeArtistConfig,
   type InfiniteScriptConfig,
   type InfiniteScriptServerState,
+  type LoveAuctionConfig,
   type OneNightWerewolfServerState,
   type SyncPickConfig,
   type SyncPickServerState,
@@ -591,6 +594,104 @@ export async function createApp(options?: {
 
   function syncRoomTimer(room: RoomRecord): void {
     timerScheduler?.syncRoomTimer(room);
+  }
+
+  async function triggerDeepTalkAiFollowup(
+    roomId: string,
+    expectedEpoch: number,
+    actorId: string,
+    cardId: string
+  ): Promise<void> {
+    if (aiBusyRooms.has(roomId)) {
+      // 并发撞锁时立刻走本地精选追问兜底，避免客户端 followupLoading 永久卡死
+      const busyFallback = roomManager.applyInternalGameAction(
+        roomId,
+        actorId,
+        {
+          type: 'apply-ai-followup',
+          payload: { cardId, origin: 'local' }
+        },
+        { expectedEpoch }
+      );
+      if (busyFallback.ok) {
+        broadcastRoomSnapshots(busyFallback.room);
+        broadcastToast(busyFallback.room, busyFallback.toast);
+      }
+      return;
+    }
+    const room = roomManager.getRoom(roomId);
+    if (
+      !room ||
+      room.phase !== 'playing' ||
+      room.gameId !== 'deep-talk' ||
+      room.sessionEpoch !== expectedEpoch ||
+      !room.gameState
+    ) {
+      return;
+    }
+
+    const dtState = room.gameState as DeepTalkServerState;
+    if (!dtState.currentCard || dtState.currentCard.card.id !== cardId) {
+      return;
+    }
+
+    aiBusyRooms.add(roomId);
+    try {
+      const followup = await aiService.generateDeepTalkFollowup({
+        roomId,
+        tier: dtState.currentCard.card.tier,
+        prompt: dtState.currentCard.card.prompt,
+        existingFollowups: dtState.currentCard.followups.map((f) => f.question),
+        fallbackHint: dtState.currentCard.card.followUpHint
+      });
+
+      const latestRoom = roomManager.getRoom(roomId);
+      if (
+        !latestRoom ||
+        latestRoom.phase !== 'playing' ||
+        latestRoom.gameId !== 'deep-talk' ||
+        latestRoom.sessionEpoch !== expectedEpoch
+      ) {
+        return;
+      }
+
+      const applied = roomManager.applyInternalGameAction(
+        roomId,
+        actorId,
+        {
+          type: 'apply-ai-followup',
+          payload: {
+            cardId,
+            question: followup.question,
+            origin: followup.origin
+          }
+        },
+        { expectedEpoch }
+      );
+      if (applied.ok) {
+        broadcastRoomSnapshots(applied.room);
+        broadcastToast(applied.room, applied.toast);
+      }
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 触发深夜篝火追问异常:',
+        err instanceof Error ? err.message : String(err)
+      );
+      const fallbackApplied = roomManager.applyInternalGameAction(
+        roomId,
+        actorId,
+        {
+          type: 'apply-ai-followup',
+          payload: { cardId, origin: 'local' }
+        },
+        { expectedEpoch }
+      );
+      if (fallbackApplied.ok) {
+        broadcastRoomSnapshots(fallbackApplied.room);
+      }
+    } finally {
+      aiBusyRooms.delete(roomId);
+    }
   }
 
   async function triggerSyncPickAiReport(roomId: string, expectedEpoch: number): Promise<void> {
@@ -2397,6 +2498,22 @@ export async function createApp(options?: {
             themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
             excludePrompts: check.room.usedSyncPickPrompts
           });
+        } else if (expectedGameId === 'love-auction') {
+          const cfg = check.room.gameConfig as Partial<LoveAuctionConfig>;
+          const rounds = typeof cfg.rounds === 'number' ? cfg.rounds : 6;
+          seed = await aiService.resolveLoveAuctionCards({
+            roomId,
+            count: rounds * 2 + 4,
+            themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
+            excludeTitles: check.room.usedLoveAuctionTitles
+          });
+        } else if (expectedGameId === 'deep-talk') {
+          const cfg = check.room.gameConfig as Partial<DeepTalkConfig>;
+          seed = await aiService.resolveDeepTalkCards({
+            roomId,
+            themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
+            excludePrompts: check.room.usedDeepTalkPrompts
+          });
         } else if (expectedGameId === 'infinite-script') {
           const cfg = check.room.gameConfig as Partial<InfiniteScriptConfig>;
           const resumeSaveId = typeof cfg.resumeSaveId === 'string' ? cfg.resumeSaveId.trim() : '';
@@ -3331,6 +3448,24 @@ export async function createApp(options?: {
           broadcastRoomSnapshots(res.room);
         }
         broadcastToast(res.room, res.toast);
+
+        if (
+          res.room.gameId === 'deep-talk' &&
+          res.room.phase === 'playing' &&
+          actionType === 'request-ai-followup'
+        ) {
+          const dtState = res.room.gameState as DeepTalkServerState | null;
+          const actorBinding = roomManager.getSocketBinding(socket.id);
+          const actorId = actorBinding?.player.id ?? res.room.players[0]?.id ?? '';
+          if (dtState?.currentCard?.followupLoading) {
+            void triggerDeepTalkAiFollowup(
+              res.room.roomId,
+              res.room.sessionEpoch,
+              actorId,
+              dtState.currentCard.card.id
+            );
+          }
+        }
 
         if (res.room.gameId === 'infinite-script' && res.room.phase === 'playing') {
           const scriptState = res.room.gameState as InfiniteScriptServerState | null;

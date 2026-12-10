@@ -66,6 +66,8 @@ export interface RoomRecord {
   usedDrawChainPrompts: Set<string>;
   usedWavelengthSpectrums: Set<string>;
   usedSyncPickPrompts: Set<string>;
+  usedLoveAuctionTitles: Set<string>;
+  usedDeepTalkPrompts: Set<string>;
   createdAt: number;
   updatedAt: number;
 }
@@ -118,7 +120,8 @@ export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>>
   wavelength: new Set(['timeout-guess']),
   'infinite-script': new Set(['apply-assessment-rolls', 'apply-scene-resolution', 'ai-failed']),
   'sync-pick': new Set(['set-ai-report']),
-  'duo-cipher': new Set(['timeout-stage'])
+  'duo-cipher': new Set(['timeout-stage']),
+  'deep-talk': new Set(['apply-ai-followup'])
 };
 
 export function isInternalOnlyAction(gameId: GameId, actionType: string): boolean {
@@ -317,6 +320,8 @@ export class RoomManager {
       usedDrawChainPrompts: new Set<string>(),
       usedWavelengthSpectrums: new Set<string>(),
       usedSyncPickPrompts: new Set<string>(),
+      usedLoveAuctionTitles: new Set<string>(),
+      usedDeepTalkPrompts: new Set<string>(),
       createdAt: now,
       updatedAt: now
     };
@@ -1135,6 +1140,28 @@ export class RoomManager {
           for (const item of s.questions.slice(0, cfgRounds)) {
             if (typeof item?.prompt === 'string' && item.prompt.trim()) {
               addToBoundedSet(room.usedSyncPickPrompts, item.prompt.trim());
+            }
+          }
+        }
+      } else if (room.gameId === 'love-auction') {
+        const s = seed as { cards?: Array<{ title?: unknown }> };
+        if (Array.isArray(s.cards)) {
+          const cfgRounds =
+            typeof (room.gameConfig as { rounds?: unknown }).rounds === 'number'
+              ? Math.max(1, Math.floor((room.gameConfig as { rounds: number }).rounds))
+              : 6;
+          for (const item of s.cards.slice(0, cfgRounds)) {
+            if (typeof item?.title === 'string' && item.title.trim()) {
+              addToBoundedSet(room.usedLoveAuctionTitles, item.title.trim());
+            }
+          }
+        }
+      } else if (room.gameId === 'deep-talk') {
+        const s = seed as { cards?: Array<{ prompt?: unknown }> };
+        if (Array.isArray(s.cards)) {
+          for (const item of s.cards.slice(0, 12)) {
+            if (typeof item?.prompt === 'string' && item.prompt.trim()) {
+              addToBoundedSet(room.usedDeepTalkPrompts, item.prompt.trim());
             }
           }
         }

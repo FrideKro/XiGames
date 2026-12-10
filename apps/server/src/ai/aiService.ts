@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  BUILTIN_LOVE_AUCTION_CARDS,
   BUILTIN_SYNC_PICK_QUESTIONS,
   computeSyncRate,
   DRAW_CHAIN_BUILTIN_PROMPTS,
@@ -8,6 +9,7 @@ import {
   parseCodenamesThemes,
   parseDrawChainThemes,
   parseFakeArtistCategories,
+  parseLoveAuctionThemes,
   parseSyncPickThemes,
   parseTabooDisplayTokens,
   parseTabooScenePreference,
@@ -20,7 +22,12 @@ import {
   type CodenamesInitSeed,
   type DrawChainInitSeed,
   type FakeArtistInitSeed,
+  BUILTIN_DEEP_TALK_CARDS,
+  type DeepTalkSeed,
+  type DeepTalkTier,
   type InfiniteScriptServerState,
+  type LoveAuctionCard,
+  type LoveAuctionInitSeed,
   type OnuwNightEvent,
   type OnuwRole,
   type OnuwTeam,
@@ -3734,6 +3741,320 @@ export class AiService {
         err instanceof Error ? err.message : String(err)
       );
       return localFallback();
+    }
+  }
+
+  // -------------------- 《心动拍卖会》AI 特权券牌组生成 --------------------
+
+  async resolveLoveAuctionCards(params: {
+    roomId: string;
+    count: number;
+    themeRaw: string;
+    excludeTitles?: Set<string>;
+  }): Promise<LoveAuctionInitSeed> {
+    const requestedCount = Math.max(4, Math.min(24, Math.floor(params.count)));
+    const themes = parseLoveAuctionThemes(params.themeRaw);
+    const themeLabel = themes.length > 0 ? themes.join(' / ') : '综合特权';
+    const excludeTitles = params.excludeTitles ?? new Set<string>();
+
+    const shuffle = <T>(arr: T[]): T[] => {
+      const next = [...arr];
+      for (let i = next.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = next[i]!;
+        next[i] = next[j]!;
+        next[j] = tmp;
+      }
+      return next;
+    };
+
+    const pickLocal = (origin: 'builtin' | 'ai-fallback'): LoveAuctionInitSeed => {
+      const matched =
+        themes.length > 0
+          ? BUILTIN_LOVE_AUCTION_CARDS.filter((item) => themes.includes(item.category))
+          : BUILTIN_LOVE_AUCTION_CARDS;
+      const primary = matched.length > 0 ? matched : BUILTIN_LOVE_AUCTION_CARDS;
+      const freshPrimary = shuffle(primary.filter((c) => !excludeTitles.has(c.title)));
+      const fallbackAll = shuffle(
+        BUILTIN_LOVE_AUCTION_CARDS.filter((c) => !excludeTitles.has(c.title))
+      );
+      const pool: LoveAuctionCard[] = [];
+      const seen = new Set<string>();
+      for (const list of [
+        freshPrimary,
+        fallbackAll,
+        shuffle(primary),
+        shuffle(BUILTIN_LOVE_AUCTION_CARDS)
+      ]) {
+        for (const card of list) {
+          if (pool.length >= requestedCount) break;
+          if (!seen.has(card.title)) {
+            seen.add(card.title);
+            pool.push({ ...card });
+          }
+        }
+        if (pool.length >= requestedCount) break;
+      }
+      return {
+        cards: pool.slice(0, requestedCount),
+        origin,
+        themeLabel
+      };
+    };
+
+    if (!this.isConfigured()) {
+      return pickLocal('builtin');
+    }
+
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return pickLocal('ai-fallback');
+    }
+
+    const themeDesc =
+      themes.length > 0
+        ? `指定拍品方向：${themes.map((t) => sanitizePromptInput(t, 20)).join('、')}`
+        : '拍品方向综合混搭（微甜日常、约会特权、语音哄哄、贴心宠溺、脑洞整活）';
+    const avoidList = Array.from(excludeTitles).slice(-16);
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: 1200,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是双人桌游《心动拍卖会》的拍品策划师，面向情侣或暧昧期两人设计可线下或线上语音兑现的「约会特权券 / 互动卡」。严格输出纯 JSON：{"cards":[{"title":"特权券名称","subtitle":"具体兑现方式","category":"分类","rarity":"common|featured|rare","suggestedBid":20,"bluffHint":"语音试探小提示"}]}。要求：1. 标题 4-14 字，有仪式感与甜度，不低俗不越界；2. subtitle 控制在 12-45 字，明确可执行；3. suggestedBid 为 12-40 的整数，按稀缺度分层；4. bluffHint 控制在 28 字以内，帮助双方出价前互相试探心理价位；5. 互不重复，仅输出纯 JSON。'
+          },
+          {
+            role: 'user',
+            content: [
+              `请生成 ${requestedCount} 张双人拍卖特权券。`,
+              themeDesc,
+              avoidList.length > 0 ? `避开以下已出现过的拍品：${avoidList.join('；')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = z
+        .object({
+          cards: z
+            .array(
+              z.object({
+                title: z.string().trim().min(2).max(24),
+                subtitle: z.string().trim().min(4).max(80),
+                category: z.string().trim().max(16).optional(),
+                rarity: z.enum(['common', 'featured', 'rare']).optional(),
+                suggestedBid: z.number().min(5).max(80).optional(),
+                bluffHint: z.string().trim().max(50).optional()
+              })
+            )
+            .min(1)
+        })
+        .parse(extractJsonValue(content));
+
+      const deduped: LoveAuctionCard[] = [];
+      const seen = new Set<string>(excludeTitles);
+      for (let i = 0; i < parsed.cards.length; i += 1) {
+        const item = parsed.cards[i]!;
+        if (seen.has(item.title)) continue;
+        seen.add(item.title);
+        deduped.push({
+          id: `ai-card-${Date.now()}-${i + 1}`,
+          title: item.title,
+          subtitle: item.subtitle,
+          category: item.category?.trim() || themeLabel,
+          rarity: item.rarity ?? 'featured',
+          suggestedBid: Math.round(item.suggestedBid ?? 22),
+          bluffHint: item.bluffHint?.trim() || undefined
+        });
+        if (deduped.length >= requestedCount) break;
+      }
+
+      if (deduped.length === 0) {
+        return pickLocal('ai-fallback');
+      }
+
+      if (deduped.length < requestedCount) {
+        const localFill = pickLocal('ai-fallback');
+        for (const item of localFill.cards) {
+          if (deduped.length >= requestedCount) break;
+          if (!seen.has(item.title)) {
+            seen.add(item.title);
+            deduped.push(item);
+          }
+        }
+      }
+
+      return {
+        cards: deduped.slice(0, requestedCount),
+        origin: 'ai',
+        themeLabel
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 心动拍卖会 AI 生成拍品失败，已降级内置牌组:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return pickLocal('ai-fallback');
+    }
+  }
+
+  async resolveDeepTalkCards(params: {
+    roomId: string;
+    themeRaw?: string;
+    excludePrompts?: ReadonlySet<string>;
+  }): Promise<DeepTalkSeed> {
+    const theme = (params.themeRaw ?? '').trim();
+    const excludePrompts = params.excludePrompts ?? new Set<string>();
+
+    if (!theme || !this.isConfigured()) {
+      return { origin: 'builtin' };
+    }
+
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return { origin: 'builtin' };
+    }
+
+    const avoidList = Array.from(excludePrompts).slice(-14);
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: 1200,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是双人桌游《深夜篝火》的话题策划师，面向情侣或暧昧期两人设计三档升温问题卡：icebreak（微醺破冰）、spark（心动试探）、deep（深夜交心）。严格输出纯 JSON：{"cards":[{"tier":"icebreak|spark|deep","tag":"2-5字标签","prompt":"问题正文","sparkTip":"一句暖场提示","followUpHint":"一句自然追问"}]}。要求：1. 每个档位各 4 张共 12 张；2. 问题自然走心不油腻不越界，12-42 字；3. 互不重复，仅输出纯 JSON。'
+          },
+          {
+            role: 'user',
+            content: [
+              `请围绕主题「${sanitizePromptInput(theme, 60)}」生成 12 张三层升温问题卡（每档 4 张）。`,
+              avoidList.length > 0 ? `避开以下已出现过的问题：${avoidList.join('；')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = z
+        .object({
+          cards: z
+            .array(
+              z.object({
+                tier: z.enum(['icebreak', 'spark', 'deep']),
+                tag: z.string().trim().max(12).optional(),
+                prompt: z.string().trim().min(6).max(100),
+                sparkTip: z.string().trim().max(60).optional(),
+                followUpHint: z.string().trim().max(80).optional()
+              })
+            )
+            .min(1)
+        })
+        .parse(extractJsonValue(content));
+
+      const seen = new Set<string>(excludePrompts);
+      const cards: NonNullable<DeepTalkSeed['cards']> = [];
+      for (const item of parsed.cards) {
+        if (seen.has(item.prompt)) continue;
+        seen.add(item.prompt);
+        cards.push({
+          tier: item.tier,
+          tag: item.tag,
+          prompt: item.prompt,
+          sparkTip: item.sparkTip,
+          followUpHint: item.followUpHint
+        });
+      }
+      if (cards.length === 0) {
+        return { origin: 'builtin' };
+      }
+      return { cards, origin: 'ai' };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 深夜篝火 AI 生成题卡失败，已降级内置牌堆:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return { origin: 'builtin' };
+    }
+  }
+
+  async generateDeepTalkFollowup(params: {
+    roomId: string;
+    tier: DeepTalkTier;
+    prompt: string;
+    existingFollowups: string[];
+    fallbackHint?: string;
+  }): Promise<{ question: string; origin: 'ai' | 'local' }> {
+    const pickLocal = (): { question: string; origin: 'local' } => {
+      const hint = params.fallbackHint?.trim();
+      if (hint && !params.existingFollowups.includes(hint)) {
+        return { question: hint, origin: 'local' };
+      }
+      const fallbackCard = BUILTIN_DEEP_TALK_CARDS.find(
+        (c) => c.tier === params.tier && !params.existingFollowups.includes(c.followUpHint)
+      );
+      return {
+        question: fallbackCard?.followUpHint ?? '聊聊这个回答背后，最让你印象深刻的一个瞬间吧',
+        origin: 'local'
+      };
+    };
+
+    if (!this.isConfigured()) {
+      return pickLocal();
+    }
+    if (!this.consumeAiQuota(`judge:${params.roomId}`, MAX_JUDGE_PER_WINDOW)) {
+      return pickLocal();
+    }
+
+    const tierName =
+      params.tier === 'icebreak' ? '微醺破冰' : params.tier === 'spark' ? '心动试探' : '深夜交心';
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.85,
+        maxTokens: 180,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是双人走心聊天游戏《深夜篝火》的氛围主持人。请基于当前卡面话题，补上一句自然、真诚、略带温度的深挖追问。严格输出纯 JSON：{"question":"一句12到45字的中文追问"}。要求：不油腻、不审问、口语自然，仅输出纯 JSON。'
+          },
+          {
+            role: 'user',
+            content: [
+              `当前温度档位：${tierName}`,
+              `当前主问题：${sanitizePromptInput(params.prompt, 120)}`,
+              params.existingFollowups.length > 0
+                ? `已经追问过（请换个角度，避免重复）：${params.existingFollowups
+                    .map((q) => sanitizePromptInput(q, 80))
+                    .join('；')}`
+                : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = z
+        .object({
+          question: z.string().trim().min(6).max(90)
+        })
+        .parse(extractJsonValue(content));
+
+      return { question: parsed.question, origin: 'ai' };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 深夜篝火 AI 深挖追问失败，已降级本地追问:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return pickLocal();
     }
   }
 }

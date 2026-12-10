@@ -133,6 +133,22 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     accentHex: '#d97706',
     glowHex: '#92400e',
     fallbackGradient: 'linear-gradient(135deg, #2c1d16 0%, #5c3621 52%, #9a5b1e 100%)'
+  },
+  'love-auction': {
+    coverImage: '/images/games/love-auction.svg',
+    mood: 'party',
+    sceneTag: '筹码博弈',
+    accentHex: '#b45309',
+    glowHex: '#be123c',
+    fallbackGradient: 'linear-gradient(135deg, #381b1a 0%, #7c2d23 50%, #b45309 100%)'
+  },
+  'deep-talk': {
+    coverImage: '/images/games/deep-talk.svg',
+    mood: 'salon',
+    sceneTag: '深夜升温',
+    accentHex: '#ea580c',
+    glowHex: '#be123c',
+    fallbackGradient: 'linear-gradient(135deg, #221512 0%, #5c2718 50%, #9a3412 100%)'
   }
 };
 

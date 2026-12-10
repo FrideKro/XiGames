@@ -14,3 +14,5 @@ export * from './wavelength/index.js';
 export * from './infinite-script/index.js';
 export * from './sync-pick/index.js';
 export * from './duo-cipher/index.js';
+export * from './love-auction/index.js';
+export * from './deep-talk/index.js';

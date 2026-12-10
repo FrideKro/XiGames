@@ -16,7 +16,9 @@ export type GameId =
   | 'wavelength'
   | 'infinite-script'
   | 'sync-pick'
-  | 'duo-cipher';
+  | 'duo-cipher'
+  | 'love-auction'
+  | 'deep-talk';
 
 export interface GameConfigOption {
   label: string;
