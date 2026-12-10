@@ -1,3 +1,4 @@
+import { GAME_LIST } from '@xigames/games';
 import type { GameId } from '@xigames/shared';
 import { QrCode, ShieldCheck, Sparkles, Terminal } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -30,6 +31,8 @@ const MORE_GAMES = [
   '深夜篝火'
 ] as const;
 
+const TOTAL_GAMES_COUNT = GAME_LIST.length;
+
 function handleSpotlightMove(e: PointerEvent<HTMLElement>) {
   if (e.pointerType !== 'mouse') return;
   const rect = e.currentTarget.getBoundingClientRect();
@@ -46,7 +49,7 @@ export function HomePage() {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md fold:max-w-3xl short-landscape:max-w-4xl lg:max-w-5xl flex-col justify-between safe-x safe-pt safe-pb short-landscape:pt-2.5 short-landscape:pb-2.5">
-      <header className="flex items-center justify-between gap-3">
+      <header className="flex items-center gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <BrandLogo className="h-10 w-10 short-landscape:h-8 short-landscape:w-8 shrink-0 rounded-xl shadow-sm" />
           <div className="min-w-0">
@@ -64,18 +67,6 @@ export function HomePage() {
             </div>
           </div>
         </div>
-
-        <span
-          className="hidden xs:inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs"
-          style={{
-            borderColor: 'var(--border-subtle)',
-            background: 'var(--bg-surface)',
-            color: 'var(--text-muted)'
-          }}
-        >
-          <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
-          <span>内置 19 款桌游</span>
-        </span>
       </header>
 
       <main className="my-auto py-4 xs:py-5 fold:py-7 short-landscape:py-2 space-y-4">
@@ -217,7 +208,7 @@ export function HomePage() {
                       color: '#fef3c7'
                     }}
                   >
-                    13 款玩法
+                    {TOTAL_GAMES_COUNT} 款玩法
                   </span>
                 </div>
               </div>
