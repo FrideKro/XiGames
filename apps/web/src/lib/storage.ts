@@ -4,6 +4,15 @@ const PROFILE_KEY = 'xigames:profile';
 const ROOM_TOKEN_PREFIX = 'xigames:room-token:';
 const RECENT_GAMES_KEY = 'xigames:recent-games';
 const AUDIO_PREF_KEY = 'xigames:audio-pref';
+const GAME_PICKER_PREF_KEY = 'xigames:game-picker-pref';
+
+export type GamePickerSortBy = 'recommended' | 'players-asc' | 'players-desc' | 'duration-asc';
+export type GamePickerViewMode = 'grid' | 'compact';
+
+export interface SavedGamePickerPref {
+  sortBy: GamePickerSortBy;
+  viewMode: GamePickerViewMode;
+}
 
 export interface SavedAudioPref {
   sfxEnabled: boolean;
@@ -103,6 +112,37 @@ export function getSavedAudioPref(): SavedAudioPref | null {
 export function saveAudioPref(pref: SavedAudioPref): void {
   try {
     localStorage.setItem(AUDIO_PREF_KEY, JSON.stringify(pref));
+  } catch {
+    // ignore
+  }
+}
+
+const VALID_SORT_BY: readonly GamePickerSortBy[] = [
+  'recommended',
+  'players-asc',
+  'players-desc',
+  'duration-asc'
+];
+
+export function getSavedGamePickerPref(): SavedGamePickerPref {
+  try {
+    const raw = localStorage.getItem(GAME_PICKER_PREF_KEY);
+    if (!raw) return { sortBy: 'recommended', viewMode: 'grid' };
+    const parsed = JSON.parse(raw) as Partial<SavedGamePickerPref>;
+    const sortBy =
+      typeof parsed.sortBy === 'string' && VALID_SORT_BY.includes(parsed.sortBy as GamePickerSortBy)
+        ? (parsed.sortBy as GamePickerSortBy)
+        : 'recommended';
+    const viewMode: GamePickerViewMode = parsed.viewMode === 'compact' ? 'compact' : 'grid';
+    return { sortBy, viewMode };
+  } catch {
+    return { sortBy: 'recommended', viewMode: 'grid' };
+  }
+}
+
+export function saveGamePickerPref(pref: SavedGamePickerPref): void {
+  try {
+    localStorage.setItem(GAME_PICKER_PREF_KEY, JSON.stringify(pref));
   } catch {
     // ignore
   }

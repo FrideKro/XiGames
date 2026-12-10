@@ -41,7 +41,7 @@ apps/web/src/
 | ---- | ---- | ---- |
 | `SecretCard` | [src/components/SecretCard.tsx](src/components/SecretCard.tsx) | 加密遮罩底牌（移动端长按查看、松手隐藏） |
 | `DynamicConfigForm` | [src/components/DynamicConfigForm.tsx](src/components/DynamicConfigForm.tsx) | 按 `GameConfigField[]` 渲染游戏配置表单 |
-| `GamePicker` | [src/components/GamePicker.tsx](src/components/GamePicker.tsx) | 分类筛选与游戏卡片选择器 |
+| `GamePicker` | [src/components/GamePicker.tsx](src/components/GamePicker.tsx) | 分类/人数/AI 筛选、4 档排序、房内可玩优先与卡片/紧凑列表切换选择器 |
 | `ModalSheet` | [src/components/ModalSheet.tsx](src/components/ModalSheet.tsx) | 响应式弹窗容器（竖屏底部抽屉、横屏与桌面端居中弹层，集成引用计数滚动锁与焦点陷阱） |
 | `CopyFallbackModal` | [src/components/CopyFallbackModal.tsx](src/components/CopyFallbackModal.tsx) | 微信/HTTP 环境自动复制失败时的长按手动复制兜底弹层 |
 | `UserAvatar` | [src/components/UserAvatar.tsx](src/components/UserAvatar.tsx) | 用户头像展示组件（支持自定义 JPEG 头像与表情兜底） |
@@ -90,7 +90,7 @@ apps/web/src/
 
 - HTTP 请求：[src/lib/api.ts](src/lib/api.ts)（`api` 对象与 `requestJson`）
 - 实时连接：[src/lib/socket.ts](src/lib/socket.ts)（`createRoomSocket`、`emitAck`）
-- 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID、音频偏好）
+- 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID、音频偏好、选游戏排序与视图偏好）
 - 音频与语音引擎：[src/lib/audioEngine.ts](src/lib/audioEngine.ts)（Web Audio 合成音效 + 低音量环境白噪音与语音 Ducking + 预生成 MP3 / Web Speech 混合语音队列）、[src/stores/audioStore.ts](src/stores/audioStore.ts)（本机公放状态管理，会话默认静音）
 - 头像与交互工具：[src/lib/avatarImage.ts](src/lib/avatarImage.ts)、[src/lib/avatarCache.ts](src/lib/avatarCache.ts)、[src/lib/clipboard.ts](src/lib/clipboard.ts)、[src/lib/shareReport.ts](src/lib/shareReport.ts)、[src/lib/useBodyScrollLock.ts](src/lib/useBodyScrollLock.ts)、[src/lib/useFocusTrap.ts](src/lib/useFocusTrap.ts)
 - 站点与场景 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态与 `hideSite` 状态）、[src/stores/sceneStore.ts](src/stores/sceneStore.ts)（维护场景氛围模式与结算粒子触发）、[src/lib/gameVisuals.ts](src/lib/gameVisuals.ts)（13 款游戏封面与氛围映射）
