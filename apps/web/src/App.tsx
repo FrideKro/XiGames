@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AmbientSceneBackdrop } from './components/AmbientSceneBackdrop';
 import { CelebrationBurst } from './components/CelebrationBurst';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -125,7 +125,6 @@ function SiteHeadSync() {
 }
 
 function RootEntry() {
-  const navigate = useNavigate();
   const initialized = useSiteStore((s) => s.initialized);
   const hideSite = useSiteStore((s) => s.hideSite);
   const authenticated = useSiteStore((s) => s.authenticated);
@@ -134,11 +133,8 @@ function RootEntry() {
     return <div className="min-h-dvh" />;
   }
 
-  if (hideSite) {
-    if (authenticated) {
-      return <Navigate to="/admin" replace />;
-    }
-    return <StealthLoginView onSuccess={() => navigate('/admin', { replace: true })} />;
+  if (hideSite && !authenticated) {
+    return <StealthLoginView />;
   }
 
   return <HomePage />;

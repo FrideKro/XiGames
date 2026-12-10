@@ -285,7 +285,7 @@ export function AdminSettingsPage() {
                 </span>
               </div>
               <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                开启后完全不对外展示首页、站点标题、图标与公开目录，未登录访问默认仅显示极简登录页；已分享邀请链接的好友仍可正常扫码进房游玩
+                开启后不对未登录访客展示首页、站点标题、图标与公开目录，未登录访问仅显示极简登录页；已登录账号仍可正常查看首页与工作台，已分享邀请链接的好友仍可扫码进房游玩
               </p>
             </div>
 
