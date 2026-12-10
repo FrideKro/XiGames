@@ -257,9 +257,6 @@ export function AdminSettingsPage() {
       <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
         <div className="mb-4 short-landscape:mb-3">
           <h1 className="text-lg">系统设置</h1>
-          <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-            管理站点访问、AI 服务状态与各游戏沉淀词库
-          </p>
         </div>
 
         <div className="space-y-3">

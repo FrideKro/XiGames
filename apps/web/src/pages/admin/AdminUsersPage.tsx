@@ -338,12 +338,7 @@ export function AdminUsersPage() {
     <div className="space-y-4 short-landscape:space-y-3">
       <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
         <div className="mb-4 short-landscape:mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg">用户管理 ({users.length})</h1>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              统一创建与维护玩家昵称、头像与账号状态；每个注册玩家均可独立开房并查看游戏记录
-            </p>
-          </div>
+          <h1 className="text-lg">用户管理 ({users.length})</h1>
 
           <button
             type="button"

@@ -264,14 +264,7 @@ export function GameRecordsPage() {
     <div className="space-y-4 short-landscape:space-y-3">
       <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
         <div className="mb-4 short-landscape:mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg">游戏记录 ({total})</h1>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              {role === 'admin' && scope === 'all'
-                ? '正在查看全站所有房间已结算的对局汇总记录'
-                : '展示你创建或作为已登录玩家参与的每局对局结果'}
-            </p>
-          </div>
+          <h1 className="text-lg">游戏记录 ({total})</h1>
 
           <div className="flex flex-wrap items-center gap-2">
             <div

@@ -34,15 +34,10 @@ export function AdminRoomsPage() {
     <div className="space-y-5 short-landscape:space-y-3">
       <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
         <div className="mb-4 short-landscape:mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg">
-              {roomScope === 'all' && role === 'admin' ? '全站活跃房间' : '我的活跃房间'} (
-              {rooms.length})
-            </h1>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              各房主名下房间相互独立，随时重进对局中的聚会房间或解散闲置房间
-            </p>
-          </div>
+          <h1 className="text-lg">
+            {roomScope === 'all' && role === 'admin' ? '全站活跃房间' : '我的活跃房间'} (
+            {rooms.length})
+          </h1>
 
           <div className="flex flex-wrap items-center gap-2">
             {role === 'admin' && (
