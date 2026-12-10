@@ -10,6 +10,7 @@ import { TurtleSoupRepo } from '../db/turtleSoupRepo.js';
 import { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
 import { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
 import { TabooCardRepo } from '../db/tabooCardRepo.js';
+import { seedTabooCards } from '../db/seedTabooCards.js';
 import { CodenamesWordRepo } from '../db/codenamesWordRepo.js';
 import { seedCodenamesWords } from '../db/seedCodenamesWords.js';
 import { FakeArtistWordRepo } from '../db/fakeArtistWordRepo.js';
@@ -441,6 +442,7 @@ describe('《谁是卧底》多主题与任意类型出词', () => {
       });
 
       const ai = new AiService(env, createTestRepos(db), {
+        random: () => 0.9,
         fetcher: async (_input, init) => {
           const body = JSON.parse(String(init?.body ?? '{}')) as {
             messages?: Array<{ role: string; content: string }>;
@@ -562,6 +564,7 @@ describe('《海龟汤》多题材与任意题材出题', () => {
       });
 
       const ai = new AiService(env, createTestRepos(db), {
+        random: () => 0.9,
         fetcher: async (_input, init) => {
           callIdx += 1;
           const body = JSON.parse(String(init?.body ?? '{}')) as {
@@ -1467,6 +1470,199 @@ describe('AI 多渠道/多模型、推理参数、排序与实时热更新', () 
       assert.equal(statsBody.ai.endpoints.length, 2);
     } finally {
       await app.close();
+    }
+  });
+});
+
+describe('任意偏好下的 50/50 混合概率分流', () => {
+  it('偏好为任意且随机命中本地分流时，5 款游戏均应直接抽本地词库且不调用 AI', async () => {
+    const db = new AppDatabase(':memory:');
+    seedUndercoverWords(db);
+    seedTurtleSoups(db);
+    seedTabooCards(db);
+    seedCodenamesWords(db);
+    seedFakeArtistWords(db);
+
+    try {
+      let fetchCalls = 0;
+      const env = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: 'sk-mock-key',
+        AI_MODEL: 'mock-model'
+      });
+
+      const ai = new AiService(env, createTestRepos(db), {
+        random: () => 0.2,
+        fetcher: async () => {
+          fetchCalls += 1;
+          throw new Error('命中本地词库分流时不应发起 AI 请求');
+        }
+      });
+
+      const undercover = await ai.resolveUndercoverWordPair({
+        roomId: 'split-local-1',
+        theme: '',
+        excludeWords: [],
+        excludeKeys: new Set()
+      });
+      assert.equal(undercover.wordOrigin, 'builtin');
+
+      const undercoverAnyToken = await ai.resolveUndercoverWordPair({
+        roomId: 'split-local-1',
+        theme: '任意类型',
+        excludeWords: [],
+        excludeKeys: new Set()
+      });
+      assert.equal(undercoverAnyToken.wordOrigin, 'builtin');
+
+      const soup = await ai.resolveTurtleSoup({
+        roomId: 'split-local-2',
+        genre: '任意',
+        excludeTitles: new Set()
+      });
+      assert.equal(soup.origin, 'builtin');
+
+      const taboo = await ai.resolveTabooCards({
+        roomId: 'split-local-3',
+        count: 4,
+        sceneRaw: '',
+        cardMode: 'mixed'
+      });
+      assert.equal(taboo.origin, 'builtin');
+      assert.equal(taboo.cards.length, 4);
+
+      const codenames = await ai.resolveCodenamesBoard({
+        roomId: 'split-local-4',
+        themeRaw: '不限主题'
+      });
+      assert.equal(codenames.origin, 'builtin');
+      assert.equal(codenames.words.length, 25);
+
+      const fakeArtist = await ai.resolveFakeArtistWord({
+        roomId: 'split-local-5',
+        categoryRaw: ''
+      });
+      assert.equal(fakeArtist.wordOrigin, 'builtin');
+
+      assert.equal(fetchCalls, 0);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('明确指定偏好时即使随机数低于 0.5 也不分流，仍走 AI 实时生成', async () => {
+    const db = new AppDatabase(':memory:');
+    seedUndercoverWords(db);
+    seedFakeArtistWords(db);
+
+    try {
+      let fetchCalls = 0;
+      const env = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: 'sk-mock-key',
+        AI_MODEL: 'mock-model'
+      });
+
+      const ai = new AiService(env, createTestRepos(db), {
+        random: () => 0.1,
+        fetcher: async () => {
+          fetchCalls += 1;
+          const payload =
+            fetchCalls === 1
+              ? { words: ['拿铁', '美式', '摩卡'], category: '咖啡' }
+              : { word: '热气球', category: '交通工具' };
+          return new Response(
+            JSON.stringify({
+              choices: [{ message: { content: JSON.stringify(payload) } }]
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          );
+        }
+      });
+
+      const undercover = await ai.resolveUndercoverWordPair({
+        roomId: 'split-explicit-1',
+        theme: '休闲饮品',
+        excludeWords: [],
+        excludeKeys: new Set()
+      });
+      assert.equal(undercover.wordOrigin, 'ai');
+
+      const fakeArtist = await ai.resolveFakeArtistWord({
+        roomId: 'split-explicit-2',
+        categoryRaw: '交通工具'
+      });
+      assert.equal(fakeArtist.wordOrigin, 'ai');
+      assert.equal(fakeArtist.word, '热气球');
+
+      assert.equal(fetchCalls, 2);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('任意偏好在 random === 0.5 边界应走 AI，且命中本地分流不消耗房间 AI 配额', async () => {
+    const db = new AppDatabase(':memory:');
+    seedUndercoverWords(db);
+
+    try {
+      let currentRandom = 0.2;
+      let fetchCalls = 0;
+      const env = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: 'sk-mock-key',
+        AI_MODEL: 'mock-model'
+      });
+
+      const ai = new AiService(env, createTestRepos(db), {
+        random: () => currentRandom,
+        fetcher: async () => {
+          fetchCalls += 1;
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      words: ['冰美式', '冷萃咖啡', '手冲咖啡'],
+                      category: '咖啡饮品'
+                    })
+                  }
+                }
+              ]
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          );
+        }
+      });
+
+      // 连续 8 次命中本地分流（超过单房 6 次/窗口的 AI 配额上限）
+      for (let i = 0; i < 8; i += 1) {
+        const localRes = await ai.resolveUndercoverWordPair({
+          roomId: 'split-quota-room',
+          theme: '',
+          excludeWords: [],
+          excludeKeys: new Set()
+        });
+        assert.equal(localRes.wordOrigin, 'builtin');
+      }
+      assert.equal(fetchCalls, 0);
+
+      // 切到边界值 0.5：仍应走 AI 且未触发限流降级
+      currentRandom = 0.5;
+      const aiRes = await ai.resolveUndercoverWordPair({
+        roomId: 'split-quota-room',
+        theme: '',
+        excludeWords: [],
+        excludeKeys: new Set()
+      });
+      assert.equal(aiRes.wordOrigin, 'ai');
+      assert.equal(fetchCalls, 1);
+    } finally {
+      db.close();
     }
   });
 });

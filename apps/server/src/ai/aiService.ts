@@ -307,6 +307,8 @@ export {
   type WordBankKey
 };
 
+const ANY_PREFERENCE_LOCAL_POOL_RATIO = 0.5;
+
 export class AiService {
   private readonly env: ServerEnv;
   private readonly aiConfig?: AiConfigRepo;
@@ -320,6 +322,7 @@ export class AiService {
   private readonly fetcher: typeof fetch;
   private readonly explicitTimeoutMs?: number;
   private readonly now: () => number;
+  private readonly random: () => number;
   private activeSnapshot: AiResolvedConfigSnapshot;
   private readonly endpointStates = new Map<string, AiEndpointRuntimeState>();
   private lastAutoLeaderId: string | null = null;
@@ -337,7 +340,12 @@ export class AiService {
       codenamesWords: CodenamesWordRepo;
       fakeArtistWords: FakeArtistWordRepo;
     },
-    options?: { fetcher?: typeof fetch; timeoutMs?: number; now?: () => number }
+    options?: {
+      fetcher?: typeof fetch;
+      timeoutMs?: number;
+      now?: () => number;
+      random?: () => number;
+    }
   ) {
     this.env = env;
     this.aiConfig = repos.aiConfig;
@@ -351,8 +359,13 @@ export class AiService {
     this.fetcher = options?.fetcher ?? fetch;
     this.explicitTimeoutMs = options?.timeoutMs;
     this.now = options?.now ?? Date.now;
+    this.random = options?.random ?? Math.random;
     this.activeSnapshot = this.resolveSnapshot();
     this.syncRuntimeStates(this.activeSnapshot);
+  }
+
+  private shouldPickFromLocalPool(isAnyPreference: boolean): boolean {
+    return isAnyPreference && this.random() < ANY_PREFERENCE_LOCAL_POOL_RATIO;
   }
 
   private resolveSnapshot(): AiResolvedConfigSnapshot {
@@ -1117,13 +1130,17 @@ export class AiService {
       return this.pickUndercoverFromRepo(theme, excludeKeys, excludeWords, 'ai-fallback');
     }
 
+    const safeTheme = sanitizePromptInput(theme, 80);
+    const parsedThemes = parseUndercoverThemes(safeTheme);
+    if (this.shouldPickFromLocalPool(parsedThemes.length === 0)) {
+      return this.pickUndercoverFromRepo(theme, excludeKeys, excludeWords, 'builtin');
+    }
+
     if (!this.consumeAiQuota(`gen:${roomId}`, MAX_GENERATION_PER_WINDOW)) {
       return this.pickUndercoverFromRepo(theme, excludeKeys, excludeWords, 'ai-fallback');
     }
 
     try {
-      const safeTheme = sanitizePromptInput(theme, 80);
-      const parsedThemes = parseUndercoverThemes(safeTheme);
       const chosenTheme =
         parsedThemes.length > 0
           ? parsedThemes[Math.floor(Math.random() * parsedThemes.length)]!
@@ -1246,6 +1263,11 @@ export class AiService {
       return this.pickSoupFromRepo(genre, excludeTitles, 'ai-fallback');
     }
 
+    const pref = parseTurtleSoupGenrePreference(sanitizePromptInput(genre, 80));
+    if (this.shouldPickFromLocalPool(pref.genres.length === 0 && pref.customThemes.length === 0)) {
+      return this.pickSoupFromRepo(genre, excludeTitles, 'builtin');
+    }
+
     if (!this.consumeAiQuota(`gen:${roomId}`, MAX_GENERATION_PER_WINDOW)) {
       return this.pickSoupFromRepo(genre, excludeTitles, 'ai-fallback');
     }
@@ -1257,7 +1279,6 @@ export class AiService {
       comedy: '搞笑反转（意外沙雕结局）'
     };
 
-    const pref = parseTurtleSoupGenrePreference(sanitizePromptInput(genre, 80));
     const allGenres: readonly SoupGenre[] = ['classic', 'urban', 'thriller', 'comedy'];
     type SoupTarget = { kind: 'genre'; genre: SoupGenre } | { kind: 'custom'; customTheme: string };
 
@@ -1981,6 +2002,17 @@ export class AiService {
       };
     }
 
+    const pref = parseTabooScenePreference(params.sceneRaw);
+    if (this.shouldPickFromLocalPool(pref.scenes.length === 0 && pref.customScenes.length === 0)) {
+      const cards = this.tabooCards.pickCards({
+        count: needed,
+        sceneRaw: params.sceneRaw,
+        cardMode: params.cardMode,
+        excludeContents
+      });
+      return { cards, origin: 'builtin' };
+    }
+
     if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
       const cards = this.tabooCards.pickCards({
         count: needed,
@@ -1991,7 +2023,6 @@ export class AiService {
       return { cards, origin: 'ai-fallback' };
     }
 
-    const pref = parseTabooScenePreference(params.sceneRaw);
     const displayScenes = parseTabooDisplayTokens(params.sceneRaw);
     const sceneDesc =
       displayScenes.length > 0
@@ -2120,6 +2151,19 @@ export class AiService {
         words,
         themeLabel,
         origin: 'ai-fallback'
+      };
+    }
+
+    if (this.shouldPickFromLocalPool(themes.length === 0)) {
+      const words = this.codenamesWords.pickBoardWords({
+        count: 25,
+        themes,
+        excludeWords
+      });
+      return {
+        words,
+        themeLabel,
+        origin: 'builtin'
       };
     }
 
@@ -2909,6 +2953,10 @@ export class AiService {
 
     if (!this.getStatus().configured) {
       return pickLocal('ai-fallback');
+    }
+
+    if (this.shouldPickFromLocalPool(categories.length === 0)) {
+      return pickLocal('builtin');
     }
 
     if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
