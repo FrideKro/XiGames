@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-export type BuiltInInfiniteScriptScenarioId = 'subway-404' | 'snow-manor' | 'wasteland-train';
+export type BuiltInInfiniteScriptScenarioId =
+  'subway-404' | 'snow-manor' | 'wasteland-train' | 'rainy-suite';
 export type InfiniteScriptScenarioId = BuiltInInfiniteScriptScenarioId | (string & {});
 export type InfiniteScriptPace = 'fast' | 'standard';
 export type InfiniteScriptStatKey = 'body' | 'observe' | 'social' | 'nerve';

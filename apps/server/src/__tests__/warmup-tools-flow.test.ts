@@ -160,7 +160,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
     }
   });
 
-  it('AI 定制《真心话大冒险》：内置 48 题入库 + Mock AI 定制沉淀 + 换题去重 + 异常降级本地库', async () => {
+  it('AI 定制《真心话大冒险》：内置 72 题入库 + Mock AI 定制沉淀 + 换题去重 + 异常降级本地库', async () => {
     let aiCalls = 0;
 
     const app = await createApp({
@@ -196,7 +196,7 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
     await app.start();
     const pool = createSocketPool();
     try {
-      assert.equal(app.truthOrDareRepo.getStats().builtinCount, 48);
+      assert.equal(app.truthOrDareRepo.getStats().builtinCount, 72);
 
       const adminCookie = await loginAdmin(app.baseUrl);
       const createRes = await fetch(`${app.baseUrl}/api/admin/rooms`, {

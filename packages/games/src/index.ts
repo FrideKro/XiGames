@@ -1,3 +1,4 @@
+export * from './shared/duoIntimate.js';
 export * from './registry.js';
 export * from './undercover/index.js';
 export * from './one-night-werewolf/index.js';

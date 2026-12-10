@@ -15,11 +15,12 @@ export const microDuelsModePoolSchema = z.enum([
   'heartbeat',
   'reaction',
   'territory',
-  'puck'
+  'puck',
+  'stare'
 ]);
 export type MicroDuelsModePool = z.infer<typeof microDuelsModePoolSchema>;
 
-export const microDuelsPenaltyToneSchema = z.enum(['mixed', 'sweet', 'funny']);
+export const microDuelsPenaltyToneSchema = z.enum(['mixed', 'sweet', 'funny', 'flirt', 'intimate']);
 export type MicroDuelsPenaltyTone = z.infer<typeof microDuelsPenaltyToneSchema>;
 
 export const microDuelsConfigSchema = z.object({
@@ -32,7 +33,7 @@ export const microDuelsConfigSchema = z.object({
 export type MicroDuelsConfig = z.infer<typeof microDuelsConfigSchema>;
 export type MicroDuelsResolvedPlayMode = 'split' | 'online';
 export type MicroDuelsSeatId = 'top' | 'bottom';
-export type MicroDuelMiniGame = 'heartbeat' | 'reaction' | 'territory' | 'puck';
+export type MicroDuelMiniGame = 'heartbeat' | 'reaction' | 'territory' | 'puck' | 'stare';
 export type MicroDuelsStage = 'ready' | 'playing' | 'round-result' | 'penalty' | 'finished';
 
 export interface MicroDuelsSeat {
@@ -44,9 +45,14 @@ export interface MicroDuelsSeat {
 
 export interface MicroDuelsPenaltyCard {
   id: string;
-  tone: 'sweet' | 'funny';
+  tone: 'sweet' | 'funny' | 'flirt' | 'intimate';
   title: string;
   prompt: string;
+}
+
+export interface StareRoundData {
+  startedAt: number;
+  teasePrompts: string[];
 }
 
 export interface HeartbeatRoundData {
@@ -112,6 +118,7 @@ export interface MicroDuelsState {
   reaction: ReactionRoundData | null;
   territory: TerritoryRoundData | null;
   puck: PuckRoundData | null;
+  stare: StareRoundData | null;
   lastRoundWinner: MicroDuelsSeatId | 'draw' | null;
   lastRoundSummary: string;
   history: MicroDuelsRoundHistoryItem[];
@@ -153,6 +160,7 @@ export interface MicroDuelsClientState {
   reaction: MicroDuelsClientReaction | null;
   territory: TerritoryRoundData | null;
   puck: PuckRoundData | null;
+  stare: StareRoundData | null;
   lastRoundWinner: MicroDuelsSeatId | 'draw' | null;
   lastRoundSummary: string;
   history: MicroDuelsRoundHistoryItem[];
@@ -174,6 +182,10 @@ export type MicroDuelsAction =
   | {
       type: 'flick-puck';
       payload?: { seat?: MicroDuelsSeatId; angleDeg?: number; power?: number };
+    }
+  | {
+      type: 'submit-stare-blink';
+      payload?: { seat?: MicroDuelsSeatId; elapsedMs?: number };
     }
   | {
       type: 'resolve-local-round';
@@ -209,6 +221,11 @@ export const MICRO_DUEL_MINIGAME_META: Record<
     name: '桌面木质冰球',
     emoji: '🏒',
     rule: '单机实时双指对推 3 球制胜；联机回合弹射撞入对方球门 2 球制胜'
+  },
+  stare: {
+    name: '近距离凝视挑战',
+    emoji: '👀',
+    rule: '手机平放桌面，两人直视彼此（或贴近镜头）不许眨眼或笑场，先破防的一方点认输'
   }
 };
 
@@ -358,10 +375,83 @@ export const MICRO_DUELS_PENALTY_CARDS: MicroDuelsPenaltyCard[] = [
     tone: 'funny',
     title: '下一局让先手',
     prompt: '正式向赢家抱拳致敬，并承诺下一次开局无条件让对方先挑小游戏'
+  },
+  // 暧昧挑逗（flirt）
+  {
+    id: 'fl-1',
+    tone: 'flirt',
+    title: '气音耳畔夸奖',
+    prompt: '靠近赢家耳侧（或贴近麦克风）用气音夸一句 TA 今天最让你心动的细节，持续至少 8 秒'
+  },
+  {
+    id: 'fl-2',
+    tone: 'flirt',
+    title: '专属称呼惩罚',
+    prompt: '接下来 5 分钟内，每次和赢家说话都必须先叫一声对方指定的暧昧昵称'
+  },
+  {
+    id: 'fl-3',
+    tone: 'flirt',
+    title: '牵手对视 15 秒',
+    prompt: '面对面轻轻握住赢家手指对视 15 秒不许躲闪；线上改为镜头对视或念一段低沉情话'
+  },
+  {
+    id: 'fl-4',
+    tone: 'flirt',
+    title: '主动讨一个拥抱',
+    prompt: '用撒娇或理直气壮的语气向赢家讨一个 10 秒拥抱（线上改为发一条 10 秒黏人语音）'
+  },
+  {
+    id: 'fl-5',
+    tone: 'flirt',
+    title: '直球心跳回答',
+    prompt: '赢家立刻提一个想问很久的暧昧小问题，输家必须看着对方眼睛如实作答'
+  },
+  // 深夜亲密（intimate）
+  {
+    id: 'in-1',
+    tone: 'intimate',
+    title: '闭眼 15 秒交出节奏',
+    prompt:
+      '输家闭眼 15 秒，由赢家在安全边界内轻触手背、脸颊或耳畔（线上改为闭眼听赢家低声耳语指令）'
+  },
+  {
+    id: 'in-2',
+    tone: 'intimate',
+    title: '轻吻指定位置',
+    prompt:
+      '在手背、额头、脸颊或锁骨中由赢家任选一处轻吻一下（线上改为发一条贴麦亲吻音或直白撩人语音）'
+  },
+  {
+    id: 'in-3',
+    tone: 'intimate',
+    title: '今晚 3 分钟听指挥',
+    prompt: '接下来 3 分钟内，在双方舒适边界里无条件配合赢家提出的一个亲密小要求'
+  },
+  {
+    id: 'in-4',
+    tone: 'intimate',
+    title: '深夜悄悄话坦白',
+    prompt: '贴近对方耳边或麦克风，坦白一个你此刻最想和 TA 做的亲密小念头，不许敷衍带过'
+  },
+  {
+    id: 'in-5',
+    tone: 'intimate',
+    title: '额头相抵倒数 10 秒',
+    prompt:
+      '两人额头轻抵静静听彼此呼吸并倒数 10 秒，结束时由赢家决定是否加码（线上改为同步轻声倒数）'
   }
 ];
 
-const ALL_MINIGAMES: MicroDuelMiniGame[] = ['heartbeat', 'reaction', 'territory', 'puck'];
+const STARE_TEASE_PROMPTS = [
+  '保持直视对方眼睛，谁都不许先移开视线',
+  '稍微靠近一点，试试用极轻的声音叫一下对方的名字',
+  '忍住别笑，哪怕对方嘴角已经开始上扬',
+  '心里默数对方让你心动的瞬间，但脸上要装作若无其事',
+  '倒计时继续拉长，看谁的防线先扛不住'
+];
+
+const ALL_MINIGAMES: MicroDuelMiniGame[] = ['heartbeat', 'reaction', 'territory', 'puck', 'stare'];
 
 const GOLD_CELLS = new Set([5, 6, 9, 10]);
 
@@ -608,7 +698,7 @@ function drawPenaltyCard(
 ): MicroDuelsPenaltyCard {
   const pool =
     tone === 'mixed'
-      ? MICRO_DUELS_PENALTY_CARDS
+      ? MICRO_DUELS_PENALTY_CARDS.filter((c) => c.tone === 'sweet' || c.tone === 'funny')
       : MICRO_DUELS_PENALTY_CARDS.filter((c) => c.tone === tone);
   const unused = pool.filter((c) => !usedIds.includes(c.id));
   const candidates = unused.length > 0 ? unused : pool;
@@ -691,7 +781,7 @@ function initRoundPayload(
   roundNumber: number,
   now: number,
   seedNonce: number
-): Pick<MicroDuelsState, 'heartbeat' | 'reaction' | 'territory' | 'puck'> {
+): Pick<MicroDuelsState, 'heartbeat' | 'reaction' | 'territory' | 'puck' | 'stare'> {
   const starter: MicroDuelsSeatId = roundNumber % 2 === 1 ? 'bottom' : 'top';
   if (minigame === 'heartbeat') {
     return {
@@ -702,7 +792,8 @@ function initRoundPayload(
       },
       reaction: null,
       territory: null,
-      puck: null
+      puck: null,
+      stare: null
     };
   }
   if (minigame === 'reaction') {
@@ -717,7 +808,8 @@ function initRoundPayload(
         submissions: { top: null, bottom: null }
       },
       territory: null,
-      puck: null
+      puck: null,
+      stare: null
     };
   }
   if (minigame === 'territory') {
@@ -730,13 +822,27 @@ function initRoundPayload(
         scores: { top: 0, bottom: 0 },
         lines: { top: 0, bottom: 0 }
       },
-      puck: null
+      puck: null,
+      stare: null
+    };
+  }
+  if (minigame === 'stare') {
+    return {
+      heartbeat: null,
+      reaction: null,
+      territory: null,
+      puck: null,
+      stare: {
+        startedAt: now,
+        teasePrompts: STARE_TEASE_PROMPTS
+      }
     };
   }
   return {
     heartbeat: null,
     reaction: null,
     territory: null,
+    stare: null,
     puck: {
       ballX: 50,
       ballY: 70,
@@ -794,22 +900,25 @@ export const microDuelsConfigFields: GameConfigField[] = [
     description: '默认随机轮换全部 4 款微操，也可指定单一项连战',
     type: 'select',
     options: [
-      { label: '全部 4 款随机轮换', value: 'all' },
+      { label: '全部 5 款随机轮换', value: 'all' },
       { label: '仅玩「心跳 5.20 秒」', value: 'heartbeat' },
       { label: '仅玩「木灯反应对决」', value: 'reaction' },
       { label: '仅玩「暖木领地抢点」', value: 'territory' },
-      { label: '仅玩「桌面木质冰球」', value: 'puck' }
+      { label: '仅玩「桌面木质冰球」', value: 'puck' },
+      { label: '仅玩「近距离凝视挑战」', value: 'stare' }
     ]
   },
   {
     key: 'penaltyTone',
     label: '输家卡片风格',
-    description: '设置对局结束后输家抽取的夸夸卡 / 小惩罚卡口味',
+    description: '设置对局结束后输家抽取的夸夸卡 / 挑逗惩罚卡口味',
     type: 'select',
     options: [
       { label: '甜宠 + 搞怪混合', value: 'mixed' },
       { label: '纯甜心动夸夸', value: 'sweet' },
-      { label: '爆笑轻度整活', value: 'funny' }
+      { label: '爆笑轻度整活', value: 'funny' },
+      { label: '暧昧挑逗（心跳拉扯）', value: 'flirt' },
+      { label: '深夜亲密（高能加码）', value: 'intimate' }
     ]
   }
 ];
@@ -849,6 +958,7 @@ export const microDuelsModule: GameModule<
       reaction: null,
       territory: null,
       puck: null,
+      stare: null,
       lastRoundWinner: null,
       lastRoundSummary: '',
       history: [],
@@ -1113,6 +1223,23 @@ export const microDuelsModule: GameModule<
         };
       }
 
+      case 'submit-stare-blink': {
+        if (state.stage !== 'playing' || state.currentMinigame !== 'stare' || !state.stare) {
+          return { state };
+        }
+        const loserSeat = resolveActionSeat(state, context.playerId, action.payload?.seat);
+        if (!loserSeat) return { state };
+        const winnerSeat = getOtherSeat(loserSeat);
+        const rawElapsed = action.payload?.elapsedMs;
+        const elapsedMs =
+          typeof rawElapsed === 'number' && Number.isFinite(rawElapsed) && rawElapsed >= 0
+            ? Math.round(rawElapsed)
+            : Math.max(0, context.now - state.stare.startedAt);
+        const secondsText = (elapsedMs / 1000).toFixed(1);
+        const summaryText = `凝视坚持 ${secondsText}s 后 ${state.seats[loserSeat].name} 先破防，${state.seats[winnerSeat].name} 获胜`;
+        return finalizeRound(state, winnerSeat, summaryText, context.now);
+      }
+
       case 'resolve-local-round': {
         if (state.playMode !== 'split' || state.stage !== 'playing') {
           return { state };
@@ -1144,7 +1271,8 @@ export const microDuelsModule: GameModule<
             heartbeat: null,
             reaction: null,
             territory: null,
-            puck: null
+            puck: null,
+            stare: null
           }
         };
       }
@@ -1323,6 +1451,7 @@ export const microDuelsModule: GameModule<
       reaction: clientReaction,
       territory: state.territory,
       puck: state.puck,
+      stare: state.stare,
       lastRoundWinner: state.lastRoundWinner,
       lastRoundSummary: state.lastRoundSummary,
       history: state.history,

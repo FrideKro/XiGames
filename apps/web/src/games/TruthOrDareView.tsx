@@ -13,6 +13,7 @@ import {
 import { motion } from 'motion/react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import type { TruthOrDareClientState } from '@xigames/games';
+import { ConsentUnlockGate } from '../components/ConsentUnlockGate';
 import { LuckyWheel, type LuckyWheelItem } from '../components/LuckyWheel';
 
 interface TruthOrDareViewProps {
@@ -31,8 +32,16 @@ const RELATION_LABEL: Record<TruthOrDareClientState['config']['relation'], strin
 };
 
 const INTENSITY_LABEL: Record<TruthOrDareClientState['config']['intensity'], string> = {
-  mild: '温和轻松',
-  spicy: '刺激加码'
+  mild: '温和破冰',
+  flirt: '推拉调情',
+  spicy: '热辣挑逗',
+  intimate: '深夜两性'
+};
+
+const SCENE_LABEL: Record<TruthOrDareClientState['config']['scene'], string> = {
+  both: '线下+连麦通用',
+  offline: '面对面贴贴',
+  online: '线上语音连麦'
 };
 
 const ORIGIN_LABEL: Record<'ai' | 'builtin' | 'ai-fallback', string> = {
@@ -84,7 +93,14 @@ export function TruthOrDareView({
 
   const canSpinNow = state.stage === 'idle' && (isAdmin || state.canSpin);
   const canActCurrent = isAdmin || state.canActCurrent || state.selectedPlayerId === selfPlayerId;
-  const isWheelAnimating = state.stage === 'choosing' && wheelSettledSeq < state.spinSeq;
+  const isWheelAnimating =
+    !state.isDuoMode && state.stage === 'choosing' && wheelSettledSeq < state.spinSeq;
+  const activeIntensity = state.currentPrompt?.intensity ?? state.effectiveIntensity;
+  const needsConsentGate =
+    !state.consentUnlocked &&
+    (activeIntensity === 'intimate' ||
+      (state.config.relation === 'couple' && activeIntensity === 'spicy'));
+  const selfConfirmedConsent = state.consentConfirmedIds.includes(selfPlayerId);
 
   const runAction = async (type: string, payload?: unknown) => {
     if (busy) return;
@@ -115,15 +131,30 @@ export function TruthOrDareView({
             className="rounded-full border px-2 py-0.5 text-xs"
             style={{
               borderColor:
-                state.config.intensity === 'spicy'
+                activeIntensity === 'intimate' || activeIntensity === 'spicy'
                   ? 'var(--accent-danger)'
-                  : 'var(--border-subtle)',
+                  : activeIntensity === 'flirt'
+                    ? 'var(--accent-primary)'
+                    : 'var(--border-subtle)',
               color:
-                state.config.intensity === 'spicy' ? 'var(--accent-danger)' : 'var(--text-muted)'
+                activeIntensity === 'intimate' || activeIntensity === 'spicy'
+                  ? 'var(--accent-danger)'
+                  : activeIntensity === 'flirt'
+                    ? 'var(--accent-primary)'
+                    : 'var(--text-muted)'
             }}
           >
-            {INTENSITY_LABEL[state.config.intensity]}
+            {INTENSITY_LABEL[activeIntensity]}
+            {state.config.autoEscalate ? ' · 自动升温' : ''}
           </span>
+          {state.config.scene !== 'both' && (
+            <span
+              className="rounded-full border px-2 py-0.5 text-xs"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+            >
+              {SCENE_LABEL[state.config.scene]}
+            </span>
+          )}
         </div>
 
         <span
@@ -135,23 +166,49 @@ export function TruthOrDareView({
         </span>
       </div>
 
+      {/* 高尺度双人共识门禁 */}
+      {needsConsentGate && (
+        <ConsentUnlockGate
+          compact
+          title={`即将进入「${INTENSITY_LABEL[activeIntensity]}」档位`}
+          subtitle="双方各自长按 2 秒确认开启，游玩中随时可换题或改用温柔贴贴替罚"
+          confirmedCount={state.consentConfirmedIds.length}
+          requiredCount={Math.min(2, Math.max(1, players.length))}
+          selfConfirmed={selfConfirmedConsent}
+          onConfirm={() => void runAction('confirm-consent')}
+        />
+      )}
+
       {/* 主交互舞台 */}
       <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-4 space-y-5 short-landscape:space-y-3">
         {(state.stage === 'idle' || state.stage === 'choosing') && (
-          <div className="grid grid-cols-1 gap-4 short-landscape:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] short-landscape:items-center">
-            <LuckyWheel
-              items={wheelItems}
-              spinSeq={state.spinSeq}
-              targetIndex={state.selectedPlayerIndex}
-              canSpin={canSpinNow && !busy}
-              centerLabel={state.stage === 'idle' ? '开转' : '已锁定'}
-              onSpin={() => void runAction('spin')}
-              onSpinComplete={() => setWheelSettledSeq(state.spinSeq)}
-            />
+          <div
+            className={
+              state.isDuoMode
+                ? 'space-y-4'
+                : 'grid grid-cols-1 gap-4 short-landscape:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] short-landscape:items-center'
+            }
+          >
+            {!state.isDuoMode && (
+              <LuckyWheel
+                items={wheelItems}
+                spinSeq={state.spinSeq}
+                targetIndex={state.selectedPlayerIndex}
+                canSpin={canSpinNow && !busy}
+                centerLabel={state.stage === 'idle' ? '开转' : '已锁定'}
+                onSpin={() => void runAction('spin')}
+                onSpinComplete={() => setWheelSettledSeq(state.spinSeq)}
+              />
+            )}
 
             <div className="space-y-3">
               {state.stage === 'idle' && (
                 <div className="text-center space-y-2">
+                  {state.isDuoMode && (
+                    <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                      双人攻守轮换已开启 · 自动交替出题免转盘
+                    </p>
+                  )}
                   {canSpinNow ? (
                     <button
                       type="button"
@@ -161,11 +218,11 @@ export function TruthOrDareView({
                       style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
                     >
                       <Sparkles className="h-4 w-4" />
-                      <span>转动转盘抽人</span>
+                      <span>{state.isDuoMode ? '进入下一位回合' : '转动转盘抽人'}</span>
                     </button>
                   ) : (
                     <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                      等待房主转动转盘抽取下一位幸运儿…
+                      等待房主开启下一轮…
                     </p>
                   )}
                 </div>
@@ -326,7 +383,9 @@ export function TruthOrDareView({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void runAction('complete-round', { status: 'skipped' })}
+                  onClick={() =>
+                    void runAction('complete-round', { status: 'skipped', softPenalty: true })
+                  }
                   className="flex min-h-11 flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-sm transition active:scale-98 disabled:opacity-50"
                   style={{
                     borderColor: 'var(--border-subtle)',
@@ -335,7 +394,7 @@ export function TruthOrDareView({
                   }}
                 >
                   <SkipForward className="h-3.5 w-3.5" />
-                  <span>跳过认罚</span>
+                  <span>{state.isDuoMode ? '改罚温柔贴贴' : '跳过认罚'}</span>
                 </button>
 
                 <button

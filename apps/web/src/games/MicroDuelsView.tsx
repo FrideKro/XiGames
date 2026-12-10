@@ -339,6 +339,8 @@ export function MicroDuelsView({ state, isAdmin, onAction, onRestart }: MicroDue
   // 反应对决本地亮灯状态
   const [reactionLit, setReactionLit] = useState(false);
   const reactionLitAtRef = useRef<number | null>(null);
+  const [stareElapsedMs, setStareElapsedMs] = useState(0);
+  const stareStartRef = useRef<number | null>(null);
 
   // 联机冰球瞄准角度与力度
   const [puckAngle, setPuckAngle] = useState(-90);
@@ -391,6 +393,23 @@ export function MicroDuelsView({ state, isAdmin, onAction, onRestart }: MicroDue
     }, reactionDelayMs);
     return () => window.clearTimeout(timer);
   }, [state.matchNumber, state.stage, state.currentMinigame, state.roundNumber, reactionDelayMs]);
+
+  // 凝视挑战实时计时
+  useEffect(() => {
+    if (state.stage !== 'playing' || state.currentMinigame !== 'stare') {
+      stareStartRef.current = null;
+      setStareElapsedMs(0);
+      return;
+    }
+    stareStartRef.current = performance.now();
+    setStareElapsedMs(0);
+    const id = window.setInterval(() => {
+      if (stareStartRef.current !== null) {
+        setStareElapsedMs(performance.now() - stareStartRef.current);
+      }
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [state.matchNumber, state.roundNumber, state.stage, state.currentMinigame]);
 
   // 联机冰球轮换时设置默认朝向对方球门的角度
   const puckActiveTurn = state.puck?.activeTurn ?? null;
@@ -628,28 +647,30 @@ export function MicroDuelsView({ state, isAdmin, onAction, onRestart }: MicroDue
           </div>
 
           <div className="flex flex-wrap justify-center gap-2">
-            {(['heartbeat', 'reaction', 'territory', 'puck'] as MicroDuelMiniGame[]).map((gid) => {
-              const item = MICRO_DUEL_MINIGAME_META[gid];
-              const active = state.currentMinigame === gid;
-              return (
-                <button
-                  key={gid}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void runAction('switch-minigame', { minigame: gid })}
-                  className="text-xs px-3 py-1.5 rounded-xl border transition-colors"
-                  style={{
-                    borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                    background: active
-                      ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
-                      : 'var(--bg-elevated)',
-                    color: 'var(--text-primary)'
-                  }}
-                >
-                  {item.emoji} {item.name}
-                </button>
-              );
-            })}
+            {(['heartbeat', 'reaction', 'territory', 'puck', 'stare'] as MicroDuelMiniGame[]).map(
+              (gid) => {
+                const item = MICRO_DUEL_MINIGAME_META[gid];
+                const active = state.currentMinigame === gid;
+                return (
+                  <button
+                    key={gid}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void runAction('switch-minigame', { minigame: gid })}
+                    className="text-xs px-3 py-1.5 rounded-xl border transition-colors"
+                    style={{
+                      borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      background: active
+                        ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
+                        : 'var(--bg-elevated)',
+                      color: 'var(--text-primary)'
+                    }}
+                  >
+                    {item.emoji} {item.name}
+                  </button>
+                );
+              }
+            )}
           </div>
 
           <div className="flex flex-wrap justify-center gap-2.5 pt-1">
@@ -880,6 +901,86 @@ export function MicroDuelsView({ state, isAdmin, onAction, onRestart }: MicroDue
           <div className="text-xs text-center" style={{ color: 'var(--text-muted)' }}>
             中央 4 格金色心动格值 2 分，任意横/纵/斜 3 连线额外 +2 分
           </div>
+        </div>
+      )}
+
+      {state.stage === 'playing' && state.currentMinigame === 'stare' && state.stare && (
+        <div className="cyber-card-glow rounded-3xl p-5 space-y-5 text-center">
+          <div className="space-y-1">
+            <div className="text-xs tracking-wider" style={{ color: 'var(--accent-gold)' }}>
+              近距离凝视挑战 · 谁先眨眼或笑场谁认输
+            </div>
+            <div
+              className="font-mono text-4xl tabular-nums"
+              style={{ color: 'var(--accent-primary)' }}
+            >
+              {(stareElapsedMs / 1000).toFixed(1)}s
+            </div>
+          </div>
+
+          <div
+            className="rounded-2xl border px-4 py-3 text-sm leading-relaxed"
+            style={{
+              borderColor: 'color-mix(in srgb, var(--accent-gold) 36%, var(--border-subtle))',
+              background: 'var(--bg-elevated)',
+              color: 'var(--text-primary)'
+            }}
+          >
+            {
+              state.stare.teasePrompts[
+                Math.floor(stareElapsedMs / 6000) % Math.max(1, state.stare.teasePrompts.length)
+              ]
+            }
+          </div>
+
+          {state.playMode === 'split' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {(['top', 'bottom'] as MicroDuelsSeatId[]).map((seat) => (
+                <button
+                  key={seat}
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void runAction('submit-stare-blink', {
+                      seat,
+                      elapsedMs: Math.round(stareElapsedMs)
+                    })
+                  }
+                  className="rounded-2xl border px-4 py-4 text-sm transition active:scale-98 disabled:opacity-50"
+                  style={{
+                    borderColor: 'var(--border-strong)',
+                    background: 'var(--bg-surface)',
+                    color: 'var(--text-primary)'
+                  }}
+                >
+                  {state.seats[seat].avatar} {state.seats[seat].name}：我先破防认输
+                </button>
+              ))}
+            </div>
+          ) : mySeat ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void runAction('submit-stare-blink', {
+                  seat: mySeat,
+                  elapsedMs: Math.round(stareElapsedMs)
+                })
+              }
+              className="w-full rounded-2xl border px-5 py-4 text-base transition active:scale-98 disabled:opacity-50"
+              style={{
+                borderColor: 'var(--accent-primary)',
+                background: 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))',
+                color: 'var(--accent-primary)'
+              }}
+            >
+              我先眨眼 / 笑场了（认输）
+            </button>
+          ) : (
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              观战中，等待双方凝视对决分出胜负…
+            </p>
+          )}
         </div>
       )}
 
@@ -1115,7 +1216,15 @@ export function MicroDuelsView({ state, isAdmin, onAction, onRestart }: MicroDue
                 }}
               >
                 <Gift className="w-3.5 h-3.5" />
-                <span>{state.penaltyCard.tone === 'sweet' ? '心动夸夸卡' : '搞怪小惩罚卡'}</span>
+                <span>
+                  {state.penaltyCard.tone === 'sweet'
+                    ? '心动夸夸卡'
+                    : state.penaltyCard.tone === 'flirt'
+                      ? '暧昧挑逗卡'
+                      : state.penaltyCard.tone === 'intimate'
+                        ? '深夜亲密卡'
+                        : '搞怪小惩罚卡'}
+                </span>
               </div>
               <div className="text-lg" style={{ color: 'var(--text-primary)' }}>
                 {state.penaltyCard.title}

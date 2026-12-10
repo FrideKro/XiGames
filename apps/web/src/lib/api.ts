@@ -191,7 +191,7 @@ export interface ExpandWordBankPayload {
   questionType?: 'mixed' | 'rare-word' | 'trivia';
   choice?: 'mixed' | 'truth' | 'dare';
   relation?: 'all' | 'friends' | 'besties' | 'couple' | 'drinking';
-  intensity?: 'mixed' | 'mild' | 'spicy';
+  intensity?: 'mixed' | 'mild' | 'flirt' | 'spicy' | 'intimate';
   cardMode?: 'mixed' | 'word' | 'action';
 }
 

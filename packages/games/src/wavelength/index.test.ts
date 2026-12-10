@@ -44,7 +44,7 @@ describe('wavelengthModule', () => {
   it('视角裁剪严格隐藏目标刻度与未揭晓猜测', () => {
     const state = wavelengthModule.createInitialState({
       players: PLAYERS,
-      config: { rounds: 2, theme: '', guessSeconds: 60, allowReroll: true },
+      config: { rounds: 2, targetMode: 'classic', theme: '', guessSeconds: 60, allowReroll: true },
       now: 1000,
       seed: SEED
     });
@@ -61,7 +61,7 @@ describe('wavelengthModule', () => {
   it('支持换光谱（每轮限 1 次）、提交线索、全员锁定自动揭晓及轮换下一轮结束', () => {
     let state = wavelengthModule.createInitialState({
       players: PLAYERS,
-      config: { rounds: 2, theme: '', guessSeconds: 60, allowReroll: true },
+      config: { rounds: 2, targetMode: 'classic', theme: '', guessSeconds: 60, allowReroll: true },
       now: 1000,
       seed: SEED
     });

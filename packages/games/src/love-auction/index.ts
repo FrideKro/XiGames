@@ -12,7 +12,9 @@ export const LOVE_AUCTION_THEME_PRESETS = [
   '约会特权',
   '语音哄哄',
   '贴心宠溺',
-  '脑洞整活'
+  '脑洞整活',
+  '暧昧拉扯',
+  '深夜特权'
 ] as const;
 
 export function parseLoveAuctionThemes(raw: string): string[] {
@@ -37,6 +39,7 @@ export const loveAuctionConfigSchema = z.object({
   initialChips: z.number().int().min(50).max(200).default(100),
   playMode: loveAuctionPlayModeSchema.default('auto'),
   tieRule: loveAuctionTieRuleSchema.default('tiebreak'),
+  mysteryBoxMode: z.boolean().default(false),
   allowReroll: z.boolean().default(true),
   theme: z.string().trim().max(60).default('')
 });
@@ -135,6 +138,7 @@ export interface LoveAuctionClientState {
   mySeatId: LoveAuctionSeatId | null;
   currentRound: number;
   totalRounds: number;
+  isMysteryRound: boolean;
   currentCard: LoveAuctionCard;
   rerollUsedInRound: number;
   customQueueCount: number;
@@ -439,6 +443,117 @@ export const BUILTIN_LOVE_AUCTION_CARDS: LoveAuctionCard[] = [
     rarity: 'rare',
     suggestedBid: 26,
     bluffHint: '留着当底牌，关键时刻能救命'
+  },
+  // 暧昧拉扯
+  {
+    id: 'flirt-whisper-30s',
+    title: '贴耳气音 30 秒夸夸券',
+    subtitle: '对方压低嗓音贴近耳畔或麦克风，用 30 秒只夸你最撩人的细节，不许敷衍',
+    category: '暧昧拉扯',
+    rarity: 'featured',
+    suggestedBid: 24,
+    bluffHint: '声音控毫无抵抗力的一张牌'
+  },
+  {
+    id: 'flirt-nickname-night',
+    title: '今晚专属称呼支配券',
+    subtitle: '今晚剩余时间里，对方每次叫你必须使用你指定的专属暧昧称呼，喊错罚一次轻吻或情话',
+    category: '暧昧拉扯',
+    rarity: 'common',
+    suggestedBid: 18,
+    bluffHint: '看似温和，喊起来杀伤力极大'
+  },
+  {
+    id: 'flirt-truth-pass',
+    title: '随时打断追问真心券',
+    subtitle: '今晚任意时刻可凭券问一个对方平时躲避的暧昧问题，必须看着你的眼睛如实作答',
+    category: '暧昧拉扯',
+    rarity: 'rare',
+    suggestedBid: 32,
+    bluffHint: '拿来破防嘴硬的 TA 最好用'
+  },
+  {
+    id: 'flirt-stare-hug',
+    title: '无条件贴近对视 20 秒券',
+    subtitle: '线下额头轻抵或牵手对视 20 秒不许躲闪；线上改为镜头对视或呼吸声贴麦 20 秒',
+    category: '暧昧拉扯',
+    rarity: 'featured',
+    suggestedBid: 22,
+    bluffHint: '沉默本身就是最强的推拉'
+  },
+  {
+    id: 'flirt-outfit-pick',
+    title: '下次约会穿搭指定券',
+    subtitle: '由中标方指定对方下次约会或今晚拍照的一件穿搭风格，对方需认真配合兑现',
+    category: '暧昧拉扯',
+    rarity: 'featured',
+    suggestedBid: 26,
+    bluffHint: '提前埋下下次见面的心动伏笔'
+  },
+  {
+    id: 'flirt-jealous-claim',
+    title: '宣示主权一条龙券',
+    subtitle: '对方为你换上 24 小时专属情侣头像、备注或发一条仅你可见的心动专属动态',
+    category: '暧昧拉扯',
+    rarity: 'common',
+    suggestedBid: 20,
+    bluffHint: '暗戳戳的偏爱最让人上头'
+  },
+  // 深夜特权
+  {
+    id: 'intimate-five-min-lead',
+    title: '今晚 5 分钟全权主导券',
+    subtitle: '在双方安全边界内，由你全权指挥今晚 5 分钟的亲密节奏与互动方式，对方只管配合',
+    category: '深夜特权',
+    rarity: 'rare',
+    suggestedBid: 38,
+    bluffHint: '全场含金量最高的王炸特权之一'
+  },
+  {
+    id: 'intimate-blindfold-sensory',
+    title: '闭眼 60 秒感官体验券',
+    subtitle: '对方闭上眼睛 60 秒，由你用声音、轻触或轻吻带 TA 体验一段慢节奏感官引导',
+    category: '深夜特权',
+    rarity: 'rare',
+    suggestedBid: 34,
+    bluffHint: '剥夺视觉后，每一次靠近都会放大十倍'
+  },
+  {
+    id: 'intimate-kiss-anytime',
+    title: '随时叫停索吻券',
+    subtitle:
+      '今晚任意聊天或游戏瞬间出示此券，对方必须立刻暂停当前动作，给你一个认真的吻（线上改为 10 秒专属情话语音）',
+    category: '深夜特权',
+    rarity: 'featured',
+    suggestedBid: 30,
+    bluffHint: '突如其来的打断最容易心跳漏拍'
+  },
+  {
+    id: 'intimate-wishlist-one',
+    title: '私密心愿优先兑现券',
+    subtitle: '说出你一直想和对方尝试的一个浪漫或亲密小情境，对方承诺在近期认真配合完成一次',
+    category: '深夜特权',
+    rarity: 'rare',
+    suggestedBid: 40,
+    bluffHint: '把平时不好意思开口的心愿堂堂正正拍回家'
+  },
+  {
+    id: 'intimate-private-photo',
+    title: '深夜氛围专属留影券',
+    subtitle: '在双方舒适尺度内，对方为你拍一张只发给你、充满微醺氛围感的专属照片或小视频',
+    category: '深夜特权',
+    rarity: 'featured',
+    suggestedBid: 28,
+    bluffHint: '异地连麦与热恋期都极受欢迎'
+  },
+  {
+    id: 'intimate-massage-slow',
+    title: '慢节奏肩颈手部舒缓券',
+    subtitle: '对方为你进行 10 分钟不许看手机的慢节奏肩颈或手部按摩，边按边低声聊天',
+    category: '深夜特权',
+    rarity: 'common',
+    suggestedBid: 24,
+    bluffHint: '最自然也最容易升温的肢体靠近'
   }
 ];
 
@@ -797,6 +912,12 @@ export const loveAuctionConfigFields: GameConfigField[] = [
     ]
   },
   {
+    key: 'mysteryBoxMode',
+    label: '暗盒盲拍轮次',
+    description: '开启后第 3 轮与终局轮隐藏拍品标题，仅凭分类标签与估价暗拍，落槌翻面揭晓',
+    type: 'boolean'
+  },
+  {
     key: 'allowReroll',
     label: '允许更换拍品',
     description: '对当前特权券不感兴趣时，每轮最多免费更换 2 次拍品',
@@ -825,6 +946,7 @@ export const loveAuctionModule: GameModule<
     initialChips: 100,
     playMode: 'auto',
     tieRule: 'tiebreak',
+    mysteryBoxMode: false,
     allowReroll: true,
     theme: ''
   },
@@ -1108,6 +1230,24 @@ export const loveAuctionModule: GameModule<
     const myBid =
       state.resolvedPlayMode === 'online' && mySeatId ? (state.bids[mySeatId] ?? null) : null;
 
+    const isMysteryRound =
+      state.config.mysteryBoxMode &&
+      !state.currentCard.isCustom &&
+      (state.currentRound === 3 || state.currentRound === state.totalRounds);
+
+    const projectedCard: LoveAuctionCard =
+      isMysteryRound && (state.stage === 'bidding' || state.stage === 'tiebreak')
+        ? {
+            id: state.currentCard.id,
+            title: '神秘暗盒拍品 · 落槌翻面揭晓',
+            subtitle: `本轮为暗盒盲拍，仅公开「${state.currentCard.category}」标签与参考估价，落槌后才揭晓真实特权内容`,
+            category: state.currentCard.category,
+            rarity: state.currentCard.rarity,
+            suggestedBid: state.currentCard.suggestedBid,
+            bluffHint: '暗盒高能预警：敢不敢用筹码赌一张王炸？'
+          }
+        : state.currentCard;
+
     return {
       kind: 'love-auction',
       stage: state.stage,
@@ -1121,7 +1261,8 @@ export const loveAuctionModule: GameModule<
       mySeatId,
       currentRound: state.currentRound,
       totalRounds: state.totalRounds,
-      currentCard: state.currentCard,
+      isMysteryRound,
+      currentCard: projectedCard,
       rerollUsedInRound: state.rerollUsedInRound,
       customQueueCount: state.customQueue.length,
       chips: state.chips,

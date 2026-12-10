@@ -84,13 +84,14 @@ export function InfiniteScriptView({
       stopAmbientBed();
       return;
     }
+    const isRainySuite = state.scenarioId === 'rainy-suite' || state.scenarioGenre.includes('暧昧');
     const preset: AmbientBedPreset =
-      state.scenarioId === 'snow-manor' || state.scenarioGenre.includes('暴风雪')
+      isRainySuite || state.scenarioId === 'snow-manor' || state.scenarioGenre.includes('暴风雪')
         ? 'blizzard'
         : state.scenarioId === 'wasteland-train' || state.scenarioGenre.includes('废土')
           ? 'wasteland'
           : 'subway';
-    startAmbientBed(preset, 0.12);
+    startAmbientBed(preset, isRainySuite ? 0.08 : 0.12);
     return () => {
       stopAmbientBed();
     };

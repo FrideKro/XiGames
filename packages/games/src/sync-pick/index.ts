@@ -12,7 +12,9 @@ export const SYNC_PICK_THEME_PRESETS = [
   '日常习惯',
   '深度三观',
   '脑洞假设',
-  '恋爱偏好'
+  '恋爱偏好',
+  '暧昧试探',
+  '亲密偏好'
 ] as const;
 
 export function parseSyncPickThemes(raw: string): string[] {
@@ -26,7 +28,7 @@ export function parseSyncPickThemes(raw: string): string[] {
   ).slice(0, 5);
 }
 
-export const syncPickSubModeSchema = z.enum(['sync', 'guess', 'mixed']);
+export const syncPickSubModeSchema = z.enum(['sync', 'guess', 'mixed', 'who_more']);
 export type SyncPickSubMode = z.infer<typeof syncPickSubModeSchema>;
 
 export const syncPickPlayModeSchema = z.enum(['auto', 'split', 'online']);
@@ -436,8 +438,148 @@ export const BUILTIN_SYNC_PICK_QUESTIONS: SyncPickQuestion[] = [
     optionB: '温柔直呼名字，带点认真和笃定',
     category: '恋爱偏好',
     discussHint: '有没有一个只属于你们俩的默契暗号或外号'
+  },
+  // 暧昧试探
+  {
+    prompt: '面对让你心动的人，你平时更偏向哪种打法',
+    optionA: '直球出击，喜欢就要让对方清清楚楚感受到',
+    optionB: '若即若离的眼神推拉，享受心照不宣的拉扯感',
+    category: '暧昧试探',
+    discussHint: '现场聊聊对方最近一次最撩到你的瞬间'
+  },
+  {
+    prompt: '深夜和喜欢的人聊天或独处，你更抗拒不了哪一种',
+    optionA: '压低嗓音在耳边或麦前说一句慢悠悠的偏爱',
+    optionB: '突然安静下来直勾勾盯着你，什么都不说',
+    category: '暧昧试探',
+    discussHint: '试试现场复刻一下你选的那一种'
+  },
+  {
+    prompt: '吃醋的时候，你的第一反应更像哪一种',
+    optionA: '嘴硬装大度，但语气和眼神已经藏不住酸味',
+    optionB: '直接贴过来宣示主权，明着要对方哄回来',
+    category: '暧昧试探',
+    discussHint: '对方怎么哄你才能在十秒内消气'
+  },
+  {
+    prompt: '如果约会气氛刚刚好，你更期待哪一种突如其来的靠近',
+    optionA: '过马路或并肩走时自然扣住手指不放开',
+    optionB: '借着说悄悄话凑到耳边，顺便轻蹭一下脸颊',
+    category: '暧昧试探',
+    discussHint: '回忆一次你们最心跳加速的靠近瞬间'
+  },
+  {
+    prompt: '被对方当面夸赞魅力时，你的真实状态更接近',
+    optionA: '表面故作镇定回怼一句，其实心里早已乐开花',
+    optionB: '直接顺杆爬反撩回去，看谁先脸红',
+    category: '暧昧试探',
+    discussHint: '你最吃对方夸你哪一个具体细节'
+  },
+  {
+    prompt: '异地或没见面时，哪一种消息最容易让你瞬间想飞奔去见 TA',
+    optionA: '一条带着微醺困意和呼吸声的深夜语音',
+    optionB: '一句简短直白的「刚刚突然很想抱你」',
+    category: '暧昧试探',
+    discussHint: '今晚结束前要不要兑现你选的这一条'
+  },
+  // 亲密偏好
+  {
+    prompt: '在亲密氛围渐浓时，你更偏爱的灯光与环境是',
+    optionA: '留一盏暖黄小夜灯，想看清对方眼神和微表情',
+    optionB: '彻底关灯拉上窗帘，把感官完全交给呼吸和触碰',
+    category: '亲密偏好',
+    discussHint: '聊聊你们最舒服的氛围音乐或灯光习惯'
+  },
+  {
+    prompt: '亲密互动的节奏里，你更享受扮演哪一个角色',
+    optionA: '主动引导掌控节奏，看对方一点点被带动',
+    optionB: '把控制权交给对方，安心沉浸在被主导的失控感里',
+    category: '亲密偏好',
+    discussHint: '有时候互换一下角色，说不定会有新惊喜'
+  },
+  {
+    prompt: '关于突然的亲密袭击，你的真实态度是',
+    optionA: '超喜欢毫无防备的突然壁咚或偷亲，心跳直接飙升',
+    optionB: '更喜欢先用眼神和低语铺垫，享受慢慢升温的过程',
+    category: '亲密偏好',
+    discussHint: '给对方划一个最容易让你心动的重点提示'
+  },
+  {
+    prompt: '在感官体验里，你觉得哪一项对你的杀伤力更大',
+    optionA: '耳畔低沉的呼吸、气音和喊你专属称呼的声音',
+    optionB: '指尖从手腕、颈侧慢慢游走的细腻触感',
+    category: '亲密偏好',
+    discussHint: '互相交换一条专属敏感点小提示'
+  },
+  {
+    prompt: '亲密之后的余温时光，你最贪恋哪一种相处',
+    optionA: '紧紧窝在怀里聊天或听彼此心跳直到睡着',
+    optionB: '各自舒展躺好，脚尖或手指轻轻碰着对方就够安心',
+    category: '亲密偏好',
+    discussHint: '事后的温柔往往决定一段亲密记忆的甜度'
+  },
+  {
+    prompt: '如果尝试一点新鲜的约会或角色情境，你更倾向',
+    optionA: '假装陌生人在酒吧或微醺夜场重新搭讪彼此',
+    optionB: '在家布置烛光香薰，定下「今晚只能听对方指挥」的小规矩',
+    category: '亲密偏好',
+    discussHint: '有没有哪一个情境你想在下一次独处时安排上'
   }
 ];
+
+const BUILTIN_WHO_MORE_PROMPTS: ReadonlyArray<{ prompt: string; discussHint: string }> = [
+  { prompt: '我们俩里，谁更容易先动心但嘴上死不承认', discussHint: '各自举一个对方口是心非的铁证' },
+  { prompt: '我们俩里，谁的占有欲和吃醋阈值其实更高', discussHint: '说说你最见不得对方对谁太热情' },
+  {
+    prompt: '在亲密升温的瞬间，谁更容易率先主动迈出第一步',
+    discussHint: '聊聊平时都是谁在暗中带节奏'
+  },
+  { prompt: '谁更容易被对方一个眼神或低声夸奖瞬间破防', discussHint: '现场测试一下到底是不是 TA' },
+  {
+    prompt: '谁在私下独处时的反差感比外人看到的更大',
+    discussHint: '描述一个只有你见过的 TA 的另一面'
+  },
+  {
+    prompt: '如果约定「不许先笑场对视 20 秒」，谁会先扛不住',
+    discussHint: '嘴硬的现在就可以当场验证'
+  },
+  {
+    prompt: '谁在约会或亲密时刻更喜欢掌控全局、暗暗指挥对方',
+    discussHint: '另一方其实很享受还是想反客为主'
+  },
+  {
+    prompt: '谁更擅长用撒娇、装无辜或者贴贴把对方拿捏得死死的',
+    discussHint: '揭露对方最百试百灵的那一招'
+  },
+  {
+    prompt: '深夜想对方的时候，谁更容易忍不住先发消息或打语音',
+    discussHint: '翻翻最近一周谁主动找对方的次数更多'
+  },
+  {
+    prompt: '谁脑海里其实藏着更多不好意思直接说出口的浪漫幻想',
+    discussHint: '被指到的人要不要现场剧透一个'
+  }
+];
+
+function buildWhoMoreQuestions(
+  seats: [SyncPickSeat, SyncPickSeat],
+  needed: number
+): SyncPickQuestion[] {
+  const optA = `${seats[0].avatar} ${seats[0].name}`;
+  const optB = `${seats[1].avatar} ${seats[1].name}`;
+  const list: SyncPickQuestion[] = [];
+  for (let i = 0; i < Math.max(needed, BUILTIN_WHO_MORE_PROMPTS.length); i += 1) {
+    const item = BUILTIN_WHO_MORE_PROMPTS[i % BUILTIN_WHO_MORE_PROMPTS.length]!;
+    list.push({
+      prompt: item.prompt,
+      optionA: optA,
+      optionB: optB,
+      category: '谁更互指',
+      discussHint: item.discussHint
+    });
+  }
+  return list;
+}
 
 function normalizeOption(value: unknown): SyncPickOptionKey | null {
   if (value === 'A' || value === 'B') return value;
@@ -454,7 +596,7 @@ function resolveRoundMode(
   round: number,
   totalRounds: number
 ): SyncPickRoundMode {
-  if (subMode === 'sync') return 'sync';
+  if (subMode === 'sync' || subMode === 'who_more') return 'sync';
   if (subMode === 'guess') return 'guess';
   const splitPoint = Math.ceil(totalRounds / 2);
   return round <= splitPoint ? 'sync' : 'guess';
@@ -679,7 +821,8 @@ export const syncPickConfigFields: GameConfigField[] = [
     options: [
       { label: '盲选同步（测三观同频）', value: 'sync' },
       { label: '猜 TA 选什么（测了解程度）', value: 'guess' },
-      { label: '自由混合（同频 + 互猜）', value: 'mixed' }
+      { label: '自由混合（同频 + 互猜）', value: 'mixed' },
+      { label: '谁更 ___（双人互指调情）', value: 'who_more' }
     ]
   },
   {
@@ -754,8 +897,15 @@ export const syncPickModule: GameModule<
             : 'split';
 
     const needed = parsed.rounds * 2 + 4;
-    const initSeed = parseSeed(seed, needed, parsed.theme);
     const seats = buildSeats(players, resolvedPlayMode);
+    const initSeed =
+      parsed.subMode === 'who_more'
+        ? {
+            questions: buildWhoMoreQuestions(seats, needed),
+            origin: 'builtin' as SyncPickOrigin,
+            themeLabel: '谁更互指'
+          }
+        : parseSeed(seed, needed, parsed.theme);
     const currentQuestion = initSeed.questions[0] ?? BUILTIN_SYNC_PICK_QUESTIONS[0]!;
 
     return {
@@ -851,6 +1001,26 @@ export const syncPickModule: GameModule<
         state.seats[0].seatId === seatId ? { ...state.seats[0], name: safeName } : state.seats[0],
         state.seats[1].seatId === seatId ? { ...state.seats[1], name: safeName } : state.seats[1]
       ];
+      if (state.config.subMode === 'who_more') {
+        const optA = `${nextSeats[0].avatar} ${nextSeats[0].name}`;
+        const optB = `${nextSeats[1].avatar} ${nextSeats[1].name}`;
+        return {
+          state: {
+            ...state,
+            seats: nextSeats,
+            currentQuestion: {
+              ...state.currentQuestion,
+              optionA: optA,
+              optionB: optB
+            },
+            questionPool: state.questionPool.map((q) => ({
+              ...q,
+              optionA: optA,
+              optionB: optB
+            }))
+          }
+        };
+      }
       return {
         state: {
           ...state,

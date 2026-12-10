@@ -40,6 +40,7 @@ apps/web/src/
 | 组件 | 路径 | 用途 |
 | ---- | ---- | ---- |
 | `SecretCard` | [src/components/SecretCard.tsx](src/components/SecretCard.tsx) | 加密遮罩底牌（移动端长按查看、松手隐藏） |
+| `ConsentUnlockGate` | [src/components/ConsentUnlockGate.tsx](src/components/ConsentUnlockGate.tsx) | 双人高尺度共识长按解锁与私密禁区标签屏蔽门禁组件 |
 | `DynamicConfigForm` | [src/components/DynamicConfigForm.tsx](src/components/DynamicConfigForm.tsx) | 按 `GameConfigField[]` 渲染游戏配置表单 |
 | `GamePicker` | [src/components/GamePicker.tsx](src/components/GamePicker.tsx) | 分类/人数/AI 筛选、4 档排序、房内可玩优先与卡片/紧凑列表切换选择器 |
 | `ModalSheet` | [src/components/ModalSheet.tsx](src/components/ModalSheet.tsx) | 响应式弹窗容器（竖屏底部抽屉、横屏与桌面端居中弹层，集成引用计数滚动锁与焦点陷阱） |

@@ -237,6 +237,158 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     content: '在接下来的两轮游戏里，称呼对方必须加上「亲爱的」或「宝贝」前缀'
   },
 
+  // couple - flirt truth (6)
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '老实说，你第一次对眼前这个人产生「想靠近一点」念头是在什么场景下'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '对方身上哪一个细节（声音、眼神、气味或小动作）最容易让你瞬间心软'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '有没有哪一刻你表面装得很淡定，心里其实已经开始吃醋或者心动到不行'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '如果今晚可以给对方定一个专属称呼，你会选哪一个，现场先叫一声'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '在你眼里，我们俩谁更擅长口是心非、明明很在意却嘴硬'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '用三个词形容你此刻看着（或听着）对方时的真实感觉，不许用太敷衍的词'
+  },
+
+  // couple - flirt dare (6)
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '压低嗓音，用气音对对方说一句平时不好意思直白出口的心动评价'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '连续直视对方（或盯着镜头）15 秒，期间用三个完全不同的角度夸 TA 的魅力'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '用最认真的语气模仿一次电影里的暧昧表白台词，结尾必须带上对方名字'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '轻轻牵住对方手腕或指尖停留 15 秒，同时说出你现在最想和 TA 一起做的事'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '给对方发一条 10 字以内的撩人语音或文字消息，对方必须立刻打分'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '接下来一轮里，每次开口前都要先温柔叫一声对方的专属昵称'
+  },
+
+  // couple - intimate truth (6)
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '在亲密互动里，你更偏爱被对方强势主导，还是喜欢自己慢慢掌控节奏'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '坦白一个你最敏感、最容易让你瞬间失去抵抗力的小动作或声音'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '如果今晚气氛刚好，你更期待对方主动靠近的哪一个瞬间'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '说一个你藏在心里、一直想和对方尝试但还没开口提过的浪漫或亲密情境'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '亲密接触时，你更喜欢完全关灯的神秘感，还是留一盏暖黄小夜灯看清彼此'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '你最喜欢对方在亲近时对你说哪类话：直球夸奖、低声哄你还是带点挑逗的反问'
+  },
+
+  // couple - intimate dare (6)
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '闭上眼睛 15 秒，把节奏交给对方，由对方在安全边界内轻触你的手背、脸颊或耳畔'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '凑近对方耳侧用极轻的气音说出你此刻最想对 TA 做的一件事，不能敷衍带过'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '贴近麦克风或靠近对方，用慢速低沉的嗓音从 10 倒数到 1，并在最后说一句专属撩人话'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '让对方指定今晚接下来 5 分钟里你必须遵守的一条暧昧小规矩'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '额头轻抵对方停留 10 秒，只听彼此呼吸，倒计时结束时轻吻对方手背或脸颊'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '用 30 秒语音或当面低声描述一次你想象中属于你们俩最心动的深夜约会画面'
+  },
+
   // drinking - truth (6)
   {
     choice: 'truth',

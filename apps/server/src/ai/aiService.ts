@@ -48,6 +48,7 @@ import {
   type TruthOrDareChoice,
   type TruthOrDareIntensity,
   type TruthOrDareRelation,
+  type DuoScene,
   type WavelengthInitSeed,
   type WavelengthSpectrumItem
 } from '@xigames/games';
@@ -1721,17 +1722,27 @@ export class AiService {
     choice: TruthOrDareChoice;
     relation: TruthOrDareRelation;
     intensity: TruthOrDareIntensity;
+    scene?: DuoScene;
     targetPlayerName?: string;
     excludeContents: Set<string>;
     allowPersist?: boolean;
   }): Promise<ResolvedTruthOrDarePrompt> {
-    const { roomId, choice, relation, intensity, excludeContents, allowPersist = true } = params;
+    const {
+      roomId,
+      choice,
+      relation,
+      intensity,
+      scene = 'both',
+      excludeContents,
+      allowPersist = true
+    } = params;
 
     if (!this.isConfigured()) {
       const picked = this.truthOrDarePrompts.pickPrompt({
         choice,
         relation,
         intensity,
+        scene,
         excludeContents
       });
       return {
@@ -1748,6 +1759,7 @@ export class AiService {
         choice,
         relation,
         intensity,
+        scene,
         excludeContents
       });
       return {
@@ -1762,7 +1774,15 @@ export class AiService {
     const choiceLabel =
       choice === 'truth'
         ? '真心话（回答一个真实且有话题感的问题）'
-        : '大冒险（现场立刻可完成的互动小挑战）';
+        : scene === 'online'
+          ? '大冒险（线上语音连麦中立刻可完成的声控/语言/文字挑逗挑战，禁止要求线下肢体接触）'
+          : '大冒险（现场立刻可完成的互动小挑战）';
+    const sceneHint =
+      scene === 'online'
+        ? '场景约束：双方正在远程语音连麦，严禁出现牵手、拥抱、亲吻、触碰等线下物理接触动作，请改用声音、气音、台词、文字消息或镜头互动。'
+        : scene === 'offline'
+          ? '场景约束：双方正在面对面近距离游玩，可自然结合眼神、轻触与近距离互动。'
+          : '';
 
     try {
       const content = await this.requestChatCompletion({
@@ -1772,8 +1792,8 @@ export class AiService {
           {
             role: 'system',
             content: [
-              '你是线下聚会游戏《真心话大冒险》的创意主持人。',
-              '请根据聚会关系和尺度要求，出 1 道自然、好玩、现场能立刻执行且不尴尬的题目。',
+              '你是聚会与双人升温游戏《真心话大冒险》的创意主持人。',
+              '请根据聚会关系、尺度要求与场景约束，出 1 道自然、好玩、高级且不尴尬的题目。',
               '只输出一道题（15-65字），禁止低俗、危险或伤害他人自尊的内容。',
               '题目正文请使用通用第二人称“你”，禁止将玩家昵称写入题目文本。',
               '严格输出合法 JSON：{"content":"题目正文"}'
@@ -1785,6 +1805,7 @@ export class AiService {
               `题型：${choiceLabel}`,
               `聚会关系：${TOD_RELATION_DESC[relation]}`,
               `尺度档位：${TOD_INTENSITY_DESC[intensity]}`,
+              sceneHint,
               excludeContents.size > 0
                 ? `避免重复以下已出题目：${[...excludeContents].slice(-12).join(' | ')}`
                 : ''
@@ -1825,6 +1846,7 @@ export class AiService {
         choice,
         relation,
         intensity,
+        scene,
         excludeContents
       });
       return {
@@ -4043,6 +4065,7 @@ export class AiService {
     prompt: string;
     existingFollowups: string[];
     fallbackHint?: string;
+    tone?: 'warm' | 'tease';
   }): Promise<{ question: string; origin: 'ai' | 'local' }> {
     const pickLocal = (): { question: string; origin: 'local' } => {
       const hint = params.fallbackHint?.trim();
@@ -4066,17 +4089,25 @@ export class AiService {
     }
 
     const tierName =
-      params.tier === 'icebreak' ? '微醺破冰' : params.tier === 'spark' ? '心动试探' : '深夜交心';
+      params.tier === 'icebreak'
+        ? '微醺破冰'
+        : params.tier === 'spark'
+          ? '心动试探'
+          : params.tier === 'heat'
+            ? '炽热越界（亲密坦白）'
+            : '深夜交心';
+    const isTease = params.tone === 'tease';
 
     try {
       const content = await this.requestChatCompletion({
-        temperature: 0.85,
+        temperature: isTease ? 0.92 : 0.85,
         maxTokens: 180,
         messages: [
           {
             role: 'system',
-            content:
-              '你是双人走心聊天游戏《深夜篝火》的氛围主持人。请基于当前卡面话题，补上一句自然、真诚、略带温度的深挖追问。严格输出纯 JSON：{"question":"一句12到45字的中文追问"}。要求：不油腻、不审问、口语自然，仅输出纯 JSON。'
+            content: isTease
+              ? '你是双人暧昧升温游戏《深夜篝火》的起哄主持人。请基于当前卡面话题，补上一句带轻微挑逗、撩人试探、让人耳根发热但不油腻的深挖追问。严格输出纯 JSON：{"question":"一句12到45字的中文追问"}。要求：有拉扯感、口语自然、尊重边界，仅输出纯 JSON。'
+              : '你是双人走心聊天游戏《深夜篝火》的氛围主持人。请基于当前卡面话题，补上一句自然、真诚、略带温度的深挖追问。严格输出纯 JSON：{"question":"一句12到45字的中文追问"}。要求：不油腻、不审问、口语自然，仅输出纯 JSON。'
           },
           {
             role: 'user',

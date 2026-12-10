@@ -10,11 +10,12 @@ const twoPlayers: GamePlayerSeed[] = [
 const singlePlayer: GamePlayerSeed[] = [{ id: 'p1', name: '林晚', avatar: 'ember', isAdmin: true }];
 
 describe('deepTalkModule', () => {
-  it('内置三档牌堆共 36 张且每档 12 张', () => {
-    expect(BUILTIN_DEEP_TALK_CARDS.length).toBe(36);
+  it('内置四档牌堆共 46 张（前三档各 12 张，四档炽热越界 10 张）', () => {
+    expect(BUILTIN_DEEP_TALK_CARDS.length).toBe(46);
     expect(BUILTIN_DEEP_TALK_CARDS.filter((c) => c.tier === 'icebreak').length).toBe(12);
     expect(BUILTIN_DEEP_TALK_CARDS.filter((c) => c.tier === 'spark').length).toBe(12);
     expect(BUILTIN_DEEP_TALK_CARDS.filter((c) => c.tier === 'deep').length).toBe(12);
+    expect(BUILTIN_DEEP_TALK_CARDS.filter((c) => c.tier === 'heat').length).toBe(10);
   });
 
   it('线上双人模式开局、翻卡、切换档位、反问卡与心动收藏流程正常', () => {

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { DeepTalkClientState, DeepTalkHistoryEntry, DeepTalkTier } from '@xigames/games';
 import { DEEP_TALK_TIERS } from '@xigames/games';
+import { ConsentUnlockGate } from '../components/ConsentUnlockGate';
 import {
   Check,
   Copy,
@@ -47,6 +48,12 @@ const TIER_VISUAL: Record<
     softBg: 'color-mix(in srgb, #be123c 11%, var(--bg-elevated))',
     border: 'color-mix(in srgb, #be123c 44%, var(--border-subtle))',
     badge: '三档'
+  },
+  heat: {
+    accent: '#9f1239',
+    softBg: 'color-mix(in srgb, #9f1239 14%, var(--bg-elevated))',
+    border: 'color-mix(in srgb, #9f1239 50%, var(--border-subtle))',
+    badge: '四档 · 隐藏'
   }
 };
 
@@ -215,6 +222,7 @@ function exportBonfirePoster(state: DeepTalkClientState): void {
 export function DeepTalkView({ state, isAdmin, onAction, onRestart }: DeepTalkViewProps) {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [showCustomModal, setShowCustomModal] = useState(false);
+  const [showHeatUnlockGate, setShowHeatUnlockGate] = useState(false);
   const [customTier, setCustomTier] = useState<DeepTalkTier>(state.activeTier);
   const [customPrompt, setCustomPrompt] = useState('');
   const [customTip, setCustomTip] = useState('');
@@ -548,17 +556,24 @@ export function DeepTalkView({ state, isAdmin, onAction, onRestart }: DeepTalkVi
         </div>
       </div>
 
-      {/* 三层升温档位切换 */}
-      <div className="grid grid-cols-3 gap-2">
+      {/* 四层升温档位切换 */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {DEEP_TALK_TIERS.map((tier) => {
           const tv = TIER_VISUAL[tier.id];
           const isActive = state.activeTier === tier.id;
+          const isLockedHeat = tier.id === 'heat' && !state.heatUnlocked;
           const count = state.deckCounts[tier.id];
           return (
             <button
               key={tier.id}
               type="button"
-              onClick={() => dispatch('select-tier', { tier: tier.id })}
+              onClick={() => {
+                if (isLockedHeat) {
+                  setShowHeatUnlockGate((v) => !v);
+                  return;
+                }
+                dispatch('select-tier', { tier: tier.id });
+              }}
               disabled={busyAction !== null}
               className="rounded-2xl border p-2.5 sm:p-3 text-left transition"
               style={{
@@ -572,7 +587,7 @@ export function DeepTalkView({ state, isAdmin, onAction, onRestart }: DeepTalkVi
                   className="text-xs"
                   style={{ color: isActive ? tv.accent : 'var(--text-muted)' }}
                 >
-                  {tv.badge}
+                  {isLockedHeat ? '四档 · 待解锁' : tv.badge}
                 </span>
                 <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                   余 {count}
@@ -594,6 +609,27 @@ export function DeepTalkView({ state, isAdmin, onAction, onRestart }: DeepTalkVi
           );
         })}
       </div>
+
+      {/* 四档隐藏温度双人长按解锁门禁 */}
+      {showHeatUnlockGate && !state.heatUnlocked && (
+        <ConsentUnlockGate
+          compact
+          title="解锁四档 · 炽热越界（亲密坦白）"
+          subtitle="包含两性偏好、感官细节与深夜幻想话题，确认双方都准备好后按住 2 秒解锁"
+          confirmedCount={state.heatConsentIds.length}
+          requiredCount={state.resolvedPlayMode === 'online' ? 2 : 1}
+          selfConfirmed={
+            state.mySeatIndex !== null &&
+            state.heatConsentIds.includes(state.seats[state.mySeatIndex].id)
+          }
+          onConfirm={() => {
+            void dispatch('confirm-heat-unlock');
+            if (state.resolvedPlayMode === 'shared') {
+              setShowHeatUnlockGate(false);
+            }
+          }}
+        />
+      )}
 
       {/* 中央实体翻卡舞台（支持点击翻面与左右滑动抽下张） */}
       <div
@@ -875,6 +911,36 @@ export function DeepTalkView({ state, isAdmin, onAction, onRestart }: DeepTalkVi
             <span>手写问题卡</span>
           </button>
 
+          <div
+            className="inline-flex items-center gap-1 rounded-xl border p-1 text-xs"
+            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+          >
+            <button
+              type="button"
+              onClick={() => dispatch('set-followup-tone', { tone: 'warm' })}
+              className="rounded-lg px-2.5 py-1.5 transition"
+              style={{
+                background: state.followupTone === 'warm' ? 'var(--bg-surface)' : 'transparent',
+                color: state.followupTone === 'warm' ? 'var(--text-primary)' : 'var(--text-muted)'
+              }}
+            >
+              温柔走心
+            </button>
+            <button
+              type="button"
+              onClick={() => dispatch('set-followup-tone', { tone: 'tease' })}
+              className="rounded-lg px-2.5 py-1.5 transition"
+              style={{
+                background:
+                  state.followupTone === 'tease' ? TIER_VISUAL.heat.softBg : 'transparent',
+                color:
+                  state.followupTone === 'tease' ? TIER_VISUAL.heat.accent : 'var(--text-muted)'
+              }}
+            >
+              暧昧起哄
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() =>
@@ -971,7 +1037,7 @@ export function DeepTalkView({ state, isAdmin, onAction, onRestart }: DeepTalkVi
             </div>
 
             <div className="space-y-3">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {DEEP_TALK_TIERS.map((t) => {
                   const selected = customTier === t.id;
                   const tv = TIER_VISUAL[t.id];

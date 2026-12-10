@@ -27,14 +27,29 @@ function mapRow(row: TruthOrDareRow): TruthOrDarePromptRecord {
     row.relation === 'besties' || row.relation === 'couple' || row.relation === 'drinking'
       ? row.relation
       : 'friends';
+  const intensity: TruthOrDareIntensity =
+    row.intensity === 'flirt' || row.intensity === 'spicy' || row.intensity === 'intimate'
+      ? row.intensity
+      : 'mild';
   return {
     id: row.id,
     choice: row.choice === 'dare' ? 'dare' : 'truth',
     relation,
-    intensity: row.intensity === 'spicy' ? 'spicy' : 'mild',
+    intensity,
     content: row.content,
     source: row.source === 'ai' ? 'ai' : 'builtin'
   };
+}
+
+const OFFLINE_PHYSICAL_RE =
+  /公主抱|背背|拥抱|十指紧扣|牵手|摸手|额头|耳垂|锁骨|颈侧|轻吻|亲吻|腰侧|贴耳|手背|右手边/;
+
+function matchesTodScene(
+  content: string,
+  scene: 'both' | 'offline' | 'online' | undefined
+): boolean {
+  if (!scene || scene === 'both' || scene === 'offline') return true;
+  return !OFFLINE_PHYSICAL_RE.test(content);
 }
 
 function pickFromMinUsedTier<T extends { used_count: number }>(candidates: T[]): T | null {
@@ -113,6 +128,7 @@ export class TruthOrDareRepo {
     choice: TruthOrDareChoice;
     relation: TruthOrDareRelation;
     intensity: TruthOrDareIntensity;
+    scene?: 'both' | 'offline' | 'online';
     excludeContents?: Set<string>;
   }): TruthOrDarePromptRecord {
     const exclude = params.excludeContents ?? new Set<string>();
@@ -125,7 +141,10 @@ export class TruthOrDareRepo {
       limit
     ) as unknown as TruthOrDareRow[];
 
-    let picked = pickFromMinUsedTier(exactRows.filter((r) => !exclude.has(r.content)));
+    let picked =
+      pickFromMinUsedTier(
+        exactRows.filter((r) => !exclude.has(r.content) && matchesTodScene(r.content, params.scene))
+      ) ?? pickFromMinUsedTier(exactRows.filter((r) => !exclude.has(r.content)));
 
     if (!picked) {
       const choiceRows = this.selectByChoiceStmt.all(
@@ -134,6 +153,14 @@ export class TruthOrDareRepo {
       ) as unknown as TruthOrDareRow[];
 
       picked =
+        pickFromMinUsedTier(
+          choiceRows.filter(
+            (r) =>
+              r.relation === params.relation &&
+              !exclude.has(r.content) &&
+              matchesTodScene(r.content, params.scene)
+          )
+        ) ??
         pickFromMinUsedTier(
           choiceRows.filter((r) => r.relation === params.relation && !exclude.has(r.content))
         ) ??

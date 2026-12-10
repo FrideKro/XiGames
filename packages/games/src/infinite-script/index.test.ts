@@ -24,9 +24,9 @@ function makeCtx(playerId: string, now = 2000) {
 }
 
 describe('infinite-script scenarios integrity', () => {
-  it('三套内置剧本骨架字段、职业属性和与初始道具均合法', () => {
+  it('四套内置剧本骨架字段、职业属性和与初始道具均合法', () => {
     const scenarios = Object.values(INFINITE_SCRIPT_SCENARIOS);
-    expect(scenarios.length).toBe(3);
+    expect(scenarios.length).toBe(4);
 
     for (const s of scenarios) {
       expect(s.ironRules.length).toBeGreaterThanOrEqual(2);

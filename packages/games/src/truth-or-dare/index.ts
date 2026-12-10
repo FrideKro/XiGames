@@ -1,9 +1,13 @@
 import { z } from 'zod';
 import type { GameConfigField, GameModule } from '@xigames/shared';
+import { duoSceneSchema, type DuoScene } from '../shared/duoIntimate.js';
 
 export const truthOrDareConfigSchema = z.object({
   relation: z.enum(['friends', 'besties', 'couple', 'drinking']).default('friends'),
-  intensity: z.enum(['mild', 'spicy']).default('mild'),
+  intensity: z.enum(['mild', 'flirt', 'spicy', 'intimate']).default('mild'),
+  autoEscalate: z.boolean().default(false),
+  scene: duoSceneSchema.default('both'),
+  duoTurnMode: z.boolean().default(true),
   allowAnySpin: z.boolean().default(false)
 });
 
@@ -13,6 +17,24 @@ export type TruthOrDareIntensity = TruthOrDareConfig['intensity'];
 export type TruthOrDareChoice = 'truth' | 'dare';
 export type TruthOrDareOrigin = 'ai' | 'builtin' | 'ai-fallback';
 export type TruthOrDareStage = 'idle' | 'choosing' | 'prompt';
+
+const TOD_INTENSITY_ORDER: readonly TruthOrDareIntensity[] = ['mild', 'flirt', 'spicy', 'intimate'];
+
+export function resolveTruthOrDareRoundIntensity(
+  config: Pick<TruthOrDareConfig, 'intensity' | 'autoEscalate'>,
+  roundNumber: number
+): TruthOrDareIntensity {
+  if (!config.autoEscalate) return config.intensity;
+  const startIdx = Math.max(0, TOD_INTENSITY_ORDER.indexOf(config.intensity));
+  const step = Math.floor(Math.max(0, roundNumber - 1) / 2);
+  const resolvedIdx = Math.min(TOD_INTENSITY_ORDER.length - 1, startIdx + step);
+  return TOD_INTENSITY_ORDER[resolvedIdx] ?? config.intensity;
+}
+
+function normalizeTruthOrDareIntensity(raw: unknown): TruthOrDareIntensity {
+  if (raw === 'flirt' || raw === 'spicy' || raw === 'intimate') return raw;
+  return 'mild';
+}
 
 export interface TruthOrDarePromptCard {
   text: string;
@@ -53,6 +75,8 @@ export interface TruthOrDareServerState {
   rerollCount: number;
   history: TruthOrDareHistoryItem[];
   stats: Record<string, TruthOrDarePlayerStat>;
+  consentConfirmedIds: string[];
+  consentUnlocked: boolean;
   startedAt: number;
 }
 
@@ -60,6 +84,8 @@ export interface TruthOrDareClientState {
   kind: 'truth-or-dare';
   stage: TruthOrDareStage;
   config: TruthOrDareConfig;
+  effectiveIntensity: TruthOrDareIntensity;
+  isDuoMode: boolean;
   roundNumber: number;
   spinSeq: number;
   selectedPlayerId: string | null;
@@ -70,6 +96,8 @@ export interface TruthOrDareClientState {
   rerollCount: number;
   history: TruthOrDareHistoryItem[];
   stats: Record<string, TruthOrDarePlayerStat>;
+  consentConfirmedIds: string[];
+  consentUnlocked: boolean;
   canSpin: boolean;
   canActCurrent: boolean;
 }
@@ -87,8 +115,9 @@ export type TruthOrDareAction =
         isReroll?: unknown;
       };
     }
-  | { type: 'complete-round'; payload?: { status?: unknown } }
-  | { type: 'reselect-player'; payload?: unknown };
+  | { type: 'complete-round'; payload?: { status?: unknown; softPenalty?: unknown } }
+  | { type: 'reselect-player'; payload?: unknown }
+  | { type: 'confirm-consent'; payload?: unknown };
 
 export const truthOrDareModule: GameModule<
   TruthOrDareConfig,
@@ -116,6 +145,9 @@ export const truthOrDareModule: GameModule<
   defaultConfig: {
     relation: 'friends',
     intensity: 'mild',
+    autoEscalate: false,
+    scene: 'both' as DuoScene,
+    duoTurnMode: true,
     allowAnySpin: false
   },
 
@@ -134,13 +166,38 @@ export const truthOrDareModule: GameModule<
     },
     {
       key: 'intensity',
-      label: '题目尺度档位',
-      description: '控制题库整体尺度，温和适合通用聚会，刺激更偏高能热场',
+      label: '起始尺度档位',
+      description: '四档温度循序渐进，配合自动升温体验更佳',
       type: 'select',
       options: [
-        { label: '温和轻松（聚会通用）', value: 'mild' },
-        { label: '刺激加码（高能热场）', value: 'spicy' }
+        { label: '一档 · 温和破冰（轻松自然）', value: 'mild' },
+        { label: '二档 · 推拉调情（暧昧试探）', value: 'flirt' },
+        { label: '三档 · 热辣挑逗（高能热场）', value: 'spicy' },
+        { label: '四档 · 深夜两性（情侣专属）', value: 'intimate' }
       ]
+    },
+    {
+      key: 'autoEscalate',
+      label: '随回合自动升温',
+      description: '开启后每 2 轮自动提升一个温度档位，直至深夜两性档',
+      type: 'boolean'
+    },
+    {
+      key: 'scene',
+      label: '互动场景适配',
+      description: '线上连麦自动过滤纯肢体大冒险，切换为声音与语言挑逗',
+      type: 'select',
+      options: [
+        { label: '智能通用（线下 + 连麦）', value: 'both' },
+        { label: '面对面贴贴（线下同屏）', value: 'offline' },
+        { label: '线上连麦（远程语音）', value: 'online' }
+      ]
+    },
+    {
+      key: 'duoTurnMode',
+      label: '双人攻守轮换模式',
+      description: '2 人游玩时自动交替轮换出题，免去多余转盘步骤',
+      type: 'boolean'
     },
     {
       key: 'allowAnySpin',
@@ -171,6 +228,8 @@ export const truthOrDareModule: GameModule<
       rerollCount: 0,
       history: [],
       stats,
+      consentConfirmedIds: [],
+      consentUnlocked: false,
       startedAt: now
     };
   },
@@ -219,6 +278,7 @@ export const truthOrDareModule: GameModule<
         }
 
         const selectedIndex = wheelPlayerIds.indexOf(chosenId);
+        const isDuoMode = wheelPlayerIds.length === 2 && state.config.duoTurnMode;
         const chosenName = context.players.find((p) => p.id === chosenId)?.name ?? '幸运玩家';
 
         return {
@@ -234,7 +294,12 @@ export const truthOrDareModule: GameModule<
             currentPrompt: null,
             rerollCount: 0
           },
-          toast: { level: 'info', message: `转盘已锁定 ${chosenName}，请选真心话或大冒险` }
+          toast: {
+            level: 'info',
+            message: isDuoMode
+              ? `攻守轮换到 ${chosenName}，请选真心话或大冒险`
+              : `转盘已锁定 ${chosenName}，请选真心话或大冒险`
+          }
         };
       }
 
@@ -253,7 +318,7 @@ export const truthOrDareModule: GameModule<
           p.relation === 'besties' || p.relation === 'couple' || p.relation === 'drinking'
             ? p.relation
             : 'friends';
-        const intensity: TruthOrDareIntensity = p.intensity === 'spicy' ? 'spicy' : 'mild';
+        const intensity = normalizeTruthOrDareIntensity(p.intensity);
         const origin: TruthOrDareOrigin =
           p.origin === 'ai' || p.origin === 'ai-fallback' ? p.origin : 'builtin';
 
@@ -293,6 +358,11 @@ export const truthOrDareModule: GameModule<
           action.payload && typeof action.payload === 'object'
             ? (action.payload as { status?: unknown }).status
             : undefined;
+        const softPenalty = Boolean(
+          action.payload &&
+          typeof action.payload === 'object' &&
+          (action.payload as { softPenalty?: unknown }).softPenalty
+        );
         const status: 'completed' | 'skipped' = rawStatus === 'skipped' ? 'skipped' : 'completed';
 
         const pid = state.selectedPlayerId;
@@ -342,7 +412,9 @@ export const truthOrDareModule: GameModule<
             message:
               status === 'completed'
                 ? `${actorName} 已完成挑战，准备下一轮`
-                : `${actorName} 选择跳过认罚，准备下一轮`
+                : softPenalty
+                  ? `${actorName} 改用温柔贴贴替罚，准备下一轮`
+                  : `${actorName} 选择跳过认罚，准备下一轮`
           }
         };
       }
@@ -370,16 +442,43 @@ export const truthOrDareModule: GameModule<
         };
       }
 
+      case 'confirm-consent': {
+        const confirmed = new Set(state.consentConfirmedIds);
+        confirmed.add(context.playerId);
+        const nextIds = [...confirmed];
+        const required = Math.min(2, Math.max(1, context.players.length));
+        const unlocked = nextIds.length >= required;
+        return {
+          state: {
+            ...state,
+            consentConfirmedIds: nextIds,
+            consentUnlocked: unlocked
+          },
+          toast: unlocked
+            ? { level: 'success', message: '双方已达成共识，高能升温已解锁' }
+            : { level: 'info', message: '已确认，等待对方长按解锁' }
+        };
+      }
+
       default:
         return { state };
     }
   },
 
   projectState(state, playerId) {
+    const nextRound = state.stage === 'idle' ? state.roundNumber + 1 : state.roundNumber;
+    const effectiveIntensity = resolveTruthOrDareRoundIntensity(
+      state.config,
+      Math.max(1, nextRound)
+    );
+    const isDuoMode = state.wheelPlayerIds.length === 2 && state.config.duoTurnMode;
+
     return {
       kind: 'truth-or-dare',
       stage: state.stage,
       config: state.config,
+      effectiveIntensity,
+      isDuoMode,
       roundNumber: state.roundNumber,
       spinSeq: state.spinSeq,
       selectedPlayerId: state.selectedPlayerId,
@@ -390,6 +489,8 @@ export const truthOrDareModule: GameModule<
       rerollCount: state.rerollCount,
       history: state.history,
       stats: state.stats,
+      consentConfirmedIds: state.consentConfirmedIds,
+      consentUnlocked: state.consentUnlocked,
       canSpin: state.stage === 'idle' && state.config.allowAnySpin,
       canActCurrent: state.selectedPlayerId === playerId
     };

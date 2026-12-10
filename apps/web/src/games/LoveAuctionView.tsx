@@ -68,6 +68,7 @@ function VoucherCard({
   totalRounds,
   stage,
   tiebreakBaseBids,
+  isMysteryRound = false,
   compact = false
 }: {
   card: LoveAuctionCard;
@@ -75,9 +76,11 @@ function VoucherCard({
   totalRounds: number;
   stage: LoveAuctionClientState['stage'];
   tiebreakBaseBids: Record<LoveAuctionSeatId, number> | null;
+  isMysteryRound?: boolean;
   compact?: boolean;
 }) {
   const rarity = RARITY_META[card.rarity];
+  const isSealedMystery = isMysteryRound && (stage === 'bidding' || stage === 'tiebreak');
   return (
     <div
       className={`relative overflow-hidden rounded-3xl border ${compact ? 'p-3.5' : 'p-5'}`}
@@ -100,12 +103,14 @@ function VoucherCard({
             <span
               className="rounded-full border px-2.5 py-0.5 text-xs"
               style={{
-                borderColor: rarity.border,
-                background: rarity.bg,
-                color: rarity.color
+                borderColor: isSealedMystery ? 'var(--accent-primary)' : rarity.border,
+                background: isSealedMystery
+                  ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
+                  : rarity.bg,
+                color: isSealedMystery ? 'var(--accent-primary)' : rarity.color
               }}
             >
-              {card.isCustom ? '专属定制' : rarity.label}
+              {isSealedMystery ? '神秘暗盒' : card.isCustom ? '专属定制' : rarity.label}
             </span>
             <span
               className="rounded-full border px-2.5 py-0.5 text-xs"
@@ -1252,6 +1257,7 @@ export function LoveAuctionView({ state, isAdmin, onAction, onRestart }: LoveAuc
                 totalRounds={state.totalRounds}
                 stage={state.stage}
                 tiebreakBaseBids={state.tiebreakBaseBids}
+                isMysteryRound={state.isMysteryRound}
                 compact
               />
             )
@@ -1343,6 +1349,7 @@ export function LoveAuctionView({ state, isAdmin, onAction, onRestart }: LoveAuc
         totalRounds={state.totalRounds}
         stage={state.stage}
         tiebreakBaseBids={state.tiebreakBaseBids}
+        isMysteryRound={state.isMysteryRound}
       />
 
       {/* 揭晓区或我的暗拍控制台 */}

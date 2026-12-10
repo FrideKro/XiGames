@@ -210,7 +210,7 @@ export const aiTruthOrDareBatchItemSchema = z.object({
   content: z.string().trim().min(6).max(120),
   choice: z.enum(['truth', 'dare']).optional(),
   relation: z.enum(['friends', 'besties', 'couple', 'drinking']).optional(),
-  intensity: z.enum(['mild', 'spicy']).optional()
+  intensity: z.enum(['mild', 'flirt', 'spicy', 'intimate']).optional()
 });
 
 export const aiTruthOrDareListSchema = z.object({
@@ -225,8 +225,10 @@ export const TOD_RELATION_DESC: Record<TruthOrDareRelation, string> = {
 };
 
 export const TOD_INTENSITY_DESC: Record<TruthOrDareIntensity, string> = {
-  mild: '温和轻松（日常健康、不涉及隐私底线）',
-  spicy: '刺激加码（更有戏剧张力和爆笑反转，但仍不低俗不过火）'
+  mild: '温和轻松（日常破冰、轻松自然、不涉及隐私底线）',
+  flirt: '推拉调情（暧昧试探、轻度撩人、拉近心理与眼神距离）',
+  spicy: '热辣挑逗（高能真心话、明显感官与心跳互动，张力十足但不低俗）',
+  intimate: '深夜两性（亲密情侣专属、探索两性偏好与感官升温，高级克制且尊重边界）'
 };
 
 export const RATE_WINDOW_MS = 60_000;

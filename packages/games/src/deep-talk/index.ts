@@ -6,7 +6,9 @@ import type {
   GameRecordSummaryDraft
 } from '@xigames/shared';
 
-export type DeepTalkTier = 'icebreak' | 'spark' | 'deep';
+export type DeepTalkTier = 'icebreak' | 'spark' | 'deep' | 'heat';
+
+export type DeepTalkFollowupTone = 'warm' | 'tease';
 
 export type DeepTalkPlayMode = 'shared' | 'online';
 
@@ -16,7 +18,7 @@ export interface DeepTalkTierMeta {
   id: DeepTalkTier;
   label: string;
   subtitle: string;
-  level: 1 | 2 | 3;
+  level: 1 | 2 | 3 | 4;
 }
 
 export const DEEP_TALK_TIERS: readonly DeepTalkTierMeta[] = [
@@ -37,6 +39,12 @@ export const DEEP_TALK_TIERS: readonly DeepTalkTierMeta[] = [
     label: '深夜交心',
     subtitle: '慢下来，聊点真正重要的话',
     level: 3
+  },
+  {
+    id: 'heat',
+    label: '炽热越界',
+    subtitle: '亲密坦白，探索心跳边界',
+    level: 4
   }
 ];
 
@@ -88,6 +96,7 @@ export interface DeepTalkSeat {
 
 export interface DeepTalkConfig extends Record<string, unknown> {
   startTier: DeepTalkTier;
+  followupTone: DeepTalkFollowupTone;
   targetCards: number;
   skipTokens: number;
   reverseTokens: number;
@@ -114,6 +123,9 @@ export interface DeepTalkServerState {
   seats: [DeepTalkSeat, DeepTalkSeat];
   activeTier: DeepTalkTier;
   activeSpeakerIndex: 0 | 1;
+  heatUnlocked: boolean;
+  heatConsentIds: string[];
+  followupTone: DeepTalkFollowupTone;
   deck: Record<DeepTalkTier, DeepTalkCard[]>;
   usedCardIds: string[];
   currentCard: DeepTalkActiveCard | null;
@@ -140,6 +152,9 @@ export interface DeepTalkClientState {
   mySeatIndex: 0 | 1 | null;
   activeTier: DeepTalkTier;
   activeSpeakerIndex: 0 | 1;
+  heatUnlocked: boolean;
+  heatConsentIds: string[];
+  followupTone: DeepTalkFollowupTone;
   deckCounts: Record<DeepTalkTier, number>;
   currentCard: DeepTalkActiveCard | null;
   history: DeepTalkHistoryEntry[];
@@ -178,6 +193,8 @@ export type DeepTalkAction =
       type: 'add-custom-card';
       payload?: { tier?: DeepTalkTier; prompt?: string; sparkTip?: string };
     }
+  | { type: 'confirm-heat-unlock'; payload?: Record<string, never> }
+  | { type: 'set-followup-tone'; payload?: { tone?: DeepTalkFollowupTone } }
   | { type: 'rename-seat'; payload?: { seatIndex?: number; name?: string } }
   | { type: 'finish-session'; payload?: Record<string, never> };
 
@@ -510,6 +527,97 @@ export const BUILTIN_DEEP_TALK_CARDS: readonly DeepTalkCard[] = [
     sparkTip: '可以把它加入今晚的心动收藏',
     followUpHint: '一年后的今天，你最期待我们正在一起经历什么',
     source: 'builtin'
+  },
+  // 四档：炽热越界（10 张）
+  {
+    id: 'dt-heat-1',
+    tier: 'heat',
+    tag: '心跳瞬间',
+    prompt: '坦白讲，最近一次你看着（或听着）我却突然有点走神、想靠近我是什么时候',
+    sparkTip: '看着对方的眼睛把细节说清楚，别用「忘了」糊弄过去',
+    followUpHint: '那一刻如果你没有克制自己，接下来会发生什么',
+    source: 'builtin'
+  },
+  {
+    id: 'dt-heat-2',
+    tier: 'heat',
+    tag: '感官偏好',
+    prompt: '声音、气味、眼神还是触碰——哪一种感官刺激最容易让你瞬间失去冷静',
+    sparkTip: '顺便说说对方身上最戳中你的那个细节',
+    followUpHint: '如果今晚只用这一种感官来撩你，你会坚持几秒',
+    source: 'builtin'
+  },
+  {
+    id: 'dt-heat-3',
+    tier: 'heat',
+    tag: '掌控节奏',
+    prompt: '在亲密互动里，你更享受被对方强势带节奏，还是喜欢自己一步步试探主导',
+    sparkTip: '没有标准答案，聊聊不同氛围下的反差偏好',
+    followUpHint: '对方做过哪个小动作最让你觉得「很有掌控感」',
+    source: 'builtin'
+  },
+  {
+    id: 'dt-heat-4',
+    tier: 'heat',
+    tag: '敏感防线',
+    prompt: '说出身体或心理上一个最容易让你心软、防线瞬间松动的开关',
+    sparkTip: '给对方一份专属的使用说明书',
+    followUpHint: '这个开关目前对方用对过几次',
+    source: 'builtin'
+  },
+  {
+    id: 'dt-heat-5',
+    tier: 'heat',
+    tag: '深夜幻想',
+    prompt: '如果今晚不用考虑明天的任何安排，你脑海里最先浮现的一段双人亲密画面是什么',
+    sparkTip: '先描述灯光、距离和气氛，再说细节',
+    followUpHint: '这段画面里，最让你心动的是哪一个动作或一句话',
+    source: 'builtin'
+  },
+  {
+    id: 'dt-heat-6',
+    tier: 'heat',
+    tag: '言语挑逗',
+    prompt: '亲密靠近的时候，你更爱听对方直白夸你、低声哄你，还是带点坏笑的挑逗反问',
+    sparkTip: '可以现场示范一句最能戳中你的原话',
+    followUpHint: '有没有哪一句称呼一听就会让你耳根发热',
+    source: 'builtin'
+  },
+  {
+    id: 'dt-heat-7',
+    tier: 'heat',
+    tag: '反差坦白',
+    prompt: '你平时在外人面前和私下和我独处时，最大的反差藏在哪里',
+    sparkTip: '也可以让对方先猜，再由你揭晓',
+    followUpHint: '这种反差是你故意留给我的，还是不自觉露出来的',
+    source: 'builtin'
+  },
+  {
+    id: 'dt-heat-8',
+    tier: 'heat',
+    tag: '占有欲',
+    prompt: '诚实评估一下，你的占有欲和吃醋阈值到底有多高，最受不了哪种瞬间',
+    sparkTip: '聊聊你吃醋时是直接宣示主权还是表面冷战',
+    followUpHint: '如果我故意逗你吃醋，你最希望我怎么哄回来',
+    source: 'builtin'
+  },
+  {
+    id: 'dt-heat-9',
+    tier: 'heat',
+    tag: '未说出口',
+    prompt: '有没有一个你一直想和我一起尝试、但之前觉得太害羞没开口提过的亲密小念头',
+    sparkTip: '今晚在安全边界里，把心愿先放上桌面',
+    followUpHint: '如果给实现这个念头挑个时机，你希望是今晚还是下次独处',
+    source: 'builtin'
+  },
+  {
+    id: 'dt-heat-10',
+    tier: 'heat',
+    tag: '余温时刻',
+    prompt: '在所有亲密体验里，前奏的拉扯、当下的投入和事后的相拥余温，你最贪恋哪一段',
+    sparkTip: '听听彼此节奏是否同频',
+    followUpHint: '你希望对方在余温时刻为你做哪一件小事',
+    source: 'builtin'
   }
 ];
 
@@ -528,11 +636,17 @@ const LOCAL_FALLBACK_FOLLOWUPS: Record<DeepTalkTier, readonly string[]> = {
     '谢谢你愿意说得这么坦诚，那现在回过头看，这件事带给你最大的收获是什么',
     '如果以后我也能陪你面对类似的心情，你最希望我怎么做',
     '这个问题聊到这里，有没有哪一瞬间让你突然想起了我们之间的某件小事'
+  ],
+  heat: [
+    '说这个答案的时候你心跳有没有加快，敢不敢再补一个更具体的细节',
+    '如果今晚现在就给你一次兑现的机会，你敢不敢主动迈出第一步',
+    '听完我有点好奇，你觉得刚才那句话里，哪半句最容易让我失控'
   ]
 };
 
 export const deepTalkConfigSchema = z.object({
-  startTier: z.enum(['icebreak', 'spark', 'deep']).default('icebreak'),
+  startTier: z.enum(['icebreak', 'spark', 'deep', 'heat']).default('icebreak'),
+  followupTone: z.enum(['warm', 'tease']).default('warm'),
   targetCards: z.coerce.number().int().min(6).max(30).default(12),
   skipTokens: z.coerce.number().int().min(0).max(6).default(3),
   reverseTokens: z.coerce.number().int().min(0).max(6).default(3),
@@ -542,6 +656,7 @@ export const deepTalkConfigSchema = z.object({
 
 export const deepTalkDefaultConfig: DeepTalkConfig = {
   startTier: 'icebreak',
+  followupTone: 'warm',
   targetCards: 12,
   skipTokens: 3,
   reverseTokens: 3,
@@ -558,7 +673,18 @@ export const deepTalkConfigFields: GameConfigField[] = [
     options: [
       { label: '一档 · 微醺破冰（轻松热身）', value: 'icebreak' },
       { label: '二档 · 心动试探（暧昧拉近）', value: 'spark' },
-      { label: '三档 · 深夜交心（走心深聊）', value: 'deep' }
+      { label: '三档 · 深夜交心（走心深聊）', value: 'deep' },
+      { label: '四档 · 炽热越界（亲密坦白）', value: 'heat' }
+    ]
+  },
+  {
+    key: 'followupTone',
+    label: 'AI 深挖追问风格',
+    description: '局内可随时在温柔走心与暧昧起哄之间切换',
+    type: 'select',
+    options: [
+      { label: '温柔走心（细腻共情）', value: 'warm' },
+      { label: '暧昧起哄（撩人试探）', value: 'tease' }
     ]
   },
   {
@@ -608,7 +734,7 @@ export const deepTalkConfigFields: GameConfigField[] = [
 ];
 
 function isValidTier(value: unknown): value is DeepTalkTier {
-  return value === 'icebreak' || value === 'spark' || value === 'deep';
+  return value === 'icebreak' || value === 'spark' || value === 'deep' || value === 'heat';
 }
 
 function getTierLabel(tier: DeepTalkTier): string {
@@ -661,7 +787,8 @@ function buildInitialDecks(
   const deck: Record<DeepTalkTier, DeepTalkCard[]> = {
     icebreak: [],
     spark: [],
-    deep: []
+    deep: [],
+    heat: []
   };
   const seenPrompts = new Set<string>();
   let aiAdded = 0;
@@ -689,7 +816,7 @@ function buildInitialDecks(
     }
   }
 
-  for (const tier of ['icebreak', 'spark', 'deep'] as const) {
+  for (const tier of ['icebreak', 'spark', 'deep', 'heat'] as const) {
     const builtins = shuffleWithSeed(
       BUILTIN_DEEP_TALK_CARDS.filter((c) => c.tier === tier),
       now + tier.length * 997
@@ -728,18 +855,22 @@ function archiveCurrentCard(
 
 function drawNextFromDeck(
   deck: Record<DeepTalkTier, DeepTalkCard[]>,
-  preferredTier: DeepTalkTier
+  preferredTier: DeepTalkTier,
+  heatUnlocked = true
 ): {
   card: DeepTalkCard;
   actualTier: DeepTalkTier;
   nextDeck: Record<DeepTalkTier, DeepTalkCard[]>;
 } | null {
-  const order: DeepTalkTier[] =
+  const baseOrder: DeepTalkTier[] =
     preferredTier === 'icebreak'
-      ? ['icebreak', 'spark', 'deep']
+      ? ['icebreak', 'spark', 'deep', 'heat']
       : preferredTier === 'spark'
-        ? ['spark', 'deep', 'icebreak']
-        : ['deep', 'spark', 'icebreak'];
+        ? ['spark', 'deep', 'heat', 'icebreak']
+        : preferredTier === 'deep'
+          ? ['deep', 'heat', 'spark', 'icebreak']
+          : ['heat', 'deep', 'spark', 'icebreak'];
+  const order = heatUnlocked ? baseOrder : baseOrder.filter((t) => t !== 'heat');
 
   for (const tier of order) {
     const pile = deck[tier];
@@ -822,6 +953,9 @@ export const deepTalkModule: GameModule<
       seats,
       activeTier: firstDraw?.actualTier ?? parsed.startTier,
       activeSpeakerIndex: 0,
+      heatUnlocked: parsed.startTier === 'heat',
+      heatConsentIds: [],
+      followupTone: parsed.followupTone,
       deck: firstDraw?.nextDeck ?? deck,
       usedCardIds: firstDraw ? [firstDraw.card.id] : [],
       currentCard: initialCard,
@@ -867,6 +1001,8 @@ export const deepTalkModule: GameModule<
       'use-reverse',
       'request-ai-followup',
       'add-custom-card',
+      'confirm-heat-unlock',
+      'set-followup-tone',
       'rename-seat',
       'finish-session'
     ]);
@@ -879,6 +1015,15 @@ export const deepTalkModule: GameModule<
         const tier = action.payload?.tier;
         if (!isValidTier(tier) || tier === state.activeTier) {
           return { state };
+        }
+        if (tier === 'heat' && !state.heatUnlocked) {
+          return {
+            state,
+            toast: {
+              level: 'info',
+              message: '四档「炽热越界」需先长按达成双人共识后开启'
+            }
+          };
         }
         return {
           state: {
@@ -919,7 +1064,7 @@ export const deepTalkModule: GameModule<
             ? archiveCurrentCard(state, context.now, false)
             : state.history;
 
-        const drawn = drawNextFromDeck(state.deck, requestedTier);
+        const drawn = drawNextFromDeck(state.deck, requestedTier, state.heatUnlocked);
         if (!drawn) {
           return {
             state: {
@@ -1235,6 +1380,43 @@ export const deepTalkModule: GameModule<
         };
       }
 
+      case 'confirm-heat-unlock': {
+        if (state.heatUnlocked) return { state };
+        const nextIds = Array.from(new Set([...state.heatConsentIds, context.playerId]));
+        const required = state.resolvedPlayMode === 'online' ? 2 : 1;
+        const unlocked = nextIds.length >= required;
+        return {
+          state: {
+            ...state,
+            heatConsentIds: nextIds,
+            heatUnlocked: unlocked,
+            activeTier: unlocked ? 'heat' : state.activeTier
+          },
+          toast: unlocked
+            ? { level: 'success', message: '四档「炽热越界」已解锁，已自动切至该牌堆' }
+            : { level: 'info', message: '你已确认解锁，等待对方长按同意' }
+        };
+      }
+
+      case 'set-followup-tone': {
+        const tone = action.payload?.tone;
+        if (tone !== 'warm' && tone !== 'tease') return { state };
+        if (tone === state.followupTone) return { state };
+        return {
+          state: {
+            ...state,
+            followupTone: tone
+          },
+          toast: {
+            level: 'info',
+            message:
+              tone === 'tease'
+                ? 'AI 深挖追问已切换为「暧昧起哄」风格'
+                : 'AI 深挖追问已切换为「温柔走心」风格'
+          }
+        };
+      }
+
       case 'rename-seat': {
         if (state.resolvedPlayMode !== 'shared') {
           throw new Error('仅同屏共享模式支持修改双方称呼');
@@ -1314,10 +1496,14 @@ export const deepTalkModule: GameModule<
       mySeatIndex,
       activeTier: state.activeTier,
       activeSpeakerIndex: state.activeSpeakerIndex,
+      heatUnlocked: state.heatUnlocked,
+      heatConsentIds: state.heatConsentIds,
+      followupTone: state.followupTone,
       deckCounts: {
         icebreak: state.deck.icebreak.length,
         spark: state.deck.spark.length,
-        deep: state.deck.deep.length
+        deep: state.deck.deep.length,
+        heat: state.deck.heat.length
       },
       currentCard: projectedCurrentCard,
       history: state.history,
@@ -1339,7 +1525,7 @@ export const deepTalkModule: GameModule<
     const favorites = state.history.filter((h) => h.favorited);
     const followupTotal = state.history.reduce((sum, h) => sum + h.followups.length, 0);
 
-    const tierRank: Record<DeepTalkTier, number> = { icebreak: 1, spark: 2, deep: 3 };
+    const tierRank: Record<DeepTalkTier, number> = { icebreak: 1, spark: 2, deep: 3, heat: 4 };
     const highestTier: DeepTalkTier = chatted.reduce<DeepTalkTier>(
       (best, entry) => (tierRank[entry.card.tier] > tierRank[best] ? entry.card.tier : best),
       state.activeTier

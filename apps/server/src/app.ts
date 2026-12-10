@@ -32,6 +32,7 @@ import {
   getGameWithSchema,
   getScenarioSkeleton,
   isValidGameId,
+  resolveTruthOrDareRoundIntensity,
   type BluffConfig,
   type CodenamesConfig,
   type CodenamesServerState,
@@ -643,7 +644,8 @@ export async function createApp(options?: {
         tier: dtState.currentCard.card.tier,
         prompt: dtState.currentCard.card.prompt,
         existingFollowups: dtState.currentCard.followups.map((f) => f.question),
-        fallbackHint: dtState.currentCard.card.followUpHint
+        fallbackHint: dtState.currentCard.card.followUpHint,
+        tone: dtState.followupTone
       });
 
       const latestRoom = roomManager.getRoom(roomId);
@@ -2549,7 +2551,10 @@ export async function createApp(options?: {
             };
           } else {
             const sid = typeof cfg.scenarioId === 'string' ? cfg.scenarioId.trim() : 'subway-404';
-            if (sid && !['subway-404', 'snow-manor', 'wasteland-train'].includes(sid)) {
+            if (
+              sid &&
+              !['subway-404', 'snow-manor', 'wasteland-train', 'rainy-suite'].includes(sid)
+            ) {
               const customSkeleton = infiniteScriptScenarioRepo.getSkeletonById(sid);
               if (!customSkeleton) {
                 ack({
@@ -3107,11 +3112,16 @@ export async function createApp(options?: {
 
       aiBusyRooms.add(room.roomId);
       try {
+        const effectiveIntensity = resolveTruthOrDareRoundIntensity(
+          todState.config,
+          Math.max(1, todState.roundNumber)
+        );
         const resolved = await aiService.resolveTruthOrDarePrompt({
           roomId: room.roomId,
           choice,
           relation: todState.config.relation,
-          intensity: todState.config.intensity,
+          intensity: effectiveIntensity,
+          scene: todState.config.scene,
           targetPlayerName: targetPlayer?.name,
           excludeContents: room.usedTruthOrDarePrompts
         });

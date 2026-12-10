@@ -37,6 +37,7 @@ export function WavelengthView({
   onRestart
 }: WavelengthViewProps) {
   const [clueDraft, setClueDraft] = useState('');
+  const [customTarget, setCustomTarget] = useState(50);
   const [guessValue, setGuessValue] = useState<number>(state.myGuess ?? 50);
   const [submitting, setSubmitting] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(state.guessSeconds);
@@ -51,13 +52,14 @@ export function WavelengthView({
 
   useEffect(() => {
     setClueDraft('');
+    setCustomTarget(state.targetValue ?? 50);
     setGuessValue(state.myGuess ?? 50);
     if (state.stage === 'clue') {
       setTargetMasked(false);
     } else if (state.stage === 'guessing') {
       setTargetMasked(true);
     }
-  }, [state.currentRound, state.stage]);
+  }, [state.currentRound, state.stage, state.targetValue]);
 
   useEffect(() => {
     if (typeof state.myGuess === 'number') {
@@ -79,10 +81,14 @@ export function WavelengthView({
   const handleClueSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = clueDraft.trim();
-    if (!trimmed || submitting) return;
+    const isCoupleMeter = state.targetMode === 'couple_meter';
+    if ((!trimmed && !isCoupleMeter) || submitting) return;
     setSubmitting(true);
     try {
-      await onAction('submit-clue', { clue: trimmed });
+      await onAction('submit-clue', {
+        clue: trimmed || state.currentSpectrum.category || '猜猜我心里的真实刻度',
+        ...(isCoupleMeter ? { targetValue: customTarget } : {})
+      });
     } finally {
       setSubmitting(false);
     }
@@ -175,7 +181,11 @@ export function WavelengthView({
             }}
           >
             <Sparkles className="h-3 w-3" />
-            {state.origin === 'ai' ? 'AI 光谱' : '经典光谱'}
+            {state.targetMode === 'couple_meter'
+              ? '猜我对你的刻度'
+              : state.origin === 'ai'
+                ? 'AI 光谱'
+                : '经典光谱'}
           </span>
         </div>
 
@@ -239,7 +249,9 @@ export function WavelengthView({
         <div className="cyber-card space-y-4 rounded-2xl p-4 sm:p-5">
           <WavelengthDial
             spectrum={state.currentSpectrum}
-            targetValue={state.targetValue}
+            targetValue={
+              isPsychic && state.targetMode === 'couple_meter' ? customTarget : state.targetValue
+            }
             showTarget={isPsychic}
             privacyToggleable={isPsychic}
             masked={targetMasked}
@@ -248,8 +260,37 @@ export function WavelengthView({
 
           {isPsychic ? (
             <form onSubmit={handleClueSubmit} className="space-y-3">
+              {state.targetMode === 'couple_meter' && (
+                <div
+                  className="rounded-xl border p-3 space-y-2"
+                  style={{
+                    borderColor:
+                      'color-mix(in srgb, var(--accent-primary) 34%, var(--border-subtle))',
+                    background: 'var(--bg-elevated)'
+                  }}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span style={{ color: 'var(--accent-primary)' }}>
+                      拖动设定你的真实刻度：{state.currentSpectrum.category ?? '心动刻度'}
+                    </span>
+                    <span className="font-mono" style={{ color: 'var(--accent-gold)' }}>
+                      {customTarget} / 100
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={8}
+                    max={92}
+                    value={customTarget}
+                    onChange={(e) => setCustomTarget(Number(e.target.value))}
+                    className="w-full accent-orange-500"
+                  />
+                </div>
+              )}
               <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                根据上方靶心位置，给出一个有画面感的词语或短句线索，引导大家把指针拨向靶心
+                {state.targetMode === 'couple_meter'
+                  ? '可补充一句俏皮暗示（留空则直接发送当前心动主题），让对方拨表盘猜你的真实刻度'
+                  : '根据上方靶心位置，给出一个有画面感的词语或短句线索，引导大家把指针拨向靶心'}
               </div>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <input
@@ -257,12 +298,18 @@ export function WavelengthView({
                   value={clueDraft}
                   onChange={(e) => setClueDraft(e.target.value)}
                   maxLength={40}
-                  placeholder="输入线索（如：刚出炉的蛋挞、周一早八）"
+                  placeholder={
+                    state.targetMode === 'couple_meter'
+                      ? '可选暗示（如：今晚已经快忍不住了）'
+                      : '输入线索（如：刚出炉的蛋挞、周一早八）'
+                  }
                   className="cyber-input flex-1 rounded-xl px-3.5 py-2.5 text-sm"
                 />
                 <button
                   type="submit"
-                  disabled={submitting || !clueDraft.trim()}
+                  disabled={
+                    submitting || (state.targetMode !== 'couple_meter' && !clueDraft.trim())
+                  }
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm transition disabled:opacity-50"
                   style={{
                     background: 'var(--accent-primary)',

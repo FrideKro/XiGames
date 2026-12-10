@@ -150,7 +150,7 @@ export const expandWordBankBodySchema = z.object({
   questionType: z.enum(['mixed', 'rare-word', 'trivia']).optional(),
   choice: z.enum(['mixed', 'truth', 'dare']).optional(),
   relation: z.enum(['all', 'friends', 'besties', 'couple', 'drinking']).optional(),
-  intensity: z.enum(['mixed', 'mild', 'spicy']).optional(),
+  intensity: z.enum(['mixed', 'mild', 'flirt', 'spicy', 'intimate']).optional(),
   cardMode: z.enum(['mixed', 'word', 'action']).optional()
 });
 

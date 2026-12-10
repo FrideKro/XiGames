@@ -13,7 +13,9 @@ export const WAVELENGTH_THEME_PRESETS = [
   '流行文化',
   '美食日常',
   '情感社交',
-  '科幻奇幻'
+  '科幻奇幻',
+  '暧昧调情',
+  '两性观'
 ] as const;
 
 export function parseWavelengthThemes(raw: string): string[] {
@@ -27,8 +29,12 @@ export function parseWavelengthThemes(raw: string): string[] {
   ).slice(0, 6);
 }
 
+export const wavelengthTargetModeSchema = z.enum(['classic', 'couple_meter']);
+export type WavelengthTargetMode = z.infer<typeof wavelengthTargetModeSchema>;
+
 export const wavelengthConfigSchema = z.object({
   rounds: z.number().int().min(1).max(12).default(4),
+  targetMode: wavelengthTargetModeSchema.default('classic'),
   theme: z.string().trim().max(60).default(''),
   guessSeconds: z.number().int().min(30).max(180).default(60),
   allowReroll: z.boolean().default(true)
@@ -78,6 +84,7 @@ export interface WavelengthLeaderboardItem {
 export interface WavelengthServerState {
   stage: WavelengthStage;
   origin: WavelengthOrigin;
+  targetMode: WavelengthTargetMode;
   themeLabel: string;
   currentRound: number;
   totalRounds: number;
@@ -105,6 +112,7 @@ export interface WavelengthClientState {
   kind: 'wavelength';
   stage: WavelengthStage;
   origin: WavelengthOrigin;
+  targetMode: WavelengthTargetMode;
   themeLabel: string;
   currentRound: number;
   totalRounds: number;
@@ -127,7 +135,7 @@ export interface WavelengthClientState {
 
 export type WavelengthAction =
   | { type: 'reroll-spectrum'; payload?: unknown }
-  | { type: 'submit-clue'; payload?: { clue?: unknown } }
+  | { type: 'submit-clue'; payload?: { clue?: unknown; targetValue?: unknown } }
   | { type: 'submit-guess'; payload?: { value?: unknown } }
   | { type: 'reveal-now'; payload?: unknown }
   | { type: 'timeout-guess'; payload?: { expectedRound?: unknown } }
@@ -145,7 +153,26 @@ const FALLBACK_SPECTRUMS: WavelengthSpectrumItem[] = [
   { left: '纯属虚构', right: '科学事实', category: '科幻奇幻' },
   { left: '随时能做', right: '一辈子一次', category: '经典生活' },
   { left: '很软', right: '很硬', category: '经典生活' },
-  { left: '完全没用', right: '救命神器', category: '经典生活' }
+  { left: '完全没用', right: '救命神器', category: '经典生活' },
+  { left: '口是心非', right: '直球打法', category: '暧昧调情' },
+  { left: '高冷克制', right: '黏人撒娇', category: '暧昧调情' },
+  { left: '慢热试探', right: '一秒沦陷', category: '暧昧调情' },
+  { left: '微醺轻甜', right: '彻夜失控', category: '暧昧调情' },
+  { left: '纯爱柏拉图', right: '极致感官控', category: '两性观' },
+  { left: '主动掌控', right: '喜欢被引导', category: '两性观' },
+  { left: '浪漫仪式感', right: '随性冲动派', category: '两性观' },
+  { left: '温柔安抚', right: '热烈占有', category: '两性观' }
+];
+
+const COUPLE_METER_SPECTRUMS: WavelengthSpectrumItem[] = [
+  { left: '完全淡定', right: '此刻极度想亲你', category: '我此刻的心动刻度' },
+  { left: '佛系大度', right: '占有欲爆棚', category: '我吃醋时的危险指数' },
+  { left: '装作若无其事', right: '一秒彻底破防', category: '你贴耳说话时我的抵抗力' },
+  { left: '乖巧听话', right: '只想掌控节奏', category: '今晚我想主导气氛的程度' },
+  { left: '轻甜拥抱就够', right: '想彻夜黏在一起', category: '我今晚对你的思念浓度' },
+  { left: '一本正经', right: '心里全是坏念头', category: '我看着你时脑海里的危险度' },
+  { left: '理智冷静', right: '嘴硬心软', category: '我对你撒娇时的反差指数' },
+  { left: '顺其自然', right: '早就蓄谋已久', category: '我对你动心的早晚程度' }
 ];
 
 export function scoreWavelengthGuess(guess: number, target: number): 4 | 3 | 2 | 0 {
@@ -167,7 +194,24 @@ function randomTargetValue(): number {
   return 8 + Math.floor(Math.random() * 85);
 }
 
-function parseSeed(seed: unknown, needed: number): WavelengthInitSeed {
+function parseSeed(
+  seed: unknown,
+  needed: number,
+  targetMode: WavelengthTargetMode,
+  themeRaw: string
+): WavelengthInitSeed {
+  if (targetMode === 'couple_meter') {
+    const pool: WavelengthSpectrumItem[] = [];
+    for (let i = 0; i < Math.max(needed, COUPLE_METER_SPECTRUMS.length); i += 1) {
+      pool.push(COUPLE_METER_SPECTRUMS[i % COUPLE_METER_SPECTRUMS.length]!);
+    }
+    return {
+      spectrums: pool,
+      origin: 'builtin',
+      themeLabel: '猜我对你的刻度'
+    };
+  }
+
   if (seed && typeof seed === 'object') {
     const s = seed as Partial<WavelengthInitSeed>;
     if (Array.isArray(s.spectrums) && s.spectrums.length > 0) {
@@ -196,14 +240,20 @@ function parseSeed(seed: unknown, needed: number): WavelengthInitSeed {
     }
   }
 
+  const themes = parseWavelengthThemes(themeRaw);
+  const filtered =
+    themes.length > 0
+      ? FALLBACK_SPECTRUMS.filter((item) => item.category && themes.includes(item.category))
+      : FALLBACK_SPECTRUMS;
+  const source = filtered.length > 0 ? filtered : FALLBACK_SPECTRUMS;
   const pool: WavelengthSpectrumItem[] = [];
-  for (let i = 0; i < Math.max(needed, FALLBACK_SPECTRUMS.length); i += 1) {
-    pool.push(FALLBACK_SPECTRUMS[i % FALLBACK_SPECTRUMS.length]!);
+  for (let i = 0; i < Math.max(needed, source.length); i += 1) {
+    pool.push(source[i % source.length]!);
   }
   return {
     spectrums: pool,
     origin: 'builtin',
-    themeLabel: '综合脑洞'
+    themeLabel: themes.length > 0 ? themes.join(' / ') : '综合脑洞'
   };
 }
 
@@ -302,6 +352,16 @@ export const wavelengthMeta: GameMeta = {
 
 export const wavelengthConfigFields: GameConfigField[] = [
   {
+    key: 'targetMode',
+    label: '玩法模式',
+    description: '经典对波由系统随机定靶心；双人专属刻度由出题人暗定真实心动值，对方拨表盘猜你',
+    type: 'select',
+    options: [
+      { label: '经典光谱对波（多人/双人）', value: 'classic' },
+      { label: '猜我对你的刻度（双人暧昧专属）', value: 'couple_meter' }
+    ]
+  },
+  {
     key: 'rounds',
     label: '总轮数',
     description: '每轮轮换一名心灵感应者，建议设为玩家数的整数倍',
@@ -345,6 +405,7 @@ export const wavelengthModule: GameModule<
   configSchema: wavelengthConfigSchema,
   defaultConfig: {
     rounds: 4,
+    targetMode: 'classic',
     theme: '',
     guessSeconds: 60,
     allowReroll: true
@@ -355,7 +416,7 @@ export const wavelengthModule: GameModule<
     const parsedConfig = wavelengthConfigSchema.parse(config);
     const playerOrder = players.map((p) => p.id);
     const needed = parsedConfig.rounds * 2 + 2;
-    const parsedSeed = parseSeed(seed, needed);
+    const parsedSeed = parseSeed(seed, needed, parsedConfig.targetMode, parsedConfig.theme);
 
     const scores: Record<string, number> = {};
     const bullseyeCounts: Record<string, number> = {};
@@ -370,6 +431,7 @@ export const wavelengthModule: GameModule<
     return {
       stage: 'clue',
       origin: parsedSeed.origin,
+      targetMode: parsedConfig.targetMode,
       themeLabel: parsedSeed.themeLabel ?? '综合脑洞',
       currentRound: 1,
       totalRounds: parsedConfig.rounds,
@@ -439,18 +501,32 @@ export const wavelengthModule: GameModule<
         return { state, toast: { level: 'warn', message: '等待心灵感应者给出线索' } };
       }
       const rawClue = typeof action.payload?.clue === 'string' ? action.payload.clue.trim() : '';
-      if (!rawClue) {
+      const resolvedClue =
+        rawClue ||
+        (state.targetMode === 'couple_meter'
+          ? (state.currentSpectrum.category ?? '猜猜我心里的真实刻度')
+          : '');
+      if (!resolvedClue) {
         return { state, toast: { level: 'warn', message: '请输入线索词语或场景描述' } };
       }
-      if (rawClue.length > 40) {
+      if (resolvedClue.length > 40) {
         return { state, toast: { level: 'warn', message: '线索长度不能超过 40 字' } };
       }
+
+      const rawTarget = action.payload?.targetValue;
+      const nextTargetValue =
+        state.targetMode === 'couple_meter' &&
+        typeof rawTarget === 'number' &&
+        Number.isFinite(rawTarget)
+          ? Math.max(8, Math.min(92, Math.round(rawTarget)))
+          : state.targetValue;
 
       return {
         state: {
           ...state,
           stage: 'guessing',
-          clue: rawClue,
+          targetValue: nextTargetValue,
+          clue: resolvedClue,
           guesses: {},
           phaseEndsAt: context.now + state.guessSeconds * 1000
         }
@@ -587,6 +663,7 @@ export const wavelengthModule: GameModule<
       kind: 'wavelength',
       stage: state.stage,
       origin: state.origin,
+      targetMode: state.targetMode,
       themeLabel: state.themeLabel,
       currentRound: state.currentRound,
       totalRounds: state.totalRounds,

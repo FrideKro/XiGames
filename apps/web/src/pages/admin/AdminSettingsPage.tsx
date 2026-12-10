@@ -689,8 +689,10 @@ export function AdminSettingsPage() {
                     {(
                       [
                         { value: 'mixed', label: '混合' },
-                        { value: 'mild', label: '温和轻松' },
-                        { value: 'spicy', label: '刺激加码' }
+                        { value: 'mild', label: '温和破冰' },
+                        { value: 'flirt', label: '推拉调情' },
+                        { value: 'spicy', label: '热辣挑逗' },
+                        { value: 'intimate', label: '深夜两性' }
                       ] as const
                     ).map((opt) => {
                       const active = expandIntensity === opt.value;
