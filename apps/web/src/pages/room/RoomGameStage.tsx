@@ -3,6 +3,7 @@ import type {
   BluffClientState,
   CodenamesClientState,
   DrawChainClientState,
+  DuoCipherClientState,
   FakeArtistClientState,
   InfiniteScriptClientState,
   NumberBombClientState,
@@ -62,6 +63,9 @@ const InfiniteScriptView = lazy(() =>
 );
 const SyncPickView = lazy(() =>
   import('../../games/SyncPickView').then((m) => ({ default: m.SyncPickView }))
+);
+const DuoCipherView = lazy(() =>
+  import('../../games/DuoCipherView').then((m) => ({ default: m.DuoCipherView }))
 );
 
 interface RoomGameStageProps {
@@ -288,6 +292,15 @@ export function RoomGameStage({
             state={snapshot.gameState as SyncPickClientState}
             players={snapshot.players}
             selfPlayerId={snapshot.selfPlayerId}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'duo-cipher' && (
+          <DuoCipherView
+            state={snapshot.gameState as DuoCipherClientState}
             isAdmin={isAdmin}
             onAction={onAction}
             onRestart={onRestart}

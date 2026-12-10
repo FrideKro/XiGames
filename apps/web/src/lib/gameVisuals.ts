@@ -125,6 +125,14 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     accentHex: '#be123c',
     glowHex: '#d97706',
     fallbackGradient: 'linear-gradient(135deg, #3a1f1c 0%, #7c2d23 50%, #b45309 100%)'
+  },
+  'duo-cipher': {
+    coverImage: '/images/games/duo-cipher.svg',
+    mood: 'mystery',
+    sceneTag: '语音拆弹',
+    accentHex: '#d97706',
+    glowHex: '#92400e',
+    fallbackGradient: 'linear-gradient(135deg, #2c1d16 0%, #5c3621 52%, #9a5b1e 100%)'
   }
 };
 

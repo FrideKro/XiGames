@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2c1d16"/>
+      <stop offset="52%" stop-color="#5c3621"/>
+      <stop offset="100%" stop-color="#9a5b1e"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="48%" r="54%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.34"/>
+      <stop offset="65%" stop-color="#b45309" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#2c1d16" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="brass" x1="250" y1="90" x2="550" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="50%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#78350f"/>
+    </linearGradient>
+    <linearGradient id="parchment" x1="120" y1="110" x2="310" y2="350" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fdf6ec"/>
+      <stop offset="100%" stop-color="#ebd5b7"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="480" y1="110" x2="680" y2="350" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b261c"/>
+      <stop offset="100%" stop-color="#231610"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bg)"/>
+  <rect width="800" height="450" fill="url(#glow)"/>
+  <circle cx="400" cy="225" r="158" stroke="#fde68a" stroke-opacity="0.18" stroke-width="1.5" stroke-dasharray="6 8"/>
+  <circle cx="400" cy="225" r="112" stroke="#fde68a" stroke-opacity="0.26" stroke-width="1.5"/>
+
+  <!-- 左侧：提示者图纸 -->
+  <g transform="rotate(-6 225 225)">
+    <rect x="128" y="108" width="194" height="236" rx="18" fill="url(#parchment)" stroke="#d97706" stroke-opacity="0.5" stroke-width="2"/>
+    <rect x="146" y="126" width="158" height="200" rx="10" stroke="#92400e" stroke-opacity="0.24" stroke-width="1.5"/>
+    <line x1="168" y1="164" x2="282" y2="164" stroke="#92400e" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round"/>
+    <line x1="168" y1="194" x2="264" y2="194" stroke="#92400e" stroke-opacity="0.32" stroke-width="3" stroke-linecap="round"/>
+    <line x1="168" y1="224" x2="276" y2="224" stroke="#b45309" stroke-opacity="0.4" stroke-width="3" stroke-linecap="round"/>
+    <rect x="168" y="250" width="44" height="44" rx="8" stroke="#92400e" stroke-opacity="0.45" stroke-width="2"/>
+    <rect x="226" y="250" width="44" height="44" rx="8" stroke="#92400e" stroke-opacity="0.45" stroke-width="2"/>
+    <circle cx="190" cy="272" r="8" fill="#15803d" fill-opacity="0.7"/>
+    <circle cx="248" cy="272" r="8" fill="#be123c" fill-opacity="0.7"/>
+  </g>
+
+  <!-- 右侧：操作者机关面板 -->
+  <g transform="rotate(6 575 225)">
+    <rect x="478" y="108" width="194" height="236" rx="18" fill="url(#panel)" stroke="#d97706" stroke-opacity="0.55" stroke-width="2"/>
+    <rect x="502" y="132" width="146" height="40" rx="8" fill="#1b100b" stroke="#b45309" stroke-opacity="0.45" stroke-width="1.5"/>
+    <text x="575" y="159" text-anchor="middle" fill="#fbbf24" font-size="22" font-family="monospace">00:48</text>
+    <!-- 秘色导线 -->
+    <rect x="506" y="192" width="138" height="14" rx="7" fill="#be123c"/>
+    <rect x="506" y="218" width="138" height="14" rx="7" fill="#d97706"/>
+    <rect x="506" y="244" width="138" height="14" rx="7" fill="#15803d"/>
+    <rect x="506" y="270" width="138" height="14" rx="7" fill="#1d4ed8"/>
+    <circle cx="534" cy="312" r="10" fill="#fbbf24" fill-opacity="0.9"/>
+    <circle cx="575" cy="312" r="10" fill="#15803d" fill-opacity="0.85"/>
+    <circle cx="616" cy="312" r="10" fill="#ef4444" fill-opacity="0.85"/>
+  </g>
+
+  <!-- 中央：黄铜密码锁徽记 -->
+  <circle cx="400" cy="225" r="46" fill="#2c1912" stroke="url(#brass)" stroke-width="3.5"/>
+  <path d="M385 220v-10c0-8.3 6.7-15 15-15s15 6.7 15 15v10" stroke="#fde68a" stroke-width="3.5" stroke-linecap="round"/>
+  <rect x="379" y="220" width="42" height="32" rx="7" fill="#d97706" stroke="#fde68a" stroke-width="2"/>
+  <circle cx="400" cy="233" r="4.5" fill="#2c1912"/>
+  <path d="M400 237v8" stroke="#2c1912" stroke-width="3" stroke-linecap="round"/>
+</svg>

@@ -24,7 +24,8 @@ const MORE_GAMES = [
   '头上禁词',
   '假面画家',
   '画画传声筒',
-  '灵魂同步'
+  '灵魂同步',
+  '双人密码锁'
 ] as const;
 
 function handleSpotlightMove(e: PointerEvent<HTMLElement>) {

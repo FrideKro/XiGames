@@ -1,6 +1,7 @@
 import type {
   CodenamesServerState,
   DrawChainServerState,
+  DuoCipherServerState,
   FakeArtistServerState,
   OneNightWerewolfServerState,
   WavelengthServerState
@@ -61,6 +62,63 @@ export class RoomTimerScheduler {
 
     const expectedEpoch = room.sessionEpoch;
     const roomId = room.roomId;
+
+    if (room.gameId === 'duo-cipher') {
+      const dc = room.gameState as DuoCipherServerState;
+      const targetEndsAt =
+        dc.stage === 'memorize'
+          ? dc.memorizeEndsAt
+          : dc.stage === 'defusing'
+            ? dc.stageEndsAt
+            : null;
+      if (
+        (dc.stage === 'memorize' || dc.stage === 'defusing') &&
+        typeof targetEndsAt === 'number'
+      ) {
+        const expectedStage = dc.stage;
+        const expectedStageNumber = dc.currentStageNumber;
+        const expectedAttempt = dc.attemptIndex;
+        const delayMs = Math.max(20, targetEndsAt - Date.now());
+        const timer = setTimeout(() => {
+          if (this.roomTimers.get(roomId) !== timer) return;
+          this.roomTimers.delete(roomId);
+
+          const latestRoom = this.deps.roomManager.getRoom(roomId);
+          if (
+            !latestRoom ||
+            latestRoom.phase !== 'playing' ||
+            latestRoom.gameId !== 'duo-cipher' ||
+            latestRoom.sessionEpoch !== expectedEpoch
+          ) {
+            return;
+          }
+          const latestState = latestRoom.gameState as DuoCipherServerState | null;
+          if (
+            !latestState ||
+            latestState.stage !== expectedStage ||
+            latestState.currentStageNumber !== expectedStageNumber ||
+            latestState.attemptIndex !== expectedAttempt
+          ) {
+            return;
+          }
+
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            {
+              type: 'timeout-stage',
+              payload: { expectedStage, expectedStageNumber, expectedAttempt }
+            },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+        }, delayMs);
+        timer.unref();
+        this.roomTimers.set(roomId, timer);
+      }
+      return;
+    }
 
     if (room.gameId === 'codenames') {
       const cn = room.gameState as CodenamesServerState;

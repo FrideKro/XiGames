@@ -80,6 +80,7 @@ apps/web/src/
 | `wavelength` | [src/games/WavelengthView.tsx](src/games/WavelengthView.tsx) | `packages/games/src/wavelength/index.ts` |
 | `infinite-script` | [src/games/InfiniteScriptView.tsx](src/games/InfiniteScriptView.tsx) | `packages/games/src/infinite-script/index.ts`（配套 `InfiniteScriptScenarioPicker.tsx` 自定义副本/存档续关/主神称号） |
 | `sync-pick` | [src/games/SyncPickView.tsx](src/games/SyncPickView.tsx) | `packages/games/src/sync-pick/index.ts`（支持单机 180° 分屏与双端联机盲选、AI 默契小报告） |
+| `duo-cipher` | [src/games/DuoCipherView.tsx](src/games/DuoCipherView.tsx) | `packages/games/src/duo-cipher/index.ts`（4 种木质拆弹机关、背靠背视角隔离与单机记忆接力） |
 
 ## 基础封装与样式入口
 

@@ -15,7 +15,8 @@ export type GameId =
   | 'draw-chain'
   | 'wavelength'
   | 'infinite-script'
-  | 'sync-pick';
+  | 'sync-pick'
+  | 'duo-cipher';
 
 export interface GameConfigOption {
   label: string;

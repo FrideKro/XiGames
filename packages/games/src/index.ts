@@ -13,3 +13,4 @@ export * from './draw-chain/index.js';
 export * from './wavelength/index.js';
 export * from './infinite-script/index.js';
 export * from './sync-pick/index.js';
+export * from './duo-cipher/index.js';

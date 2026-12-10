@@ -284,5 +284,31 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'duo-cipher') {
+    const stages = Array.isArray(r.stageHighlights)
+      ? (r.stageHighlights as Array<{
+          stageNumber?: number;
+          mechanismName?: string;
+          cleared?: boolean;
+          elapsedSeconds?: number;
+        }>)
+      : [];
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          评级：{String(r.ratingGrade ?? '-')} · {String(r.ratingTitle ?? '双人密码锁')} · 通关{' '}
+          {String(r.clearedCount ?? 0)}/{String(r.totalStages ?? 0)} · 最高连击{' '}
+          {String(r.bestStreak ?? 0)}
+        </div>
+        {stages.slice(0, 3).map((item, idx) => (
+          <div key={item.stageNumber ?? idx} className="truncate">
+            第 {String(item.stageNumber ?? idx + 1)} 关 {item.mechanismName ?? ''}（
+            {item.cleared ? `通关 · ${String(item.elapsedSeconds ?? 0)}秒` : '未通关'}）
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return null;
 }
