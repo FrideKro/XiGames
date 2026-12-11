@@ -4,8 +4,8 @@ React 19 + React Router 7 + Vite 6 + Tailwind CSS v4 + Zustand 移动优先前�
 
 ## 架构
 
-- **路由与视图**：入口 [src/App.tsx](src/App.tsx) 划分为公开引导页 `/`、房控嵌套路由 `/admin/*`（`AdminLayout`）、邀请入房 `/j/:code` 与对局大厅 `/room/:roomId`（`RoomPage` 管理 Socket 生命周期并按 `gameId` 分发 6 款游戏视图）
-- **通信与代理**：HTTP 统一封装于 `src/lib/api.ts`（`credentials: 'include'`），实时通信走 `src/lib/socket.ts`（`createRoomSocket` + `emitAck`）；开发态经 `vite.config.ts` 将 `/api` 与 `/socket.io` 代理至 `127.0.0.1:3000`，生产态打包到 `apps/web/dist` 由服务端托管
+- **路由与视图**：入口 [src/App.tsx](src/App.tsx) 划分为公开引导页 `/`、房控嵌套路由 `/admin/*`（`AdminLayout`）、邀请入房 `/j/:code` 与对局大厅 `/room/:roomId`（`RoomPage` 管理 Socket 生命周期并按 `gameId` 分发各玩法交互视图）
+- **通信与代理**：HTTP 统一封装于 `src/lib/api.ts`（`credentials: 'include'`），实时通信走 `src/lib/socket.ts`（`createRoomSocket` + `emitAck`）；开发态经 `vite.config.ts` 将 `/api` 与 Socket.IO 路径（/socket.io）代理至 `127.0.0.1:3000`，生产态打包到 `apps/web/dist` 由服务端托管
 - **状态与本地缓存**：房间快照由页面订阅权威推送，本地昵称/头像/`reconnectToken`/最近游玩统一通过 `src/lib/storage.ts` 读写
 
 ## 检查（修改后必须执行）
@@ -15,8 +15,9 @@ React 19 + React Router 7 + Vite 6 + Tailwind CSS v4 + Zustand 移动优先前�
 ```bash
 # 仓库根目录执行
 pnpm --filter @xigames/web typecheck
+pnpm --filter @xigames/web test    # Vitest 单元测试
 pnpm --filter @xigames/web build   # 等价于 tsc --noEmit && vite build
-# 或在 apps/web/ 目录下直接执行 pnpm typecheck / pnpm build
+# 或在 apps/web/ 目录下直接执行 pnpm typecheck / pnpm test / pnpm build
 ```
 
 ## UI、主题与交互规范

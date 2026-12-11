@@ -11,7 +11,7 @@ apps/web/src/
 ├── main.tsx          # React 19 挂载入口
 ├── App.tsx           # BrowserRouter 路由表（含 /admin 嵌套路由）
 ├── pages/            # 首页、邀请入房、对局房与 admin/ 控制台页面
-├── games/            # 13 款内置游戏交互视图（*View.tsx）
+├── games/            # 25 款内置游戏交互视图（*View.tsx）
 ├── components/       # 跨页面/跨游戏复用的 UI 与防窥组件
 ├── lib/              # HTTP 客户端、Socket.IO 封装、localStorage 读写
 ├── stores/           # Zustand 全局状态（siteStore.ts / audioStore.ts / sceneStore.ts）
@@ -22,18 +22,18 @@ apps/web/src/
 
 | 路由 | 页面组件 | 职责 |
 | ---- | -------- | ---- |
-| `/` | [src/pages/HomePage.tsx](src/pages/HomePage.tsx) | 欢迎引导与低调进入入口（不展示公开大厅） |
-| `/admin` | [src/pages/admin/AdminLayout.tsx](src/pages/admin/AdminLayout.tsx) | 工作台外壳、登录态守卫、按角色分层的导航栏与 `AdminIndexRedirect` |
-| `/admin/rooms` | [src/pages/admin/AdminRoomsPage.tsx](src/pages/admin/AdminRoomsPage.tsx) | 我的活跃房间（管理员可切全站巡检）与房间解散/进入 |
-| `/admin/create` | [src/pages/admin/CreateGameSelectPage.tsx](src/pages/admin/CreateGameSelectPage.tsx) | 建房第一步：选择游戏 |
-| `/admin/create/:gameId` | [src/pages/admin/CreateRoomConfigPage.tsx](src/pages/admin/CreateRoomConfigPage.tsx) | 建房第二步：房间标题、允许游客开关、房间密码（可随机 6 位数字）、参数配置与创建 |
-| `/admin/records` | [src/pages/admin/GameRecordsPage.tsx](src/pages/admin/GameRecordsPage.tsx) | 游戏对局记录筛选、结果摘要列表与详情复盘弹窗 |
-| `/admin/profile` | [src/pages/admin/ProfilePage.tsx](src/pages/admin/ProfilePage.tsx) | 个人资料展示与自助修改密码（唯一管理员可改资料与密码，普通玩家仅支持修改密码） |
-| `/admin/users` | [src/pages/admin/AdminUsersPage.tsx](src/pages/admin/AdminUsersPage.tsx) | 管理员统一创建、搜索、点击玩家进入编辑弹窗维护昵称与头像（支持中文与图片头像）、启用/禁用、重置密码与删除账号 |
-| `/admin/settings` | [src/pages/admin/AdminSettingsPage.tsx](src/pages/admin/AdminSettingsPage.tsx) | 系统设置（隐藏站点开关、AI 多渠道/多模型池实时配置与沉淀词库统计，仅管理员可见） |
-| `/j/:code` | [src/pages/JoinPage.tsx](src/pages/JoinPage.tsx) | 校验邀请码、输入玩家昵称（不允许游客时匹配已注册玩家）与房间密码、预校验并入房 |
-| `/s/:code` | [src/pages/ShareLandingPage.tsx](src/pages/ShareLandingPage.tsx) | 免登录只读战报分享落地页（展示单局复盘或时段总榜、趣味成就与对局流水） |
-| `/room/:roomId` | [src/pages/RoomPage.tsx](src/pages/RoomPage.tsx) | 大厅准备、房主控制面板（含允许游客与房间密码设置）、断线重连与游戏视图分发 |
+| / | [src/pages/HomePage.tsx](src/pages/HomePage.tsx) | 欢迎引导与低调进入入口（不展示公开大厅） |
+| /admin | [src/pages/admin/AdminLayout.tsx](src/pages/admin/AdminLayout.tsx) | 工作台外壳、登录态守卫、按角色分层的导航栏与 `AdminIndexRedirect` |
+| /admin/rooms | [src/pages/admin/AdminRoomsPage.tsx](src/pages/admin/AdminRoomsPage.tsx) | 我的活跃房间（管理员可切全站巡检）与房间解散/进入 |
+| /admin/create | [src/pages/admin/CreateGameSelectPage.tsx](src/pages/admin/CreateGameSelectPage.tsx) | 建房第一步：选择游戏 |
+| /admin/create/:gameId | [src/pages/admin/CreateRoomConfigPage.tsx](src/pages/admin/CreateRoomConfigPage.tsx) | 建房第二步：房间标题、允许游客开关、房间密码（可随机 6 位数字）、参数配置与创建 |
+| /admin/records | [src/pages/admin/GameRecordsPage.tsx](src/pages/admin/GameRecordsPage.tsx) | 游戏对局记录筛选、结果摘要列表与详情复盘弹窗 |
+| /admin/profile | [src/pages/admin/ProfilePage.tsx](src/pages/admin/ProfilePage.tsx) | 个人资料展示与自助修改密码（唯一管理员可改资料与密码，普通玩家仅支持修改密码） |
+| /admin/users | [src/pages/admin/AdminUsersPage.tsx](src/pages/admin/AdminUsersPage.tsx) | 管理员统一创建、搜索、点击玩家进入编辑弹窗维护昵称与头像（支持中文与图片头像）、启用/禁用、重置密码与删除账号 |
+| /admin/settings | [src/pages/admin/AdminSettingsPage.tsx](src/pages/admin/AdminSettingsPage.tsx) | 系统设置（隐藏站点开关、AI 多渠道/多模型池实时配置与沉淀词库统计，仅管理员可见） |
+| /j/:code | [src/pages/JoinPage.tsx](src/pages/JoinPage.tsx) | 校验邀请码、输入玩家昵称（不允许游客时匹配已注册玩家）与房间密码、预校验并入房 |
+| /s/:code | [src/pages/ShareLandingPage.tsx](src/pages/ShareLandingPage.tsx) | 免登录只读战报分享落地页（展示单局复盘或时段总榜、趣味成就与对局流水） |
+| /room/:roomId | [src/pages/RoomPage.tsx](src/pages/RoomPage.tsx) | 大厅准备、房主控制面板（含允许游客与房间密码设置）、断线重连与游戏视图分发 |
 
 ## 公共组件清单（`src/components/`）
 
@@ -62,6 +62,7 @@ apps/web/src/
 | `GameCoverBanner` | [src/components/GameCoverBanner.tsx](src/components/GameCoverBanner.tsx) | 统一的游戏封面插画画幅组件（含暖光渐变叠层、场景标签、AI 徽章与加载兜底） |
 | `BrandLogo` | [src/components/BrandLogo.tsx](src/components/BrandLogo.tsx) | 暖木桌游立体宝盒品牌 Logo 组件（支持 `badge` 深胡桃木圆角底板与 `mark` 透明底图形两种变体） |
 | `SplitScreenLayout` | [src/components/SplitScreenLayout.tsx](src/components/SplitScreenLayout.tsx) | 双人线下单机 180° 上下对向分屏布局容器（含中央共享揭晓区与防误触安全间距） |
+| `InfiniteScriptScenarioPicker` | [src/components/InfiniteScriptScenarioPicker.tsx](src/components/InfiniteScriptScenarioPicker.tsx) | 无限流剧本预置/自定义 AI 副本工坊选择、长局存档续关与跨局主神称号面板 |
 
 ## 游戏视图映射（`src/games/`）
 
@@ -99,8 +100,8 @@ apps/web/src/
 - 实时连接：[src/lib/socket.ts](src/lib/socket.ts)（`createRoomSocket`、`emitAck`）
 - 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID、音频偏好、选游戏排序与视图偏好）
 - 音频与语音引擎：[src/lib/audioEngine.ts](src/lib/audioEngine.ts)（Web Audio 合成音效 + 低音量环境白噪音与语音 Ducking + 预生成 MP3 / Web Speech 混合语音队列）、[src/stores/audioStore.ts](src/stores/audioStore.ts)（本机公放状态管理，会话默认静音）
-- 头像与交互工具：[src/lib/avatarImage.ts](src/lib/avatarImage.ts)、[src/lib/avatarCache.ts](src/lib/avatarCache.ts)、[src/lib/clipboard.ts](src/lib/clipboard.ts)、[src/lib/shareReport.ts](src/lib/shareReport.ts)、[src/lib/useBodyScrollLock.ts](src/lib/useBodyScrollLock.ts)、[src/lib/useFocusTrap.ts](src/lib/useFocusTrap.ts)
-- 站点与场景 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态与 `hideSite` 状态）、[src/stores/sceneStore.ts](src/stores/sceneStore.ts)（维护场景氛围模式与结算粒子触发）、[src/lib/gameVisuals.ts](src/lib/gameVisuals.ts)（13 款游戏封面与氛围映射）
+- 头像与交互工具：[src/lib/avatarImage.ts](src/lib/avatarImage.ts)、[src/lib/avatarCache.ts](src/lib/avatarCache.ts)、[src/lib/clipboard.ts](src/lib/clipboard.ts)、[src/lib/shareReport.ts](src/lib/shareReport.ts)、[src/lib/gameGuides.ts](src/lib/gameGuides.ts)、[src/lib/pwa.ts](src/lib/pwa.ts)、[src/lib/useBodyScrollLock.ts](src/lib/useBodyScrollLock.ts)、[src/lib/useFocusTrap.ts](src/lib/useFocusTrap.ts)
+- 站点与场景 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态与 `hideSite` 状态）、[src/stores/sceneStore.ts](src/stores/sceneStore.ts)（维护场景氛围模式与结算粒子触发）、[src/lib/gameVisuals.ts](src/lib/gameVisuals.ts)（25 款游戏封面与氛围映射）
 - 样式与构建：[src/styles/themes.css](src/styles/themes.css)、[src/styles/index.css](src/styles/index.css)、[vite.config.ts](vite.config.ts)、[public/manifest.webmanifest](public/manifest.webmanifest)
 
 ## 常见开发任务
