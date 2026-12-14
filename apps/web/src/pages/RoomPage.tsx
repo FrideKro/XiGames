@@ -28,8 +28,6 @@ import {
   type JoinRoomSuccess,
   type RoomPublicSnapshot
 } from '@xigames/shared';
-import type { CodenamesActionOutcome } from '../games/CodenamesView';
-import { api, type GameCatalogItem } from '../lib/api';
 import { createRoomSocket, emitAck, type TypedSocket } from '../lib/socket';
 import { clearRoomToken, getRoomToken, getSavedProfile, saveRoomToken } from '../lib/storage';
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
@@ -43,6 +41,9 @@ import { useSceneStore } from '../stores/sceneStore';
 import { useSiteStore } from '../stores/siteStore';
 import type { ActiveStreamState, StreamListener } from '../lib/stream';
 import { RoomGameStage } from './room/RoomGameStage';
+import { useLobbyConfig } from './room/useLobbyConfig';
+import { useRoomCatalog } from './room/useRoomCatalog';
+import { useRoomCommands } from './room/useRoomCommands';
 
 const QrInviteModal = lazy(() =>
   import('../components/QrInviteModal').then((m) => ({ default: m.QrInviteModal }))
@@ -101,7 +102,14 @@ export function RoomPage() {
   const [closedMessage, setClosedMessage] = useState('');
   const [toast, setToast] = useState<{ level: string; message: string } | null>(null);
 
-  const [games, setGames] = useState<GameCatalogItem[]>([]);
+  const [restartCount, setRestartCount] = useState(0);
+  const {
+    games,
+    loading: catalogLoading,
+    load: loadCatalog,
+    recover: recoverCatalog
+  } = useRoomCatalog();
+  const [switching, setSwitching] = useState(false);
   const [qrOpen, setQrOpen] = useState(initialShowQrRef.current);
   const [switchModalOpen, setSwitchModalOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
@@ -152,19 +160,21 @@ export function RoomPage() {
     }
   }, [passwordOpen, snapshot?.roomPassword]);
 
-  useEffect(() => {
-    if (games.length > 0) return;
-    api
-      .getGames()
-      .then((res) => setGames(res.games))
-      .catch(() => {
-        // ignore
-      });
-  }, [games.length]);
+  const { setJoined, runSocketCommand, runGameAction, launch, restarting } = useRoomCommands(
+    socketRef,
+    snapshot,
+    showToast
+  );
+  const config = useLobbyConfig(
+    snapshot?.gameConfig,
+    (value) => runSocketCommand((s, ack) => s.emit('room:update-config', { config: value }, ack)),
+    () => launch(false)
+  );
+  const resetConfig = config.reset;
 
   const activeGameId = snapshot?.gameId;
   const rawGameState = snapshot?.gameState as
-    { stage?: unknown; phase?: unknown } | null | undefined;
+    { stage?: unknown; phase?: unknown; startedAt?: number } | null | undefined;
   const activeGameStage =
     typeof rawGameState?.stage === 'string'
       ? rawGameState.stage
@@ -205,7 +215,23 @@ export function RoomPage() {
 
     let cancelled = false;
     let permanentlyClosed = false;
-    let joinSeq = 0;
+    let joining: AbortController | null = null;
+    let previous: RoomPublicSnapshot | null = null;
+    let firstConnect = true;
+
+    const acceptSnapshot = (next: RoomPublicSnapshot) => {
+      if (previous && next.updatedAt < previous.updatedAt) return;
+      if (previous?.phase === 'ended' && next.phase === 'playing') {
+        // 部分玩法未投影 startedAt，记住重开边界，结算和同局更新都不重挂载
+        setRestartCount((count) => count + 1);
+      }
+      if (previous?.phase !== next.phase || previous?.gameId !== next.gameId || !next.isSelfAdmin) {
+        resetConfig();
+        setConfirmKickId(null);
+      }
+      previous = next;
+      setSnapshot(next);
+    };
 
     setSnapshot(null);
     setJoinError('');
@@ -216,7 +242,9 @@ export function RoomPage() {
     socketRef.current = socket;
 
     const performJoin = async () => {
-      const seq = ++joinSeq;
+      joining?.abort();
+      joining = new AbortController();
+      const { signal } = joining;
       const savedToken = getRoomToken(roomId) ?? undefined;
       const profile = getSavedProfile();
       const siteState = useSiteStore.getState();
@@ -228,23 +256,28 @@ export function RoomPage() {
       const joinAvatar = initialJoinAvatarRef.current ?? profile?.avatar;
       const roomPassword = initialRoomPasswordRef.current;
       try {
-        const res = await emitAck<JoinRoomSuccess>((ack) =>
-          socket.emit(
-            'room:join',
-            {
-              roomId,
-              inviteCode,
-              reconnectToken: savedToken,
-              name: profileLocked ? undefined : joinName,
-              avatar: profileLocked ? undefined : joinAvatar,
-              roomPassword
-            },
-            ack
-          )
+        const res = await emitAck<JoinRoomSuccess>(
+          (ack) =>
+            socket.emit(
+              'room:join',
+              {
+                roomId,
+                inviteCode,
+                reconnectToken: savedToken,
+                name: profileLocked ? undefined : joinName,
+                avatar: profileLocked ? undefined : joinAvatar,
+                roomPassword
+              },
+              ack
+            ),
+          undefined,
+          signal
         );
-        if (cancelled || seq !== joinSeq) return;
+        if (signal.aborted) return;
         saveRoomToken(roomId, res.reconnectToken);
-        setSnapshot(res.snapshot);
+        acceptSnapshot(res.snapshot);
+        setJoined(true);
+        setConnected(true);
         setJoinError('');
 
         initialRoomPasswordRef.current = undefined;
@@ -256,7 +289,11 @@ export function RoomPage() {
           setSearchParamsRef.current({}, { replace: true });
         }
       } catch (err) {
-        if (cancelled || seq !== joinSeq) return;
+        if (signal.aborted) return;
+        if (err instanceof Error && err.cause === 'ACK_TIMEOUT' && previous) {
+          socket.disconnect().connect();
+          return;
+        }
         const msg = err instanceof Error ? err.message : '加入房间失败';
         if (savedToken && /失效|不存在|邀请|登录态|重连/.test(msg)) {
           clearRoomToken(roomId);
@@ -274,24 +311,28 @@ export function RoomPage() {
 
     socket.on('connect', () => {
       if (cancelled || permanentlyClosed) return;
-      setConnected(true);
+      if (!firstConnect) recoverCatalog();
+      firstConnect = false;
       void performJoin();
     });
 
     socket.on('connect_error', (err) => {
       if (cancelled || permanentlyClosed) return;
       setConnected(false);
-      setJoinError((prev) => prev || `连接房间失败：${err?.message || '网络不可用'}`);
+      if (!previous)
+        setJoinError((prev) => prev || `连接房间失败：${err?.message || '网络不可用'}`);
     });
 
     socket.on('disconnect', () => {
       if (cancelled) return;
+      joining?.abort();
+      setJoined(false);
       setConnected(false);
     });
 
     socket.on('room:snapshot', (next) => {
       if (cancelled) return;
-      setSnapshot(next);
+      if (next.roomId === roomId) acceptSnapshot(next);
     });
 
     socket.on('game:stream', (payload) => {
@@ -347,13 +388,15 @@ export function RoomPage() {
 
     return () => {
       cancelled = true;
+      joining?.abort();
+      setJoined(false);
       document.removeEventListener('visibilitychange', handleWakeReconnect);
       window.removeEventListener('online', handleOnline);
       notifyStreamListeners(null);
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [roomId, showToast, siteInitialized]);
+  }, [roomId, showToast, siteInitialized, setJoined, resetConfig, recoverCatalog]);
 
   const currentGameCatalog = useMemo(
     () => games.find((g) => g.meta.id === snapshot?.gameId),
@@ -364,47 +407,6 @@ export function RoomPage() {
     () => snapshot?.players.find((p) => p.id === snapshot.selfPlayerId) ?? null,
     [snapshot]
   );
-
-  const runSocketCommand = async <T = void,>(
-    fn: (
-      s: TypedSocket,
-      ack: (res: { ok: true; data: T } | { ok: false; error: string }) => void
-    ) => void
-  ): Promise<boolean> => {
-    const s = socketRef.current;
-    if (!s) return false;
-    try {
-      await emitAck<T>((ack) => fn(s, ack));
-      return true;
-    } catch (err) {
-      showToast('error', err instanceof Error ? err.message : '操作失败');
-      return false;
-    }
-  };
-
-  const runCodenamesAction = async (
-    type: string,
-    payload?: unknown
-  ): Promise<CodenamesActionOutcome> => {
-    const s = socketRef.current;
-    if (!s) return { ok: false, error: '连接尚未就绪' };
-    try {
-      await emitAck((ack) => s.emit('game:action', { type, payload }, ack));
-      return { ok: true };
-    } catch (err) {
-      const error = err instanceof Error ? err.message : '操作失败';
-      const code =
-        err instanceof Error &&
-        'code' in err &&
-        typeof (err as { code?: unknown }).code === 'string'
-          ? (err as { code: string }).code
-          : undefined;
-      if (code !== 'CLUE_REJECTED') {
-        showToast('error', error);
-      }
-      return { ok: false, error, code };
-    }
-  };
 
   if (closedMessage) {
     return (
@@ -768,34 +770,42 @@ export function RoomPage() {
                       </div>
                     </div>
 
-                    {isAdmin && !p.isAdmin && (
-                      <button
-                        type="button"
-                        title={isConfirmingKick ? '再次点击确认踢出' : '踢出房间'}
-                        aria-label={isConfirmingKick ? `确认踢出 ${p.name}` : `踢出 ${p.name}`}
-                        onClick={() => {
-                          if (!isConfirmingKick) {
-                            setConfirmKickId(p.id);
-                            return;
-                          }
-                          setConfirmKickId(null);
-                          void runSocketCommand((s, ack) =>
-                            s.emit('room:kick', { targetPlayerId: p.id }, ack)
-                          );
-                        }}
-                        className={`absolute right-1.5 top-1.5 z-10 inline-flex items-center justify-center rounded-lg transition active:scale-95 short-landscape:static short-landscape:shrink-0 ${
-                          isConfirmingKick
-                            ? 'min-h-7 px-2 text-xs'
-                            : 'h-7 w-7 opacity-75 hover:opacity-100'
-                        }`}
-                        style={{
-                          background: isConfirmingKick ? 'var(--accent-danger)' : 'transparent',
-                          color: isConfirmingKick ? 'var(--text-on-danger)' : 'var(--accent-danger)'
-                        }}
-                      >
-                        {isConfirmingKick ? <span>踢出?</span> : <UserX className="h-3.5 w-3.5" />}
-                      </button>
-                    )}
+                    {isAdmin &&
+                      !p.isAdmin &&
+                      (snapshot.phase !== 'playing' || snapshot.gameId === 'party-toolbox') && (
+                        <button
+                          type="button"
+                          title={isConfirmingKick ? '再次点击确认踢出' : '踢出房间'}
+                          aria-label={isConfirmingKick ? `确认踢出 ${p.name}` : `踢出 ${p.name}`}
+                          onClick={() => {
+                            if (!isConfirmingKick) {
+                              setConfirmKickId(p.id);
+                              return;
+                            }
+                            setConfirmKickId(null);
+                            void runSocketCommand((s, ack) =>
+                              s.emit('room:kick', { targetPlayerId: p.id }, ack)
+                            );
+                          }}
+                          className={`absolute right-1.5 top-1.5 z-10 inline-flex items-center justify-center rounded-lg transition active:scale-95 short-landscape:static short-landscape:shrink-0 ${
+                            isConfirmingKick
+                              ? 'min-h-7 px-2 text-xs'
+                              : 'h-7 w-7 opacity-75 hover:opacity-100'
+                          }`}
+                          style={{
+                            background: isConfirmingKick ? 'var(--accent-danger)' : 'transparent',
+                            color: isConfirmingKick
+                              ? 'var(--text-on-danger)'
+                              : 'var(--accent-danger)'
+                          }}
+                        >
+                          {isConfirmingKick ? (
+                            <span>踢出?</span>
+                          ) : (
+                            <UserX className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      )}
                   </motion.div>
                 );
               })}
@@ -819,6 +829,7 @@ export function RoomPage() {
                 </button>
                 <button
                   type="button"
+                  disabled={switching || config.starting || config.saving || restarting}
                   onClick={() => setSwitchModalOpen(true)}
                   className="flex min-h-10 short-landscape:min-h-9 items-center justify-center gap-1.5 rounded-xl border py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
@@ -880,11 +891,28 @@ export function RoomPage() {
                   </div>
                 </div>
 
+                {isAdmin && !currentGameCatalog && (
+                  <div
+                    role="status"
+                    className="mt-4 flex items-center justify-between gap-3 text-sm"
+                  >
+                    {catalogLoading ? '正在加载游戏目录…' : '游戏目录加载失败'}
+                    <button
+                      type="button"
+                      disabled={catalogLoading}
+                      className="min-h-10 rounded-xl border px-3"
+                      onClick={() => void loadCatalog()}
+                    >
+                      重新加载
+                    </button>
+                  </div>
+                )}
                 {isAdmin && currentGameCatalog && (
                   <div className="mt-4 short-landscape:mt-3 space-y-3 short-landscape:space-y-2.5">
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
+                        disabled={switching || config.starting || config.saving || restarting}
                         onClick={() => setSwitchModalOpen(true)}
                         className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
                         style={{
@@ -1108,20 +1136,27 @@ export function RoomPage() {
                         <DynamicConfigForm
                           gameId={snapshot.gameId}
                           fields={currentGameCatalog.configFields}
-                          value={snapshot.gameConfig}
+                          value={config.value}
                           twoColumnAt="lg"
-                          onChange={(nextCfg) =>
-                            void runSocketCommand((s, ack) =>
-                              s.emit('room:update-config', { config: nextCfg }, ack)
-                            )
-                          }
+                          disabled={config.starting || switching}
+                          onChange={config.change}
                         />
                       </div>
                     )}
-
+                    {(config.dirty || config.saving) && (
+                      <button
+                        type="button"
+                        className="w-full min-h-11 rounded-xl border text-sm"
+                        disabled={!connected || config.saving || config.starting || switching}
+                        onClick={() => void config.submit(false)}
+                      >
+                        {config.saving ? '正在保存…' : '保存参数'}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => void runSocketCommand((s, ack) => s.emit('room:start', ack))}
+                      disabled={!connected || config.starting || switching}
+                      onClick={() => void config.submit(true)}
                       className="flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3.5 short-landscape:py-2.5 text-base transition active:scale-98"
                       style={{
                         background: 'var(--accent-primary)',
@@ -1129,7 +1164,11 @@ export function RoomPage() {
                       }}
                     >
                       <Play className="h-4 w-4" />
-                      <span>开始游戏（需至少 {gameMeta?.minPlayers ?? 3} 人）</span>
+                      <span>
+                        {config.starting
+                          ? '正在准备对局…'
+                          : `${config.dirty ? '保存并开始游戏' : '开始游戏'}（需至少 ${currentGameCatalog.meta.minPlayers} 人）`}
+                      </span>
                     </button>
                   </div>
                 )}
@@ -1145,15 +1184,19 @@ export function RoomPage() {
               </section>
             ) : (
               <section className="space-y-4">
+                {restarting && (
+                  <div role="status" className="text-sm">
+                    正在准备新一局…
+                  </div>
+                )}
                 <RoomGameStage
+                  key={`${snapshot.roomId}-${snapshot.gameId}-${rawGameState?.startedAt ?? restartCount}`}
                   snapshot={snapshot}
                   isAdmin={isAdmin}
                   subscribeStream={subscribeStream}
-                  onAction={(type, payload) =>
-                    runSocketCommand((s, ack) => s.emit('game:action', { type, payload }, ack))
-                  }
-                  onCodenamesAction={runCodenamesAction}
-                  onRestart={() => void runSocketCommand((s, ack) => s.emit('room:restart', ack))}
+                  onAction={async (type, payload) => (await runGameAction(type, payload)).ok}
+                  onCodenamesAction={runGameAction}
+                  onRestart={() => void launch(true)}
                 />
 
                 {isAdmin && (
@@ -1174,6 +1217,7 @@ export function RoomPage() {
                     </button>
                     <button
                       type="button"
+                      disabled={switching || config.starting || config.saving || restarting}
                       onClick={() => setSwitchModalOpen(true)}
                       className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-sm transition active:scale-98"
                       style={{
@@ -1253,11 +1297,20 @@ export function RoomPage() {
           playerCountContext={snapshot.players.length}
           compact
           actionLabel="切换"
-          onSelect={(item) => {
-            void runSocketCommand((s, ack) =>
-              s.emit('room:switch-game', { gameId: item.meta.id as GameId }, ack)
-            );
-            setSwitchModalOpen(false);
+          onSelect={async (item) => {
+            if (switching || config.starting || config.saving || restarting) return;
+            setSwitching(true);
+            try {
+              const ok = await runSocketCommand((s, ack) =>
+                s.emit('room:switch-game', { gameId: item.meta.id as GameId }, ack)
+              );
+              if (ok) {
+                resetConfig();
+                setSwitchModalOpen(false);
+              }
+            } finally {
+              setSwitching(false);
+            }
           }}
         />
       </ModalSheet>

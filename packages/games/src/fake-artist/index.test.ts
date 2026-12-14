@@ -247,6 +247,87 @@ describe('fakeArtistModule', () => {
     expect(round2Client.currentDrawerId).toBe(state.turnOrder[3]);
   });
 
+  it('蛇形交接时拒绝已过期的笔画，同一画手可正常提交新轮次的笔画', () => {
+    let state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: {
+        ...fakeArtistModule.defaultConfig,
+        rounds: 2,
+        turnSeconds: 5,
+        turnOrderMode: 'snake'
+      },
+      now: 0
+    });
+    const host = { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 1000 };
+    for (let i = 0; i < 3; i++) {
+      state = fakeArtistModule.reduce(state, { type: 'skip-turn' }, host).state;
+    }
+    const playerId = state.turnOrder[3]!;
+    const drawer = { ...host, playerId, isAdmin: playerId === 'p1', now: state.turnEndsAt! };
+    const points = [
+      [10, 20],
+      [20, 30]
+    ];
+    const old = {
+      type: 'submit-stroke',
+      payload: { points, expectedRound: 1, expectedTurnIndex: 3 }
+    } as const;
+    expect(fakeArtistModule.reduce(state, old, drawer).state).toBe(state);
+    state = fakeArtistModule.reduce(
+      state,
+      { type: 'timeout-turn' },
+      { ...host, now: drawer.now }
+    ).state;
+    expect(state.currentRound).toBe(2);
+    const next = { ...drawer, now: drawer.now + 10 };
+    expect(fakeArtistModule.reduce(state, old, next).state).toBe(state);
+    for (const expected of [{ expectedRound: 1 }, { expectedTurnIndex: 3 }]) {
+      expect(
+        fakeArtistModule.reduce(
+          state,
+          { type: 'submit-stroke', payload: { points, ...expected } },
+          next
+        ).state
+      ).toBe(state);
+    }
+    state = fakeArtistModule.reduce(
+      state,
+      { type: 'submit-stroke', payload: { points, expectedRound: 2, expectedTurnIndex: 0 } },
+      next
+    ).state;
+    expect(state.strokes).toMatchObject([{ round: 2, turnIndex: 0, playerId }]);
+  });
+
+  it('纯符号自定义词反猜只在符号一致时命中', () => {
+    let state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: { ...fakeArtistModule.defaultConfig, rounds: 1 },
+      now: 0,
+      seed: { word: '★', category: '符号', wordOrigin: 'custom' }
+    });
+    const host = { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 1000 };
+    for (let i = 0; i < PLAYERS.length; i++) {
+      state = fakeArtistModule.reduce(state, { type: 'skip-turn' }, host).state;
+    }
+    const fake = state.fakePlayerId;
+    for (const p of PLAYERS) {
+      const targetPlayerId = p.id === fake ? state.turnOrder[0]! : fake;
+      state = fakeArtistModule.reduce(
+        state,
+        { type: 'submit-vote', payload: { targetPlayerId } },
+        { ...host, playerId: p.id, isAdmin: p.isAdmin }
+      ).state;
+    }
+    const guessWinner = (guess: string) =>
+      fakeArtistModule.reduce(
+        state,
+        { type: 'submit-fake-guess', payload: { guess } },
+        { ...host, playerId: fake, isAdmin: fake === 'p1' }
+      ).state.winner;
+    expect(guessWinner('◆')).toBe('artists');
+    expect(guessWinner(' ★ ')).toBe('fake');
+  });
+
   it('设置单笔墨水上限时自动截断超长笔画', () => {
     const state = fakeArtistModule.createInitialState({
       players: PLAYERS,

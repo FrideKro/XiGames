@@ -745,7 +745,22 @@ describe('安全加固基线回归测试', () => {
       switcherSocket.on('room:toast', (msg) => receivedToasts.push(msg));
       switcherSocket.on('game:stream', (payload) => receivedStreams.push(payload));
 
-      // 在房间 A 开局并触发 room:toast 与 game:stream
+      // 房间 A 的离线席位不能凑人数，移出后补齐真实玩家再验证广播
+      const blocked = await emitAck((ack) => adminSocket.emit('room:start', ack));
+      assert.ok(!blocked.ok && blocked.code === 'PLAYER_OFFLINE');
+      const removed = await emitAck((ack) =>
+        adminSocket.emit('room:kick', { targetPlayerId: switcherPlayerIdA }, ack)
+      );
+      assert.ok(removed.ok);
+      const replacement = await pool.connect(app.baseUrl);
+      const replacementJoin = await emitAck<JoinRoomSuccess>((ack) =>
+        replacement.emit(
+          'room:join',
+          { inviteCode: roomA.inviteCode, name: '新玩家', roomPassword: '123456' },
+          ack
+        )
+      );
+      assert.ok(replacementJoin.ok);
       assert.equal((await emitAck((ack) => adminSocket.emit('room:start', ack))).ok, true);
       await waitFor(() => latestRoomASnap?.phase === 'playing');
       assert.equal(

@@ -157,14 +157,17 @@ export class WordPairRepo {
        LIMIT ?`
     );
     this.existsGroupStmt = db.prepare(
-      `SELECT 1 FROM word_pairs
+      `SELECT id FROM word_pairs
        WHERE group_key = ?
        LIMIT 1`
     );
     this.existsPairStmt = db.prepare(
-      `SELECT 1 FROM word_pairs
-       WHERE (LOWER(civilian_word) = LOWER(?) AND LOWER(undercover_word) = LOWER(?))
-          OR (LOWER(civilian_word) = LOWER(?) AND LOWER(undercover_word) = LOWER(?))
+      `SELECT id FROM word_pairs
+       WHERE (civilian_word = $first AND undercover_word = $second)
+          OR ($pairOnly AND (
+            (lower(civilian_word) = lower($first) AND lower(undercover_word) = lower($second))
+            OR (lower(civilian_word) = lower($second) AND lower(undercover_word) = lower($first))
+          ))
        LIMIT 1`
     );
     this.incUsedStmt = db.prepare('UPDATE word_pairs SET used_count = used_count + 1 WHERE id = ?');
@@ -350,10 +353,11 @@ export class WordPairRepo {
     const w2 = words[1]!;
     const groupKey = makeGroupKey(words);
 
-    if (this.existsGroupStmt.get(groupKey)) {
-      return false;
-    }
-    if (words.length === 2 && this.existsPairStmt.get(w1, w2, w2, w1)) {
+    const existing =
+      this.existsGroupStmt.get(groupKey) ??
+      this.existsPairStmt.get({ first: w1, second: w2, pairOnly: Number(words.length === 2) });
+    if (existing) {
+      if ((params.initialUsedCount ?? 1) > 0) this.incUsedStmt.run(existing.id!);
       return false;
     }
 

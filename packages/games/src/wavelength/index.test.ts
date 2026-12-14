@@ -25,6 +25,59 @@ const SEED: WavelengthInitSeed = {
 };
 
 describe('wavelengthModule', () => {
+  it('仅房主可跳过出题，不影响已有计分，中途换人、末轮结束均不揭晓跳过的靶心', () => {
+    const host = { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 1000 };
+    const guest = { ...host, playerId: 'p2', isAdmin: false };
+    const initial = wavelengthModule.createInitialState({
+      players: PLAYERS,
+      config: { ...wavelengthModule.defaultConfig, rounds: 3 },
+      now: 0,
+      seed: SEED
+    });
+    const skip = { type: 'skip-clue' } as const;
+    const guessing = wavelengthModule.reduce(
+      initial,
+      { type: 'submit-clue', payload: { clue: '晴天' } },
+      host
+    ).state;
+    expect(wavelengthModule.reduce(guessing, skip, host).state).toBe(guessing);
+    const guessed = wavelengthModule.reduce(
+      guessing,
+      { type: 'submit-guess', payload: { value: guessing.targetValue } },
+      guest
+    ).state;
+    const reveal = wavelengthModule.reduce(guessed, { type: 'reveal-now' }, host).state;
+    expect(wavelengthModule.reduce(reveal, skip, host).state).toBe(reveal);
+    const second = wavelengthModule.reduce(reveal, { type: 'next-round' }, host).state;
+    expect(wavelengthModule.reduce(second, skip, guest).state).toBe(second);
+    const third = wavelengthModule.reduce(second, skip, host).state;
+    expect(third).toMatchObject({
+      currentRound: 3,
+      stage: 'clue',
+      psychicId: 'p3',
+      currentSpectrum: SEED.spectrums[2],
+      guesses: {},
+      phaseEndsAt: null
+    });
+    expect(wavelengthModule.projectState(third, 'p2').targetValue).toBeNull();
+    expect(wavelengthModule.projectState(third, 'p3').targetValue).toBe(third.targetValue);
+    const result = wavelengthModule.reduce(third, skip, host);
+    expect(result.ended).toBe(true);
+    expect(result.state).toMatchObject({
+      stage: 'finished',
+      scores: { p1: 3, p2: 4, p3: 0 },
+      bullseyeCounts: reveal.bullseyeCounts,
+      leaderboard: reveal.leaderboard
+    });
+    expect(result.state.history).toEqual(reveal.history);
+    for (const p of PLAYERS) {
+      expect(wavelengthModule.projectState(result.state, p.id).targetValue).toBeNull();
+    }
+    expect(wavelengthModule.extractRecordSummary?.(result.state, PLAYERS)?.result).toMatchObject({
+      roundsPlayed: 1
+    });
+  });
+
   it('计分函数与心灵感应者奖励分计算正确', () => {
     expect(scoreWavelengthGuess(50, 50)).toBe(4);
     expect(scoreWavelengthGuess(54, 50)).toBe(4);

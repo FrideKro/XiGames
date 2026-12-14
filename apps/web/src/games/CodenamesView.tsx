@@ -115,6 +115,7 @@ export function CodenamesView({
   const [clueCount, setClueCount] = useState<number>(2);
   const [clueUnlimited, setClueUnlimited] = useState(false);
   const [submittingClue, setSubmittingClue] = useState(false);
+  const [skippingTurn, setSkippingTurn] = useState(false);
   const [rejectedClue, setRejectedClue] = useState<{
     word: string;
     count: number;
@@ -158,8 +159,13 @@ export function CodenamesView({
 
   useEffect(() => {
     setSelectedCardIndex(null);
-    if (state.stage !== 'clue') {
-      setRejectedClue(null);
+    setRejectedClue(null);
+    setClueWord('');
+    if (state.stage === 'ended') {
+      setHideKeyMask(false);
+      setClueCount(2);
+      setClueUnlimited(false);
+      setFlashCardIndex(null);
     }
   }, [state.stage, state.currentTeam, state.turnNumber]);
 
@@ -198,7 +204,7 @@ export function CodenamesView({
     const targetCount = force && rejectedClue ? rejectedClue.count : clueCount;
     const targetUnlimited = force && rejectedClue ? rejectedClue.unlimited : clueUnlimited;
 
-    if (!targetWord || submittingClue) return;
+    if (!targetWord || submittingClue || skippingTurn) return;
     setSubmittingClue(true);
     try {
       const res = await onAction('submit-clue', {
@@ -468,7 +474,17 @@ export function CodenamesView({
   const bluePalette = getRolePalette('blue');
   const activeTurnPalette = getRolePalette(state.currentTeam);
   const currentSpymasterPlayer = playerMap.get(state.spymasters[state.currentTeam]);
-  const showSecretColors = state.canSeeKey && !hideKeyMask;
+  const showSecretColors = state.stage === 'ended' || (state.canSeeKey && !hideKeyMask);
+
+  const handleSkipTurn = async () => {
+    if (!isAdmin || state.stage !== 'clue' || skippingTurn || submittingClue) return;
+    setSkippingTurn(true);
+    try {
+      await onAction('force-skip-turn');
+    } finally {
+      setSkippingTurn(false);
+    }
+  };
 
   return (
     <div className="space-y-3.5">
@@ -605,6 +621,17 @@ export function CodenamesView({
               )}
             </div>
 
+            {isAdmin && state.stage === 'clue' && (
+              <button
+                type="button"
+                disabled={skippingTurn || submittingClue}
+                onClick={handleSkipTurn}
+                className="min-h-10 rounded-xl border px-3 py-1 text-xs transition active:scale-95 disabled:opacity-50"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+              >
+                强制跳过本回合
+              </button>
+            )}
             <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
               你的身份：
               {state.selfTeam ? getTeamName(state.selfTeam) : '旁观'}
@@ -711,7 +738,7 @@ export function CodenamesView({
             />
             <button
               type="button"
-              disabled={submittingClue || !clueWord.trim()}
+              disabled={submittingClue || skippingTurn || !clueWord.trim()}
               onClick={() => void handleSubmitClue(false)}
               className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-5 py-2.5 text-sm transition active:scale-98 disabled:opacity-45"
               style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
@@ -795,7 +822,7 @@ export function CodenamesView({
                     </button>
                     <button
                       type="button"
-                      disabled={submittingClue}
+                      disabled={submittingClue || skippingTurn}
                       onClick={() => void handleSubmitClue(true)}
                       className="rounded-lg border px-3 py-1.5 text-xs transition active:scale-95 disabled:opacity-50"
                       style={{

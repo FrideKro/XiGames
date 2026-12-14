@@ -53,7 +53,6 @@ export function WavelengthView({
   useEffect(() => {
     setClueDraft('');
     setCustomTarget(state.targetValue ?? 50);
-    setGuessValue(state.myGuess ?? 50);
     if (state.stage === 'clue') {
       setTargetMasked(false);
     } else if (state.stage === 'guessing') {
@@ -62,10 +61,8 @@ export function WavelengthView({
   }, [state.currentRound, state.stage, state.targetValue]);
 
   useEffect(() => {
-    if (typeof state.myGuess === 'number') {
-      setGuessValue(state.myGuess);
-    }
-  }, [state.myGuess]);
+    setGuessValue(state.myGuess ?? 50);
+  }, [state.currentRound, state.stage, state.myGuess]);
 
   useEffect(() => {
     if (state.stage !== 'guessing' || typeof state.phaseEndsAt !== 'number') return;
@@ -99,6 +96,16 @@ export function WavelengthView({
     setSubmitting(true);
     try {
       await onAction('reroll-spectrum');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSkipClue = async () => {
+    if (submitting || !isAdmin || psychic?.online !== false || state.stage !== 'clue') return;
+    setSubmitting(true);
+    try {
+      await onAction('skip-clue');
     } finally {
       setSubmitting(false);
     }
@@ -260,7 +267,7 @@ export function WavelengthView({
 
           {isPsychic ? (
             <form onSubmit={handleClueSubmit} className="space-y-3">
-              {state.targetMode === 'couple_meter' && (
+              {state.targetMode === 'couple_meter' && !targetMasked && (
                 <div
                   className="rounded-xl border p-3 space-y-2"
                   style={{
@@ -348,6 +355,17 @@ export function WavelengthView({
               >
                 正在等待 {psychic?.name ?? '心灵感应者'} 观察靶心并给出脑洞线索
               </div>
+              {isAdmin && psychic?.online === false && (
+                <button
+                  type="button"
+                  onClick={handleSkipClue}
+                  disabled={submitting}
+                  className="min-h-11 w-full rounded-xl border px-3 py-2 text-sm disabled:opacity-50"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-primary)' }}
+                >
+                  出题人已离线，跳过本轮
+                </button>
+              )}
               {isAdmin && state.allowReroll && state.rerollUsedInRound < 1 && (
                 <div className="flex justify-center">
                   <button

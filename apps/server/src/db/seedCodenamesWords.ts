@@ -372,8 +372,12 @@ export const BUILTIN_CODENAMES_WORDS: readonly BuiltinCodenamesWordSeed[] = [
 
 export function seedCodenamesWords(database: AppDatabase): number {
   const db = database.db;
+  const find = db.prepare('SELECT source, theme FROM codenames_words WHERE word = ?');
+  const promote = db.prepare(
+    `UPDATE codenames_words SET source = 'builtin', theme = ? WHERE word = ?`
+  );
   const insert = db.prepare(
-    `INSERT OR IGNORE INTO codenames_words (
+    `INSERT INTO codenames_words (
       word,
       theme,
       source,
@@ -388,9 +392,12 @@ export function seedCodenamesWords(database: AppDatabase): number {
   db.exec('BEGIN');
   try {
     for (const item of BUILTIN_CODENAMES_WORDS) {
-      const res = insert.run(item.word, item.theme, now);
-      if (Number(res.changes ?? 0) > 0) {
+      const row = find.get(item.word);
+      if (!row) {
+        insert.run(item.word, item.theme, now);
         inserted += 1;
+      } else if (row.source !== 'builtin' || row.theme !== item.theme) {
+        promote.run(item.theme, item.word);
       }
     }
     db.exec('COMMIT');

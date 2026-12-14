@@ -7,27 +7,12 @@ export interface FakeArtistWordRowRecord {
   source: 'builtin' | 'ai';
 }
 
-interface FakeArtistWordRow {
-  id: number;
-  word: string;
-  category: string;
-  source: string;
-  used_count: number;
-}
-
 const MAX_AI_ROWS = 2000;
-
-function pickRandomFromTopTier<T extends { used_count: number }>(candidates: T[]): T | null {
-  if (candidates.length === 0) return null;
-  const minUsed = candidates[0]!.used_count;
-  const topTier = candidates.filter((c) => c.used_count === minUsed);
-  return topTier[Math.floor(Math.random() * topTier.length)] ?? null;
-}
 
 type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
 
 export class FakeArtistWordRepo {
-  private readonly selectAllStmt: PreparedStmt;
+  private readonly selectWordsStmt: PreparedStmt;
   private readonly selectRecentWordsStmt: PreparedStmt;
   private readonly incUsedByWordStmt: PreparedStmt;
   private readonly insertAiStmt: PreparedStmt;
@@ -36,11 +21,16 @@ export class FakeArtistWordRepo {
 
   constructor(database: AppDatabase) {
     const db = database.db;
-    this.selectAllStmt = db.prepare(
-      `SELECT id, word, category, source, used_count
+    this.selectWordsStmt = db.prepare(
+      `SELECT word, category
        FROM fake_artist_words
-       ORDER BY used_count ASC, id ASC
-       LIMIT ?`
+       WHERE word NOT IN (SELECT value FROM json_each($exclude))
+         AND ($tokens IS NULL OR EXISTS (
+           SELECT 1 FROM json_each($tokens)
+           WHERE instr(lower(category), value) > 0 OR instr(value, lower(category)) > 0
+         ))
+       ORDER BY used_count ASC, random()
+       LIMIT 1`
     );
     this.selectRecentWordsStmt = db.prepare(
       `SELECT word
@@ -82,23 +72,16 @@ export class FakeArtistWordRepo {
     const exclude = params.excludeWords ?? new Set<string>();
     const catTokens = (params.categories ?? []).map((c) => c.trim().toLowerCase()).filter(Boolean);
 
-    const limit = Math.min(400, Math.max(120, exclude.size + 80));
-    const candidates = this.selectAllStmt.all(limit) as unknown as FakeArtistWordRow[];
-    if (candidates.length === 0) return null;
-
-    const notExcluded = candidates.filter((r) => !exclude.has(r.word));
-    const catMatched =
-      catTokens.length > 0
-        ? notExcluded.filter((r) => {
-            const lowerCat = r.category.toLowerCase();
-            return catTokens.some((tok) => lowerCat.includes(tok) || tok.includes(lowerCat));
-          })
-        : notExcluded;
-
+    const excluded = JSON.stringify([...exclude]);
+    const pick = (tokens: string[] | null, exclusions: string) =>
+      this.selectWordsStmt.get({
+        tokens: tokens && JSON.stringify(tokens),
+        exclude: exclusions
+      }) as { word: string; category: string } | undefined;
     const chosen =
-      pickRandomFromTopTier(catMatched) ??
-      pickRandomFromTopTier(notExcluded) ??
-      pickRandomFromTopTier(candidates);
+      (catTokens.length ? pick(catTokens, excluded) : undefined) ??
+      pick(null, excluded) ??
+      (exclude.size ? pick(null, '[]') : undefined);
 
     if (!chosen) return null;
     this.markUsed([chosen.word]);

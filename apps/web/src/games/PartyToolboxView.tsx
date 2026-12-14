@@ -80,10 +80,20 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
   const [customAdjustEntryId, setCustomAdjustEntryId] = useState<string | null>(null);
   const [customAdjustVal, setCustomAdjustVal] = useState('10');
   const [transferOpen, setTransferOpen] = useState(false);
-  const [fromEntryId, setFromEntryId] = useState(() => state.scoreEntries[0]?.entryId ?? '');
-  const [toEntryId, setToEntryId] = useState(
-    () => state.scoreEntries[1]?.entryId ?? state.scoreEntries[0]?.entryId ?? ''
-  );
+  const [selectedFrom, setSelectedFrom] = useState(() => state.scoreEntries[0]?.entryId ?? '');
+  const [selectedTo, setSelectedTo] = useState(() => state.scoreEntries[1]?.entryId ?? '');
+  // 成员可在其他设备上移除，渲染与提交都基于本次快照中的有效席位
+  const fromEntryId = state.scoreEntries.some((entry) => entry.entryId === selectedFrom)
+    ? selectedFrom
+    : (state.scoreEntries.find((entry) => entry.entryId !== selectedTo)?.entryId ?? '');
+  const toEntryId = state.scoreEntries.some((entry) => entry.entryId === selectedTo)
+    ? selectedTo
+    : (state.scoreEntries.find((entry) => entry.entryId !== fromEntryId)?.entryId ?? '');
+  // 固定替补席位，避免操作另一侧下拉框时连带切换已选成员
+  useEffect(() => {
+    setSelectedFrom(fromEntryId);
+    setSelectedTo(toEntryId);
+  }, [fromEntryId, toEntryId]);
   const [transferAmount, setTransferAmount] = useState('10');
   const [transferNote, setTransferNote] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
@@ -157,7 +167,14 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
   const handleTransferSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const amt = Number(transferAmount);
-    if (!fromEntryId || !toEntryId || !Number.isInteger(amt) || amt <= 0) return;
+    if (
+      !fromEntryId ||
+      !toEntryId ||
+      fromEntryId === toEntryId ||
+      !Number.isInteger(amt) ||
+      amt <= 0
+    )
+      return;
     await runAction('transfer-score', {
       fromEntryId,
       toEntryId,
@@ -457,8 +474,9 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
               </div>
               <div className="grid grid-cols-1 xs:grid-cols-3 gap-2">
                 <select
+                  aria-label="转出成员"
                   value={fromEntryId}
-                  onChange={(e) => setFromEntryId(e.target.value)}
+                  onChange={(e) => setSelectedFrom(e.target.value)}
                   className="cyber-input min-h-11 short-landscape:min-h-10 rounded-xl px-2.5 py-2 text-sm"
                 >
                   {state.scoreEntries.map((entry) => (
@@ -468,8 +486,9 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
                   ))}
                 </select>
                 <select
+                  aria-label="接收成员"
                   value={toEntryId}
-                  onChange={(e) => setToEntryId(e.target.value)}
+                  onChange={(e) => setSelectedTo(e.target.value)}
                   className="cyber-input min-h-11 short-landscape:min-h-10 rounded-xl px-2.5 py-2 text-sm"
                 >
                   {state.scoreEntries.map((entry) => (

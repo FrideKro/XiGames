@@ -55,6 +55,7 @@ export interface PartyToolboxServerState {
   wheelLastResult: WheelResult | null;
   wheelHistory: Array<{ id: string; label: string; createdAt: number }>;
   scoreEntries: ScoreEntry[];
+  removedPlayerScores: Record<string, number>;
   scoreTransactions: ScoreTransaction[];
   startedAt: number;
 }
@@ -180,6 +181,7 @@ export const partyToolboxModule: GameModule<
       wheelLastResult: null,
       wheelHistory: [],
       scoreEntries,
+      removedPlayerScores: {},
       scoreTransactions: [],
       startedAt: now
     };
@@ -419,6 +421,14 @@ export const partyToolboxModule: GameModule<
           return { state, toast: { level: 'info', message: '暂无可撤销的积分记录' } };
         }
         const lastTx = state.scoreTransactions[state.scoreTransactions.length - 1]!;
+        if (
+          lastTx.changes.some((ch) => !state.scoreEntries.some((e) => e.entryId === ch.entryId))
+        ) {
+          return {
+            state,
+            toast: { level: 'warn', message: '请先同步已移除的房内成员，再撤销本笔记分' }
+          };
+        }
         const deltaMap = new Map<string, number>();
         for (const ch of lastTx.changes) {
           deltaMap.set(ch.entryId, (deltaMap.get(ch.entryId) ?? 0) - ch.delta);
@@ -480,9 +490,18 @@ export const partyToolboxModule: GameModule<
         const target = state.scoreEntries.find((e) => e.entryId === entryId);
         if (!target) return { state };
 
+        const removedPlayerScores = { ...state.removedPlayerScores };
+        if (target.playerId) removedPlayerScores[target.playerId] = target.score;
         return {
           state: {
             ...state,
+            removedPlayerScores,
+            // 自定义对象移除后无法同步恢复，整笔移除关联的撤销记录，避免阻塞其他撤销
+            scoreTransactions: target.playerId
+              ? state.scoreTransactions
+              : state.scoreTransactions.filter(
+                  (tx) => !tx.changes.some((ch) => ch.entryId === entryId)
+                ),
             scoreEntries: state.scoreEntries.filter((e) => e.entryId !== entryId)
           },
           toast: { level: 'info', message: `已移除：${target.name}` }
@@ -499,6 +518,7 @@ export const partyToolboxModule: GameModule<
         }
 
         const addedEntries: ScoreEntry[] = [];
+        const removedPlayerScores = { ...state.removedPlayerScores };
         for (const p of missing) {
           if (state.scoreEntries.length + addedEntries.length >= 16) break;
           addedEntries.push({
@@ -506,13 +526,15 @@ export const partyToolboxModule: GameModule<
             playerId: p.id,
             name: p.name,
             avatar: p.avatar,
-            score: state.initialScore
+            score: removedPlayerScores[p.id] ?? state.initialScore
           });
+          delete removedPlayerScores[p.id];
         }
 
         return {
           state: {
             ...state,
+            removedPlayerScores,
             scoreEntries: [...state.scoreEntries, ...addedEntries]
           },
           toast: { level: 'success', message: `已同步 ${addedEntries.length} 位新进玩家` }
@@ -527,6 +549,7 @@ export const partyToolboxModule: GameModule<
               ...e,
               score: state.initialScore
             })),
+            removedPlayerScores: {},
             scoreTransactions: []
           },
           toast: { level: 'info', message: `全部积分已重置为 ${state.initialScore}` }

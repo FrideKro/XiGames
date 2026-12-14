@@ -89,7 +89,10 @@ export function extractWordsFromAiSchema(item: z.infer<typeof aiWordPairSchema>)
 }
 
 export const aiTruthOrDareSchema = z.object({
-  content: z.string().trim().min(6).max(120)
+  content: z.string().trim().min(6).max(120),
+  choice: z.enum(['truth', 'dare']).optional(),
+  relation: z.enum(['friends', 'besties', 'couple', 'drinking']).optional(),
+  intensity: z.enum(['mild', 'flirt', 'spicy', 'intimate']).optional()
 });
 
 export const aiTabooCardItemSchema = z.object({
@@ -99,8 +102,10 @@ export const aiTabooCardItemSchema = z.object({
   hint: z.string().trim().max(40).optional()
 });
 
+export const MAX_TABOO_CARDS = 28;
+
 export const aiTabooListSchema = z.object({
-  cards: z.array(aiTabooCardItemSchema).min(1).max(24)
+  cards: z.array(aiTabooCardItemSchema).min(1).max(MAX_TABOO_CARDS)
 });
 
 export const aiCodenamesWordsSchema = z.object({
@@ -145,15 +150,8 @@ export const aiWordPairListSchema = z.object({
   pairs: z.array(aiWordPairSchema).min(1).max(20)
 });
 
-export const aiTruthOrDareBatchItemSchema = z.object({
-  content: z.string().trim().min(6).max(120),
-  choice: z.enum(['truth', 'dare']).optional(),
-  relation: z.enum(['friends', 'besties', 'couple', 'drinking']).optional(),
-  intensity: z.enum(['mild', 'flirt', 'spicy', 'intimate']).optional()
-});
-
 export const aiTruthOrDareListSchema = z.object({
-  prompts: z.array(aiTruthOrDareBatchItemSchema).min(1).max(20)
+  prompts: z.array(aiTruthOrDareSchema).min(1).max(20)
 });
 
 export const TOD_RELATION_DESC: Record<TruthOrDareRelation, string> = {
@@ -174,6 +172,19 @@ export const TOD_INTENSITY_DESC: Record<TruthOrDareIntensity, string> = {
     '四档 · 深夜放飞（成年人重口直白两性话题、床第偏好与翻车经历、敏感点与幻想坦白、高能感官大冒险，无需扭捏保守）'
 };
 
+export const aiWavelengthSchema = z.object({
+  spectrums: z
+    .array(
+      z.object({
+        left: z.string().trim().min(1).max(12),
+        right: z.string().trim().min(1).max(12),
+        category: z.string().trim().max(12).optional()
+      })
+    )
+    .min(1)
+});
+
+export const MAX_COMPLETION_BUDGET_MS = 120_000;
 export const RATE_WINDOW_MS = 60_000;
 export const GLOBAL_RATE_WINDOW_MS = 60 * 60 * 1000;
 export const MAX_GENERATION_PER_WINDOW = 6;
@@ -193,6 +204,10 @@ export function sanitizePromptInput(text: string, maxLen: number): string {
       .trim()
       .slice(0, maxLen)
   );
+}
+
+export function parseJson<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>): (text: string) => T {
+  return (text) => schema.parse(extractJsonValue(text));
 }
 
 export function extractJsonValue(rawText: string): unknown {

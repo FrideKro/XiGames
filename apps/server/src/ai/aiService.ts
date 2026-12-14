@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import {
   ONUW_ROLE_META,
   parseCodenamesThemes,
@@ -45,7 +44,7 @@ import {
 import type { CodenamesWordRepo } from '../db/codenamesWordRepo.js';
 import type { FakeArtistWordRepo } from '../db/fakeArtistWordRepo.js';
 import type { TabooCardRepo } from '../db/tabooCardRepo.js';
-import type { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
+import { matchesTodScene, type TruthOrDareRepo } from '../db/truthOrDareRepo.js';
 import {
   drawTwoWords,
   hasOverlappingWords,
@@ -65,17 +64,21 @@ import {
   aiTabooListSchema,
   aiTruthOrDareListSchema,
   aiTruthOrDareSchema,
+  aiWavelengthSchema,
   aiWordPairListSchema,
   aiWordPairSchema,
   extractJsonValue,
   extractWordsFromAiSchema,
   GLOBAL_RATE_WINDOW_MS,
+  MAX_COMPLETION_BUDGET_MS,
   MAX_COMPLETION_RESPONSE_BYTES,
   MAX_GENERATION_PER_WINDOW,
   MAX_GLOBAL_AI_PER_HOUR,
   MAX_JUDGE_PER_WINDOW,
   MAX_STREAM_LINE_BYTES,
   MAX_STREAM_TOTAL_BYTES,
+  MAX_TABOO_CARDS,
+  parseJson,
   RATE_WINDOW_MS,
   sanitizePromptInput,
   TOD_INTENSITY_DESC,
@@ -362,8 +365,17 @@ export class AiService {
     return state;
   }
 
-  private isConfigured(snapshot = this.activeSnapshot): boolean {
-    return snapshot.endpoints.some((ep) => ep.enabled && ep.configured);
+  private isAvailable(endpoint: AiResolvedEndpoint, now: number): boolean {
+    return (
+      endpoint.enabled &&
+      endpoint.configured &&
+      this.getOrCreateState(endpoint).cooldownUntil <= now
+    );
+  }
+
+  private hasAvailableEndpoint(): boolean {
+    const now = this.now();
+    return this.activeSnapshot.endpoints.some((ep) => this.isAvailable(ep, now));
   }
 
   private resolveEndpointTimeoutMs(
@@ -384,22 +396,7 @@ export class AiService {
     snapshot = this.activeSnapshot,
     updateAutoLeader = false
   ): AiResolvedEndpoint[] {
-    const candidates = snapshot.endpoints.filter((ep) => ep.enabled && ep.configured);
-    if (candidates.length === 0) {
-      return [];
-    }
-
-    const active: AiResolvedEndpoint[] = [];
-    const cooling: AiResolvedEndpoint[] = [];
-
-    for (const ep of candidates) {
-      const state = this.getOrCreateState(ep);
-      if (state.cooldownUntil > now) {
-        cooling.push(ep);
-      } else {
-        active.push(ep);
-      }
-    }
+    const active = snapshot.endpoints.filter((ep) => this.isAvailable(ep, now));
 
     if (snapshot.policy.sortMode === 'auto') {
       const scoreMap = new Map<string, number>();
@@ -447,14 +444,7 @@ export class AiService {
       });
     }
 
-    cooling.sort((a, b) => {
-      const aUntil = this.getOrCreateState(a).cooldownUntil;
-      const bUntil = this.getOrCreateState(b).cooldownUntil;
-      if (aUntil !== bUntil) return aUntil - bUntil;
-      return a.priority - b.priority;
-    });
-
-    return [...active, ...cooling];
+    return active;
   }
 
   private sanitizeAiError(err: unknown, snapshot = this.activeSnapshot): string {
@@ -759,7 +749,7 @@ export class AiService {
   private consumeAiQuota(
     roomBucketKey: string,
     maxPerRoom: number,
-    now = Date.now(),
+    now = this.now(),
     weight = 1
   ): boolean {
     this.pruneRateBuckets(now);
@@ -874,32 +864,45 @@ export class AiService {
       choices?: Array<{ message?: { content?: string } }>;
     };
     const content = body.choices?.[0]?.message?.content;
-    if (!content) {
+    if (typeof content !== 'string' || !content.trim()) {
       throw new Error('AI 响应内容为空');
     }
     return content;
   }
 
-  private async requestChatCompletion(params: {
+  private async requestChatCompletion<T>(params: {
+    parse: (content: string) => T;
     messages: Array<{ role: 'system' | 'user'; content: string }>;
     temperature?: number;
     maxTokens?: number;
     timeoutMs?: number;
-  }): Promise<string> {
+  }): Promise<T> {
     const snapshot = this.activeSnapshot;
-    const endpoints = this.getAttemptOrder(this.now(), snapshot, true);
-    if (endpoints.length === 0) {
-      throw new Error('AI 服务未配置');
-    }
-
+    const started = this.now();
+    const deadline = started + MAX_COMPLETION_BUDGET_MS;
+    const endpoints = this.getAttemptOrder(started, snapshot, true);
     let lastError: unknown;
     for (const endpoint of endpoints) {
       const startedAt = this.now();
+      const remaining = deadline - startedAt;
+      if (remaining <= 0) throw new Error('AI 请求总时限已到');
+      // 等待前一个模型期间，其他房间的请求也可能触发本节点冷却
+      if (!this.isAvailable(endpoint, startedAt)) continue;
       try {
-        const content = await this.requestChatCompletionFromEndpoint(endpoint, params);
+        const timeoutMs = Math.min(
+          remaining,
+          this.resolveEndpointTimeoutMs(endpoint, params.timeoutMs)
+        );
+        const content = await this.requestChatCompletionFromEndpoint(endpoint, {
+          ...params,
+          timeoutMs
+        });
+        // 只有结构和业务规则都通过才算成功，写库统一留在重试循环之外
+        const result = params.parse(content);
         const now = this.now();
+        if (now > deadline) throw new Error('AI 请求总时限已到');
         this.recordEndpointSuccess(endpoint, Math.max(1, now - startedAt), now);
-        return content;
+        return result;
       } catch (err) {
         this.recordEndpointFailure(endpoint, err, this.now(), snapshot);
         lastError = err;
@@ -1067,7 +1070,7 @@ export class AiService {
   }): Promise<ResolvedUndercoverWords> {
     const { roomId, theme, excludeWords, excludeKeys } = params;
 
-    if (!this.isConfigured()) {
+    if (!this.hasAvailableEndpoint()) {
       return this.pickUndercoverFromRepo(theme, excludeKeys, excludeWords, 'ai-fallback');
     }
 
@@ -1097,7 +1100,30 @@ export class AiService {
         .filter(Boolean)
         .join('、');
 
-      const content = await this.requestChatCompletion({
+      const { words, groupKey, pair, category } = await this.requestChatCompletion({
+        parse: (text) => {
+          const parsed = aiWordPairSchema.parse(extractJsonValue(text));
+          const words = extractWordsFromAiSchema(parsed);
+          if (words.length < 2 || hasOverlappingWords(words)) {
+            throw new Error('AI 返回词组过于重合');
+          }
+          const groupKey = makeGroupKey(words);
+          if (excludeKeys.has(groupKey)) {
+            throw new Error('AI 返回词组与本房间历史重复');
+          }
+          const excludeWordSet = new Set(
+            excludeWords.map((w) => w.trim().toLowerCase()).filter(Boolean)
+          );
+          const freshWords = words.filter((w) => !excludeWordSet.has(w.toLowerCase()));
+          if (freshWords.length < 2) {
+            throw new Error('AI 返回词组包含本房间近期已用词');
+          }
+          const pair = drawTwoWords(freshWords);
+          if (!pair) {
+            throw new Error('AI 返回词组不足两个有效词');
+          }
+          return { words, groupKey, pair, category: parsed.category };
+        },
         temperature: 0.9,
         maxTokens: 220,
         messages: [
@@ -1124,38 +1150,17 @@ export class AiService {
         ]
       });
 
-      const parsed = aiWordPairSchema.parse(extractJsonValue(content));
-      const words = extractWordsFromAiSchema(parsed);
-      if (words.length < 2 || hasOverlappingWords(words)) {
-        throw new Error('AI 返回词组过于重合');
-      }
-      const groupKey = makeGroupKey(words);
-      if (excludeKeys.has(groupKey)) {
-        throw new Error('AI 返回词组与本房间历史重复');
-      }
-      const excludeWordSet = new Set(
-        excludeWords.map((w) => w.trim().toLowerCase()).filter(Boolean)
-      );
-      const freshWords = words.filter((w) => !excludeWordSet.has(w.toLowerCase()));
-      if (freshWords.length < 2) {
-        throw new Error('AI 返回词组包含本房间近期已用词');
-      }
-      const pair = drawTwoWords(freshWords);
-      if (!pair) {
-        throw new Error('AI 返回词组不足两个有效词');
-      }
-
       this.wordPairs.saveAiWordPair({
         words,
-        category: parsed.category,
-        theme: chosenTheme || parsed.category
+        category,
+        theme: chosenTheme || category
       });
 
       return {
         civilianWord: pair[0],
         undercoverWord: pair[1],
         groupKey,
-        category: parsed.category,
+        category,
         wordOrigin: 'ai'
       };
     } catch (err) {
@@ -1214,7 +1219,7 @@ export class AiService {
       allowPersist = true
     } = params;
 
-    if (!this.isConfigured()) {
+    const pickLocal = (): ResolvedTruthOrDarePrompt => {
       const picked = this.truthOrDarePrompts.pickPrompt({
         choice,
         relation,
@@ -1223,46 +1228,51 @@ export class AiService {
         excludeContents
       });
       return {
-        choice,
-        relation,
-        intensity,
+        choice: picked.choice,
+        relation: picked.relation,
+        intensity: picked.intensity,
         text: picked.content,
         origin: 'ai-fallback'
       };
-    }
-
-    if (!this.consumeAiQuota(`gen:${roomId}`, MAX_GENERATION_PER_WINDOW)) {
-      const picked = this.truthOrDarePrompts.pickPrompt({
-        choice,
-        relation,
-        intensity,
-        scene,
-        excludeContents
-      });
-      return {
-        choice,
-        relation,
-        intensity,
-        text: picked.content,
-        origin: 'ai-fallback'
-      };
+    };
+    if (
+      !this.hasAvailableEndpoint() ||
+      !this.consumeAiQuota(`gen:${roomId}`, MAX_GENERATION_PER_WINDOW)
+    ) {
+      return pickLocal();
     }
 
     const choiceLabel =
       choice === 'truth'
         ? '真心话（回答一个真实且有话题感的问题）'
         : scene === 'online'
-          ? '大冒险（线上语音连麦中立刻可完成的声控/语言/文字挑逗挑战，禁止要求线下肢体接触）'
+          ? '大冒险（仅靠语音连麦就能立即完成的口述、配音或台词挑战）'
           : '大冒险（现场立刻可完成的互动小挑战）';
     const sceneHint =
       scene === 'online'
-        ? '场景约束：双方正在远程语音连麦，严禁出现牵手、拥抱、亲吻、触碰等线下物理接触动作，请改用声音、气音、台词、文字消息或镜头互动。'
+        ? '场景约束：双方仅能远程语音连麦。只出可以口头回答的问题或用声音、语气、台词完成的挑战，不能要求接触、喝酒、发消息、使用镜头或展示物品。'
         : scene === 'offline'
           ? '场景约束：双方正在面对面近距离游玩，可自然结合眼神、轻触与近距离互动。'
           : '';
 
     try {
-      const content = await this.requestChatCompletion({
+      const parsed = await this.requestChatCompletion({
+        parse: (text) => {
+          const prompt = aiTruthOrDareSchema.parse(extractJsonValue(text));
+          const storedIntensity = this.truthOrDarePrompts.findIntensityByContent(prompt.content);
+          if (
+            (prompt.choice && prompt.choice !== choice) ||
+            (prompt.relation && prompt.relation !== relation) ||
+            (prompt.intensity && prompt.intensity !== intensity) ||
+            (storedIntensity && storedIntensity !== intensity)
+          ) {
+            throw new Error('AI 题目与所选题型、关系或档位不符');
+          }
+          if (!matchesTodScene(prompt.content, scene))
+            throw new Error('AI 题目不适用于当前互动场景');
+          if (excludeContents.has(prompt.content)) throw new Error('AI 生成了重复题目');
+          return prompt;
+        },
         temperature: 0.92,
         maxTokens: 260,
         messages: [
@@ -1270,10 +1280,12 @@ export class AiService {
             role: 'system',
             content: [
               '你是成年人好友聚会、饭局与酒局《真心话大冒险》的毒舌王牌主持人，玩家多为成年熟人或已婚伴侣，出题不需要常规保守或团建破冰式说教。',
-              '请严格按照聚会关系、尺度档位与场景约束，出 1 道有话题张力、够炸场、现场立刻能玩（或拒答可自罚一杯）的题目。',
-              '鼓励自然融入罚酒起哄、夫妻/伴侣互坑、私房钱、前任八卦、酒后黑历史、成年人荤素段子；在 spicy/intimate 档位可直白展开两性偏好、亲密经历与大胆感官互动，不要扭捏回避。',
+              '请严格按照聚会关系、尺度档位与场景约束，出 1 道有话题张力、能立即完成的题目。',
+              scene === 'online'
+                ? '仅通过说话、模仿、讲故事或回答问题完成，优先满足语音场景限制，不附加其他任务或惩罚。'
+                : '鼓励自然融入罚酒起哄、夫妻/伴侣互坑、私房钱、前任八卦、酒后黑历史、成年人荤素段子；在 spicy/intimate 档位可直白展开两性偏好、亲密经历与大胆感官互动，不要扭捏回避。',
               '只输出一道题（15-65字），仅守住不违法、不造成人身伤害的现实底线；正文使用通用第二人称“你”，禁止写入具体玩家昵称。',
-              '严格输出合法 JSON：{"content":"题目正文"}'
+              `严格输出合法 JSON：{"content":"题目正文","choice":"${choice}","intensity":"${intensity}"}`
             ].join('\n')
           },
           {
@@ -1292,11 +1304,6 @@ export class AiService {
           }
         ]
       });
-
-      const parsed = aiTruthOrDareSchema.parse(extractJsonValue(content));
-      if (excludeContents.has(parsed.content)) {
-        throw new Error('AI 生成了重复题目');
-      }
 
       if (allowPersist) {
         this.truthOrDarePrompts.saveAiPrompt({
@@ -1319,20 +1326,7 @@ export class AiService {
         '[XiGames AI] 真心话大冒险出题失败，已降级本地精选题库:',
         err instanceof Error ? err.message : String(err)
       );
-      const picked = this.truthOrDarePrompts.pickPrompt({
-        choice,
-        relation,
-        intensity,
-        scene,
-        excludeContents
-      });
-      return {
-        choice,
-        relation,
-        intensity,
-        text: picked.content,
-        origin: 'ai-fallback'
-      };
+      return pickLocal();
     }
   }
 
@@ -1408,7 +1402,7 @@ export class AiService {
       origin: 'local' as const
     });
 
-    if (!this.getStatus().configured) {
+    if (!this.hasAvailableEndpoint()) {
       return localFallback();
     }
 
@@ -1440,6 +1434,7 @@ export class AiService {
 
     try {
       const content = await this.requestChatCompletion({
+        parse: (text) => text.trim(),
         temperature: 0.9,
         maxTokens: 420,
         messages: [
@@ -1462,11 +1457,7 @@ export class AiService {
         ]
       });
 
-      const cleaned = content.trim();
-      if (!cleaned) {
-        return localFallback();
-      }
-      return { text: cleaned, origin: 'ai' };
+      return { text: content, origin: 'ai' };
     } catch (err) {
       console.warn(
         '[XiGames AI] 一夜狼复盘战报生成失败，已降级本地战报:',
@@ -1485,10 +1476,10 @@ export class AiService {
     cardMode: TabooHeadConfig['cardMode'];
     excludeContents?: Set<string>;
   }): Promise<TabooInitSeed> {
-    const needed = Math.max(3, Math.min(28, params.count));
+    const needed = Math.max(3, Math.min(MAX_TABOO_CARDS, params.count));
     const excludeContents = params.excludeContents ?? new Set<string>();
 
-    if (!this.getStatus().configured) {
+    if (!this.hasAvailableEndpoint()) {
       const cards = this.tabooCards.pickCards({
         count: needed,
         sceneRaw: params.sceneRaw,
@@ -1537,7 +1528,35 @@ export class AiService {
     const avoidList = Array.from(excludeContents).slice(-12);
 
     try {
-      const content = await this.requestChatCompletion({
+      const { accepted, seen } = await this.requestChatCompletion({
+        parse: (text) => {
+          const parsed = aiTabooListSchema.parse(extractJsonValue(text));
+          const seen = new Set<string>(excludeContents);
+          const accepted: TabooCard[] = [];
+          for (const item of parsed.cards) {
+            const cleanContent = item.content.trim();
+            if (!cleanContent || seen.has(cleanContent)) continue;
+            seen.add(cleanContent);
+            const kind: TabooCardKind =
+              params.cardMode === 'word' || params.cardMode === 'action'
+                ? params.cardMode
+                : item.kind;
+            const sceneVal =
+              item.scene && item.scene in TABOO_SCENE_LABELS ? item.scene : defaultSceneKey;
+            const card: TabooCard = {
+              id: `ai-${Date.now()}-${accepted.length + 1}`,
+              content: cleanContent,
+              kind,
+              scene: sceneVal,
+              hint: item.hint?.trim() || undefined,
+              origin: 'ai'
+            };
+            accepted.push(card);
+            if (accepted.length >= needed) break;
+          }
+          if (!accepted.length) throw new Error('AI 未生成可用的禁忌卡');
+          return { accepted, seen };
+        },
         temperature: 0.95,
         maxTokens: 1100,
         messages: [
@@ -1560,60 +1579,17 @@ export class AiService {
         ]
       });
 
-      const parsed = aiTabooListSchema.parse(extractJsonValue(content));
-      const seen = new Set<string>(excludeContents);
-      const accepted: TabooCard[] = [];
-      const toSave: Array<{
-        content: string;
-        kind: TabooCardKind;
-        scene: string;
-        hint?: string;
-      }> = [];
-
-      for (const item of parsed.cards) {
-        const cleanContent = item.content.trim();
-        if (!cleanContent || seen.has(cleanContent)) continue;
-        seen.add(cleanContent);
-        const kind: TabooCardKind =
-          params.cardMode === 'word' || params.cardMode === 'action' ? params.cardMode : item.kind;
-        const sceneVal =
-          item.scene && item.scene in TABOO_SCENE_LABELS ? item.scene : defaultSceneKey;
-        const card: TabooCard = {
-          id: `ai-${Date.now()}-${accepted.length + 1}`,
-          content: cleanContent,
-          kind,
-          scene: sceneVal,
-          hint: item.hint?.trim() || undefined,
-          origin: 'ai'
-        };
-        accepted.push(card);
-        toSave.push({
-          content: cleanContent,
-          kind,
-          scene: sceneVal,
-          hint: card.hint
-        });
-        if (accepted.length >= needed) break;
-      }
-
-      if (toSave.length > 0) {
-        this.tabooCards.saveAiCards(toSave);
-      }
-
-      if (accepted.length >= needed) {
-        return { cards: accepted, origin: 'ai' };
-      }
-
-      const supplement = this.tabooCards.pickCards({
-        count: needed - accepted.length,
-        sceneRaw: params.sceneRaw,
-        cardMode: params.cardMode,
-        excludeContents: seen
-      });
-      return {
-        cards: [...accepted, ...supplement],
-        origin: accepted.length > 0 ? 'ai' : 'ai-fallback'
-      };
+      const supplement =
+        accepted.length < needed
+          ? this.tabooCards.pickCards({
+              count: needed - accepted.length,
+              sceneRaw: params.sceneRaw,
+              cardMode: params.cardMode,
+              excludeContents: seen
+            })
+          : [];
+      this.tabooCards.saveAiCards(accepted);
+      return { cards: [...accepted, ...supplement], origin: 'ai' };
     } catch (err) {
       console.warn(
         '[XiGames AI] 害你在心口难开出词失败，已降级本地精选题库:',
@@ -1640,7 +1616,7 @@ export class AiService {
     const themeLabel = themes.length > 0 ? themes.join('、') : '任意主题';
     const excludeWords = params.excludeWords ?? new Set<string>();
 
-    if (!this.getStatus().configured) {
+    if (!this.hasAvailableEndpoint()) {
       const words = this.codenamesWords.pickBoardWords({
         count: 25,
         themes,
@@ -1686,7 +1662,22 @@ export class AiService {
     const avoidList = Array.from(excludeWords).slice(-20);
 
     try {
-      const content = await this.requestChatCompletion({
+      const { accepted, seen, generatedTheme } = await this.requestChatCompletion({
+        parse: (text) => {
+          const parsed = aiCodenamesWordsSchema.parse(extractJsonValue(text));
+          const seen = new Set<string>(excludeWords);
+          const accepted: string[] = [];
+
+          for (const raw of parsed.words) {
+            const clean = raw.trim();
+            if (!clean || clean.length > 8 || /\s/.test(clean) || seen.has(clean)) continue;
+            seen.add(clean);
+            accepted.push(clean);
+            if (accepted.length >= 28) break;
+          }
+          if (!accepted.length) throw new Error('AI 未生成可用的行动代号词');
+          return { accepted, seen, generatedTheme: parsed.themeLabel };
+        },
         temperature: 0.9,
         maxTokens: 900,
         messages: [
@@ -1707,42 +1698,21 @@ export class AiService {
         ]
       });
 
-      const parsed = aiCodenamesWordsSchema.parse(extractJsonValue(content));
-      const seen = new Set<string>(excludeWords);
-      const accepted: string[] = [];
-
-      for (const raw of parsed.words) {
-        const clean = raw.trim();
-        if (!clean || clean.length > 8 || /\s/.test(clean) || seen.has(clean)) continue;
-        seen.add(clean);
-        accepted.push(clean);
-        if (accepted.length >= 28) break;
-      }
-
-      if (accepted.length > 0) {
-        this.codenamesWords.insertAiWords(accepted, themeLabel);
-      }
-
-      if (accepted.length >= 25) {
-        const chosen = accepted.slice(0, 25);
-        this.codenamesWords.markUsed(chosen);
-        return {
-          words: chosen,
-          themeLabel: parsed.themeLabel?.trim() || themeLabel,
-          origin: 'ai'
-        };
-      }
-
-      const supplement = this.codenamesWords.pickBoardWords({
-        count: 25 - accepted.length,
-        themes,
-        excludeWords: seen
-      });
-      this.codenamesWords.markUsed(accepted);
+      const chosen = accepted.slice(0, 25);
+      const supplement =
+        chosen.length < 25
+          ? this.codenamesWords.pickBoardWords({
+              count: 25 - chosen.length,
+              themes,
+              excludeWords: seen
+            })
+          : [];
+      this.codenamesWords.insertAiWords(accepted, themeLabel, { initialUsedCount: 0 });
+      this.codenamesWords.markUsed(chosen);
       return {
-        words: [...accepted, ...supplement],
-        themeLabel,
-        origin: accepted.length > 0 ? 'ai' : 'ai-fallback'
+        words: [...chosen, ...supplement],
+        themeLabel: chosen.length === 25 ? generatedTheme || themeLabel : themeLabel,
+        origin: 'ai'
       };
     } catch (err) {
       console.warn(
@@ -1772,7 +1742,7 @@ export class AiService {
       return { valid: false, reason: localCheck.error };
     }
 
-    if (!this.getStatus().configured) {
+    if (!this.hasAvailableEndpoint()) {
       return { valid: true, degraded: true };
     }
 
@@ -1787,7 +1757,8 @@ export class AiService {
     const clueSanitized = sanitizePromptInput(localCheck.word, 16);
 
     try {
-      const content = await this.requestChatCompletion({
+      const parsed = await this.requestChatCompletion({
+        parse: parseJson(aiCodenamesClueCheckSchema),
         temperature: 0.1,
         maxTokens: 220,
         messages: [
@@ -1803,7 +1774,6 @@ export class AiService {
         ]
       });
 
-      const parsed = aiCodenamesClueCheckSchema.parse(extractJsonValue(content));
       return parsed.valid
         ? { valid: true }
         : {
@@ -1822,11 +1792,15 @@ export class AiService {
   // -------------------- 管理员手动批量扩展沉淀词库 --------------------
 
   async expandWordBank(params: ExpandWordBankParams): Promise<ExpandWordBankResult> {
-    if (!this.getStatus().configured) {
+    const status = this.getStatus();
+    if (!status.configured) {
       throw new AiServiceError('AI_NOT_CONFIGURED', 'AI 服务未配置 Key，无法扩展词库');
     }
+    if (!status.activeModelId) {
+      throw new AiServiceError('AI_UPSTREAM_ERROR', '所有 AI 模型均在冷却中，请稍后再试');
+    }
     if (
-      !this.consumeAiQuota(`admin:expand:${params.bank}`, MAX_GENERATION_PER_WINDOW, Date.now(), 5)
+      !this.consumeAiQuota(`admin:expand:${params.bank}`, MAX_GENERATION_PER_WINDOW, this.now(), 5)
     ) {
       throw new AiServiceError('AI_RATE_LIMITED', 'AI 扩展请求过于频繁，请稍后再试');
     }
@@ -1875,7 +1849,8 @@ export class AiService {
         : '成年人饭局/酒局热门（婚恋夫妻、酒局夜生活、成年人热梗、熟人社交、美食日常等混搭）';
     const recentSamples = this.wordPairs.listRecentSamples(30);
 
-    const content = await this.requestChatCompletion({
+    const parsed = await this.requestChatCompletion({
+      parse: parseJson(aiWordPairListSchema),
       temperature: 0.9,
       maxTokens: Math.min(2200, 280 + requestedCount * 130),
       timeoutMs,
@@ -1907,7 +1882,6 @@ export class AiService {
       ]
     });
 
-    const parsed = aiWordPairListSchema.parse(extractJsonValue(content));
     const batchKeys = new Set<string>();
     const preview: string[] = [];
     let generatedCount = 0;
@@ -1978,7 +1952,20 @@ export class AiService {
         : `尺度限定为 ${intensityPref}：${TOD_INTENSITY_DESC[intensityPref]}`;
     const recentContents = this.truthOrDarePrompts.listRecentContents(25);
 
-    const content = await this.requestChatCompletion({
+    const parsed = await this.requestChatCompletion({
+      parse: (text) => {
+        const batch = aiTruthOrDareListSchema.parse(extractJsonValue(text));
+        for (const item of batch.prompts.slice(0, requestedCount)) {
+          if (
+            (choicePref !== 'mixed' && item.choice && item.choice !== choicePref) ||
+            (relationPref !== 'all' && item.relation && item.relation !== relationPref) ||
+            (intensityPref !== 'mixed' && item.intensity && item.intensity !== intensityPref)
+          ) {
+            throw new Error('AI 扩库题目与指定题型、关系或档位不符');
+          }
+        }
+        return batch;
+      },
       temperature: 0.92,
       maxTokens: 1600,
       timeoutMs,
@@ -2010,7 +1997,6 @@ export class AiService {
       ]
     });
 
-    const parsed = aiTruthOrDareListSchema.parse(extractJsonValue(content));
     const batchSeen = new Set<string>();
     const preview: string[] = [];
     const relationsPool: TruthOrDareRelation[] = ['friends', 'besties', 'couple', 'drinking'];
@@ -2087,7 +2073,8 @@ export class AiService {
     const defaultSceneKey = pref.scenes[0] ?? pref.customScenes[0] ?? 'drinking';
     const recentContents = this.tabooCards.listRecentContents(30);
 
-    const content = await this.requestChatCompletion({
+    const parsed = await this.requestChatCompletion({
+      parse: parseJson(aiTabooListSchema),
       temperature: 0.95,
       maxTokens: 1800,
       timeoutMs,
@@ -2113,7 +2100,6 @@ export class AiService {
       ]
     });
 
-    const parsed = aiTabooListSchema.parse(extractJsonValue(content));
     const batchSeen = new Set<string>();
     const preview: string[] = [];
     let generatedCount = 0;
@@ -2180,7 +2166,8 @@ export class AiService {
         : '主题不限（酒局夜生活、婚恋成人、日常事物、自然地理、美食文化、科技娱乐、历史幻想等混搭）';
     const recentWords = this.codenamesWords.listRecentWords(40);
 
-    const content = await this.requestChatCompletion({
+    const parsed = await this.requestChatCompletion({
+      parse: parseJson(aiCodenamesWordsSchema),
       temperature: 0.9,
       maxTokens: 1200,
       timeoutMs,
@@ -2203,7 +2190,6 @@ export class AiService {
       ]
     });
 
-    const parsed = aiCodenamesWordsSchema.parse(extractJsonValue(content));
     const resolvedTheme = parsed.themeLabel?.trim() || themeLabel;
     const batchSeen = new Set<string>();
     const preview: string[] = [];
@@ -2260,6 +2246,16 @@ export class AiService {
     const excludeWords = params.excludeWords ?? new Set<string>();
     const customWord = (params.customWord ?? '').trim();
     const customFakeWord = (params.customFakeWord ?? '').trim();
+    const used = new Set(Array.from(excludeWords, normalizeFakeArtistGuess));
+    const parsePair = (text: string) => {
+      const pair = aiFakeArtistSimilarPairSchema.parse(extractJsonValue(text));
+      const word = normalizeFakeArtistGuess(customWord || pair.word);
+      const fake = normalizeFakeArtistGuess(pair.fakeWord);
+      if (!word || !fake || word === fake || (!customWord && used.has(word)) || used.has(fake)) {
+        throw new Error('AI 生成的相近词无效或与本房间历史重复');
+      }
+      return pair;
+    };
 
     // 自定义出题优先
     if (customWord) {
@@ -2276,10 +2272,11 @@ export class AiService {
           wordOrigin: 'custom'
         };
       }
-      if (mode === 'similar-word' && !customFakeWord && this.getStatus().configured) {
+      if (mode === 'similar-word' && !customFakeWord && this.hasAvailableEndpoint()) {
         if (this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
           try {
-            const content = await this.requestChatCompletion({
+            const parsed = await this.requestChatCompletion({
+              parse: parsePair,
               temperature: 0.8,
               maxTokens: 160,
               messages: [
@@ -2294,19 +2291,12 @@ export class AiService {
                 }
               ]
             });
-            const parsed = aiFakeArtistSimilarPairSchema.parse(extractJsonValue(content));
-            const cleanFake = parsed.fakeWord.trim();
-            if (
-              cleanFake &&
-              normalizeFakeArtistGuess(cleanFake) !== normalizeFakeArtistGuess(customWord)
-            ) {
-              return {
-                word: customWord,
-                fakeWord: cleanFake,
-                category: parsed.category.trim() || cat,
-                wordOrigin: 'custom'
-              };
-            }
+            return {
+              word: customWord,
+              fakeWord: parsed.fakeWord,
+              category: parsed.category,
+              wordOrigin: 'custom'
+            };
           } catch {
             // 忽略失败，回退经典自定义模式
           }
@@ -2336,7 +2326,7 @@ export class AiService {
         : { word: '长颈鹿', category: '动物', wordOrigin: origin };
     };
 
-    if (!this.getStatus().configured) {
+    if (!this.hasAvailableEndpoint()) {
       return pickLocal('ai-fallback');
     }
 
@@ -2356,7 +2346,8 @@ export class AiService {
 
     try {
       if (mode === 'similar-word') {
-        const content = await this.requestChatCompletion({
+        const { word, fakeWord, category } = await this.requestChatCompletion({
+          parse: parsePair,
           temperature: 0.9,
           maxTokens: 240,
           messages: [
@@ -2377,30 +2368,19 @@ export class AiService {
           ]
         });
 
-        const parsed = aiFakeArtistSimilarPairSchema.parse(extractJsonValue(content));
-        const cleanWord = parsed.word.trim();
-        const cleanFakeWord = parsed.fakeWord.trim();
-        const cleanCat = parsed.category.trim();
-        if (
-          !cleanWord ||
-          !cleanFakeWord ||
-          normalizeFakeArtistGuess(cleanWord) === normalizeFakeArtistGuess(cleanFakeWord) ||
-          excludeWords.has(cleanWord)
-        ) {
-          return pickLocal('ai-fallback');
-        }
-
-        this.fakeArtistWords.insertAiWords([{ word: cleanWord, category: cleanCat }]);
-        this.fakeArtistWords.markUsed([cleanWord]);
-        return {
-          word: cleanWord,
-          fakeWord: cleanFakeWord,
-          category: cleanCat,
-          wordOrigin: 'ai'
-        };
+        this.fakeArtistWords.insertAiWords([{ word, category }], { initialUsedCount: 0 });
+        this.fakeArtistWords.markUsed([word]);
+        return { word, fakeWord, category, wordOrigin: 'ai' };
       }
 
-      const content = await this.requestChatCompletion({
+      const { word, category } = await this.requestChatCompletion({
+        parse: (text) => {
+          const item = aiFakeArtistWordSchema.parse(extractJsonValue(text));
+          const normalized = normalizeFakeArtistGuess(item.word);
+          if (!normalized || used.has(normalized))
+            throw new Error('AI 生成的绘画词无效或与本房间历史重复');
+          return item;
+        },
         temperature: 0.9,
         maxTokens: 200,
         messages: [
@@ -2421,20 +2401,9 @@ export class AiService {
         ]
       });
 
-      const parsed = aiFakeArtistWordSchema.parse(extractJsonValue(content));
-      const cleanWord = parsed.word.trim();
-      const cleanCat = parsed.category.trim();
-      if (!cleanWord || excludeWords.has(cleanWord)) {
-        return pickLocal('ai-fallback');
-      }
-
-      this.fakeArtistWords.insertAiWords([{ word: cleanWord, category: cleanCat }]);
-      this.fakeArtistWords.markUsed([cleanWord]);
-      return {
-        word: cleanWord,
-        category: cleanCat,
-        wordOrigin: 'ai'
-      };
+      this.fakeArtistWords.insertAiWords([{ word, category }], { initialUsedCount: 0 });
+      this.fakeArtistWords.markUsed([word]);
+      return { word, category, wordOrigin: 'ai' };
     } catch (err) {
       console.warn(
         '[XiGames AI] 卧底画画 AI 出词失败，已降级本地精选库:',
@@ -2451,7 +2420,7 @@ export class AiService {
     fakeWord?: string | null;
     guess: string;
   }): Promise<{ correct: boolean; feedback: string; usedAi: boolean }> {
-    if (!this.getStatus().configured) {
+    if (!this.hasAvailableEndpoint()) {
       return { correct: false, feedback: '', usedAi: false };
     }
     if (!this.consumeAiQuota(`judge:${params.roomId}`, MAX_JUDGE_PER_WINDOW)) {
@@ -2459,7 +2428,8 @@ export class AiService {
     }
 
     try {
-      const content = await this.requestChatCompletion({
+      const parsed = await this.requestChatCompletion({
+        parse: parseJson(aiFakeArtistGuessJudgeSchema),
         temperature: 0.1,
         maxTokens: 160,
         messages: [
@@ -2484,7 +2454,6 @@ export class AiService {
         ]
       });
 
-      const parsed = aiFakeArtistGuessJudgeSchema.parse(extractJsonValue(content));
       return {
         correct: parsed.correct,
         feedback:
@@ -2513,7 +2482,8 @@ export class AiService {
         : '大类不限（涵盖酒局夜生活、成年人梗、动物、美食、日常物品、人物角色、建筑地标、交通工具、运动娱乐）';
     const recentWords = this.fakeArtistWords.listRecentWords(40);
 
-    const content = await this.requestChatCompletion({
+    const parsed = await this.requestChatCompletion({
+      parse: parseJson(aiFakeArtistWordListSchema),
       temperature: 0.9,
       maxTokens: 1100,
       timeoutMs,
@@ -2536,7 +2506,6 @@ export class AiService {
       ]
     });
 
-    const parsed = aiFakeArtistWordListSchema.parse(extractJsonValue(content));
     const batchSeen = new Set<string>();
     const preview: string[] = [];
     let generatedCount = 0;
@@ -2721,7 +2690,7 @@ export class AiService {
       };
     };
 
-    if (!this.getStatus().configured) {
+    if (!this.hasAvailableEndpoint()) {
       return pickLocal('builtin');
     }
 
@@ -2736,7 +2705,24 @@ export class AiService {
     const avoidList = Array.from(excludeSpectrums).slice(-20);
 
     try {
-      const content = await this.requestChatCompletion({
+      const { deduped, seen } = await this.requestChatCompletion({
+        parse: (text) => {
+          const parsed = aiWavelengthSchema.parse(extractJsonValue(text));
+          const deduped: WavelengthSpectrumItem[] = [];
+          const seen = new Set<string>(excludeSpectrums);
+          for (const item of parsed.spectrums) {
+            const left = item.left.trim();
+            const right = item.right.trim();
+            if (!left || !right || left === right) continue;
+            const k = `${left}—${right}`;
+            if (seen.has(k)) continue;
+            seen.add(k);
+            deduped.push({ left, right, category: item.category?.trim() || themeLabel });
+            if (deduped.length >= requestedCount) break;
+          }
+          if (!deduped.length) throw new Error('AI 未生成可用的光谱');
+          return { deduped, seen };
+        },
         temperature: 0.9,
         maxTokens: 700,
         messages: [
@@ -2757,37 +2743,6 @@ export class AiService {
           }
         ]
       });
-
-      const parsed = z
-        .object({
-          spectrums: z
-            .array(
-              z.object({
-                left: z.string().trim().min(1).max(12),
-                right: z.string().trim().min(1).max(12),
-                category: z.string().trim().max(12).optional()
-              })
-            )
-            .min(1)
-        })
-        .parse(extractJsonValue(content));
-
-      const deduped: WavelengthSpectrumItem[] = [];
-      const seen = new Set<string>(excludeSpectrums);
-      for (const item of parsed.spectrums) {
-        const left = item.left.trim();
-        const right = item.right.trim();
-        if (!left || !right || left === right) continue;
-        const k = `${left}—${right}`;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        deduped.push({ left, right, category: item.category?.trim() || themeLabel });
-        if (deduped.length >= requestedCount) break;
-      }
-
-      if (deduped.length === 0) {
-        return pickLocal('ai-fallback');
-      }
 
       if (deduped.length < requestedCount) {
         const localFill = pickLocal('ai-fallback');

@@ -107,13 +107,8 @@ export function WavelengthDial({
     const dx = svgX - CX;
     const dy = CY - svgY;
 
-    let angle = Math.atan2(dy, dx);
-    if (dy < -12) {
-      angle = dx >= 0 ? 0 : Math.PI;
-    } else {
-      if (angle < 0) angle = 0;
-      if (angle > Math.PI) angle = Math.PI;
-    }
+    // 拖到基线以下时投影到最近的端点，避免左端负角度映射到 100
+    const angle = Math.atan2(Math.max(0, dy), dx);
 
     const nextValue = Math.max(0, Math.min(100, Math.round((1 - angle / Math.PI) * 100)));
     onChange(nextValue);

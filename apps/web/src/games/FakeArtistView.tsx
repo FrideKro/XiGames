@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import {
   Award,
   Check,
@@ -95,9 +95,9 @@ export function FakeArtistView({
   const [pendingDraft, setPendingDraft] = useState<Array<[number, number]> | null>(null);
   const [inkExhausted, setInkExhausted] = useState(false);
   const [brushWidth, setBrushWidth] = useState<number>(10);
-  const brushWidthRef = useRef<number>(10);
-  brushWidthRef.current = brushWidth;
   const [submittingStroke, setSubmittingStroke] = useState(false);
+  const [strokeFailed, setStrokeFailed] = useState(false);
+  const submittingRef = useRef(false);
   const [highlightPlayerId, setHighlightPlayerId] = useState<string | null>(null);
   const [replayCount, setReplayCount] = useState<number | null>(null);
   const [isReplaying, setIsReplaying] = useState(false);
@@ -125,28 +125,70 @@ export function FakeArtistView({
     setPendingDraft(null);
     setInkExhausted(false);
     setSubmittingStroke(false);
+    submittingRef.current = false;
+    setStrokeFailed(false);
     setSubmittingGuess(false);
-    if (state.stage === 'drawing') {
-      setHighlightPlayerId(null);
-      setReplayCount(null);
-      setIsReplaying(false);
-    }
-  }, [state.stage, state.currentRound, state.currentTurnIndex]);
+    setFakeGuessInput('');
+    setHighlightPlayerId(null);
+    setReplayCount(null);
+    setIsReplaying(false);
+  }, [state.stage, state.currentRound, state.currentTurnIndex, state.currentDrawerId]);
 
-  // 倒计时临近结束时，若手里有未确认草稿则自动提交，防止超时白画
-  useEffect(() => {
-    if (!isMyDrawTurn || !pendingDraft || pendingDraft.length === 0 || !state.turnEndsAt) return;
-    const msLeft = state.turnEndsAt - Date.now() - 1200;
-    if (msLeft <= 0) {
-      void submitPoints(pendingDraft);
+  const submitPoints = useCallback(async () => {
+    // 同一画手可能在蛇形轮次交界连续落笔，旧定时器与回执不能处理下一笔
+    if (
+      !isMyDrawTurn ||
+      !pendingDraft ||
+      draftPointsRef.current !== pendingDraft ||
+      submittingRef.current
+    )
       return;
+    submittingRef.current = true;
+    setSubmittingStroke(true);
+    let accepted = false;
+    try {
+      const result = await onAction('submit-stroke', {
+        points: downsamplePoints(pendingDraft, 240),
+        width: brushWidth,
+        expectedRound: state.currentRound,
+        expectedTurnIndex: state.currentTurnIndex
+      });
+      accepted = result !== false;
+    } catch {
+      // 失败时保留草稿，只允许手动重试
     }
-    const timer = setTimeout(() => {
-      void submitPoints(pendingDraft);
-    }, msLeft);
+    if (draftPointsRef.current !== pendingDraft) return;
+    submittingRef.current = false;
+    setSubmittingStroke(false);
+    setStrokeFailed(!accepted);
+    if (accepted) {
+      draftPointsRef.current = [];
+      setPendingDraft(null);
+      setInkExhausted(false);
+    }
+  }, [
+    isMyDrawTurn,
+    pendingDraft,
+    onAction,
+    brushWidth,
+    state.currentRound,
+    state.currentTurnIndex
+  ]);
+
+  // 单点可能是误触，必须手动确认；自动提交失败后避免循环重试
+  useEffect(() => {
+    if (
+      !isMyDrawTurn ||
+      !pendingDraft ||
+      pendingDraft.length < 2 ||
+      strokeFailed ||
+      !state.turnEndsAt
+    )
+      return;
+    const delay = Math.max(0, state.turnEndsAt - Date.now() - 1200);
+    const timer = setTimeout(() => void submitPoints(), delay);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMyDrawTurn, pendingDraft, state.turnEndsAt]);
+  }, [isMyDrawTurn, pendingDraft, strokeFailed, state.turnEndsAt, submitPoints]);
 
   // 逐笔回放定时器
   useEffect(() => {
@@ -173,24 +215,10 @@ export function FakeArtistView({
     return [nx, ny];
   };
 
-  const submitPoints = async (rawPoints: Array<[number, number]>) => {
-    if (rawPoints.length === 0 || submittingStroke) return;
-    const points = downsamplePoints(rawPoints, 240);
-    setSubmittingStroke(true);
-    setPendingDraft(null);
-    setActivePoints([]);
-    draftPointsRef.current = [];
-    draftLengthRef.current = 0;
-    setInkExhausted(false);
-    try {
-      await onAction('submit-stroke', { points, width: brushWidthRef.current });
-    } finally {
-      setSubmittingStroke(false);
-    }
-  };
+  const canDraw = isMyDrawTurn && !pendingDraft;
 
   const handlePointerDown = (e: PointerEvent<SVGSVGElement>) => {
-    if (!isMyDrawTurn) return;
+    if (!canDraw || e.button !== 0) return;
     if (activePointerIdRef.current !== null) return;
     const pt = toNormalizedPoint(e.clientX, e.clientY);
     if (!pt) return;
@@ -266,6 +294,13 @@ export function FakeArtistView({
     setActivePoints([]);
     setPendingDraft(null);
     setInkExhausted(false);
+    setStrokeFailed(false);
+  };
+
+  const cancelDraftStroke = (e: PointerEvent<SVGSVGElement>) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    activePointerIdRef.current = null;
+    handleClearDraft();
   };
 
   const handleFakeGuessSubmit = async (e: FormEvent) => {
@@ -344,9 +379,7 @@ export function FakeArtistView({
   const secretCardTitle =
     state.mode === 'similar-word' && state.myRole === 'unknown'
       ? '你的绘画词牌（身份未知，长按查看）'
-      : state.myRole === 'fake'
-        ? '你的身份：卧底画家'
-        : '你的绘画主题（长按查看）';
+      : '你的绘画词牌（长按查看）';
 
   const secretCardSubtitle =
     state.mode === 'similar-word' && state.myRole === 'unknown'
@@ -416,7 +449,9 @@ export function FakeArtistView({
             {state.stage === 'drawing' && currentDrawer
               ? state.currentDrawerId === selfPlayerId
                 ? pendingDraft
-                  ? '已画好草稿：点下方「确认落笔」提交，或直接重画'
+                  ? pendingDraft.length === 1
+                    ? '单点需手动确认落笔，或点击「重画这笔」'
+                    : '已画好草稿：点击「确认落笔」或「重画这笔」'
                   : '轮到你作画：一笔画完后可预览确认，避免误触'
                 : `正在等待 ${currentDrawer.name} 落笔${isSnakeReversed ? '（本轮蛇形倒序）' : ''}`
               : canInspectStrokes
@@ -561,10 +596,12 @@ export function FakeArtistView({
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={(e) => finishDraftStroke(e.pointerId, e.currentTarget)}
-            onPointerCancel={(e) => finishDraftStroke(e.pointerId, e.currentTarget)}
+            aria-label="共享画布"
+            onPointerCancel={cancelDraftStroke}
+            onLostPointerCapture={cancelDraftStroke}
             onContextMenu={(e) => e.preventDefault()}
-            className={`h-full w-full touch-none select-none ${
-              isMyDrawTurn ? 'cursor-crosshair' : 'cursor-default'
+            className={`h-full w-full select-none ${
+              canDraw ? 'cursor-crosshair touch-none' : 'cursor-default touch-pan-y'
             }`}
           >
             <defs>
@@ -684,17 +721,22 @@ export function FakeArtistView({
         )}
 
         {/* 先画后交确认条 */}
-        {isMyDrawTurn && pendingDraft && pendingDraft.length > 0 && (
+        {isMyDrawTurn && strokeFailed && (
+          <p role="alert" className="text-sm" style={{ color: 'var(--accent-danger)' }}>
+            落笔失败，草稿已保留，请重新确认
+          </p>
+        )}
+        {state.stage === 'drawing' && pendingDraft && (
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => void submitPoints(pendingDraft)}
+              onClick={() => void submitPoints()}
               disabled={submittingStroke}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm text-white transition active:scale-98 disabled:opacity-50"
               style={{ background: 'var(--accent-primary)' }}
             >
               <Send className="h-4 w-4" />
-              <span>确认落笔</span>
+              <span>{submittingStroke ? '提交中…' : '确认落笔'}</span>
             </button>
             <button
               type="button"

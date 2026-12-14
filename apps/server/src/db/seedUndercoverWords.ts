@@ -550,54 +550,72 @@ export const BUILTIN_UNDERCOVER_PAIRS: SeedWordPair[] = [
 ];
 
 export function seedUndercoverWords(database: AppDatabase): number {
-  const insertStmt = database.db.prepare(`
-    INSERT OR IGNORE INTO word_pairs (
-      civilian_word,
-      undercover_word,
-      words_json,
-      group_key,
-      category,
-      theme,
-      source,
-      used_count,
-      created_at
+  const db = database.db;
+  // 兼容同组乱序、旧双词组升级，以及尚未由 WordPairRepo 回填 group_key 的历史行
+  const find = db.prepare(`
+    SELECT id, civilian_word, undercover_word, words_json, group_key, category, theme, source, used_count
+    FROM word_pairs
+    WHERE (civilian_word = $first AND undercover_word = $second)
+       OR group_key IN ($groupKey, $pairKey)
+       OR (group_key = '' AND (
+         (lower(civilian_word) = lower($first) AND lower(undercover_word) = lower($second))
+         OR (lower(civilian_word) = lower($second) AND lower(undercover_word) = lower($first))
+       ))
+    ORDER BY (civilian_word = $first AND undercover_word = $second) DESC, id ASC
+  `);
+  const insertStmt = db.prepare(`
+    INSERT INTO word_pairs (
+      civilian_word, undercover_word, words_json, group_key, category, theme, source, used_count, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, 'builtin', 0, ?)
   `);
-  const upgradeBuiltinStmt = database.db.prepare(`
+  const promote = db.prepare(`
     UPDATE word_pairs
-    SET words_json = ?, group_key = ?, category = ?, theme = ?
-    WHERE civilian_word = ? AND undercover_word = ? AND source = 'builtin'
+    SET civilian_word = ?, undercover_word = ?, words_json = ?, group_key = ?, category = ?, theme = ?,
+        source = 'builtin', used_count = used_count + ?
+    WHERE id = ?
   `);
-
+  const removeDuplicate = db.prepare('DELETE FROM word_pairs WHERE id = ?');
   const now = Date.now();
   let inserted = 0;
-  for (const item of BUILTIN_UNDERCOVER_PAIRS) {
-    const words = normalizeWordGroup(
-      item.words && item.words.length >= 2 ? item.words : [item.civilianWord, item.undercoverWord]
-    );
-    const wordsJson = JSON.stringify(words);
-    const groupKey = makeGroupKey(words);
-    const res = insertStmt.run(
-      item.civilianWord,
-      item.undercoverWord,
-      wordsJson,
-      groupKey,
-      item.category,
-      item.theme,
-      now
-    );
-    const changes = Number(res.changes ?? 0);
-    inserted += changes;
-    if (changes === 0 && words.length > 2) {
-      upgradeBuiltinStmt.run(
-        wordsJson,
+  db.exec('BEGIN');
+  try {
+    for (const item of BUILTIN_UNDERCOVER_PAIRS) {
+      const pair = [item.civilianWord, item.undercoverWord];
+      const words = normalizeWordGroup(item.words && item.words.length >= 2 ? item.words : pair);
+      const wordsJson = JSON.stringify(words);
+      const groupKey = makeGroupKey(words);
+      const [row, ...duplicates] = find.all({
+        first: item.civilianWord,
+        second: item.undercoverWord,
         groupKey,
-        item.category,
-        item.theme,
-        item.civilianWord,
-        item.undercoverWord
-      );
+        pairKey: makeGroupKey(pair)
+      });
+      const values = [...pair, wordsJson, groupKey, item.category, item.theme];
+      if (!row) {
+        insertStmt.run(...values, now);
+        inserted += 1;
+      } else if (
+        duplicates.length ||
+        row.source !== 'builtin' ||
+        row.words_json !== wordsJson ||
+        row.group_key !== groupKey ||
+        row.category !== item.category ||
+        row.theme !== item.theme ||
+        row.civilian_word !== item.civilianWord ||
+        row.undercover_word !== item.undercoverWord
+      ) {
+        let duplicateUses = 0;
+        for (const duplicate of duplicates) {
+          duplicateUses += Number(duplicate.used_count);
+          removeDuplicate.run(duplicate.id!);
+        }
+        promote.run(...values, duplicateUses, row.id!);
+      }
     }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
   }
   return inserted;
 }

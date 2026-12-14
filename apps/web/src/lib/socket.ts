@@ -13,27 +13,39 @@ export function createRoomSocket(): TypedSocket {
 
 export function emitAck<T = void>(
   exec: (ack: (res: AckResult<T>) => void) => void,
-  timeoutMs = 20_000
+  timeoutMs = 20_000,
+  signal?: AbortSignal
 ): Promise<T> {
   return new Promise((resolve, reject) => {
-    let settled = false;
+    signal?.throwIfAborted();
     const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(new Error('请求超时，请检查网络后重试'));
+      cleanup();
+      reject(new Error('请求超时，请检查网络后重试', { cause: 'ACK_TIMEOUT' }));
     }, timeoutMs);
-
-    exec((res) => {
-      if (settled) return;
-      settled = true;
+    const onAbort = () => {
+      cleanup();
+      reject(signal?.reason);
+    };
+    function cleanup() {
       clearTimeout(timer);
-      if (res.ok) {
-        resolve(res.data);
-      } else {
-        const err = new Error(res.error) as Error & { code?: string };
-        err.code = res.code;
-        reject(err);
-      }
-    });
+      signal?.removeEventListener('abort', onAbort);
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    try {
+      exec((res) => {
+        cleanup();
+        if (res.ok) {
+          resolve(res.data);
+        } else {
+          const err = new Error(res.error) as Error & { code?: string };
+          err.code = res.code;
+          reject(err);
+        }
+      });
+    } catch (err) {
+      cleanup();
+      reject(err);
+    }
   });
 }

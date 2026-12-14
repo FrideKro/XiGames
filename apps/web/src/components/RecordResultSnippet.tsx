@@ -1,8 +1,79 @@
 import type { GameRecordDetail } from '@xigames/shared';
 import { FakeArtistArtwork, type ArtworkStroke } from './FakeArtistArtwork';
 
+function objectItems(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item) => item && typeof item === 'object' && !Array.isArray(item));
+}
+
+function historicalSummary(gameId: string, result: Record<string, unknown>): string[] {
+  const lines: string[] = [];
+  if (typeof result.winReason === 'string' && result.winReason)
+    lines.push(`结算说明：${result.winReason}`);
+  if (typeof result.summary === 'string' && result.summary) lines.push(result.summary);
+  if (gameId === 'turtle-soup') {
+    if (typeof result.surface === 'string') lines.push(`汤面：${result.surface}`);
+    if (typeof result.truth === 'string') lines.push(`汤底：${result.truth}`);
+  } else if (gameId === 'bluff') {
+    for (const question of objectItems(result.questions).slice(0, 6)) {
+      if (typeof question.realAnswer !== 'string') continue;
+      const title = typeof question.promptTitle === 'string' ? `《${question.promptTitle}》` : '';
+      lines.push(`${title}真相：${question.realAnswer}`);
+    }
+  } else if (gameId === 'draw-chain') {
+    for (const chain of objectItems(result.chainHighlights).slice(0, 6)) {
+      if (typeof chain.startText === 'string' && typeof chain.endText === 'string') {
+        lines.push(`${chain.startText} → ${chain.endText}`);
+      }
+    }
+  } else if (gameId === 'infinite-script' && typeof result.epilogue === 'string') {
+    lines.push(result.epilogue);
+  }
+  return lines;
+}
+
 export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
-  const r = detail.result;
+  const r = detail.result ?? {};
+
+  if (detail.gameId === 'party-toolbox') {
+    const scores = objectItems(r.scoreEntries).flatMap((entry) => {
+      if (typeof entry.name !== 'string' || typeof entry.score !== 'number') return [];
+      const player = detail.players.find((p) => p.playerSeatId === entry.playerId);
+      return [
+        { name: player?.nickname ?? entry.name, score: entry.score, offline: !entry.playerId }
+      ];
+    });
+    const labels = objectItems(r.wheelHistory).flatMap((spin) =>
+      typeof spin.label === 'string' && spin.label ? [spin.label] : []
+    );
+    if (!scores.length && !labels.length) return null;
+    return (
+      <div className="space-y-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+        {scores.length > 0 && (
+          <div className="space-y-1">
+            <div>记分板</div>
+            <ul className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+              {scores.map((entry, index) => (
+                <li key={index} className="flex items-baseline justify-between gap-2">
+                  <span className="break-all">
+                    <span style={{ color: 'var(--text-primary)' }}>{entry.name}</span>
+                    {entry.offline && ' · 线下'}
+                  </span>
+                  <span
+                    className="shrink-0 tabular-nums"
+                    style={{ color: 'var(--accent-primary)' }}
+                  >
+                    {entry.score} 分
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {labels.length > 0 && <div className="break-all">转盘结果：{labels.join(' → ')}</div>}
+      </div>
+    );
+  }
 
   if (detail.gameId === 'undercover') {
     return (
@@ -147,7 +218,9 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     const fakeWord = typeof r.fakeWord === 'string' && r.fakeWord ? r.fakeWord : null;
     const category = typeof r.category === 'string' ? r.category : '未知大类';
     const fakePlayerId = typeof r.fakePlayerId === 'string' ? r.fakePlayerId : '';
-    const fakePlayerName = typeof r.fakePlayerName === 'string' ? r.fakePlayerName : '未知';
+    const fakePlayerName =
+      playerNames[fakePlayerId] ??
+      (typeof r.fakePlayerName === 'string' ? r.fakePlayerName : '未知');
     const turnOrder = Array.isArray(r.turnOrder) ? (r.turnOrder as string[]) : [];
     const playerColors =
       r.playerColors && typeof r.playerColors === 'object'
@@ -229,5 +302,13 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
-  return null;
+  // 下线玩法没有当前游戏插件，仍可按历史字段展示留存内容
+  const lines = historicalSummary(detail.gameId, r);
+  return lines.length > 0 ? (
+    <div className="space-y-1 break-words text-xs" style={{ color: 'var(--text-muted)' }}>
+      {lines.map((line, index) => (
+        <div key={index}>{line}</div>
+      ))}
+    </div>
+  ) : null;
 }

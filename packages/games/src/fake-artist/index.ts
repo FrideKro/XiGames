@@ -186,7 +186,15 @@ export interface FakeArtistClientState {
 }
 
 export type FakeArtistAction =
-  | { type: 'submit-stroke'; payload?: { points?: unknown; width?: unknown } }
+  | {
+      type: 'submit-stroke';
+      payload?: {
+        points?: unknown;
+        width?: unknown;
+        expectedRound?: unknown;
+        expectedTurnIndex?: unknown;
+      };
+    }
   | { type: 'skip-turn'; payload?: unknown }
   | { type: 'timeout-turn'; payload?: unknown }
   | { type: 'submit-vote'; payload?: { targetPlayerId?: unknown } }
@@ -293,10 +301,9 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 export function normalizeFakeArtistGuess(text: string): string {
-  return text
-    .trim()
-    .toLowerCase()
-    .replace(/[\s\p{P}\p{S}]+/gu, '');
+  const compact = text.toLowerCase().replace(/\s+/gu, '');
+  // 纯符号也可以是自定义题目，不能把不同图案都判为同一个空答案
+  return compact.replace(/[\p{P}\p{S}]+/gu, '') || compact;
 }
 
 export function getFakeArtistRoundTurnOrder(
@@ -804,20 +811,26 @@ export const fakeArtistModule: GameModule<
           return { state, toast: { level: 'warn', message: '还没轮到你落笔' } };
         }
 
-        const rawPoints =
-          action.payload && typeof action.payload === 'object'
-            ? (action.payload as { points?: unknown }).points
-            : undefined;
+        // 蛇形换轮时前后两笔属于同一人，不能只按画手身份判断迟到的提交
+        const {
+          expectedRound,
+          expectedTurnIndex,
+          points: rawPoints,
+          width: rawWidth
+        } = action.payload ?? {};
+        if (
+          (expectedRound !== undefined && expectedRound !== state.currentRound) ||
+          (expectedTurnIndex !== undefined && expectedTurnIndex !== state.currentTurnIndex) ||
+          (state.turnEndsAt !== null && context.now >= state.turnEndsAt)
+        ) {
+          return { state, toast: { level: 'warn', message: '本笔作画回合已结束' } };
+        }
         const sanitized = sanitizePoints(rawPoints);
         if (!sanitized) {
           return { state, toast: { level: 'error', message: '笔画数据无效，请重新落笔' } };
         }
         const points = clipPointsToInkLimit(sanitized, state.inkLimit);
 
-        const rawWidth =
-          action.payload && typeof action.payload === 'object'
-            ? (action.payload as { width?: unknown }).width
-            : undefined;
         const width =
           typeof rawWidth === 'number' && Number.isFinite(rawWidth)
             ? Math.min(20, Math.max(4, Math.round(rawWidth)))

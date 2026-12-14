@@ -6,6 +6,22 @@ export interface SeedTruthOrDarePrompt {
   relation: TruthOrDareRelation;
   intensity: TruthOrDareIntensity;
   content: string;
+  /** 核对过全题（含附加条件）均可以仅靠连麦完成，未标记的题只在线下或不限场景使用 */
+  online?: true;
+}
+
+function voiceDares(
+  relation: TruthOrDareRelation,
+  intensity: TruthOrDareIntensity,
+  ...contents: string[]
+): SeedTruthOrDarePrompt[] {
+  return contents.map((content) => ({
+    choice: 'dare',
+    relation,
+    intensity,
+    content,
+    online: true
+  }));
 }
 
 export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
@@ -21,18 +37,21 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'friends',
     intensity: 'mild',
+    online: true,
     content: '最近一年你瞒着家里人或伴侣，偷偷花掉最肉疼的一笔钱买了什么'
   },
   {
     choice: 'truth',
     relation: 'friends',
     intensity: 'mild',
+    online: true,
     content: '你手机里最不想被同事或另一半顺手点开看的是哪个 App 或收藏夹'
   },
   {
     choice: 'truth',
     relation: 'friends',
     intensity: 'mild',
+    online: true,
     content: '参加饭局或酒局时，你用过最离谱的「提前溜走」借口是什么'
   },
   // friends - mild - dare (4)
@@ -66,6 +85,7 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'friends',
     intensity: 'flirt',
+    online: true,
     content: '老实交代，你谈过最短或最莫名其妙的一段感情持续了多久、怎么分的手'
   },
   {
@@ -78,12 +98,14 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'friends',
     intensity: 'flirt',
+    online: true,
     content: '你平时看异性第一眼最先注意哪里（脸、身材、声音还是穿搭），不许打太极'
   },
   {
     choice: 'truth',
     relation: 'friends',
     intensity: 'flirt',
+    online: true,
     content: '你这辈子收过或发过最肉麻、现在想起来脚趾抠地的一句表白或情话是什么'
   },
   // friends - flirt - dare (4)
@@ -117,6 +139,7 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'friends',
     intensity: 'spicy',
+    online: true,
     content: '婚后或恋爱中，你有没有偷偷联系过前任，或者深夜翻看过前任的朋友圈/抖音'
   },
   {
@@ -135,6 +158,7 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'friends',
     intensity: 'spicy',
+    online: true,
     content: '说一件你做过最出格、至今连家里人或大部分朋友都蒙在鼓里的成年人秘密'
   },
   // friends - spicy - dare (4)
@@ -168,6 +192,7 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'friends',
     intensity: 'intimate',
+    online: true,
     content: '成年人直白聊：你觉得一段长久关系里，两性生活的契合度占多少比例，有没有踩过雷'
   },
   {
@@ -180,12 +205,14 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'friends',
     intensity: 'intimate',
+    online: true,
     content: '在亲密关系里，你最看重伴侣的哪一点：技巧、主动程度、体力还是氛围感'
   },
   {
     choice: 'truth',
     relation: 'friends',
     intensity: 'intimate',
+    online: true,
     content: '坦白一次你在床上或亲密时刻最尴尬、最想立刻找地缝钻进去的翻车经历'
   },
   // friends - intimate - dare (4)
@@ -220,12 +247,14 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'besties',
     intensity: 'mild',
+    online: true,
     content: '如果大家背着你建了一个吐槽小群，你觉得他们平时聊你最多的是哪件黑历史'
   },
   {
     choice: 'truth',
     relation: 'besties',
     intensity: 'mild',
+    online: true,
     content: '坦白一次你为了逃避陪伴侣或躲避聚会，编过最荒唐但居然蒙混过关的理由'
   },
   {
@@ -238,6 +267,7 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'besties',
     intensity: 'mild',
+    online: true,
     content: '说说你另一半（或最近一任对象）最让你无语、但又拿 TA 没办法的一个奇葩习惯'
   },
   // besties - mild - dare (4)
@@ -277,18 +307,21 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'besties',
     intensity: 'flirt',
+    online: true,
     content: '你曾经对哪位完全不该动心的人（比如前任的朋友、上司、相亲奇葩）产生过一瞬间冲动'
   },
   {
     choice: 'truth',
     relation: 'besties',
     intensity: 'flirt',
+    online: true,
     content: '你在暧昧期或热恋期做过最恋爱脑、现在说出来会被全场群嘲的一件事是什么'
   },
   {
     choice: 'truth',
     relation: 'besties',
     intensity: 'flirt',
+    online: true,
     content: '婚后或恋爱久了，如果突然遇到一个颜值身材全在审美点上的异性搭讪，你会怎么收场'
   },
   // besties - flirt - dare (4)
@@ -328,6 +361,7 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'besties',
     intensity: 'spicy',
+    online: true,
     content: '吵架冷战时，你脑子里有没有闪过「干脆分了/离了算了」的念头，当时到底因为什么'
   },
   {
@@ -340,6 +374,7 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'besties',
     intensity: 'spicy',
+    online: true,
     content: '你翻看过伴侣手机吗？如果翻过，看到过最让你心跳加速或火冒三丈的是什么'
   },
   // besties - spicy - dare (4)
@@ -373,18 +408,21 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'besties',
     intensity: 'intimate',
+    online: true,
     content: '老友深夜卧谈：你人生中最难忘、体验打满分的一次亲密夜晚有什么特别之处'
   },
   {
     choice: 'truth',
     relation: 'besties',
     intensity: 'intimate',
+    online: true,
     content: '直白回答：你最受不了伴侣在床上做什么行为或说什么瞬间下头的话'
   },
   {
     choice: 'truth',
     relation: 'besties',
     intensity: 'intimate',
+    online: true,
     content: '你买过或偷偷种草过最羞耻的情趣用品/制服/助兴道具是什么，用过效果如何'
   },
   {
@@ -425,24 +463,28 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'couple',
     intensity: 'mild',
+    online: true,
     content: '老实招供：在一起这么久，你背着对方偷偷藏私房钱或虚报购物价格最高的一次是多少'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'mild',
+    online: true,
     content: '回忆一个对方可能早就忘了、但当时让你觉得「这人真欠揍又真可爱」的瞬间'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'mild',
+    online: true,
     content: '平时吵架你表面嘴硬不低头，其实心里最希望对方用什么方式立刻把你哄好'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'mild',
+    online: true,
     content: '对方平时穿哪套衣服、或者做哪个无意识小动作时，最容易让你突然荷尔蒙飙升'
   },
   // couple - mild - dare (4)
@@ -476,24 +518,28 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'couple',
     intensity: 'flirt',
+    online: true,
     content: '坦白一次你吃对方醋吃到后槽牙都要咬碎，但表面硬撑着装大度的真实经历'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'flirt',
+    online: true,
     content: '当初我们俩还没彻底确定关系时，你脑子里第一次对我动「坏念头」是在什么场景下'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'flirt',
+    online: true,
     content: '你觉得我们俩谁更闷骚？嘴上正经、私下花样其实最多的到底是谁'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'flirt',
+    online: true,
     content: '如果今晚可以给对方定一条必须无条件服从的睡前小规矩，你最想提什么要求'
   },
   // couple - flirt - dare (4)
@@ -528,24 +574,28 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'couple',
     intensity: 'spicy',
+    online: true,
     content: '实话实说：除了家里卧室，你最想和对方在哪个有点刺激的新地方来一次亲密体验'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'spicy',
+    online: true,
     content: '你最喜欢对方在亲密前用哪种方式撩拨你：嘴上说骚话、眼神勾人还是直接上手'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'spicy',
+    online: true,
     content: '有没有哪一次对方其实完全没意识到，但 TA 的一个动作或声音让你当场就想要了'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'spicy',
+    online: true,
     content: '如果今晚玩角色扮演或换装情趣，你最想让对方演什么身份、穿什么风格'
   },
   // couple - spicy - dare (4)
@@ -581,12 +631,14 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'couple',
     intensity: 'intimate',
+    online: true,
     content: '直白聊偏好：在床上你更享受强势掌控对方、把节奏拿捏死，还是彻底放空被对方支配'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'intimate',
+    online: true,
     content: '坦白你身上最敏感、只要对方一碰或一亲就会瞬间腿软失控的具体部位和力度'
   },
   {
@@ -599,6 +651,7 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'couple',
     intensity: 'intimate',
+    online: true,
     content: '亲密时你最希望对方多说哪类「脏话/骚话」或发出什么声音，现场先举一个例子'
   },
   // couple - intimate - dare (4)
@@ -640,12 +693,14 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'drinking',
     intensity: 'mild',
+    online: true,
     content: '分享一次你喝高以后最丢人现眼的名场面（发酒疯、哭诉、乱发消息或认错门均可）'
   },
   {
     choice: 'truth',
     relation: 'drinking',
     intensity: 'mild',
+    online: true,
     content: '你喝微醺以后最容易暴露什么本性：变话痨、乱转账、发疯表白还是直接秒睡'
   },
   {
@@ -686,6 +741,7 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'drinking',
     intensity: 'flirt',
+    online: true,
     content: '老实交代：你有没有借着酒劲干过平时清醒时绝对不敢干的撩人或表白蠢事'
   },
   {
@@ -698,12 +754,14 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'drinking',
     intensity: 'flirt',
+    online: true,
     content: '夜场、清吧或酒局上，你遇到过最离谱的一次搭讪或被人搭讪是什么经历'
   },
   {
     choice: 'truth',
     relation: 'drinking',
     intensity: 'flirt',
+    online: true,
     content: '实话实说：酒后微醺状态下，你是更容易变得粘人求抱抱，还是更容易和伴侣翻旧账'
   },
   // drinking - flirt - dare (4)
@@ -737,12 +795,14 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'drinking',
     intensity: 'spicy',
+    online: true,
     content: '坦白你人生中最冲动、当时脑子一热觉得「管他呢爽了再说」的一件事，不许拿小事敷衍'
   },
   {
     choice: 'truth',
     relation: 'drinking',
     intensity: 'spicy',
+    online: true,
     content: '你这辈子撒过最大、至今没被戳穿的一个弥天大谎是什么（对伴侣、父母或老板均可）'
   },
   {
@@ -789,18 +849,21 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     choice: 'truth',
     relation: 'drinking',
     intensity: 'intimate',
+    online: true,
     content: '酒后吐真言：你这辈子发生过最疯狂、最上头的一次酒后亲密经历是什么样的'
   },
   {
     choice: 'truth',
     relation: 'drinking',
     intensity: 'intimate',
+    online: true,
     content: '成年人深夜局直球：你人生中一共谈过几个对象、或者最让你念念不忘的身体记忆是哪种类型'
   },
   {
     choice: 'truth',
     relation: 'drinking',
     intensity: 'intimate',
+    online: true,
     content: '微醺助兴时，你最想尝试但平时清醒时一直不好意思开口提的床第花样是什么'
   },
   {
@@ -834,7 +897,105 @@ export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
     intensity: 'intimate',
     content:
       '发一条「今晚酒喝到位了，回家等你收拾我」给伴侣（单身则发「今晚有点上头想谈恋爱了」到朋友圈 3 分钟）'
-  }
+  },
+
+  // 只靠连麦即可完成，按关系和档位单独配题，换题时不必借用其他组的题目
+  ...voiceDares(
+    'friends',
+    'mild',
+    '用颁奖嘉宾的口吻，给这局最会找借口逃单的人念一段获奖词',
+    '用两种声线演一遍饭局上「我先走了」和「你上次也是这么说的」'
+  ),
+  ...voiceDares(
+    'friends',
+    'flirt',
+    '把「散场了，顺路吗」说两遍，一遍真想拼车，一遍明显另有打算',
+    '即兴编一句让人分不清是客套还是动心的饭后邀约，让大家猜你的潜台词'
+  ),
+  ...voiceDares(
+    'friends',
+    'spicy',
+    '一人分饰两角，演一段相亲局上突然认出对方是前任的尴尬对白',
+    '假装私房钱被查了出来，用十秒即兴编一段越解释越可疑的辩词'
+  ),
+  ...voiceDares(
+    'friends',
+    'intimate',
+    '用深夜电台主持人的口吻，念一条关于床上默契的匿名求助，再给一句毒舌回复',
+    '给一段虚构的成人约会配音，用两句对白把暧昧气氛从满分演到彻底冷场'
+  ),
+  ...voiceDares(
+    'besties',
+    'mild',
+    '模仿一位老友临时放鸽子时的招牌语气，让大家猜是谁',
+    '给你们最出名的一桩糗事编个夸张的新闻标题，再用主播腔念出来'
+  ),
+  ...voiceDares(
+    'besties',
+    'flirt',
+    '用死党最爱调侃的语气，模仿你自己在心动对象面前装正经的样子',
+    '假装死党终于要去约会了，送一句听起来很损其实很暖的祝福'
+  ),
+  ...voiceDares(
+    'besties',
+    'spicy',
+    '假设死党半夜又想找前任，先用损友口吻劝退，再用八卦口吻怂恿一次',
+    '用婚礼司仪的语气，替这群老友里最会画饼的人念一段离谱的征婚启事'
+  ),
+  ...voiceDares(
+    'besties',
+    'intimate',
+    '假装老友求教如何开口聊性偏好，用一本正经的语气给两句够直白的示范',
+    '用老友间互损的口吻，给一段虚构的床上翻车故事配一句扎心旁白'
+  ),
+  ...voiceDares(
+    'couple',
+    'mild',
+    '模仿对方吵完架想和好又嘴硬的语气，再用自己的声线接一句台阶',
+    '给你们最常拌嘴的一件小事起个剧名，再用预告片的腔调念出来'
+  ),
+  ...voiceDares(
+    'couple',
+    'flirt',
+    '用刚认识时和现在的口吻各说一次「我想你了」，让对方选更心动的版本',
+    '假设你们今晚第一次约会，用一句话暗示你还不想这么早说晚安'
+  ),
+  ...voiceDares(
+    'couple',
+    'spicy',
+    '用十秒讲清楚对方哪句不经意的情话最让你想入非非，最后模仿一次原声',
+    '把「今晚有安排吗」说成三种意思，从普通约饭一路升级到深夜邀约'
+  ),
+  ...voiceDares(
+    'couple',
+    'intimate',
+    '用只有你们俩懂的暗号说一句亲密邀约，再直接说出暗号背后的真实偏好',
+    '用一句坦率的请求告诉对方，亲密时你最希望增加哪种情趣、减少哪种套路'
+  ),
+  ...voiceDares(
+    'drinking',
+    'mild',
+    '模仿一个嘴硬的酒友从「我没醉」到「我家在哪」的三句经典台词',
+    '用拍卖师的口吻，给今晚最会吹牛的酒友拍卖一项虚构的超能力'
+  ),
+  ...voiceDares(
+    'drinking',
+    'flirt',
+    '把「下次还来吗」分别用微醺搭讪和清醒装傻的口吻说一遍',
+    '用三句话即兴演一段酒后壮胆表白、第二天又拼命找补的独白'
+  ),
+  ...voiceDares(
+    'drinking',
+    'spicy',
+    '模仿刚吹完绝不回头的牛、下一秒却撞见前任的酒友，给这段翻车配两句音',
+    '用醉后吐真言的语气编三句离谱八卦，最后说出哪一句最像你自己的黑历史'
+  ),
+  ...voiceDares(
+    'drinking',
+    'intimate',
+    '用深夜酒吧主持人的腔调，给「酒后最扫兴的床上台词」颁奖并念出获奖台词',
+    '用微醺和清醒两种语气说出同一句大胆的亲密邀约，让大家评哪版更有火花'
+  )
 ];
 
 export function seedTruthOrDarePrompts(database: AppDatabase): number {
@@ -846,8 +1007,14 @@ export function seedTruthOrDarePrompts(database: AppDatabase): number {
   const deleteStaleStmt = db.prepare(
     `DELETE FROM truth_or_dare_prompts WHERE id = ? AND source = 'builtin'`
   );
+  const find = db.prepare(
+    'SELECT source, choice, relation, intensity FROM truth_or_dare_prompts WHERE content = ?'
+  );
+  const promote = db.prepare(
+    `UPDATE truth_or_dare_prompts SET source = 'builtin', choice = ?, relation = ?, intensity = ? WHERE content = ?`
+  );
   const insertStmt = db.prepare(`
-    INSERT OR IGNORE INTO truth_or_dare_prompts (
+    INSERT INTO truth_or_dare_prompts (
       choice,
       relation,
       intensity,
@@ -868,8 +1035,18 @@ export function seedTruthOrDarePrompts(database: AppDatabase): number {
       }
     }
     for (const item of BUILTIN_TRUTH_OR_DARE_PROMPTS) {
-      const res = insertStmt.run(item.choice, item.relation, item.intensity, item.content, now);
-      inserted += Number(res.changes ?? 0);
+      const row = find.get(item.content);
+      if (!row) {
+        insertStmt.run(item.choice, item.relation, item.intensity, item.content, now);
+        inserted += 1;
+      } else if (
+        row.source !== 'builtin' ||
+        row.choice !== item.choice ||
+        row.relation !== item.relation ||
+        row.intensity !== item.intensity
+      ) {
+        promote.run(item.choice, item.relation, item.intensity, item.content);
+      }
     }
     db.exec('COMMIT');
   } catch (err) {

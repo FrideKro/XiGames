@@ -80,7 +80,8 @@ apps/web/src/
 ## 基础封装与样式入口
 
 - HTTP 请求：[src/lib/api.ts](src/lib/api.ts)（`api` 对象与 `requestJson`）
-- 实时连接：[src/lib/socket.ts](src/lib/socket.ts)（`createRoomSocket`、`emitAck`）
+- 房间交互：[src/pages/room/useRoomCatalog.ts](src/pages/room/useRoomCatalog.ts)（目录失败重试）、[useLobbyConfig.ts](src/pages/room/useLobbyConfig.ts)（本地参数草稿与保存）、[useRoomCommands.ts](src/pages/room/useRoomCommands.ts)（开局互斥与动作回执）、[RoomGameStage.tsx](src/pages/room/RoomGameStage.tsx)（按玩法分发对局视图）
+- 实时连接：[src/lib/socket.ts](src/lib/socket.ts)（`createRoomSocket`、`emitAck`，普通指令默认 20 秒，AI 指令 130 秒，断开连接时取消等待）
 - 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID、音频偏好、选游戏排序与视图偏好）
 - 音频与语音引擎：[src/lib/audioEngine.ts](src/lib/audioEngine.ts)（Web Audio 合成音效 + 低音量环境白噪音与语音 Ducking + 预生成 MP3 / Web Speech 混合语音队列）、[src/stores/audioStore.ts](src/stores/audioStore.ts)（本机公放状态管理，会话默认静音）
 - 头像与交互工具：[src/lib/avatarImage.ts](src/lib/avatarImage.ts)、[src/lib/avatarCache.ts](src/lib/avatarCache.ts)、[src/lib/clipboard.ts](src/lib/clipboard.ts)、[src/lib/shareReport.ts](src/lib/shareReport.ts)、[src/lib/gameGuides.ts](src/lib/gameGuides.ts)、[src/lib/pwa.ts](src/lib/pwa.ts)、[src/lib/useBodyScrollLock.ts](src/lib/useBodyScrollLock.ts)、[src/lib/useFocusTrap.ts](src/lib/useFocusTrap.ts)

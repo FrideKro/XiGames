@@ -905,11 +905,7 @@ export function OneNightWerewolfView({
               title="你的初始底牌（可能已被换走）"
               secretText={myInitialMeta ? myInitialMeta.name : null}
               emptyPlaceholder="等待发牌"
-              subtitle={
-                myInitialMeta
-                  ? `阵营：${teamLabel(myInitialMeta.team)} · 长按查看，松手隐藏`
-                  : '按住不放即可查看，松手自动加密遮盖'
-              }
+              secretSubtitle={myInitialMeta ? `阵营：${teamLabel(myInitialMeta.team)}` : undefined}
             />
 
             {(state.stage === 'discussion' || state.stage === 'voting') &&

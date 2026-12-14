@@ -7,46 +7,12 @@ export interface CodenamesWordRowRecord {
   source: 'builtin' | 'ai';
 }
 
-interface CodenamesWordRow {
-  id: number;
-  word: string;
-  theme: string;
-  source: string;
-  used_count: number;
-}
-
 const MAX_AI_ROWS = 2000;
-
-function pickTierBatch<T extends { used_count: number }>(candidates: T[], count: number): T[] {
-  if (candidates.length === 0 || count <= 0) return [];
-  const selected: T[] = [];
-  let cursor = 0;
-
-  while (cursor < candidates.length && selected.length < count) {
-    const tierUsed = candidates[cursor]!.used_count;
-    let tierEnd = cursor + 1;
-    while (tierEnd < candidates.length && candidates[tierEnd]!.used_count === tierUsed) {
-      tierEnd += 1;
-    }
-    const tierSlice = candidates.slice(cursor, tierEnd);
-    for (let i = tierSlice.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = tierSlice[i]!;
-      tierSlice[i] = tierSlice[j]!;
-      tierSlice[j] = tmp;
-    }
-    const need = count - selected.length;
-    selected.push(...tierSlice.slice(0, need));
-    cursor = tierEnd;
-  }
-
-  return selected;
-}
 
 type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
 
 export class CodenamesWordRepo {
-  private readonly selectAllStmt: PreparedStmt;
+  private readonly selectWordsStmt: PreparedStmt;
   private readonly selectRecentWordsStmt: PreparedStmt;
   private readonly incUsedByWordStmt: PreparedStmt;
   private readonly insertAiStmt: PreparedStmt;
@@ -55,11 +21,16 @@ export class CodenamesWordRepo {
 
   constructor(database: AppDatabase) {
     const db = database.db;
-    this.selectAllStmt = db.prepare(
-      `SELECT id, word, theme, source, used_count
+    this.selectWordsStmt = db.prepare(
+      `SELECT word
        FROM codenames_words
-       ORDER BY used_count ASC, id ASC
-       LIMIT ?`
+       WHERE word NOT IN (SELECT value FROM json_each($exclude))
+         AND ($tokens IS NULL OR EXISTS (
+           SELECT 1 FROM json_each($tokens)
+           WHERE instr(lower(theme), value) > 0 OR instr(value, lower(theme)) > 0
+         ))
+       ORDER BY used_count ASC, random()
+       LIMIT $limit`
     );
     this.selectRecentWordsStmt = db.prepare(
       `SELECT word
@@ -103,37 +74,22 @@ export class CodenamesWordRepo {
     const exclude = params.excludeWords ?? new Set<string>();
     const themeTokens = (params.themes ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean);
 
-    const limit = Math.min(600, Math.max(280, needed * 8 + exclude.size));
-    const candidates = this.selectAllStmt.all(limit) as unknown as CodenamesWordRow[];
-    const notExcluded = candidates.filter((r) => !exclude.has(r.word));
-
-    const themeMatched =
-      themeTokens.length > 0
-        ? notExcluded.filter((r) => {
-            const lowerTheme = r.theme.toLowerCase();
-            return themeTokens.some((tok) => lowerTheme.includes(tok) || tok.includes(lowerTheme));
-          })
-        : notExcluded;
-
-    const pickedRows: CodenamesWordRow[] = [];
-    const seenWords = new Set<string>();
-
-    const appendFrom = (pool: CodenamesWordRow[]) => {
-      if (pickedRows.length >= needed) return;
-      const filtered = pool.filter((r) => !seenWords.has(r.word));
-      for (const row of pickTierBatch(filtered, needed - pickedRows.length)) {
-        if (!seenWords.has(row.word)) {
-          seenWords.add(row.word);
-          pickedRows.push(row);
-        }
-      }
+    const words: string[] = [];
+    const append = (tokens: string[] | null, exclusions: Set<string>) => {
+      if (words.length >= needed) return;
+      const rows = this.selectWordsStmt.all({
+        tokens: tokens && JSON.stringify(tokens),
+        exclude: JSON.stringify([...exclusions, ...words]),
+        limit: needed - words.length
+      });
+      for (const row of rows) words.push(String(row.word));
     };
 
-    appendFrom(themeMatched);
-    appendFrom(notExcluded);
-    appendFrom(candidates);
+    // 主题不足再从通用池补齐，只有全库耗尽才放开历史排除，始终排除本局已选词
+    if (themeTokens.length) append(themeTokens, exclude);
+    append(null, exclude);
+    if (exclude.size) append(null, new Set());
 
-    const words = pickedRows.map((r) => r.word);
     this.markUsed(words);
     return words;
   }

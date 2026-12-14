@@ -401,7 +401,8 @@ export function TabooHeadView({
             )}
           </div>
 
-          {activeAcc.targetPlayerId !== selfPlayerId &&
+          {!privacyShield &&
+            activeAcc.targetPlayerId !== selfPlayerId &&
             state.players[activeAcc.targetPlayerId]?.currentCard && (
               <div
                 className="mt-3 rounded-xl border px-3 py-2 text-sm"

@@ -136,6 +136,7 @@ export interface WavelengthClientState {
 }
 
 export type WavelengthAction =
+  | { type: 'skip-clue'; payload?: unknown }
   | { type: 'reroll-spectrum'; payload?: unknown }
   | { type: 'submit-clue'; payload?: { clue?: unknown; targetValue?: unknown } }
   | { type: 'submit-guess'; payload?: { value?: unknown } }
@@ -601,9 +602,13 @@ export const wavelengthModule: GameModule<
       };
     }
 
-    if (action.type === 'next-round') {
-      if (state.stage !== 'reveal') {
+    if (action.type === 'next-round' || action.type === 'skip-clue') {
+      const skipping = action.type === 'skip-clue';
+      if (state.stage !== (skipping ? 'clue' : 'reveal')) {
         return { state };
+      }
+      if (skipping && !context.isAdmin) {
+        return { state, toast: { level: 'warn', message: '仅房主可跳过本轮出题' } };
       }
       if (context.playerId !== state.psychicId && !context.isAdmin) {
         return { state, toast: { level: 'warn', message: '仅当前心灵感应者或房主可进入下一轮' } };
@@ -658,8 +663,11 @@ export const wavelengthModule: GameModule<
   },
 
   projectState(state, playerId) {
+    // 跳过末轮会直接结束，只有真正揭晓过的末轮才能公开靶心
     const canSeeTarget =
-      state.stage === 'reveal' || state.stage === 'finished' || playerId === state.psychicId;
+      state.stage === 'finished'
+        ? state.lastRoundSummary?.round === state.currentRound
+        : state.stage === 'reveal' || playerId === state.psychicId;
 
     return {
       kind: 'wavelength',

@@ -48,6 +48,19 @@ export const undercoverConfigSchema = z.object({
 
 export type UndercoverConfig = z.infer<typeof undercoverConfigSchema>;
 
+type UndercoverRoleCounts = Pick<UndercoverConfig, 'undercoverCount' | 'blankCount'>;
+
+/** 优先保留卧底，确保首轮投对后平民人数仍占优势，保留 4 人 1 卧底 1 白板玩法 */
+export function resolveUndercoverRoleCounts(
+  playerCount: number,
+  config: UndercoverRoleCounts
+): UndercoverRoleCounts {
+  const maxSpecial = Math.max(0, Math.floor(playerCount / 2));
+  const undercoverCount = Math.min(config.undercoverCount, maxSpecial);
+  const blankCount = Math.min(config.blankCount, maxSpecial - undercoverCount);
+  return { undercoverCount, blankCount };
+}
+
 export type UndercoverRole = 'civilian' | 'undercover' | 'blank';
 
 export type UndercoverStage = 'speaking' | 'voting' | 'vote-result' | 'blank-guess' | 'finished';
@@ -440,10 +453,10 @@ export const undercoverModule: GameModule<
 
     const shuffledIds = shuffle(players.map((p) => p.id));
 
-    const minCivilians = players.length >= 3 ? 2 : 1;
-    const maxSpecial = Math.max(1, shuffledIds.length - minCivilians);
-    const undercoverNum = Math.min(config.undercoverCount, maxSpecial);
-    const blankNum = Math.min(config.blankCount, Math.max(0, maxSpecial - undercoverNum));
+    const { undercoverCount: undercoverNum, blankCount: blankNum } = resolveUndercoverRoleCounts(
+      players.length,
+      config
+    );
 
     const rolesByPlayer: UndercoverServerState['rolesByPlayer'] = {};
     shuffledIds.forEach((playerId, idx) => {

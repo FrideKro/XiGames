@@ -7,13 +7,15 @@ interface SecretCardProps {
   secretText: string | null;
   emptyPlaceholder?: string;
   subtitle?: string;
+  secretSubtitle?: string;
 }
 
 export function SecretCard({
   title,
   secretText,
   emptyPlaceholder = '你是白板（无词）',
-  subtitle = '按住不放即可查看，松手自动加密遮盖'
+  subtitle = '按住不放即可查看，松手自动加密遮盖',
+  secretSubtitle
 }: SecretCardProps) {
   const [peeking, setPeeking] = useState(false);
 
@@ -140,7 +142,7 @@ export function SecretCard({
         style={{ color: 'var(--text-muted)' }}
       >
         <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-        <span>{subtitle}</span>
+        <span>{peeking && secretSubtitle ? secretSubtitle : subtitle}</span>
       </div>
     </motion.div>
   );

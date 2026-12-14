@@ -74,6 +74,7 @@ export interface TruthOrDareServerState {
   currentPrompt: TruthOrDarePromptCard | null;
   rerollCount: number;
   history: TruthOrDareHistoryItem[];
+  choiceTotals: Record<TruthOrDareChoice, number>;
   stats: Record<string, TruthOrDarePlayerStat>;
   consentConfirmedIds: string[];
   consentUnlocked: boolean;
@@ -227,6 +228,7 @@ export const truthOrDareModule: GameModule<
       currentPrompt: null,
       rerollCount: 0,
       history: [],
+      choiceTotals: { truth: 0, dare: 0 },
       stats,
       consentConfirmedIds: [],
       consentUnlocked: false,
@@ -402,6 +404,10 @@ export const truthOrDareModule: GameModule<
             currentPrompt: null,
             rerollCount: 0,
             history: [...state.history, item].slice(-30),
+            choiceTotals: {
+              ...state.choiceTotals,
+              [item.choice]: state.choiceTotals[item.choice] + 1
+            },
             stats: {
               ...state.stats,
               [pid]: nextStat
@@ -432,6 +438,7 @@ export const truthOrDareModule: GameModule<
           state: {
             ...state,
             stage: 'idle',
+            roundNumber: state.roundNumber - 1,
             selectedPlayerId: null,
             selectedPlayerIndex: null,
             currentChoice: null,
@@ -497,14 +504,11 @@ export const truthOrDareModule: GameModule<
   },
 
   extractRecordSummary(state, players) {
-    if (state.history.length === 0) {
-      return null;
-    }
-
-    const completedCount = state.history.filter((h) => h.status === 'completed').length;
-    const skippedCount = state.history.length - completedCount;
-    const truthTotal = state.history.filter((h) => h.choice === 'truth').length;
-    const dareTotal = state.history.length - truthTotal;
+    const { truth: truthTotal, dare: dareTotal } = state.choiceTotals;
+    const totalRounds = truthTotal + dareTotal;
+    if (totalRounds === 0) return null;
+    const skippedCount = Object.values(state.stats).reduce((sum, stat) => sum + stat.skipCount, 0);
+    const completedCount = totalRounds - skippedCount;
 
     const playerRows = players.map((p) => {
       const stat = state.stats[p.id] ?? { truthCount: 0, dareCount: 0, skipCount: 0 };
@@ -518,13 +522,13 @@ export const truthOrDareModule: GameModule<
     });
 
     return {
-      winnerSummary: `共抽选 ${state.history.length} 轮（完成 ${completedCount} 轮）`,
+      winnerSummary: `共抽选 ${totalRounds} 轮（完成 ${completedCount} 轮）`,
       topicSummary: `真心话 ${truthTotal} 次 · 大冒险 ${dareTotal} 次`,
       result: {
-        totalRounds: state.history.length,
+        totalRounds,
         completedCount,
         skippedCount,
-        items: state.history.slice(0, 30).map((h) => ({
+        items: state.history.map((h) => ({
           round: h.round,
           playerId: h.playerId,
           choice: h.choice,

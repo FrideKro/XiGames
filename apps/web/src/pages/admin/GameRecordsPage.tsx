@@ -250,7 +250,12 @@ export function GameRecordsPage() {
       await api.deleteRecord(recordId);
       setDetail(null);
       setConfirmDeleteId(null);
-      await loadRecords();
+      if (page > 0 && records.length === 1) {
+        // 页码变化会触发重新加载，避免请求已不存在的末页
+        setPage(page - 1);
+      } else {
+        await loadRecords();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : '删除记录失败');
     } finally {

@@ -3,8 +3,10 @@ import { describe, it } from 'node:test';
 import type { NumberBombClientState } from '@xigames/games';
 import type {
   AuthUserPublic,
+  GameId,
   GameRecordDetail,
   GameRecordSummary,
+  GameRecordSummaryDraft,
   JoinRoomSuccess,
   RoomPublicSnapshot
 } from '@xigames/shared';
@@ -294,6 +296,236 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
       assert.ok(savedList.records[0]?.winnerSummary.includes('完成 1 轮'));
     } finally {
       pool.disconnectAll();
+      await app.close();
+    }
+  });
+
+  it('按席位同步历史摘要、结果和既有分享，保留同名词条、游客与删号快照', async () => {
+    const app = await createApp({ envOverrides: createTestEnv() });
+    await app.start();
+    try {
+      const cookie = await loginAs(app.baseUrl, 'admin', 'admin-password-123');
+      const admin = app.userRepo.findByUsername('admin')!;
+      const created = app.userRepo.createUser({ username: '苹果' });
+      assert.ok(created.ok);
+      const userId = created.user.id;
+      const viewer = { userId: admin.id, role: admin.role };
+      const save = (
+        gameId: GameId,
+        winnerSummary: string,
+        result: GameRecordSummaryDraft['result'],
+        players: GameRecordSummaryDraft['players'],
+        guestName = '游客'
+      ) => {
+        app.gameRecordRepo.saveRecord({
+          id: gameId,
+          roomId: 'room',
+          roomTitle: '苹果局',
+          gameName: gameId,
+          gameId,
+          entryPolicy: 'guest',
+          ownerUserId: admin.id,
+          ownerName: admin.displayName,
+          startedAt: 1000,
+          endedAt: 2000,
+          durationSec: 1,
+          draft: { winnerSummary, topicSummary: '词条：苹果', result, players },
+          playersMeta: new Map([
+            ['a', { userId, nickname: '苹果', avatar: 'A', isGuest: false }],
+            ['g', { userId: null, nickname: guestName, avatar: 'G', isGuest: true }]
+          ])
+        });
+      };
+      const detail = (id: string) => {
+        const response = app.gameRecordRepo.getRecordDetail(id, viewer);
+        assert.equal(response.status, 'ok');
+        return response.record;
+      };
+      const tied = [
+        { playerSeatId: 'g', score: 6, isWinner: true },
+        { playerSeatId: 'a', score: 6, isWinner: true }
+      ];
+      save(
+        'number-bomb',
+        '苹果 踩中炸弹（42）',
+        {
+          loserPlayerId: 'a',
+          secretBomb: 42,
+          punishment: '吃苹果'
+        },
+        [
+          { playerSeatId: 'g', isWinner: true },
+          { playerSeatId: 'a', isWinner: false }
+        ]
+      );
+      save(
+        'fake-artist',
+        '卧底画家获胜',
+        {
+          fakePlayerId: 'a',
+          fakePlayerName: '苹果',
+          playerNames: { a: '苹果', g: '苹果' },
+          secretWord: '苹果',
+          fakeGuess: { guess: '苹果' }
+        },
+        tied,
+        '苹果'
+      );
+      save(
+        'taboo-head',
+        '苹果、苹果 胜出',
+        {
+          cardsSummary: [
+            { playerName: '苹果', cards: ['苹果'] },
+            { playerName: '苹果', cards: ['苹果'] }
+          ]
+        },
+        tied,
+        '苹果'
+      );
+      save(
+        'wavelength',
+        '游客、苹果 夺冠',
+        {
+          topScore: 6,
+          winnerNames: ['游客', '苹果'],
+          leaderboard: [
+            { playerId: 'g', name: '游客', score: 6 },
+            { playerId: 'a', name: '苹果', score: 6 }
+          ],
+          roundHighlights: [{ psychicName: '苹果', clue: '苹果', left: '苹果' }]
+        },
+        tied
+      );
+      save(
+        'party-toolbox',
+        '记分领跑：苹果（8 分）',
+        {
+          transactionCount: 1,
+          scoreEntries: [
+            { playerId: 'a', name: '苹果', score: 8 },
+            { playerId: null, name: '苹果', score: 7 }
+          ],
+          wheelHistory: [{ label: '苹果' }]
+        },
+        [{ playerSeatId: 'a', score: 8 }]
+      );
+      save(
+        'one-night-werewolf',
+        '好人阵营获胜',
+        {
+          eliminatedNames: ['苹果'],
+          winReason: '被处决者：苹果（狼人）。好人阵营获胜！'
+        },
+        [{ playerSeatId: 'a', roleLabel: '村民→狼人', detail: { eliminated: true } }]
+      );
+      save(
+        'codenames',
+        '误触杀手词「苹果」',
+        {
+          clueSummary: [
+            { spymasterName: '苹果', word: '苹果', guesses: [{ playerName: '游客', word: '苹果' }] }
+          ]
+        },
+        tied
+      );
+      save('turtle-soup' as GameId, '往日结算', { surface: '苹果' }, tied);
+
+      const createLink = async (params: object) => {
+        const response = await fetch(`${app.baseUrl}/api/shares`, {
+          method: 'POST',
+          headers: { cookie, 'content-type': 'application/json' },
+          body: JSON.stringify(params)
+        });
+        assert.equal(response.status, 201);
+        const { share } = (await response.json()) as { share: { code: string } };
+        return `${app.baseUrl}/api/s/${share.code}`;
+      };
+      const single = await createLink({ recordId: 'wavelength' });
+      const period = await createLink({ period: 'all', includeRecords: true });
+      assert.ok(app.userRepo.updateSelfProfile(userId, { displayName: '新昵称' }).ok);
+      const expected = {
+        'number-bomb': '新昵称 踩中炸弹（42）',
+        'taboo-head': '苹果、新昵称 胜出',
+        wavelength: '游客、新昵称 夺冠',
+        'party-toolbox': '记分领跑：新昵称（8 分）',
+        codenames: '误触杀手词「苹果」',
+        'turtle-soup': '往日结算'
+      };
+      const list = app.gameRecordRepo.listRecords({
+        viewerUserId: admin.id,
+        viewerRole: admin.role
+      });
+      const shared = (await (await fetch(period)).json()) as { records: GameRecordSummary[] };
+      for (const [id, summary] of Object.entries(expected)) {
+        for (const records of [list.records, shared.records]) {
+          const record = records.find((r) => r.id === id);
+          assert.equal(record?.winnerSummary, summary);
+          assert.equal(record.topicSummary, '词条：苹果');
+          assert.ok(!('result' in record));
+        }
+        assert.equal(detail(id).winnerSummary, summary);
+      }
+      assert.equal(detail('number-bomb').result.punishment, '吃苹果');
+      assert.deepEqual(detail('fake-artist').result, {
+        fakePlayerId: 'a',
+        fakePlayerName: '新昵称',
+        playerNames: { a: '新昵称', g: '苹果' },
+        secretWord: '苹果',
+        fakeGuess: { guess: '苹果' }
+      });
+      assert.deepEqual(detail('taboo-head').result.cardsSummary, [
+        { playerName: '苹果', cards: ['苹果'] },
+        { playerName: '新昵称', cards: ['苹果'] }
+      ]);
+      const singleRecord = (await (await fetch(single)).json()) as { record: GameRecordDetail };
+      assert.equal(singleRecord.record.winnerSummary, expected.wavelength);
+      assert.deepEqual(singleRecord.record.result, {
+        topScore: 6,
+        winnerNames: ['游客', '新昵称'],
+        leaderboard: [
+          { playerId: 'g', name: '游客', score: 6 },
+          { playerId: 'a', name: '新昵称', score: 6 }
+        ],
+        roundHighlights: [{ psychicName: '新昵称', clue: '苹果', left: '苹果' }]
+      });
+      assert.deepEqual(detail('party-toolbox').result, {
+        transactionCount: 1,
+        scoreEntries: [
+          { playerId: 'a', name: '新昵称', score: 8 },
+          { playerId: null, name: '苹果', score: 7 }
+        ],
+        wheelHistory: [{ label: '苹果' }]
+      });
+      assert.deepEqual(detail('one-night-werewolf').result, {
+        eliminatedNames: ['新昵称'],
+        winReason: '被处决者：新昵称（狼人）。好人阵营获胜！'
+      });
+      assert.deepEqual(detail('codenames').result.clueSummary, [
+        { spymasterName: '新昵称', word: '苹果', guesses: [{ playerName: '游客', word: '苹果' }] }
+      ]);
+      assert.equal(detail('turtle-soup').result.surface, '苹果');
+
+      // 历史记录缺少席位 ID 时只认唯一匹配，不能把重名游客也改成注册玩家
+      app.gameRecordRepo.updateRecordSummary('taboo-head', {
+        winnerSummary: '苹果、苹果 胜出',
+        topicSummary: '词条：苹果',
+        result: { cardsSummary: [{ playerName: '苹果', cards: ['苹果'] }] }
+      });
+      assert.deepEqual(detail('taboo-head').result.cardsSummary, [
+        { playerName: '苹果', cards: ['苹果'] }
+      ]);
+      app.gameRecordRepo.updateRecordSummary('number-bomb', {
+        winnerSummary: '苹果 踩中炸弹（42）',
+        topicSummary: '炸弹 42',
+        result: { secretBomb: 42 }
+      });
+      assert.equal(detail('number-bomb').winnerSummary, '新昵称 踩中炸弹（42）');
+      assert.ok(app.userRepo.deleteUser(userId, admin.id).ok);
+      assert.equal(detail('number-bomb').winnerSummary, '苹果 踩中炸弹（42）');
+      assert.equal(detail('fake-artist').result.fakePlayerName, '苹果');
+      assert.deepEqual(detail('wavelength').result.winnerNames, ['游客', '苹果']);
+    } finally {
       await app.close();
     }
   });

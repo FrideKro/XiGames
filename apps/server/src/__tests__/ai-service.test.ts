@@ -1205,6 +1205,310 @@ describe('AI 多渠道/多模型、推理参数、排序与实时热更新', () 
   });
 });
 
+describe('AI 出题校验、冷却与词条消耗', () => {
+  function setup(
+    t: import('node:test').TestContext,
+    options: { backup?: boolean; threshold?: number } = {}
+  ) {
+    const db = new AppDatabase(':memory:');
+    t.after(() => db.close());
+    const repos = createTestRepos(db);
+    repos.aiConfig.updatePolicy({
+      sortMode: 'manual',
+      failoverThreshold: options.threshold ?? 5,
+      failoverCooldownMs: 10_000
+    });
+    if (options.backup) {
+      const channel = repos.aiConfig.createChannel({
+        name: '备用',
+        baseUrl: 'https://backup.example/v1',
+        apiKey: 'mock'
+      });
+      repos.aiConfig.createModel({ channelId: channel.id, model: 'backup' });
+    }
+    const env = loadServerEnv({
+      NODE_ENV: 'test',
+      HOST: '127.0.0.1',
+      PORT: '0',
+      DATABASE_PATH: ':memory:',
+      AI_BASE_URL: 'https://primary.example/v1',
+      AI_API_KEY: 'mock',
+      AI_MODEL: 'primary'
+    });
+    const calls: string[] = [];
+    const replies: unknown[] = [];
+    let now = 1_000_000;
+    const ai = new AiService(env, repos, {
+      now: () => now,
+      random: () => 0.9,
+      fetcher: async (_input, init) => {
+        const { model } = JSON.parse(String(init?.body)) as { model: string };
+        calls.push(model);
+        const reply = replies.shift();
+        if (reply instanceof Response) return reply;
+        const content = typeof reply === 'string' ? reply : JSON.stringify(reply);
+        return Response.json({ choices: [{ message: { content } }] });
+      }
+    });
+    const count = (sql: string, ...args: string[]) =>
+      (db.db.prepare(sql).get(...args) as { n: number }).n;
+    return {
+      db,
+      repos,
+      ai,
+      calls,
+      replies,
+      count,
+      advance: (ms: number) => {
+        now += ms;
+      }
+    };
+  }
+
+  it('无效 JSON、缺字段和重复相近词均在单模型内判失败，备用结果只计一次', async (t) => {
+    const { ai, calls, replies, count } = setup(t, { backup: true });
+    const good = { word: '狐狸', fakeWord: '小狗', category: '动物' };
+    const params = {
+      roomId: 'similar',
+      mode: 'similar-word' as const,
+      categoryRaw: '动物',
+      excludeWords: new Set(['猫咪'])
+    };
+    for (const invalid of [
+      '无效 JSON',
+      { word: '小马', category: '动物' },
+      { ...good, word: '猫咪' },
+      { ...good, fakeWord: '猫咪' }
+    ]) {
+      replies.push(invalid, good);
+      const seed = await ai.resolveFakeArtistWord(params);
+      assert.equal(seed.wordOrigin, 'ai');
+      assert.equal(seed.word, good.word);
+      assert.equal(seed.fakeWord, good.fakeWord);
+    }
+    assert.deepEqual(calls, Array(4).fill(['primary', 'backup']).flat());
+    const primary = ai.getStatus().endpoints.find((e) => e.id === ENV_MODEL_ID)!;
+    assert.equal(primary.consecutiveFailures, 4);
+    assert.equal(primary.lastSuccessAt, null);
+    assert.equal(count('SELECT COUNT(*) n FROM fake_artist_words'), 1);
+    assert.equal(count('SELECT used_count n FROM fake_artist_words WHERE word = ?', good.word), 4);
+    replies.push({ word: '雨伞', category: '物品' });
+    await ai.resolveFakeArtistWord({ roomId: 'classic', categoryRaw: '物品' });
+    assert.equal(count('SELECT used_count n FROM fake_artist_words WHERE word = ?', '雨伞'), 1);
+  });
+
+  it('全池冷却期间直接降级且不消耗生成和扩库额度，到期后恢复调用', async (t) => {
+    const { ai, calls, replies, advance } = setup(t, { threshold: 1 });
+    const params = { roomId: 'cooling', categoryRaw: '物品' };
+    replies.push(new Response(null, { status: 503 }));
+    await ai.resolveFakeArtistWord({ ...params, roomId: 'trigger' });
+    const status = ai.getStatus();
+    assert.equal(status.configured, true);
+    assert.equal(status.activeModelId, null);
+    assert.equal(status.endpoints[0]?.activeRank, null);
+    for (let i = 0; i < 6; i++) {
+      assert.equal((await ai.resolveFakeArtistWord(params)).wordOrigin, 'ai-fallback');
+      await assert.rejects(ai.expandWordBank({ bank: 'fakeArtistWords', count: 5 }), {
+        code: 'AI_UPSTREAM_ERROR'
+      });
+    }
+    assert.deepEqual(calls, ['primary']);
+    advance(10_000);
+    const word = { word: '雨伞', category: '物品' };
+    for (let i = 0; i < 6; i++) {
+      replies.push(word);
+      assert.equal((await ai.resolveFakeArtistWord(params)).wordOrigin, 'ai');
+    }
+    assert.equal((await ai.resolveFakeArtistWord(params)).wordOrigin, 'ai-fallback');
+    replies.push({ words: [word] });
+    const expansion = await ai.expandWordBank({ bank: 'fakeArtistWords', count: 5 });
+    assert.equal(expansion.duplicateCount, 1);
+    assert.equal(calls.length, 8);
+  });
+
+  it('跨模型重试最多等待 120 秒，单节点沿用其策略并以剩余时间为限', async (t) => {
+    const { ai, repos, calls, replies, advance } = setup(t, { backup: true });
+    const fallback = ai.getStatus().endpoints.find((ep) => ep.model === 'backup')!;
+    repos.aiConfig.createModel({ channelId: fallback.channelId, model: 'third' });
+    repos.aiConfig.updatePolicy({ timeoutMs: 90_000 });
+    ai.reloadConfig();
+    const timeouts: number[] = [];
+    t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+      timeouts.push(ms);
+      advance(ms);
+      return new AbortController().signal;
+    });
+    replies.push(new Response(null, { status: 503 }), new Response(null, { status: 503 }));
+    const result = await ai.resolveFakeArtistWord({ roomId: 'deadline', categoryRaw: '物品' });
+    assert.equal(result.wordOrigin, 'ai-fallback');
+    assert.deepEqual(calls, ['primary', 'backup']);
+    assert.deepEqual(timeouts, [90_000, 30_000]);
+  });
+
+  it('已冷却的主模型不会在备用模型出错后被再次调用', async (t) => {
+    const { ai, calls, replies } = setup(t, { backup: true, threshold: 1 });
+    replies.push(
+      new Response(null, { status: 503 }),
+      { word: '雨伞', category: '物品' },
+      '无效 JSON'
+    );
+    const params = { roomId: 'cooldown', categoryRaw: '物品' };
+    assert.equal((await ai.resolveFakeArtistWord(params)).wordOrigin, 'ai');
+    assert.equal((await ai.resolveFakeArtistWord(params)).wordOrigin, 'ai-fallback');
+    assert.deepEqual(calls, ['primary', 'backup', 'backup']);
+    assert.equal(ai.getStatus().activeModelId, null);
+  });
+
+  it('真心话大冒险拒绝越档、线下动作与重复题，仅消费校验通过的题目', async (t) => {
+    const { ai, calls, replies, count } = setup(t, { backup: true });
+    const repeated = '说出你最近收到过的最有趣的一条消息';
+    const params = {
+      roomId: 'online',
+      choice: 'dare' as const,
+      relation: 'friends' as const,
+      intensity: 'mild' as const,
+      scene: 'online' as const,
+      excludeContents: new Set([repeated])
+    };
+    const invalids = [
+      { content: '唱一首最拿手的情歌', intensity: 'intimate' },
+      { content: '和右手边的朋友喝一杯交杯酒' },
+      { content: repeated }
+    ];
+    for (const [i, bad] of invalids.entries()) {
+      const content = `连麦模仿一位老友的口头禅 ${i + 1} 次`;
+      replies.push(bad, { content, intensity: 'mild' });
+      const result = await ai.resolveTruthOrDarePrompt(params);
+      assert.equal(result.text, content);
+      assert.equal(result.intensity, 'mild');
+      assert.equal(result.origin, 'ai');
+    }
+    assert.equal(calls.length, 6);
+    assert.equal(count('SELECT COUNT(*) n FROM truth_or_dare_prompts'), 3);
+    assert.equal(count('SELECT SUM(used_count) n FROM truth_or_dare_prompts'), 3);
+  });
+
+  it('真心话命中旧档同文或线上不可用时，只计入实际回退的同档语音题', async (t) => {
+    const { ai, calls, replies, repos, count } = setup(t, { backup: true });
+    const choice = 'dare';
+    const relation = 'friends';
+    const old = '用最夸张的语气念一段告白台词';
+    const local = '用方言讲一个小时候的趣事';
+    for (const [content, intensity] of [
+      [old, 'spicy'],
+      [local, 'mild']
+    ] as const) {
+      repos.truthOrDarePrompts.saveAiPrompt({
+        choice,
+        relation,
+        intensity,
+        content,
+        initialUsedCount: 0
+      });
+    }
+    replies.push({ content: old }, { content: '唱完后跟右手边的朋友碰杯' });
+    const result = await ai.resolveTruthOrDarePrompt({
+      roomId: 'fallback',
+      choice,
+      relation,
+      intensity: 'mild',
+      scene: 'online',
+      excludeContents: new Set()
+    });
+    assert.deepEqual(calls, ['primary', 'backup']);
+    assert.deepEqual(result, {
+      choice,
+      relation,
+      intensity: 'mild',
+      origin: 'ai-fallback',
+      text: local
+    });
+    const query = 'SELECT used_count n FROM truth_or_dare_prompts WHERE content = ?';
+    assert.equal(count(query, old), 0);
+    assert.equal(count(query, local), 1);
+    assert.equal(count('SELECT COUNT(*) n FROM truth_or_dare_prompts'), 2);
+  });
+
+  it('扩库和裁判同样在节点内校验，扩库不计消耗，复用已有题只计一次', async (t) => {
+    const { ai, calls, replies, count } = setup(t, { backup: true });
+    const content = '讲一件你小时候偷偷干过的趣事';
+    const spec = {
+      choice: 'truth' as const,
+      relation: 'friends' as const,
+      intensity: 'mild' as const
+    };
+    replies.push(
+      { prompts: [{ content: '讲一段初恋经历', intensity: 'flirt' }] },
+      { prompts: [{ ...spec, content }] }
+    );
+    const expanded = await ai.expandWordBank({ bank: 'truthOrDarePrompts', count: 1, ...spec });
+    assert.equal(expanded.insertedCount, 1);
+    assert.equal(count('SELECT SUM(used_count) n FROM truth_or_dare_prompts'), 0);
+    replies.push({ content });
+    const picked = await ai.resolveTruthOrDarePrompt({
+      ...spec,
+      roomId: 'reuse',
+      excludeContents: new Set()
+    });
+    assert.equal(picked.origin, 'ai');
+    assert.equal(
+      count('SELECT used_count n FROM truth_or_dare_prompts WHERE content = ?', content),
+      1
+    );
+    replies.push({ correct: 'true' }, { correct: true });
+    const judged = await ai.judgeFakeArtistGuess({
+      roomId: 'judge',
+      secretWord: '大熊猫',
+      category: '动物',
+      guess: '熊猫'
+    });
+    assert.equal(judged.usedAi, true);
+    assert.equal(judged.correct, true);
+    assert.deepEqual(calls, ['primary', 'backup', 'primary', 'primary', 'backup']);
+  });
+
+  it('行动代号只计算上板词，候选余量不消费，本地补齐不重复计数', async (t) => {
+    const { ai, db, replies, count } = setup(t);
+    seedCodenamesWords(db);
+    const words = Array.from({ length: 28 }, (_, i) => `星球${i}`);
+    replies.push({ words });
+    const board = await ai.resolveCodenamesBoard({ roomId: 'first', themeRaw: '星球' });
+    assert.deepEqual(board.words, words.slice(0, 25));
+    for (const [idx, word] of words.entries()) {
+      assert.equal(
+        count('SELECT used_count n FROM codenames_words WHERE word = ?', word),
+        idx < 25 ? 1 : 0
+      );
+    }
+    replies.push({ words: words.slice(0, 5) });
+    const partial = await ai.resolveCodenamesBoard({ roomId: 'second', themeRaw: '星球' });
+    assert.equal(new Set(partial.words).size, 25);
+    assert.equal(count('SELECT SUM(used_count) n FROM codenames_words'), 50);
+    assert.equal(count('SELECT used_count n FROM codenames_words WHERE word = ?', words[0]!), 2);
+  });
+
+  it('禁忌卡支持 7、8 人三命局并仅消费发给房间的卡片', async (t) => {
+    const { ai, replies, count } = setup(t);
+    for (const size of [24, 25, 28]) {
+      replies.push({
+        cards: Array.from({ length: size }, (_, i) => ({
+          content: `动作${size}-${i}`,
+          kind: 'action'
+        }))
+      });
+      const result = await ai.resolveTabooCards({
+        roomId: 'taboo',
+        count: size,
+        sceneRaw: '深夜熟人',
+        cardMode: 'mixed'
+      });
+      assert.equal(result.origin, 'ai');
+      assert.equal(result.cards.length, size);
+    }
+    assert.equal(count('SELECT SUM(used_count) n FROM taboo_cards'), 77);
+  });
+});
+
 describe('任意偏好下的 50/50 混合概率分流', () => {
   it('偏好为任意且随机命中本地分流时，4 款游戏均应直接抽本地词库且不调用 AI', async () => {
     const db = new AppDatabase(':memory:');

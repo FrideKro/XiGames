@@ -133,8 +133,12 @@ const BUILTIN_FAKE_ARTIST_WORDS: BuiltinFakeArtistWord[] = [
 
 export function seedFakeArtistWords(database: AppDatabase): number {
   const db = database.db;
+  const find = db.prepare('SELECT source, category FROM fake_artist_words WHERE word = ?');
+  const promote = db.prepare(
+    `UPDATE fake_artist_words SET source = 'builtin', category = ? WHERE word = ?`
+  );
   const insert = db.prepare(
-    `INSERT OR IGNORE INTO fake_artist_words (
+    `INSERT INTO fake_artist_words (
       word,
       category,
       source,
@@ -149,9 +153,12 @@ export function seedFakeArtistWords(database: AppDatabase): number {
   db.exec('BEGIN');
   try {
     for (const item of BUILTIN_FAKE_ARTIST_WORDS) {
-      const res = insert.run(item.word, item.category, now);
-      if (Number(res.changes ?? 0) > 0) {
+      const row = find.get(item.word);
+      if (!row) {
+        insert.run(item.word, item.category, now);
         inserted += 1;
+      } else if (row.source !== 'builtin' || row.category !== item.category) {
+        promote.run(item.category, item.word);
       }
     }
     db.exec('COMMIT');

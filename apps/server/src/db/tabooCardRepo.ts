@@ -22,7 +22,6 @@ interface TabooCardRow {
   scene: string;
   hint: string;
   source: string;
-  used_count: number;
 }
 
 const MAX_AI_ROWS = 2000;
@@ -38,37 +37,10 @@ function mapRow(row: TabooCardRow): TabooCardRowRecord {
   };
 }
 
-function pickTierBatch<T extends { used_count: number }>(candidates: T[], count: number): T[] {
-  if (candidates.length === 0 || count <= 0) return [];
-  const selected: T[] = [];
-  let cursor = 0;
-
-  while (cursor < candidates.length && selected.length < count) {
-    const tierUsed = candidates[cursor]!.used_count;
-    let tierEnd = cursor + 1;
-    while (tierEnd < candidates.length && candidates[tierEnd]!.used_count === tierUsed) {
-      tierEnd += 1;
-    }
-    const tierSlice = candidates.slice(cursor, tierEnd);
-    for (let i = tierSlice.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const tmp = tierSlice[i]!;
-      tierSlice[i] = tierSlice[j]!;
-      tierSlice[j] = tmp;
-    }
-    const need = count - selected.length;
-    selected.push(...tierSlice.slice(0, need));
-    cursor = tierEnd;
-  }
-
-  return selected;
-}
-
 type PreparedStmt = ReturnType<AppDatabase['db']['prepare']>;
 
 export class TabooCardRepo {
-  private readonly selectAllStmt: PreparedStmt;
-  private readonly selectByKindStmt: PreparedStmt;
+  private readonly selectCardsStmt: PreparedStmt;
   private readonly selectRecentContentsStmt: PreparedStmt;
   private readonly incUsedStmt: PreparedStmt;
   private readonly insertAiStmt: PreparedStmt;
@@ -77,18 +49,14 @@ export class TabooCardRepo {
 
   constructor(database: AppDatabase) {
     const db = database.db;
-    this.selectAllStmt = db.prepare(
-      `SELECT id, content, kind, scene, hint, source, used_count
+    this.selectCardsStmt = db.prepare(
+      `SELECT id, content, kind, scene, hint, source
        FROM taboo_cards
-       ORDER BY used_count ASC, id ASC
-       LIMIT ?`
-    );
-    this.selectByKindStmt = db.prepare(
-      `SELECT id, content, kind, scene, hint, source, used_count
-       FROM taboo_cards
-       WHERE kind = ?
-       ORDER BY used_count ASC, id ASC
-       LIMIT ?`
+       WHERE ($kind IS NULL OR kind = $kind)
+         AND ($scenes IS NULL OR scene IN (SELECT value FROM json_each($scenes)))
+         AND content NOT IN (SELECT value FROM json_each($exclude))
+       ORDER BY used_count ASC, random()
+       LIMIT $limit`
     );
     this.selectRecentContentsStmt = db.prepare(
       `SELECT content
@@ -97,7 +65,7 @@ export class TabooCardRepo {
        LIMIT ?`
     );
     this.incUsedStmt = db.prepare(
-      'UPDATE taboo_cards SET used_count = used_count + 1 WHERE id = ?'
+      'UPDATE taboo_cards SET used_count = used_count + 1 WHERE content = ?'
     );
     this.insertAiStmt = db.prepare(
       `INSERT OR IGNORE INTO taboo_cards (
@@ -133,46 +101,25 @@ export class TabooCardRepo {
   }): TabooCard[] {
     const exclude = params.excludeContents ?? new Set<string>();
     const pref = parseTabooScenePreference(params.sceneRaw);
-    const desiredScenes = new Set<string>([...pref.scenes, ...pref.customScenes]);
-    const limit = Math.min(400, Math.max(80, params.count * 6 + exclude.size));
-
-    const candidates = (params.cardMode === 'mixed'
-      ? this.selectAllStmt.all(limit)
-      : this.selectByKindStmt.all(params.cardMode, limit)) as unknown as TabooCardRow[];
-
-    const notExcluded = candidates.filter((r) => !exclude.has(r.content));
-    const sceneMatched =
-      desiredScenes.size > 0 ? notExcluded.filter((r) => desiredScenes.has(r.scene)) : notExcluded;
-
+    const desiredScenes = [...pref.scenes, ...pref.customScenes];
     const pickedRows: TabooCardRow[] = [];
-    const seenIds = new Set<number>();
+    const append = (scenes: string[] | null, exclusions: Set<string>) => {
+      if (pickedRows.length >= params.count) return;
+      const rows = this.selectCardsStmt.all({
+        kind: params.cardMode === 'mixed' ? null : params.cardMode,
+        scenes: scenes && JSON.stringify(scenes),
+        exclude: JSON.stringify([...exclusions, ...pickedRows.map((row) => row.content)]),
+        limit: params.count - pickedRows.length
+      }) as unknown as TabooCardRow[];
+      pickedRows.push(...rows);
+    };
 
-    const firstPass = pickTierBatch(sceneMatched, params.count);
-    for (const row of firstPass) {
-      if (!seenIds.has(row.id)) {
-        seenIds.add(row.id);
-        pickedRows.push(row);
-      }
-    }
-
-    if (pickedRows.length < params.count) {
-      const remaining = notExcluded.filter((r) => !seenIds.has(r.id));
-      for (const row of pickTierBatch(remaining, params.count - pickedRows.length)) {
-        seenIds.add(row.id);
-        pickedRows.push(row);
-      }
-    }
-
-    if (pickedRows.length < params.count) {
-      const fallbackAll = candidates.filter((r) => !seenIds.has(r.id));
-      for (const row of pickTierBatch(fallbackAll, params.count - pickedRows.length)) {
-        seenIds.add(row.id);
-        pickedRows.push(row);
-      }
-    }
+    if (desiredScenes.length) append(desiredScenes, exclude);
+    append(null, exclude);
+    if (exclude.size) append(null, new Set());
 
     for (const row of pickedRows) {
-      this.incUsedStmt.run(row.id);
+      this.incUsedStmt.run(row.content);
     }
 
     return pickedRows.map((row) => {
@@ -202,9 +149,13 @@ export class TabooCardRepo {
     const initialUsedCount = options?.initialUsedCount ?? 1;
     let inserted = 0;
 
+    const seen = new Set<string>();
     for (const card of cards) {
+      const content = card.content.trim();
+      if (!content || seen.has(content)) continue;
+      seen.add(content);
       const res = this.insertAiStmt.run(
-        card.content.trim(),
+        content,
         card.kind,
         card.scene.trim() || 'icebreaker',
         (card.hint ?? '').trim(),
@@ -213,6 +164,8 @@ export class TabooCardRepo {
       );
       if (Number(res.changes ?? 0) > 0) {
         inserted += 1;
+      } else if (initialUsedCount > 0) {
+        this.incUsedStmt.run(content);
       }
     }
 

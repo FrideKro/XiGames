@@ -57,7 +57,11 @@ import {
 import { CodenamesWordRepo } from './db/codenamesWordRepo.js';
 import { FakeArtistWordRepo } from './db/fakeArtistWordRepo.js';
 import { AppDatabase } from './db/database.js';
-import { GameRecordRepo, isValidStatsPeriod } from './db/gameRecordRepo.js';
+import {
+  GameRecordRepo,
+  isValidStatsPeriod,
+  type SaveGameRecordInput
+} from './db/gameRecordRepo.js';
 import { ShareLinkRepo } from './db/shareLinkRepo.js';
 import { seedCodenamesWords } from './db/seedCodenamesWords.js';
 import { seedFakeArtistWords } from './db/seedFakeArtistWords.js';
@@ -234,8 +238,48 @@ export async function createApp(options?: {
     }
   });
 
+  // 按对局 ID 保留结算时的快照。重开、解散后重试也不能读取新局的席位或时间
+  const pendingRecords = new Map<
+    string,
+    {
+      input: SaveGameRecordInput;
+      timer: NodeJS.Timeout;
+    }
+  >();
+  const retryDelays = [1_000, 5_000, 30_000];
+  function saveMatch(input: SaveGameRecordInput, attempt = 0): void {
+    const pending = pendingRecords.get(input.id);
+    if (pending) {
+      clearTimeout(pending.timer);
+      pendingRecords.delete(input.id);
+    }
+    try {
+      gameRecordRepo.saveRecord(input);
+      const room = roomManager.getRoom(input.roomId);
+      if (room?.currentMatchId === input.id) room.currentMatchRecorded = true;
+    } catch (err) {
+      const delay = retryDelays[attempt];
+      console.error('[XiGames] 保存对局记录失败', input.id, err);
+      if (delay !== undefined) {
+        const timer = setTimeout(() => saveMatch(input, attempt + 1), delay);
+        timer.unref();
+        pendingRecords.set(input.id, { input, timer });
+      } else {
+        io.to(input.roomId).emit('room:toast', {
+          level: 'warn',
+          message: '战报保存失败，请稍后检查对局记录'
+        });
+      }
+    }
+  }
+
   function persistRoomMatchRecord(room: RoomRecord): void {
     if (!room.gameState || !room.currentMatchId || room.currentMatchRecorded) {
+      return;
+    }
+    const pending = pendingRecords.get(room.currentMatchId);
+    if (pending) {
+      saveMatch(pending.input);
       return;
     }
     const mod = getGameModule(room.gameId);
@@ -252,7 +296,6 @@ export async function createApp(options?: {
     if (!draft) {
       return;
     }
-    room.currentMatchRecorded = true;
     const endedAt = Date.now();
     const startedAt = room.currentMatchStartedAt ?? room.updatedAt;
     const durationSec = Math.max(0, Math.round((endedAt - startedAt) / 1000));
@@ -267,25 +310,21 @@ export async function createApp(options?: {
         }
       ])
     );
-    try {
-      gameRecordRepo.saveRecord({
-        id: room.currentMatchId,
-        roomId: room.roomId,
-        roomTitle: room.title,
-        ownerUserId: room.ownerUserId,
-        ownerName: room.ownerName,
-        gameId: room.gameId,
-        gameName: mod.meta.name,
-        entryPolicy: room.entryPolicy,
-        startedAt,
-        endedAt,
-        durationSec,
-        draft,
-        playersMeta
-      });
-    } catch (err) {
-      console.error('[XiGames] 保存对局记录失败:', err);
-    }
+    saveMatch({
+      id: room.currentMatchId,
+      roomId: room.roomId,
+      roomTitle: room.title,
+      ownerUserId: room.ownerUserId,
+      ownerName: room.ownerName,
+      gameId: room.gameId,
+      gameName: mod.meta.name,
+      entryPolicy: room.entryPolicy,
+      startedAt,
+      endedAt,
+      durationSec,
+      draft,
+      playersMeta
+    });
   }
 
   function clearRoomTimer(roomId: string): void {
@@ -2080,6 +2119,7 @@ export async function createApp(options?: {
 
       const expectedEpoch = check.room.sessionEpoch;
       const expectedGameId = check.room.gameId;
+      const expectedSeats = check.room.players.map((p) => p.id);
       launchingRooms.add(roomId);
       try {
         let seed: unknown;
@@ -2129,6 +2169,14 @@ export async function createApp(options?: {
           });
         }
 
+        if (
+          roomManager.getSocketBinding(socketId)?.room !== check.room ||
+          check.room.players.length !== expectedSeats.length ||
+          check.room.players.some((p, index) => p.id !== expectedSeats[index])
+        ) {
+          ack({ ok: false, error: '出题期间席位发生变化，请重新开局', code: 'STALE_ACTION' });
+          return;
+        }
         const expected = { epoch: expectedEpoch, gameId: expectedGameId };
         const res = isRestart
           ? roomManager.restartGame(socketId, seed, hasValidHostSession(), expected)
@@ -2262,6 +2310,7 @@ export async function createApp(options?: {
           latestRoom.phase !== 'playing' ||
           latestRoom.sessionEpoch !== expectedEpoch ||
           !latestState ||
+          latestState.spinSeq !== todState.spinSeq ||
           latestState.selectedPlayerId !== expectedSelectedId ||
           latestState.stage !== expectedStage
         ) {
@@ -2835,6 +2884,7 @@ export async function createApp(options?: {
       roomManager.dispose();
       await io.close();
       await fastify.close();
+      for (const { input } of pendingRecords.values()) saveMatch(input, retryDelays.length);
       database.close();
     }
   };

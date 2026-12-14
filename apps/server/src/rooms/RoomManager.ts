@@ -13,7 +13,13 @@ import {
   type RoomPublicSnapshot,
   type UserRole
 } from '@xigames/shared';
-import { getGameModule, isValidGameId } from '@xigames/games';
+import {
+  getGameModule,
+  isValidGameId,
+  resolveUndercoverRoleCounts,
+  type UndercoverConfig,
+  type WavelengthServerState
+} from '@xigames/games';
 import { makePairKey } from '../db/wordPairRepo.js';
 import {
   generateInviteCode,
@@ -177,8 +183,8 @@ export class RoomManager {
   private cleanupIdleRooms(now = Date.now()): void {
     for (const [roomId, room] of this.rooms) {
       const hasOnline = room.players.some((p) => p.online);
-      const idleExpired = !hasOnline && now - room.updatedAt > ROOM_IDLE_TTL_MS;
-      const hardExpired = now - room.updatedAt > ROOM_HARD_TTL_MS;
+      const idleExpired = !hasOnline && now - room.updatedAt >= ROOM_IDLE_TTL_MS;
+      const hardExpired = now - room.createdAt >= ROOM_HARD_TTL_MS;
       if (idleExpired || hardExpired) {
         this.deleteRoomInternal(roomId);
       }
@@ -431,13 +437,14 @@ export class RoomManager {
           code: 'REGISTERED_PLAYER_NOT_FOUND'
         };
       }
-      const alreadyOnline = room.players.some(
-        (p) => p.userId === matchedRegisteredUser!.userId && p.online
-      );
-      if (alreadyOnline) {
+      const { userId } = matchedRegisteredUser;
+      const existing = room.players.find((p) => p.userId === userId);
+      if (existing) {
         return {
           ok: false,
-          error: '该玩家已在房间内在线，请勿重复加入',
+          error: existing.online
+            ? '该玩家已在房间内在线，请勿重复加入'
+            : '已有离线座位，请用原设备重连、登录后入座或请房主移除旧座位',
           code: 'PLAYER_ALREADY_IN_ROOM'
         };
       }
@@ -478,6 +485,15 @@ export class RoomManager {
     const rawRoomPassword =
       typeof params.roomPassword === 'string' ? params.roomPassword.trim() : '';
 
+    // 与 joinRoom 的已登录席位恢复路径一致，不把老玩家当作新入房人数
+    if (
+      session.valid &&
+      session.userId &&
+      session.role !== 'admin' &&
+      room.players.some((p) => p.userId === session.userId && (!p.isAdmin || isOwnerSession))
+    ) {
+      return { ok: true, roomId: room.roomId };
+    }
     const check = this.validateNewPlayerEntry({
       room,
       session,
@@ -832,6 +848,8 @@ export class RoomManager {
       return { ok: false, error: '参数格式不符合要求', code: 'INVALID_CONFIG' };
     }
     ctx.room.gameConfig = parsed.data as Record<string, unknown>;
+    // 出题使用的是提交时的参数，配置变更后旧结果不得用于新局
+    ctx.room.sessionEpoch += 1;
     ctx.room.updatedAt = Date.now();
     return { ok: true, room: ctx.room };
   }
@@ -978,6 +996,13 @@ export class RoomManager {
     const ctx = this.requireAdmin(socketId, hasOwnerSession);
     if ('ok' in ctx) return ctx;
 
+    if (ctx.room.phase === 'playing' && ctx.room.gameId !== 'party-toolbox') {
+      return {
+        ok: false,
+        error: '对局中需要保留玩家座位，请先返回大厅再移出',
+        code: 'GAME_IN_PROGRESS'
+      };
+    }
     if (ctx.player.id === targetPlayerId) {
       return { ok: false, error: '不能踢出自己', code: 'CANNOT_KICK_SELF' };
     }
@@ -1027,6 +1052,16 @@ export class RoomManager {
         code: 'TOO_MANY_PLAYERS'
       };
     }
+    if (ctx.room.gameId !== 'party-toolbox') {
+      const offline = activePlayers.find((player) => !player.online);
+      if (offline) {
+        return {
+          ok: false,
+          error: `「${offline.name}」已离线，请等待重连或在大厅移出后再开始`,
+          code: 'PLAYER_OFFLINE'
+        };
+      }
+    }
     return { ok: true, room: ctx.room };
   }
 
@@ -1064,9 +1099,11 @@ export class RoomManager {
           }
         }
       } else if (room.gameId === 'fake-artist') {
-        const s = seed as { word?: unknown };
-        if (typeof s.word === 'string' && s.word.trim()) {
-          addToBoundedSet(room.usedFakeArtistWords, s.word.trim());
+        const s = seed as { word?: unknown; fakeWord?: unknown };
+        for (const word of [s.word, s.fakeWord]) {
+          if (typeof word === 'string' && word.trim()) {
+            addToBoundedSet(room.usedFakeArtistWords, word.trim());
+          }
         }
       } else if (room.gameId === 'wavelength') {
         const s = seed as { spectrums?: Array<{ left?: unknown; right?: unknown }> };
@@ -1110,11 +1147,18 @@ export class RoomManager {
     room.sessionEpoch += 1;
     room.updatedAt = now;
 
-    return {
-      ok: true,
-      room,
-      toast: { level: 'success', message: toastMessage ?? `《${mod.meta.name}》已开始！` }
-    };
+    let message = toastMessage ?? `《${mod.meta.name}》已开始！`;
+    if (room.gameId === 'undercover') {
+      const config = room.gameConfig as UndercoverConfig;
+      const actual = resolveUndercoverRoleCounts(room.players.length, config);
+      if (
+        actual.undercoverCount !== config.undercoverCount ||
+        actual.blankCount !== config.blankCount
+      ) {
+        message += ` 已按人数调整为 ${actual.undercoverCount} 名卧底、${actual.blankCount} 名白板`;
+      }
+    }
+    return { ok: true, room, toast: { level: 'success', message } };
   }
 
   startGame(
@@ -1222,7 +1266,8 @@ export class RoomManager {
     if (res.ended) {
       room.phase = 'ended';
     }
-    room.updatedAt = now;
+    // 无人在线时，定时换边等内部动作不能延长房间的空闲寿命
+    if (room.players.some((p) => p.online)) room.updatedAt = now;
 
     return {
       ok: true,
@@ -1247,6 +1292,19 @@ export class RoomManager {
       return { ok: false, error: '不允许执行该内部操作', code: 'FORBIDDEN_ACTION' };
     }
 
+    if (ctx.room.gameId === 'wavelength' && action.type === 'skip-clue') {
+      const state = ctx.room.gameState as WavelengthServerState;
+      if (!ctx.player.isAdmin || !hasOwnerSession) {
+        return { ok: false, error: '仅房主可跳过出题', code: 'FORBIDDEN' };
+      }
+      if (
+        state.stage !== 'clue' ||
+        ctx.room.players.some((p) => p.id === state.psychicId && p.online)
+      ) {
+        return { ok: false, error: '仅在当前出题人离线时可跳过', code: 'INVALID_STAGE' };
+      }
+    }
+
     const mod = getGameModule(ctx.room.gameId);
     const now = Date.now();
     const res = mod.reduce(ctx.room.gameState, action, {
@@ -1261,6 +1319,17 @@ export class RoomManager {
       now
     });
 
+    if (
+      ctx.room.gameId === 'fake-artist' &&
+      action.type === 'submit-stroke' &&
+      res.state === ctx.room.gameState
+    ) {
+      return {
+        ok: false,
+        error: res.toast?.message ?? '笔画未提交，请重试',
+        code: 'STROKE_REJECTED'
+      };
+    }
     ctx.room.gameState = res.state;
     if (res.ended) {
       ctx.room.phase = 'ended';

@@ -103,20 +103,186 @@ function safeJsonParse(raw: string): Record<string, unknown> {
   }
 }
 
-function mapPlayerRow(row: GameRecordPlayerRow): GameRecordPlayerItem {
+function mapSummaryPlayer(row: GameRecordPlayerRow): GameRecordSummary['players'][number] {
   return {
-    id: row.id,
-    recordId: row.record_id,
     userId: row.user_id,
     playerSeatId: row.player_seat_id,
-    nickname: row.user_display_name ?? row.nickname,
-    avatar: row.user_avatar ?? row.avatar,
+    nickname: row.is_guest ? row.nickname : (row.user_display_name ?? row.nickname),
+    avatar: row.is_guest ? row.avatar : (row.user_avatar ?? row.avatar),
     isGuest: row.is_guest === 1,
     roleLabel: row.role_label,
     score: row.score,
-    isWinner: row.is_winner === null ? null : row.is_winner === 1,
+    isWinner: row.is_winner === null ? null : row.is_winner === 1
+  };
+}
+
+function mapPlayerRow(row: GameRecordPlayerRow): GameRecordPlayerItem {
+  return {
+    ...mapSummaryPlayer(row),
+    id: row.id,
+    recordId: row.record_id,
     detail: row.detail_json ? safeJsonParse(row.detail_json) : null
   };
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function mapRecordSummary(
+  row: GameRecordRow,
+  players: GameRecordSummary['players'],
+  result?: Record<string, unknown>
+): GameRecordSummary {
+  let winnerSummary = row.winner_summary;
+  // 列表只为需要额外结算字段的玩法解析 JSON，避免逐局解析画作等大对象
+  if (row.game_id === 'number-bomb') {
+    const { loserPlayerId, secretBomb } = result ?? safeJsonParse(row.result_json);
+    const losers = players.filter((p) =>
+      loserPlayerId == null ? p.isWinner === false : p.playerSeatId === loserPlayerId
+    );
+    if (losers.length === 1 && typeof secretBomb === 'number') {
+      winnerSummary = `${losers[0]!.nickname} 踩中炸弹（${secretBomb}）`;
+    }
+  } else if (row.game_id === 'taboo-head' || row.game_id === 'wavelength') {
+    const winners = players.filter((p) => p.isWinner).map((p) => p.nickname);
+    if (winners.length) {
+      winnerSummary = `${winners.join('、')} ${row.game_id === 'taboo-head' ? '胜出' : '夺冠'}`;
+    }
+  } else if (row.game_id === 'party-toolbox') {
+    const { scoreEntries, transactionCount } = result ?? safeJsonParse(row.result_json);
+    const top: unknown = Array.isArray(scoreEntries) ? scoreEntries[0] : null;
+    if (
+      isObject(top) &&
+      typeof top.score === 'number' &&
+      typeof transactionCount === 'number' &&
+      transactionCount > 0
+    ) {
+      const leader = players.find((p) => p.playerSeatId === top.playerId);
+      if (leader) winnerSummary = `记分领跑：${leader.nickname}（${top.score} 分）`;
+    }
+  }
+
+  return {
+    id: row.id,
+    roomId: row.room_id,
+    roomTitle: row.room_title,
+    ownerUserId: row.owner_user_id,
+    ownerName: row.owner_display_name ?? row.owner_name,
+    gameId: row.game_id as GameId,
+    gameName: row.game_name,
+    entryPolicy: row.entry_policy === 'registered' ? 'registered' : 'guest',
+    playerCount: row.player_count,
+    winnerSummary,
+    topicSummary: row.topic_summary,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    durationSec: row.duration_sec,
+    players
+  };
+}
+
+// 只修改本次读取解析出的结构化昵称，不回写快照，也不在词条、题目、转盘选项中替换文字
+function mapRecordResult(
+  row: GameRecordRow,
+  playerRows: GameRecordPlayerRow[],
+  players: GameRecordPlayerItem[]
+): Record<string, unknown> {
+  const result = safeJsonParse(row.result_json);
+  const names = new Map(players.map((p) => [p.playerSeatId, p.nickname]));
+  // 老版的部分角色字段只存了昵称，同一局内能唯一确定席位时才可恢复
+  const resolveName = (seat: unknown, snapshot: unknown) => {
+    if (typeof seat === 'string') return names.get(seat) ?? snapshot;
+    const matches = playerRows.filter((p) => p.nickname === snapshot);
+    return matches.length === 1 ? (names.get(matches[0]!.player_seat_id) ?? snapshot) : snapshot;
+  };
+
+  switch (row.game_id) {
+    case 'fake-artist': {
+      result.playerNames = {
+        ...(isObject(result.playerNames) ? result.playerNames : {}),
+        ...Object.fromEntries(names)
+      };
+      result.fakePlayerName = resolveName(result.fakePlayerId, result.fakePlayerName);
+      break;
+    }
+    case 'taboo-head': {
+      // 旧版 cardsSummary 和参局明细均按 playerOrder 写入，明细按自增 id 读取
+      if (Array.isArray(result.cardsSummary)) {
+        const cards = result.cardsSummary;
+        cards.forEach((item: unknown, index) => {
+          if (!isObject(item)) return;
+          const seat =
+            cards.length === players.length && item.playerName === playerRows[index]?.nickname
+              ? players[index]?.playerSeatId
+              : undefined;
+          item.playerName = resolveName(
+            item.playerSeatId ?? item.playerId ?? seat,
+            item.playerName
+          );
+        });
+      }
+      break;
+    }
+    case 'wavelength': {
+      const winners = players.filter((p) => p.isWinner).map((p) => p.nickname);
+      if (winners.length) result.winnerNames = winners;
+      if (Array.isArray(result.leaderboard)) {
+        for (const entry of result.leaderboard) {
+          if (isObject(entry)) entry.name = resolveName(entry.playerId, entry.name);
+        }
+      }
+      if (Array.isArray(result.roundHighlights)) {
+        for (const round of result.roundHighlights) {
+          if (isObject(round)) round.psychicName = resolveName(round.psychicId, round.psychicName);
+        }
+      }
+      break;
+    }
+    case 'party-toolbox': {
+      if (Array.isArray(result.scoreEntries)) {
+        for (const entry of result.scoreEntries) {
+          if (isObject(entry) && typeof entry.playerId === 'string') {
+            entry.name = resolveName(entry.playerId, entry.name);
+          }
+        }
+      }
+      break;
+    }
+    case 'one-night-werewolf': {
+      const eliminated = players.filter((p) => p.detail?.eliminated === true);
+      if (!eliminated.length) break;
+      result.eliminatedNames = eliminated.map((p) => p.nickname);
+      const description = (snapshot: boolean) =>
+        eliminated
+          .map((p) => {
+            const name = snapshot
+              ? playerRows.find((pr) => pr.player_seat_id === p.playerSeatId)?.nickname
+              : p.nickname;
+            return `${name}（${p.roleLabel?.split('→').at(-1)}）`;
+          })
+          .join('、');
+      const prefix = `被处决者：${description(true)}。`;
+      if (typeof result.winReason === 'string' && result.winReason.startsWith(prefix)) {
+        result.winReason = `被处决者：${description(false)}。${result.winReason.slice(prefix.length)}`;
+      }
+      break;
+    }
+    case 'codenames': {
+      if (Array.isArray(result.clueSummary)) {
+        for (const clue of result.clueSummary) {
+          if (!isObject(clue)) continue;
+          clue.spymasterName = resolveName(clue.spymasterId, clue.spymasterName);
+          if (!Array.isArray(clue.guesses)) continue;
+          for (const guess of clue.guesses) {
+            if (isObject(guess)) guess.playerName = resolveName(guess.byPlayerId, guess.playerName);
+          }
+        }
+      }
+      break;
+    }
+  }
+  return result;
 }
 
 export class GameRecordRepo {
@@ -287,10 +453,12 @@ export class GameRecordRepo {
       )
       .all(...params, limit, offset) as unknown as GameRecordRow[];
 
-    if (rows.length === 0) {
-      return { records: [], total };
-    }
+    return { records: this.mapSummaries(rows), total };
+  }
 
+  private mapSummaries(rows: GameRecordRow[]): GameRecordSummary[] {
+    if (rows.length === 0) return [];
+    const db = this.database.db;
     const ids = rows.map((r) => r.id);
     const placeholders = ids.map(() => '?').join(',');
     const playerRows = db
@@ -306,44 +474,13 @@ export class GameRecordRepo {
       )
       .all(...ids) as unknown as GameRecordPlayerRow[];
 
-    const playersByRecord = new Map<string, GameRecordPlayerItem[]>();
+    const playersByRecord = new Map<string, GameRecordSummary['players']>();
     for (const pr of playerRows) {
       const list = playersByRecord.get(pr.record_id) ?? [];
-      list.push(mapPlayerRow(pr));
+      list.push(mapSummaryPlayer(pr));
       playersByRecord.set(pr.record_id, list);
     }
-
-    const records: GameRecordSummary[] = rows.map((r) => {
-      const players = (playersByRecord.get(r.id) ?? []).map((p) => ({
-        playerSeatId: p.playerSeatId,
-        userId: p.userId,
-        nickname: p.nickname,
-        avatar: p.avatar,
-        isGuest: p.isGuest,
-        roleLabel: p.roleLabel,
-        score: p.score,
-        isWinner: p.isWinner
-      }));
-      return {
-        id: r.id,
-        roomId: r.room_id,
-        roomTitle: r.room_title,
-        ownerUserId: r.owner_user_id,
-        ownerName: r.owner_display_name ?? r.owner_name,
-        gameId: r.game_id as GameId,
-        gameName: r.game_name,
-        entryPolicy: r.entry_policy === 'registered' ? 'registered' : 'guest',
-        playerCount: r.player_count,
-        winnerSummary: r.winner_summary,
-        topicSummary: r.topic_summary,
-        startedAt: r.started_at,
-        endedAt: r.ended_at,
-        durationSec: r.duration_sec,
-        players
-      };
-    });
-
-    return { records, total };
+    return rows.map((row) => mapRecordSummary(row, playersByRecord.get(row.id) ?? []));
   }
 
   getRecordDetail(
@@ -368,26 +505,10 @@ export class GameRecordRepo {
       }
     }
 
+    const result = mapRecordResult(row, playerRows, players);
     return {
       status: 'ok',
-      record: {
-        id: row.id,
-        roomId: row.room_id,
-        roomTitle: row.room_title,
-        ownerUserId: row.owner_user_id,
-        ownerName: row.owner_display_name ?? row.owner_name,
-        gameId: row.game_id as GameId,
-        gameName: row.game_name,
-        entryPolicy: row.entry_policy === 'registered' ? 'registered' : 'guest',
-        playerCount: row.player_count,
-        winnerSummary: row.winner_summary,
-        topicSummary: row.topic_summary,
-        result: safeJsonParse(row.result_json),
-        startedAt: row.started_at,
-        endedAt: row.ended_at,
-        durationSec: row.duration_sec,
-        players
-      }
+      record: { ...mapRecordSummary(row, players, result), result, players }
     };
   }
 
@@ -434,56 +555,7 @@ export class GameRecordRepo {
       )
       .all(...params, limit) as unknown as GameRecordRow[];
 
-    if (rows.length === 0) return [];
-
-    const ids = rows.map((r) => r.id);
-    const placeholders = ids.map(() => '?').join(',');
-    const playerRows = db
-      .prepare(
-        `SELECT
-           grp.*,
-           u.display_name AS user_display_name,
-           u.avatar AS user_avatar
-         FROM game_record_players grp
-         LEFT JOIN users u ON u.id = grp.user_id
-         WHERE grp.record_id IN (${placeholders})
-         ORDER BY grp.id ASC`
-      )
-      .all(...ids) as unknown as GameRecordPlayerRow[];
-
-    const playersByRecord = new Map<string, GameRecordPlayerItem[]>();
-    for (const pr of playerRows) {
-      const list = playersByRecord.get(pr.record_id) ?? [];
-      list.push(mapPlayerRow(pr));
-      playersByRecord.set(pr.record_id, list);
-    }
-
-    return rows.map((r) => ({
-      id: r.id,
-      roomId: r.room_id,
-      roomTitle: r.room_title,
-      ownerUserId: r.owner_user_id,
-      ownerName: r.owner_display_name ?? r.owner_name,
-      gameId: r.game_id as GameId,
-      gameName: r.game_name,
-      entryPolicy: r.entry_policy === 'registered' ? 'registered' : 'guest',
-      playerCount: r.player_count,
-      winnerSummary: r.winner_summary,
-      topicSummary: r.topic_summary,
-      startedAt: r.started_at,
-      endedAt: r.ended_at,
-      durationSec: r.duration_sec,
-      players: (playersByRecord.get(r.id) ?? []).map((p) => ({
-        playerSeatId: p.playerSeatId,
-        userId: p.userId,
-        nickname: p.nickname,
-        avatar: p.avatar,
-        isGuest: p.isGuest,
-        roleLabel: p.roleLabel,
-        score: p.score,
-        isWinner: p.isWinner
-      }))
-    }));
+    return this.mapSummaries(rows);
   }
 
   getStats(options: {

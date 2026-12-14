@@ -264,8 +264,12 @@ export const BUILTIN_TABOO_CARDS: readonly BuiltinTabooCardSeed[] = [
 
 export function seedTabooCards(database: AppDatabase): number {
   const db = database.db;
+  const find = db.prepare('SELECT source, kind, scene, hint FROM taboo_cards WHERE content = ?');
+  const promote = db.prepare(
+    `UPDATE taboo_cards SET source = 'builtin', kind = ?, scene = ?, hint = ? WHERE content = ?`
+  );
   const insert = db.prepare(
-    `INSERT OR IGNORE INTO taboo_cards (
+    `INSERT INTO taboo_cards (
       content,
       kind,
       scene,
@@ -282,9 +286,17 @@ export function seedTabooCards(database: AppDatabase): number {
   db.exec('BEGIN');
   try {
     for (const item of BUILTIN_TABOO_CARDS) {
-      const res = insert.run(item.content, item.kind, item.scene, item.hint, now);
-      if (Number(res.changes ?? 0) > 0) {
+      const row = find.get(item.content);
+      if (!row) {
+        insert.run(item.content, item.kind, item.scene, item.hint, now);
         inserted += 1;
+      } else if (
+        row.source !== 'builtin' ||
+        row.kind !== item.kind ||
+        row.scene !== item.scene ||
+        row.hint !== item.hint
+      ) {
+        promote.run(item.kind, item.scene, item.hint, item.content);
       }
     }
     db.exec('COMMIT');
