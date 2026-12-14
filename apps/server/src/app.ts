@@ -32,6 +32,7 @@ import {
   getGameWithSchema,
   getScenarioSkeleton,
   isValidGameId,
+  normalizeFakeArtistGuess,
   resolveTruthOrDareRoundIntensity,
   type BluffConfig,
   type CodenamesConfig,
@@ -40,6 +41,7 @@ import {
   type DeepTalkServerState,
   type DrawChainConfig,
   type FakeArtistConfig,
+  type FakeArtistServerState,
   type GuessWhoDuoConfig,
   type InfiniteScriptConfig,
   type InfiniteScriptServerState,
@@ -2473,6 +2475,9 @@ export async function createApp(options?: {
           seed = await aiService.resolveFakeArtistWord({
             roomId,
             categoryRaw: typeof cfg.category === 'string' ? cfg.category : '',
+            mode: cfg.mode === 'similar-word' ? 'similar-word' : 'classic',
+            customWord: typeof cfg.customWord === 'string' ? cfg.customWord : '',
+            customFakeWord: typeof cfg.customFakeWord === 'string' ? cfg.customFakeWord : '',
             excludeWords: check.room.usedFakeArtistWords
           });
         } else if (expectedGameId === 'draw-chain') {
@@ -3326,6 +3331,114 @@ export async function createApp(options?: {
         const ctxCheck = roomManager.getSocketBinding(socket.id);
         if (ctxCheck && isInternalOnlyAction(ctxCheck.room.gameId, actionType)) {
           ack({ ok: false, error: '不允许执行该内部操作', code: 'FORBIDDEN_ACTION' });
+          return;
+        }
+
+        if (
+          ctxCheck?.room.gameId === 'fake-artist' &&
+          ctxCheck.room.phase === 'playing' &&
+          actionType === 'submit-fake-guess'
+        ) {
+          const room = ctxCheck.room;
+          const player = ctxCheck.player;
+          const faState = room.gameState as FakeArtistServerState | null;
+          if (!faState || faState.stage !== 'fake-guess') {
+            ack({ ok: false, error: '当前不在卧底反猜阶段', code: 'INVALID_STAGE' });
+            return;
+          }
+          if (faState.pendingFakeGuess) {
+            ack({ ok: false, error: '反猜已提交，请等待房主裁定', code: 'ALREADY_SUBMITTED' });
+            return;
+          }
+          if (player.id !== faState.fakePlayerId) {
+            ack({ ok: false, error: '只有被揪出的卧底才能提交反猜', code: 'FORBIDDEN_ACTION' });
+            return;
+          }
+          const rawGuess =
+            parsed.data.payload && typeof parsed.data.payload === 'object'
+              ? (parsed.data.payload as { guess?: unknown }).guess
+              : undefined;
+          const guess = typeof rawGuess === 'string' ? rawGuess.trim() : '';
+          if (!guess) {
+            ack({ ok: false, error: '请输入你猜的绘画主题', code: 'EMPTY_GUESS' });
+            return;
+          }
+          if (guess.length > 32) {
+            ack({ ok: false, error: '反猜主题长度不能超过 32 个字符', code: 'INVALID_PAYLOAD' });
+            return;
+          }
+
+          const expectedEpoch = room.sessionEpoch;
+          // 1. 精确匹配直接结算
+          if (normalizeFakeArtistGuess(guess) === normalizeFakeArtistGuess(faState.secretWord)) {
+            const applied = roomManager.applyInternalGameAction(
+              room.roomId,
+              player.id,
+              {
+                type: 'apply-fake-guess-result',
+                payload: { guess, correct: true, judgedBy: 'exact' }
+              },
+              { expectedEpoch, hasAdminSession: hasValidHostSession() }
+            );
+            if (!applied.ok) {
+              ack({ ok: false, error: applied.error, code: applied.code });
+              return;
+            }
+            if (applied.room.phase === 'ended') {
+              persistRoomMatchRecord(applied.room);
+            }
+            ack({ ok: true, data: undefined });
+            broadcastRoomSnapshots(applied.room);
+            broadcastToast(applied.room, applied.toast);
+            return;
+          }
+
+          // 2. 未精确命中时走 AI 语义裁判（若已配置），否则/未中时转房主一键裁定
+          if (aiBusyRooms.has(room.roomId)) {
+            ack({ ok: false, error: '正在判定反猜结果，请稍候', code: 'AI_BUSY' });
+            return;
+          }
+          aiBusyRooms.add(room.roomId);
+          try {
+            const judgeRes = await aiService.judgeFakeArtistGuess({
+              roomId: room.roomId,
+              secretWord: faState.secretWord,
+              category: faState.category,
+              fakeWord: faState.fakeWord,
+              guess
+            });
+            if (roomManager.getRoom(room.roomId)?.sessionEpoch !== expectedEpoch) {
+              ack({ ok: false, error: '对局状态已变更，操作已取消', code: 'STALE_ACTION' });
+              return;
+            }
+            const applied = roomManager.applyInternalGameAction(
+              room.roomId,
+              player.id,
+              {
+                type: 'apply-fake-guess-result',
+                payload: {
+                  guess,
+                  correct: judgeRes.correct,
+                  judgedBy: judgeRes.usedAi ? 'ai' : 'exact',
+                  feedback: judgeRes.feedback,
+                  requireManualConfirm: !judgeRes.correct
+                }
+              },
+              { expectedEpoch, hasAdminSession: hasValidHostSession() }
+            );
+            if (!applied.ok) {
+              ack({ ok: false, error: applied.error, code: applied.code });
+              return;
+            }
+            if (applied.room.phase === 'ended') {
+              persistRoomMatchRecord(applied.room);
+            }
+            ack({ ok: true, data: undefined });
+            broadcastRoomSnapshots(applied.room);
+            broadcastToast(applied.room, applied.toast);
+          } finally {
+            aiBusyRooms.delete(room.roomId);
+          }
           return;
         }
 

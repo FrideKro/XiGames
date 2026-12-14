@@ -208,4 +208,170 @@ describe('fakeArtistModule', () => {
     expect(state.stage).toBe('finished');
     expect(state.winner).toBe('fake');
   });
+
+  it('开启 avoidFirstFake 时卧底不会排在第 1 顺位，且蛇形顺位在第 2 轮倒序作画', () => {
+    for (let i = 0; i < 20; i += 1) {
+      const s = fakeArtistModule.createInitialState({
+        players: PLAYERS,
+        config: { ...fakeArtistModule.defaultConfig, avoidFirstFake: true },
+        now: 1000,
+        seed: { word: '长颈鹿', category: '动物', wordOrigin: 'builtin' }
+      });
+      expect(s.fakePlayerId).not.toBe(s.turnOrder[0]);
+    }
+
+    let state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: { ...fakeArtistModule.defaultConfig, rounds: 2, turnOrderMode: 'snake' },
+      now: 1000,
+      seed: { word: '火锅', category: '美食', wordOrigin: 'builtin' }
+    });
+
+    // 第 1 轮按 turnOrder 正序
+    const round1Order: string[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      const client = fakeArtistModule.projectState(state, 'p1');
+      round1Order.push(client.currentDrawerId!);
+      state = fakeArtistModule.reduce(
+        state,
+        { type: 'skip-turn' },
+        { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 2000 + i }
+      ).state;
+    }
+    expect(round1Order).toEqual(state.turnOrder);
+    expect(state.currentRound).toBe(2);
+
+    // 第 2 轮按 turnOrder 倒序
+    const round2Client = fakeArtistModule.projectState(state, 'p1');
+    expect(round2Client.roundTurnOrder).toEqual([...state.turnOrder].reverse());
+    expect(round2Client.currentDrawerId).toBe(state.turnOrder[3]);
+  });
+
+  it('设置单笔墨水上限时自动截断超长笔画', () => {
+    const state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: { ...fakeArtistModule.defaultConfig, rounds: 1, inkLimit: 500 },
+      now: 1000,
+      seed: { word: '雨伞', category: '日常物品', wordOrigin: 'builtin' }
+    });
+    const drawer = state.turnOrder[0]!;
+    const res = fakeArtistModule.reduce(
+      state,
+      {
+        type: 'submit-stroke',
+        payload: {
+          points: [
+            [0, 0],
+            [1000, 0],
+            [1000, 1000]
+          ]
+        }
+      },
+      { playerId: drawer, isAdmin: drawer === 'p1', players: PLAYERS, now: 2000 }
+    );
+    expect(res.state.strokes).toHaveLength(1);
+    const saved = res.state.strokes[0]!.points;
+    // 500 * 1.08 = 540，应在第一段即截断
+    expect(saved[saved.length - 1]![0]).toBeLessThanOrEqual(540);
+    expect(saved[saved.length - 1]![1]).toBe(0);
+  });
+
+  it('相近词卧底模式下开局全员不自知身份，且战报保存精简画作与卧底词', () => {
+    let state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: {
+        ...fakeArtistModule.defaultConfig,
+        mode: 'similar-word',
+        rounds: 1,
+        allowFakeGuess: true
+      },
+      now: 1000,
+      seed: { word: '火锅', fakeWord: '麻辣烫', category: '美食', wordOrigin: 'ai' }
+    });
+
+    expect(state.mode).toBe('similar-word');
+    expect(state.fakeWord).toBe('麻辣烫');
+
+    // 作画阶段全员 myRole === 'unknown'，卧底拿到相近词，平民拿到真词
+    for (const p of PLAYERS) {
+      const client = fakeArtistModule.projectState(state, p.id);
+      expect(client.myRole).toBe('unknown');
+      if (p.id === state.fakePlayerId) {
+        expect(client.myWord).toBe('麻辣烫');
+      } else {
+        expect(client.myWord).toBe('火锅');
+      }
+    }
+
+    // 4 人各画一笔
+    for (let i = 0; i < 4; i += 1) {
+      const drawer = fakeArtistModule.projectState(state, 'p1').currentDrawerId!;
+      state = fakeArtistModule.reduce(
+        state,
+        {
+          type: 'submit-stroke',
+          payload: {
+            points: [
+              [100, 100],
+              [200, 200]
+            ]
+          }
+        },
+        { playerId: drawer, isAdmin: drawer === 'p1', players: PLAYERS, now: 2000 + i }
+      ).state;
+    }
+
+    // 全员投出卧底
+    const fakeId = state.fakePlayerId;
+    const firstArtist = PLAYERS.find((p) => p.id !== fakeId)!.id;
+    for (const p of PLAYERS) {
+      state = fakeArtistModule.reduce(
+        state,
+        {
+          type: 'submit-vote',
+          payload: { targetPlayerId: p.id === fakeId ? firstArtist : fakeId }
+        },
+        { playerId: p.id, isAdmin: p.isAdmin, players: PLAYERS, now: 3000 }
+      ).state;
+    }
+    expect(state.stage).toBe('fake-guess');
+
+    // 进入反猜阶段后，被抓卧底得知自己是 fake
+    const fakeClient = fakeArtistModule.projectState(state, fakeId);
+    expect(fakeClient.myRole).toBe('fake');
+    expect(fakeClient.myWord).toBe('麻辣烫');
+
+    // 服务端注入 AI 未命中但需要房主人工复核
+    const pendingRes = fakeArtistModule.reduce(
+      state,
+      {
+        type: 'apply-fake-guess-result',
+        payload: {
+          guess: '重庆火锅',
+          correct: false,
+          judgedBy: 'ai',
+          feedback: '描述偏具体，建议房主确认',
+          requireManualConfirm: true
+        }
+      },
+      { playerId: fakeId, isAdmin: false, players: PLAYERS, now: 3500 }
+    );
+    expect(pendingRes.state.stage).toBe('fake-guess');
+    expect(pendingRes.state.pendingFakeGuess?.guess).toBe('重庆火锅');
+
+    // 房主裁定算猜中
+    const judgedRes = fakeArtistModule.reduce(
+      pendingRes.state,
+      { type: 'judge-fake-guess', payload: { accepted: true } },
+      { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 4000 }
+    );
+    expect(judgedRes.ended).toBe(true);
+    expect(judgedRes.state.winner).toBe('fake');
+    expect(judgedRes.state.fakeGuess?.judgedBy).toBe('manual');
+
+    const summary = fakeArtistModule.extractRecordSummary?.(judgedRes.state, PLAYERS);
+    expect(summary?.topicSummary).toContain('麻辣烫');
+    expect(Array.isArray(summary?.result.strokes)).toBe(true);
+    expect((summary?.result.strokes as unknown[]).length).toBe(4);
+  });
 });

@@ -9,6 +9,8 @@ import {
   parseCodenamesThemes,
   parseDrawChainThemes,
   parseFakeArtistCategories,
+  pickFallbackSimilarPair,
+  normalizeFakeArtistGuess,
   parseLoveAuctionThemes,
   parseSyncPickThemes,
   parseTabooDisplayTokens,
@@ -22,6 +24,7 @@ import {
   type CodenamesInitSeed,
   type DrawChainInitSeed,
   type FakeArtistInitSeed,
+  type FakeArtistMode,
   BUILTIN_DEEP_TALK_CARDS,
   getBuiltinGuessWhoDeck,
   GUESS_WHO_THEME_LABELS,
@@ -97,6 +100,8 @@ import {
   aiBluffListSchema,
   aiCodenamesClueCheckSchema,
   aiCodenamesWordsSchema,
+  aiFakeArtistGuessJudgeSchema,
+  aiFakeArtistSimilarPairSchema,
   aiFakeArtistWordListSchema,
   aiFakeArtistWordSchema,
   AiServiceError,
@@ -2961,12 +2966,86 @@ export class AiService {
   async resolveFakeArtistWord(params: {
     roomId: string;
     categoryRaw: string;
+    mode?: FakeArtistMode;
+    customWord?: string;
+    customFakeWord?: string;
     excludeWords?: Set<string>;
   }): Promise<FakeArtistInitSeed> {
+    const mode: FakeArtistMode = params.mode === 'similar-word' ? 'similar-word' : 'classic';
     const categories = parseFakeArtistCategories(params.categoryRaw);
     const excludeWords = params.excludeWords ?? new Set<string>();
+    const customWord = (params.customWord ?? '').trim();
+    const customFakeWord = (params.customFakeWord ?? '').trim();
+
+    // 自定义出题优先
+    if (customWord) {
+      const cat = categories[0] ?? '自定义';
+      if (
+        mode === 'similar-word' &&
+        customFakeWord &&
+        normalizeFakeArtistGuess(customFakeWord) !== normalizeFakeArtistGuess(customWord)
+      ) {
+        return {
+          word: customWord,
+          fakeWord: customFakeWord,
+          category: cat,
+          wordOrigin: 'custom'
+        };
+      }
+      if (mode === 'similar-word' && !customFakeWord && this.getStatus().configured) {
+        if (this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+          try {
+            const content = await this.requestChatCompletion({
+              temperature: 0.8,
+              maxTokens: 160,
+              messages: [
+                {
+                  role: 'system',
+                  content:
+                    '你是桌游《卧底画画》的相近词出题策划师。请根据用户提供的平民词，生成 1 个同大类、视觉轮廓有相似点但又可区分的卧底混淆词。严格输出纯 JSON：{"word":"原平民词","fakeWord":"卧底混淆词","category":"2-4字大类"}，不要 Markdown 代码块或额外解释。'
+                },
+                {
+                  role: 'user',
+                  content: `平民词：${sanitizePromptInput(customWord, 24)}；大类参考：${sanitizePromptInput(cat, 20)}`
+                }
+              ]
+            });
+            const parsed = aiFakeArtistSimilarPairSchema.parse(extractJsonValue(content));
+            const cleanFake = parsed.fakeWord.trim();
+            if (
+              cleanFake &&
+              normalizeFakeArtistGuess(cleanFake) !== normalizeFakeArtistGuess(customWord)
+            ) {
+              return {
+                word: customWord,
+                fakeWord: cleanFake,
+                category: parsed.category.trim() || cat,
+                wordOrigin: 'custom'
+              };
+            }
+          } catch {
+            // 忽略失败，回退经典自定义模式
+          }
+        }
+      }
+      return {
+        word: customWord,
+        fakeWord: null,
+        category: cat,
+        wordOrigin: 'custom'
+      };
+    }
 
     const pickLocal = (origin: 'builtin' | 'ai-fallback'): FakeArtistInitSeed => {
+      if (mode === 'similar-word') {
+        const pair = pickFallbackSimilarPair(params.categoryRaw, excludeWords);
+        return {
+          word: pair.word,
+          fakeWord: pair.fakeWord,
+          category: pair.category,
+          wordOrigin: origin
+        };
+      }
       const picked = this.fakeArtistWords.pickWord({ categories, excludeWords });
       return picked
         ? { word: picked.word, category: picked.category, wordOrigin: origin }
@@ -2992,6 +3071,51 @@ export class AiService {
     const avoidList = Array.from(excludeWords).slice(-20);
 
     try {
+      if (mode === 'similar-word') {
+        const content = await this.requestChatCompletion({
+          temperature: 0.9,
+          maxTokens: 240,
+          messages: [
+            {
+              role: 'system',
+              content:
+                '你是桌游《卧底画画》相近词模式的出题策划师。请生成 1 组适合多人“每人只画一笔”接力绘制的中文具象相近词对。严格输出纯 JSON：{"word":"平民词","fakeWord":"卧底相近词","category":"大类"}。要求：1. word 与 fakeWord 均为 2-6 字具体可画的事物或角色，且两者不同；2. 两者外形轮廓有部分相似点容易互相误导，但细看特征不同（如长颈鹿/斑马、火锅/麻辣烫、热气球/飞艇）；3. category 为简洁大类；4. 仅输出 JSON，不要 Markdown 代码块或额外解释。'
+            },
+            {
+              role: 'user',
+              content: [
+                catDesc,
+                avoidList.length > 0 ? `避开以下已用过的词：${avoidList.join('、')}` : ''
+              ]
+                .filter(Boolean)
+                .join('\n')
+            }
+          ]
+        });
+
+        const parsed = aiFakeArtistSimilarPairSchema.parse(extractJsonValue(content));
+        const cleanWord = parsed.word.trim();
+        const cleanFakeWord = parsed.fakeWord.trim();
+        const cleanCat = parsed.category.trim();
+        if (
+          !cleanWord ||
+          !cleanFakeWord ||
+          normalizeFakeArtistGuess(cleanWord) === normalizeFakeArtistGuess(cleanFakeWord) ||
+          excludeWords.has(cleanWord)
+        ) {
+          return pickLocal('ai-fallback');
+        }
+
+        this.fakeArtistWords.insertAiWords([{ word: cleanWord, category: cleanCat }]);
+        this.fakeArtistWords.markUsed([cleanWord]);
+        return {
+          word: cleanWord,
+          fakeWord: cleanFakeWord,
+          category: cleanCat,
+          wordOrigin: 'ai'
+        };
+      }
+
       const content = await this.requestChatCompletion({
         temperature: 0.9,
         maxTokens: 200,
@@ -3033,6 +3157,62 @@ export class AiService {
         err instanceof Error ? err.message : String(err)
       );
       return pickLocal('ai-fallback');
+    }
+  }
+
+  async judgeFakeArtistGuess(params: {
+    roomId: string;
+    secretWord: string;
+    category: string;
+    fakeWord?: string | null;
+    guess: string;
+  }): Promise<{ correct: boolean; feedback: string; usedAi: boolean }> {
+    if (!this.getStatus().configured) {
+      return { correct: false, feedback: '', usedAi: false };
+    }
+    if (!this.consumeAiQuota(`judge:${params.roomId}`, MAX_JUDGE_PER_WINDOW)) {
+      return { correct: false, feedback: '', usedAi: false };
+    }
+
+    try {
+      const content = await this.requestChatCompletion({
+        temperature: 0.1,
+        maxTokens: 160,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是桌游《卧底画画》的公正语义裁判。请判断卧底的反猜词是否与平民真实绘画主题指代同一事物。严格输出纯 JSON：{"correct":true/false,"feedback":"15字以内简短判定说明"}。判定标准：1. 同义词、常见别称/简称/全称、带合理修饰语（如“巴黎铁塔”≈“埃菲尔铁塔”、“日式拉面”≈“拉面”、“大熊猫”≈“熊猫”）判 true；2. 仅说出宽泛大类（如把长颈鹿猜成“动物”）、或明显是不同事物（尤其是相近词模式下的卧底混淆词）判 false；3. 仅输出 JSON。'
+          },
+          {
+            role: 'user',
+            content: [
+              `大类：${sanitizePromptInput(params.category, 20)}`,
+              `真实主题：${sanitizePromptInput(params.secretWord, 24)}`,
+              params.fakeWord
+                ? `卧底原本拿到的混淆词：${sanitizePromptInput(params.fakeWord, 24)}`
+                : '',
+              `卧底反猜：${sanitizePromptInput(params.guess, 32)}`
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+
+      const parsed = aiFakeArtistGuessJudgeSchema.parse(extractJsonValue(content));
+      return {
+        correct: parsed.correct,
+        feedback:
+          parsed.feedback?.trim() ?? (parsed.correct ? '语义一致，判定命中' : '与真实主题存在差异'),
+        usedAi: true
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 卧底画画语义反猜裁判失败，转房主人工裁定:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return { correct: false, feedback: '', usedAi: false };
     }
   }
 

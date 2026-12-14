@@ -1,4 +1,5 @@
 import type { GameRecordDetail } from '@xigames/shared';
+import { FakeArtistArtwork, type ArtworkStroke } from './FakeArtistArtwork';
 
 export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
   const r = detail.result;
@@ -160,21 +161,80 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
   if (detail.gameId === 'fake-artist') {
     const fakeGuess =
       r.fakeGuess && typeof r.fakeGuess === 'object'
-        ? (r.fakeGuess as { guess?: string; correct?: boolean })
+        ? (r.fakeGuess as {
+            guess?: string;
+            correct?: boolean;
+            judgedBy?: string;
+            feedback?: string;
+          })
         : null;
+    const rawStrokes = Array.isArray(r.strokes) ? (r.strokes as ArtworkStroke[]) : [];
+    const playerNames: Record<string, string> = {};
+    if (r.playerNames && typeof r.playerNames === 'object') {
+      for (const [k, v] of Object.entries(r.playerNames as Record<string, unknown>)) {
+        if (typeof v === 'string') playerNames[k] = v;
+      }
+    }
+    for (const p of detail.players) {
+      if (p.playerSeatId) {
+        playerNames[p.playerSeatId] = p.nickname;
+      }
+    }
+
+    const secretWord = typeof r.secretWord === 'string' ? r.secretWord : '未知';
+    const fakeWord = typeof r.fakeWord === 'string' && r.fakeWord ? r.fakeWord : null;
+    const category = typeof r.category === 'string' ? r.category : '未知大类';
+    const fakePlayerId = typeof r.fakePlayerId === 'string' ? r.fakePlayerId : '';
+    const fakePlayerName = typeof r.fakePlayerName === 'string' ? r.fakePlayerName : '未知';
+    const turnOrder = Array.isArray(r.turnOrder) ? (r.turnOrder as string[]) : [];
+    const playerColors =
+      r.playerColors && typeof r.playerColors === 'object'
+        ? (r.playerColors as Record<string, { hex?: string }>)
+        : {};
+
+    const posterOptions =
+      rawStrokes.length > 0
+        ? {
+            strokes: rawStrokes,
+            secretWord,
+            fakeWord,
+            category,
+            fakePlayerName,
+            winnerText: detail.winnerSummary,
+            legend: (turnOrder.length > 0 ? turnOrder : Object.keys(playerNames)).map((pid) => ({
+              name: playerNames[pid] ?? '画手',
+              color: playerColors[pid]?.hex ?? '#00C2FF',
+              isFake: pid === fakePlayerId
+            }))
+          }
+        : undefined;
+
     return (
-      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+      <div className="space-y-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
         {typeof r.winReason === 'string' && <div>结算说明：{r.winReason}</div>}
         <div>
-          主题：{typeof r.secretWord === 'string' ? r.secretWord : '未知'}（
-          {typeof r.category === 'string' ? r.category : '未知大类'}） · 卧底：
-          {typeof r.fakePlayerName === 'string' ? r.fakePlayerName : '未知'} · 共{' '}
-          {String(r.strokeCount ?? 0)} 笔
+          平民主题：<span style={{ color: 'var(--text-primary)' }}>{secretWord}</span>
+          {fakeWord && (
+            <>
+              {' '}
+              · 卧底词：<span style={{ color: 'var(--accent-danger)' }}>{fakeWord}</span>
+            </>
+          )}
+          （{category}） · 卧底：{fakePlayerName} · 共 {String(r.strokeCount ?? 0)} 笔
         </div>
         {fakeGuess?.guess && (
           <div>
-            卧底反猜：「{fakeGuess.guess}」（{fakeGuess.correct ? '命中' : '未中'}）
+            卧底反猜：「{fakeGuess.guess}」（{fakeGuess.correct ? '命中' : '未中'}
+            {fakeGuess.feedback ? ` · ${fakeGuess.feedback}` : ''}）
           </div>
+        )}
+        {rawStrokes.length > 0 && (
+          <FakeArtistArtwork
+            strokes={rawStrokes}
+            playerNames={playerNames}
+            posterOptions={posterOptions}
+            compact
+          />
         )}
       </div>
     );

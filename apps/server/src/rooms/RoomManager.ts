@@ -116,7 +116,7 @@ export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>>
   'truth-or-dare': new Set(['set-prompt']),
   'one-night-werewolf': new Set(['advance-night-step', 'set-ai-recap', 'auto-start-voting']),
   codenames: new Set(['commit-clue', 'timeout-turn']),
-  'fake-artist': new Set(['timeout-turn']),
+  'fake-artist': new Set(['timeout-turn', 'apply-fake-guess-result']),
   'draw-chain': new Set(['timeout-step']),
   wavelength: new Set(['timeout-guess']),
   'infinite-script': new Set(['apply-assessment-rolls', 'apply-scene-resolution', 'ai-failed']),
@@ -1423,7 +1423,13 @@ export class RoomManager {
       ownerUserId: room.ownerUserId,
       ownerName: room.ownerName,
       gameId: room.gameId,
-      gameConfig: room.gameConfig,
+      gameConfig:
+        !isSelfAdmin && room.gameId === 'fake-artist'
+          ? (() => {
+              const { customWord: _cw, customFakeWord: _cfw, ...safeConfig } = room.gameConfig;
+              return safeConfig;
+            })()
+          : room.gameConfig,
       players: publicPlayers,
       selfPlayerId: playerId,
       isSelfAdmin,

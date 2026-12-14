@@ -186,6 +186,17 @@ export const aiFakeArtistWordSchema = z.object({
   category: z.string().trim().min(1).max(20)
 });
 
+export const aiFakeArtistSimilarPairSchema = z.object({
+  word: z.string().trim().min(1).max(16),
+  fakeWord: z.string().trim().min(1).max(16),
+  category: z.string().trim().min(1).max(20)
+});
+
+export const aiFakeArtistGuessJudgeSchema = z.object({
+  correct: z.boolean(),
+  feedback: z.string().trim().max(80).optional()
+});
+
 export const aiFakeArtistWordListSchema = z.object({
   words: z
     .array(

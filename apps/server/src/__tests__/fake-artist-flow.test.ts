@@ -260,4 +260,188 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
       await app.close();
     }
   });
+
+  it('支持相近词卧底模式、自定义出题与未精确反猜后的房主人工裁定', async () => {
+    const app = await createApp({
+      envOverrides: {
+        NODE_ENV: 'test',
+        HOST: '127.0.0.1',
+        PORT: '0',
+        DATABASE_PATH: ':memory:',
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'test-admin-password',
+        ADMIN_SESSION_SECRET: 'test-session-secret-1234567890',
+        AI_API_KEY: ''
+      }
+    });
+
+    await app.fastify.listen({ port: 0, host: '127.0.0.1' });
+    const address = app.fastify.server.address();
+    assert.ok(address && typeof address === 'object');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const pool = createSocketPool();
+
+    try {
+      const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'test-admin-password' })
+      });
+      const cookie = loginRes.headers.get('set-cookie')?.split(';')[0] ?? '';
+
+      const createRes = await fetch(`${baseUrl}/api/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify({
+          title: '相近词对决',
+          gameId: 'fake-artist',
+          config: {
+            mode: 'similar-word',
+            rounds: 1,
+            turnSeconds: 0,
+            allowFakeGuess: true,
+            customWord: '埃菲尔铁塔',
+            customFakeWord: '信号塔'
+          },
+          entryPolicy: 'guest',
+          password: '123456'
+        })
+      });
+      assert.equal(createRes.status, 201);
+      const created = (await createRes.json()) as {
+        ok: true;
+        room: { roomId: string; inviteCode: string };
+      };
+
+      const host = await pool.connect(baseUrl, cookie);
+      const p2 = await pool.connect(baseUrl);
+      const p3 = await pool.connect(baseUrl);
+      const p4 = await pool.connect(baseUrl);
+      const sockets = [host, p2, p3, p4];
+      const getSnaps = sockets.map((s) => trackLatestSnapshot(s));
+      const joinedList: JoinRoomSuccess[] = [];
+
+      for (let i = 0; i < sockets.length; i += 1) {
+        const res = await emitAck<JoinRoomSuccess>((ack) =>
+          sockets[i]!.emit(
+            'room:join',
+            {
+              inviteCode: created.room.inviteCode,
+              name: `玩家${i + 1}`,
+              avatar: '🎨',
+              roomPassword: '123456'
+            },
+            ack
+          )
+        );
+        assert.equal(res.ok, true);
+        if (res.ok) joinedList.push(res.data);
+      }
+
+      for (const s of [p2, p3, p4]) {
+        await emitAck((ack) => s.emit('room:toggle-ready', { ready: true }, ack));
+      }
+      const startRes = await emitAck((ack) => host.emit('room:start', ack));
+      assert.equal(startRes.ok, true);
+
+      await waitFor(() =>
+        getSnaps.every((g) => (g()?.gameState as FakeArtistClientState | null)?.stage === 'drawing')
+      );
+
+      // 安全防泄密：非房主玩家的 snapshot.gameConfig 严禁包含自定义平民词与卧底词
+      for (let i = 1; i < getSnaps.length; i += 1) {
+        const guestCfg = getSnaps[i]?.()?.gameConfig as Record<string, unknown> | undefined;
+        assert.equal(guestCfg?.customWord, undefined);
+        assert.equal(guestCfg?.customFakeWord, undefined);
+      }
+
+      // 相近词模式开局全员 myRole === 'unknown'，3人拿平民词，1人拿卧底词
+      const initStates = joinedList.map(
+        (_j, idx) => getSnaps[idx]?.()?.gameState as FakeArtistClientState
+      );
+      assert.equal(
+        initStates.every((s) => s.myRole === 'unknown'),
+        true
+      );
+      assert.equal(initStates.filter((s) => s.myWord === '埃菲尔铁塔').length, 3);
+      assert.equal(initStates.filter((s) => s.myWord === '信号塔').length, 1);
+
+      // 禁止客户端伪造内部 apply-fake-guess-result
+      const forbidden = await emitAck((ack) =>
+        host.emit('game:action', { type: 'apply-fake-guess-result', payload: { guess: 'x' } }, ack)
+      );
+      assert.equal(forbidden.ok, false);
+      if (!forbidden.ok) assert.equal(forbidden.code, 'FORBIDDEN_ACTION');
+
+      // 房主快速跳过 4 人落笔进入投票
+      for (let i = 0; i < 4; i += 1) {
+        await emitAck((ack) => host.emit('game:action', { type: 'skip-turn' }, ack));
+      }
+      await waitFor(() => (getSnaps[0]?.()?.gameState as FakeArtistClientState).stage === 'voting');
+
+      const fakeIdx = initStates.findIndex((s) => s.myWord === '信号塔');
+      const fakeId = joinedList[fakeIdx]!.playerId;
+      const otherId = joinedList.find((j) => j.playerId !== fakeId)!.playerId;
+
+      for (let i = 0; i < joinedList.length; i += 1) {
+        const j = joinedList[i]!;
+        await emitAck((ack) =>
+          sockets[i]!.emit(
+            'game:action',
+            {
+              type: 'submit-vote',
+              payload: { targetPlayerId: j.playerId === fakeId ? otherId : fakeId }
+            },
+            ack
+          )
+        );
+      }
+
+      await waitFor(
+        () => (getSnaps[0]?.()?.gameState as FakeArtistClientState).stage === 'fake-guess'
+      );
+
+      // 卧底反猜同义别名「巴黎铁塔」→ 进入房主裁定态
+      const guessRes = await emitAck((ack) =>
+        sockets[fakeIdx]!.emit(
+          'game:action',
+          { type: 'submit-fake-guess', payload: { guess: '巴黎铁塔' } },
+          ack
+        )
+      );
+      assert.equal(guessRes.ok, true);
+
+      await waitFor(
+        () =>
+          (getSnaps[0]?.()?.gameState as FakeArtistClientState).pendingFakeGuess?.guess ===
+          '巴黎铁塔'
+      );
+
+      // 防止卧底在房主裁定期间重复提交反猜试错
+      const retryGuessRes = await emitAck((ack) =>
+        sockets[fakeIdx]!.emit(
+          'game:action',
+          { type: 'submit-fake-guess', payload: { guess: '埃菲尔铁塔' } },
+          ack
+        )
+      );
+      assert.equal(retryGuessRes.ok, false);
+      if (!retryGuessRes.ok) assert.equal(retryGuessRes.code, 'ALREADY_SUBMITTED');
+
+      // 房主一键裁定算猜中
+      const judgeRes = await emitAck((ack) =>
+        host.emit('game:action', { type: 'judge-fake-guess', payload: { accepted: true } }, ack)
+      );
+      assert.equal(judgeRes.ok, true);
+
+      await waitFor(() => getSnaps[0]?.()?.phase === 'ended');
+      const endState = getSnaps[0]?.()?.gameState as FakeArtistClientState;
+      assert.equal(endState.revealedSummary?.winner, 'fake');
+      assert.equal(endState.revealedSummary?.fakeWord, '信号塔');
+      assert.equal(endState.revealedSummary?.fakeGuess?.judgedBy, 'manual');
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
 });

@@ -56,6 +56,7 @@ apps/web/src/
 | `ErrorBoundary` | [src/components/ErrorBoundary.tsx](src/components/ErrorBoundary.tsx) | 全局与游戏级错误边界兜底组件 |
 | `CountdownBadge` | [src/components/CountdownBadge.tsx](src/components/CountdownBadge.tsx) | 独立倒计时徽章组件（避免触发游戏大组件整页重渲染） |
 | `RecordResultSnippet` | [src/components/RecordResultSnippet.tsx](src/components/RecordResultSnippet.tsx) | 对局结果摘要渲染组件（供后台记录与公开分享页复用） |
+| `FakeArtistArtwork` | [src/components/FakeArtistArtwork.tsx](src/components/FakeArtistArtwork.tsx) | 《卧底画画》矢量画作渲染、单步/逐笔回放与暖木风 PNG 海报导出组件 |
 | `AdminAiConfigSection` | [src/components/AdminAiConfigSection.tsx](src/components/AdminAiConfigSection.tsx) | 后台 AI 多渠道/多模型池配置面板（支持 ENV 只读启停/排序、自定义渠道与模型 CRUD、JSON 推理参数、手动/自动择优切换与连通性探测） |
 | `AmbientSceneBackdrop` | [src/components/AmbientSceneBackdrop.tsx](src/components/AmbientSceneBackdrop.tsx) | 全局暖木桌游场景氛围层（动态光晕、纸纹肌理、暗角与漂浮光尘粒子，支持按游戏/阶段自动切换氛围，隐藏站点模式下自动静默） |
 | `CelebrationBurst` | [src/components/CelebrationBurst.tsx](src/components/CelebrationBurst.tsx) | 轻量 Canvas 结算庆祝礼花与光屑特效（对局进入结算阶段时触发） |
