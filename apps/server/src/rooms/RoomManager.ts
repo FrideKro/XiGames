@@ -290,7 +290,7 @@ export class RoomManager {
     const now = Date.now();
     const roomId = generateRoomId();
     const inviteCode = this.allocateUniqueInviteCode();
-    const trimmedTitle = params.title?.trim() || `${mod.meta.name} · 聚会房`;
+    const trimmedTitle = params.title?.trim() || `${ownerName} 的聚会房`;
 
     const room: RoomRecord = {
       roomId,

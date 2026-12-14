@@ -21,6 +21,7 @@ import { GAME_PLAY_GUIDES } from '../../lib/gameGuides';
 import { getGameVisual } from '../../lib/gameVisuals';
 import { recordRecentGameId } from '../../lib/storage';
 import { useSceneStore } from '../../stores/sceneStore';
+import { useSiteStore } from '../../stores/siteStore';
 import { useAdminContext } from './AdminLayout';
 
 export function CreateRoomConfigPage() {
@@ -36,6 +37,9 @@ export function CreateRoomConfigPage() {
     clearDraft
   } = useAdminContext();
 
+  const ownerName = useSiteStore(
+    (s) => s.user?.displayName?.trim() || s.username?.trim() || '房主'
+  );
   const [entryPolicy, setEntryPolicy] = useState<RoomEntryPolicy>('registered');
   const allowGuest = entryPolicy === 'guest';
   const [passwordEnabled, setPasswordEnabled] = useState(false);
@@ -267,7 +271,7 @@ export function CreateRoomConfigPage() {
               maxLength={32}
               value={roomTitle}
               onChange={(e) => setTitleDraft(currentGameId, e.target.value)}
-              placeholder={`${selectedGame.meta.name} · 聚会房`}
+              placeholder={`${ownerName} 的聚会房`}
               className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
             />
           </div>

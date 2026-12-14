@@ -66,7 +66,7 @@ export type FakeArtistGuessJudge = 'exact' | 'ai' | 'manual';
 export const fakeArtistConfigSchema = z.object({
   mode: z.enum(['classic', 'similar-word']).default('classic'),
   rounds: z.number().int().min(1).max(3).default(2),
-  turnSeconds: z.number().int().min(0).max(90).default(30),
+  turnSeconds: z.number().int().min(0).max(90).default(60),
   turnOrderMode: z.enum(['snake', 'fixed']).default('snake'),
   avoidFirstFake: z.boolean().default(true),
   inkLimit: z.number().int().min(0).max(3000).default(0),
@@ -625,7 +625,7 @@ export const fakeArtistModule: GameModule<
   defaultConfig: {
     mode: 'classic',
     rounds: 2,
-    turnSeconds: 30,
+    turnSeconds: 60,
     turnOrderMode: 'snake',
     avoidFirstFake: true,
     inkLimit: 0,
