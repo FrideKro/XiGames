@@ -5,8 +5,6 @@ import type {
   TruthOrDareIntensity,
   TruthOrDareRelation
 } from '@xigames/games';
-import type { BluffQuestionCategory } from '../db/seedBluffQuestions.js';
-import type { SoupGenre } from '../db/seedTurtleSoups.js';
 import { normalizeWordGroup } from '../db/wordPairRepo.js';
 
 export type ContentOrigin = 'ai' | 'builtin' | 'ai-fallback';
@@ -17,41 +15,6 @@ export interface ResolvedUndercoverWords {
   groupKey?: string;
   category: string;
   wordOrigin: ContentOrigin;
-}
-
-export interface ResolvedTurtleSoup {
-  title: string;
-  surface: string;
-  truth: string;
-  keyClues: string[];
-  genre: SoupGenre;
-  origin: ContentOrigin;
-}
-
-export type SoupVerdict = 'yes' | 'no' | 'irrelevant' | 'partial';
-
-export interface JudgeSoupResult {
-  verdict: SoupVerdict;
-  reply: string;
-  matchedClue?: string;
-  usedAi: boolean;
-}
-
-export interface EvaluateSoupGuessResult {
-  solved: boolean;
-  score: number;
-  feedback: string;
-  usedAi: boolean;
-}
-
-export interface ResolvedBluffQuestions {
-  questions: Array<{
-    promptTitle: string;
-    question: string;
-    realAnswer: string;
-    questionType: BluffQuestionCategory;
-  }>;
-  origin: ContentOrigin;
 }
 
 export interface ResolvedTruthOrDarePrompt {
@@ -68,13 +31,7 @@ export interface ResolvedOnuwRecap {
 }
 
 export type WordBankKey =
-  | 'wordPairs'
-  | 'turtleSoups'
-  | 'bluffQuestions'
-  | 'truthOrDarePrompts'
-  | 'tabooCards'
-  | 'codenamesWords'
-  | 'fakeArtistWords';
+  'wordPairs' | 'truthOrDarePrompts' | 'tabooCards' | 'codenamesWords' | 'fakeArtistWords';
 
 export interface ExpandWordBankParams {
   bank: WordBankKey;
@@ -131,31 +88,6 @@ export function extractWordsFromAiSchema(item: z.infer<typeof aiWordPairSchema>)
   return normalizeWordGroup(raw).slice(0, 6);
 }
 
-export const aiTurtleSoupSchema = z.object({
-  title: z.string().trim().min(2).max(24),
-  surface: z.string().trim().min(12).max(260),
-  truth: z.string().trim().min(12).max(400),
-  keyClues: z.array(z.string().trim().min(2).max(80)).min(2).max(5),
-  genre: z.enum(['classic', 'urban', 'thriller', 'comedy']).optional()
-});
-
-export const aiSoupGuessSchema = z.object({
-  solved: z.boolean(),
-  score: z.number().min(0).max(100),
-  feedback: z.string().trim().min(2).max(160)
-});
-
-export const aiBluffQuestionSchema = z.object({
-  promptTitle: z.string().trim().min(2).max(20),
-  question: z.string().trim().min(6).max(120),
-  realAnswer: z.string().trim().min(4).max(60),
-  questionType: z.enum(['rare-word', 'trivia']).default('trivia')
-});
-
-export const aiBluffListSchema = z.object({
-  questions: z.array(aiBluffQuestionSchema).min(1).max(10)
-});
-
 export const aiTruthOrDareSchema = z.object({
   content: z.string().trim().min(6).max(120)
 });
@@ -211,10 +143,6 @@ export const aiFakeArtistWordListSchema = z.object({
 
 export const aiWordPairListSchema = z.object({
   pairs: z.array(aiWordPairSchema).min(1).max(20)
-});
-
-export const aiTurtleSoupListSchema = z.object({
-  soups: z.array(aiTurtleSoupSchema).min(1).max(8)
 });
 
 export const aiTruthOrDareBatchItemSchema = z.object({
@@ -278,96 +206,4 @@ export function extractJsonValue(rawText: string): unknown {
     }
     throw new Error('AI 返回内容不是合法 JSON');
   }
-}
-
-export function normalizeVerdict(raw: string): SoupVerdict {
-  const v = raw.trim().toLowerCase();
-  if (v === 'yes' || (v.includes('是') && !v.includes('不是') && !v.includes('部分'))) return 'yes';
-  if (v === 'partial' || v.includes('部分') || v.includes('接近')) return 'partial';
-  if (v === 'irrelevant' || v.includes('无关')) return 'irrelevant';
-  if (v === 'no' || v.includes('否') || v.includes('不是')) return 'no';
-  return 'irrelevant';
-}
-
-export function parseJudgeOutput(
-  rawText: string,
-  knownClues: string[]
-): { verdict: SoupVerdict; reply: string; matchedClue?: string } {
-  const trimmed = rawText.trim();
-
-  if (trimmed.startsWith('{') || trimmed.includes('```json')) {
-    try {
-      const obj = extractJsonValue(trimmed) as {
-        verdict?: unknown;
-        reply?: unknown;
-        matchedClue?: unknown;
-      };
-      const verdict = normalizeVerdict(String(obj.verdict ?? 'irrelevant'));
-      const reply = String(obj.reply ?? '').trim() || '请换个方向继续提问。';
-      const clueRaw = typeof obj.matchedClue === 'string' ? obj.matchedClue.trim() : '';
-      return {
-        verdict,
-        reply: reply.slice(0, 80),
-        ...(clueRaw && clueRaw.toUpperCase() !== 'NONE' ? { matchedClue: clueRaw } : {})
-      };
-    } catch {
-      // fall through to line parser
-    }
-  }
-
-  let verdictRaw = '';
-  let clueRaw = '';
-  let replyRaw = '';
-
-  const lines = trimmed.split(/\r?\n/);
-  for (const line of lines) {
-    const upper = line.trim();
-    if (/^VERDICT\s*[:：]/i.test(upper)) {
-      verdictRaw = upper.replace(/^VERDICT\s*[:：]/i, '').trim();
-    } else if (/^CLUE\s*[:：]/i.test(upper)) {
-      clueRaw = upper.replace(/^CLUE\s*[:：]/i, '').trim();
-    } else if (/^REPLY\s*[:：]/i.test(upper)) {
-      replyRaw = upper.replace(/^REPLY\s*[:：]/i, '').trim();
-    } else if (replyRaw) {
-      replyRaw = `${replyRaw} ${upper}`.trim();
-    }
-  }
-
-  const verdict = normalizeVerdict(verdictRaw || trimmed);
-  const reply = (
-    replyRaw ||
-    trimmed.replace(/VERDICT.*|CLUE.*/gi, '').trim() ||
-    '继续推理！'
-  ).slice(0, 80);
-
-  let matchedClue: string | undefined;
-  if (clueRaw && clueRaw.toUpperCase() !== 'NONE' && clueRaw !== '无') {
-    matchedClue = knownClues.find((c) => c.includes(clueRaw) || clueRaw.includes(c)) ?? clueRaw;
-  }
-
-  return {
-    verdict,
-    reply,
-    ...(matchedClue ? { matchedClue } : {})
-  };
-}
-
-export function extractBigrams(text: string): Set<string> {
-  const clean = text.replace(/[\s，。？！、：“”"'（）()《》【】[\],.!?:;]/g, '').toLowerCase();
-  const grams = new Set<string>();
-  for (let i = 0; i < clean.length - 1; i += 1) {
-    grams.add(clean.slice(i, i + 2));
-  }
-  return grams;
-}
-
-export function localKeywordOverlap(query: string, target: string): number {
-  const qGrams = extractBigrams(query);
-  const tGrams = extractBigrams(target);
-  if (qGrams.size === 0 || tGrams.size === 0) return 0;
-  let hits = 0;
-  for (const g of qGrams) {
-    if (tGrams.has(g)) hits += 1;
-  }
-  return hits;
 }

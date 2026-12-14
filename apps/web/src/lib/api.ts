@@ -143,16 +143,6 @@ export interface AdminStatsResponse {
     builtinCount: number;
     aiCount: number;
   };
-  turtleSoups: {
-    total: number;
-    builtinCount: number;
-    aiCount: number;
-  };
-  bluffQuestions: {
-    total: number;
-    builtinCount: number;
-    aiCount: number;
-  };
   truthOrDarePrompts: {
     total: number;
     builtinCount: number;
@@ -176,13 +166,7 @@ export interface AdminStatsResponse {
 }
 
 export type WordBankKey =
-  | 'wordPairs'
-  | 'turtleSoups'
-  | 'bluffQuestions'
-  | 'truthOrDarePrompts'
-  | 'tabooCards'
-  | 'codenamesWords'
-  | 'fakeArtistWords';
+  'wordPairs' | 'truthOrDarePrompts' | 'tabooCards' | 'codenamesWords' | 'fakeArtistWords';
 
 export interface ExpandWordBankPayload {
   bank: WordBankKey;
@@ -560,77 +544,5 @@ export const api = {
   },
   getPublicShare(code: string): Promise<PublicSharePayload> {
     return requestJson(`/api/s/${encodeURIComponent(code)}`);
-  },
-  listInfiniteScriptScenarios(): Promise<{
-    ok: true;
-    scenarios: InfiniteScriptScenarioSummary[];
-  }> {
-    return requestJson('/api/infinite-script/scenarios');
-  },
-  generateInfiniteScriptScenario(payload: {
-    promptSeed: string;
-    genre: string;
-  }): Promise<{ ok: true; scenario: InfiniteScriptScenarioSummary }> {
-    return requestJson('/api/infinite-script/scenarios/generate', {
-      method: 'POST',
-      body: JSON.stringify(payload)
-    });
-  },
-  deleteInfiniteScriptScenario(scenarioId: string): Promise<{ ok: true }> {
-    return requestJson(`/api/infinite-script/scenarios/${encodeURIComponent(scenarioId)}`, {
-      method: 'DELETE'
-    });
-  },
-  listInfiniteScriptSaves(): Promise<{
-    ok: true;
-    saves: InfiniteScriptSaveSummary[];
-  }> {
-    return requestJson('/api/infinite-script/saves');
-  },
-  deleteInfiniteScriptSave(saveId: string): Promise<{ ok: true }> {
-    return requestJson(`/api/infinite-script/saves/${encodeURIComponent(saveId)}`, {
-      method: 'DELETE'
-    });
-  },
-  getInfiniteScriptProfile(): Promise<{
-    ok: true;
-    profile: InfiniteScriptMasterProfile;
-  }> {
-    return requestJson('/api/infinite-script/profile');
   }
 };
-
-export interface InfiniteScriptSaveSummary {
-  saveId: string;
-  roomTitle: string;
-  scenarioId: string;
-  scenarioTitle: string;
-  actIndex: number;
-  maxActs: number;
-  playerNames: string[];
-  updatedAt: number;
-}
-
-export interface InfiniteScriptMasterProfile {
-  totalPoints: number;
-  totalRuns: number;
-  clearedRuns: number;
-  totalCritSuccess: number;
-  totalCritFail: number;
-  titles: Array<{ id: string; label: string; desc: string }>;
-}
-
-export interface InfiniteScriptScenarioSummary {
-  id: string;
-  title: string;
-  genre: string;
-  promptSeed: string;
-  openingTitle: string;
-  openingLocation: string;
-  openingHook: string;
-  ironRules: string[];
-  creatorUserId: string | null;
-  source: 'builtin' | 'ai';
-  playCount: number;
-  createdAt: number;
-}

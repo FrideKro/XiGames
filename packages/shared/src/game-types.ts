@@ -4,29 +4,13 @@ import type { GameRecordSummaryDraft } from './record-types.js';
 export type GameId =
   | 'undercover'
   | 'one-night-werewolf'
-  | 'turtle-soup'
-  | 'bluff'
   | 'number-bomb'
   | 'truth-or-dare'
   | 'party-toolbox'
   | 'taboo-head'
   | 'codenames'
   | 'fake-artist'
-  | 'draw-chain'
-  | 'wavelength'
-  | 'infinite-script'
-  | 'sync-pick'
-  | 'duo-cipher'
-  | 'love-auction'
-  | 'deep-talk'
-  | 'guess-who-duo'
-  | 'micro-duels'
-  | 'desire-match'
-  | 'sensory-dice'
-  | 'tease-hold'
-  | 'dare-ladder'
-  | 'flirt-bluff'
-  | 'intimate-board';
+  | 'wavelength';
 
 export interface GameConfigOption {
   label: string;

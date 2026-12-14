@@ -1,4 +1,3 @@
-import { randomInt, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -24,37 +23,21 @@ import type {
   ServerToClientEvents
 } from '@xigames/shared';
 import {
-  buildOfflineAssessmentDrafts,
-  buildOfflineSceneResolution,
-  computeActionRollResult,
   GAME_REGISTRY,
   getGameModule,
   getGameWithSchema,
-  getScenarioSkeleton,
   isValidGameId,
   normalizeFakeArtistGuess,
   resolveTruthOrDareRoundIntensity,
-  type BluffConfig,
   type CodenamesConfig,
   type CodenamesServerState,
-  type DeepTalkConfig,
-  type DeepTalkServerState,
-  type DrawChainConfig,
   type FakeArtistConfig,
   type FakeArtistServerState,
-  type GuessWhoDuoConfig,
-  type InfiniteScriptConfig,
-  type InfiniteScriptServerState,
-  type LoveAuctionConfig,
   type OneNightWerewolfServerState,
-  type SyncPickConfig,
-  type SyncPickServerState,
   type TabooHeadConfig,
   type TruthOrDareChoice,
   type TruthOrDareServerState,
-  type TurtleSoupConfig,
   type WavelengthConfig,
-  type TurtleSoupServerState,
   type UndercoverConfig
 } from '@xigames/games';
 import { AiService, AiServiceError, type WordBankKey } from './ai/aiService.js';
@@ -71,25 +54,19 @@ import {
   ENV_CHANNEL_ID,
   ENV_MODEL_ID
 } from './db/aiConfigRepo.js';
-import { BluffQuestionRepo } from './db/bluffQuestionRepo.js';
 import { CodenamesWordRepo } from './db/codenamesWordRepo.js';
 import { FakeArtistWordRepo } from './db/fakeArtistWordRepo.js';
 import { AppDatabase } from './db/database.js';
 import { GameRecordRepo, isValidStatsPeriod } from './db/gameRecordRepo.js';
 import { ShareLinkRepo } from './db/shareLinkRepo.js';
-import { InfiniteScriptScenarioRepo } from './db/infiniteScriptScenarioRepo.js';
-import { InfiniteScriptSaveRepo } from './db/infiniteScriptSaveRepo.js';
-import { seedBluffQuestions } from './db/seedBluffQuestions.js';
 import { seedCodenamesWords } from './db/seedCodenamesWords.js';
 import { seedFakeArtistWords } from './db/seedFakeArtistWords.js';
 import { seedTabooCards } from './db/seedTabooCards.js';
 import { seedTruthOrDarePrompts } from './db/seedTruthOrDare.js';
-import { seedTurtleSoups } from './db/seedTurtleSoups.js';
 import { seedUndercoverWords } from './db/seedUndercoverWords.js';
 import { SiteSettingsRepo } from './db/siteSettingsRepo.js';
 import { TabooCardRepo } from './db/tabooCardRepo.js';
 import { TruthOrDareRepo } from './db/truthOrDareRepo.js';
-import { TurtleSoupRepo } from './db/turtleSoupRepo.js';
 import { toPublicUser, UserRepo } from './db/userRepo.js';
 import { WordPairRepo } from './db/wordPairRepo.js';
 import {
@@ -166,8 +143,6 @@ export interface AppInstance {
   gameRecordRepo: GameRecordRepo;
   shareLinkRepo: ShareLinkRepo;
   wordPairRepo: WordPairRepo;
-  turtleSoupRepo: TurtleSoupRepo;
-  bluffQuestionRepo: BluffQuestionRepo;
   truthOrDareRepo: TruthOrDareRepo;
   tabooCardRepo: TabooCardRepo;
   codenamesWordRepo: CodenamesWordRepo;
@@ -191,15 +166,11 @@ export async function createApp(options?: {
   const env = loadServerEnv(options?.envOverrides);
   const database = new AppDatabase(env.databasePath);
   seedUndercoverWords(database);
-  seedTurtleSoups(database);
-  seedBluffQuestions(database);
   seedTruthOrDarePrompts(database);
   seedTabooCards(database);
   seedCodenamesWords(database);
   seedFakeArtistWords(database);
   const wordPairRepo = new WordPairRepo(database);
-  const turtleSoupRepo = new TurtleSoupRepo(database);
-  const bluffQuestionRepo = new BluffQuestionRepo(database);
   const truthOrDareRepo = new TruthOrDareRepo(database);
   const tabooCardRepo = new TabooCardRepo(database);
   const codenamesWordRepo = new CodenamesWordRepo(database);
@@ -209,8 +180,6 @@ export async function createApp(options?: {
   const userRepo = new UserRepo(database);
   const gameRecordRepo = new GameRecordRepo(database);
   const shareLinkRepo = new ShareLinkRepo(database);
-  const infiniteScriptScenarioRepo = new InfiniteScriptScenarioRepo(database);
-  const infiniteScriptSaveRepo = new InfiniteScriptSaveRepo(database);
   userRepo.ensureRootAdmin(env.adminUsername, env.adminPassword);
 
   const aiService = new AiService(
@@ -218,8 +187,6 @@ export async function createApp(options?: {
     {
       aiConfig: aiConfigRepo,
       wordPairs: wordPairRepo,
-      turtleSoups: turtleSoupRepo,
-      bluffQuestions: bluffQuestionRepo,
       truthOrDarePrompts: truthOrDareRepo,
       tabooCards: tabooCardRepo,
       codenamesWords: codenamesWordRepo,
@@ -598,205 +565,6 @@ export async function createApp(options?: {
 
   function syncRoomTimer(room: RoomRecord): void {
     timerScheduler?.syncRoomTimer(room);
-  }
-
-  async function triggerDeepTalkAiFollowup(
-    roomId: string,
-    expectedEpoch: number,
-    actorId: string,
-    cardId: string
-  ): Promise<void> {
-    if (aiBusyRooms.has(roomId)) {
-      // 并发撞锁时立刻走本地精选追问兜底，避免客户端 followupLoading 永久卡死
-      const busyFallback = roomManager.applyInternalGameAction(
-        roomId,
-        actorId,
-        {
-          type: 'apply-ai-followup',
-          payload: { cardId, origin: 'local' }
-        },
-        { expectedEpoch }
-      );
-      if (busyFallback.ok) {
-        broadcastRoomSnapshots(busyFallback.room);
-        broadcastToast(busyFallback.room, busyFallback.toast);
-      }
-      return;
-    }
-    const room = roomManager.getRoom(roomId);
-    if (
-      !room ||
-      room.phase !== 'playing' ||
-      room.gameId !== 'deep-talk' ||
-      room.sessionEpoch !== expectedEpoch ||
-      !room.gameState
-    ) {
-      return;
-    }
-
-    const dtState = room.gameState as DeepTalkServerState;
-    if (!dtState.currentCard || dtState.currentCard.card.id !== cardId) {
-      return;
-    }
-
-    aiBusyRooms.add(roomId);
-    try {
-      const followup = await aiService.generateDeepTalkFollowup({
-        roomId,
-        tier: dtState.currentCard.card.tier,
-        prompt: dtState.currentCard.card.prompt,
-        existingFollowups: dtState.currentCard.followups.map((f) => f.question),
-        fallbackHint: dtState.currentCard.card.followUpHint,
-        tone: dtState.followupTone
-      });
-
-      const latestRoom = roomManager.getRoom(roomId);
-      if (
-        !latestRoom ||
-        latestRoom.phase !== 'playing' ||
-        latestRoom.gameId !== 'deep-talk' ||
-        latestRoom.sessionEpoch !== expectedEpoch
-      ) {
-        return;
-      }
-
-      const applied = roomManager.applyInternalGameAction(
-        roomId,
-        actorId,
-        {
-          type: 'apply-ai-followup',
-          payload: {
-            cardId,
-            question: followup.question,
-            origin: followup.origin
-          }
-        },
-        { expectedEpoch }
-      );
-      if (applied.ok) {
-        broadcastRoomSnapshots(applied.room);
-        broadcastToast(applied.room, applied.toast);
-      }
-    } catch (err) {
-      console.warn(
-        '[XiGames AI] 触发深夜篝火追问异常:',
-        err instanceof Error ? err.message : String(err)
-      );
-      const fallbackApplied = roomManager.applyInternalGameAction(
-        roomId,
-        actorId,
-        {
-          type: 'apply-ai-followup',
-          payload: { cardId, origin: 'local' }
-        },
-        { expectedEpoch }
-      );
-      if (fallbackApplied.ok) {
-        broadcastRoomSnapshots(fallbackApplied.room);
-      }
-    } finally {
-      aiBusyRooms.delete(roomId);
-    }
-  }
-
-  async function triggerSyncPickAiReport(roomId: string, expectedEpoch: number): Promise<void> {
-    if (aiBusyRooms.has(roomId)) return;
-    const room = roomManager.getRoom(roomId);
-    if (
-      !room ||
-      room.phase !== 'ended' ||
-      room.gameId !== 'sync-pick' ||
-      room.sessionEpoch !== expectedEpoch ||
-      !room.gameState
-    ) {
-      return;
-    }
-
-    const syncState = room.gameState as SyncPickServerState;
-    if (syncState.stage !== 'finished' || !syncState.config.enableAiReport) return;
-
-    aiBusyRooms.add(roomId);
-    try {
-      const actorId = room.players[0]?.id ?? '';
-      const report = await aiService.generateSyncPickReport({
-        roomId,
-        seats: syncState.seats,
-        history: syncState.history,
-        totalScore: syncState.totalScore,
-        maxPossibleScore: syncState.maxPossibleScore,
-        bestStreak: syncState.bestStreak
-      });
-
-      const latestRoom = roomManager.getRoom(roomId);
-      if (
-        !latestRoom ||
-        latestRoom.phase !== 'ended' ||
-        latestRoom.gameId !== 'sync-pick' ||
-        latestRoom.sessionEpoch !== expectedEpoch
-      ) {
-        return;
-      }
-
-      const applied = roomManager.applyInternalGameAction(
-        roomId,
-        actorId,
-        {
-          type: 'set-ai-report',
-          payload: {
-            status: 'ready',
-            relationTag: report.relationTag,
-            summary: report.summary,
-            highlight: report.highlight,
-            origin: report.origin
-          }
-        },
-        { expectedEpoch, allowEnded: true }
-      );
-      if (applied.ok) {
-        if (
-          applied.room.currentMatchId &&
-          applied.room.currentMatchRecorded &&
-          applied.room.gameState
-        ) {
-          const mod = getGameModule(applied.room.gameId);
-          const draft = mod.extractRecordSummary?.(
-            applied.room.gameState,
-            applied.room.players.map((p) => ({
-              id: p.id,
-              name: p.name,
-              avatar: p.avatar,
-              isAdmin: p.isAdmin
-            }))
-          );
-          if (draft) {
-            try {
-              gameRecordRepo.updateRecordSummary(applied.room.currentMatchId, {
-                winnerSummary: draft.winnerSummary,
-                topicSummary: draft.topicSummary,
-                result: draft.result
-              });
-            } catch (err) {
-              console.error('[XiGames] 回写灵魂同步默契报告战绩失败:', err);
-            }
-          }
-        }
-        broadcastRoomSnapshots(applied.room);
-      }
-    } catch (err) {
-      console.error('[XiGames] 灵魂同步默契报告生成异常:', err);
-      const actorId = roomManager.getRoom(roomId)?.players[0]?.id ?? '';
-      const failed = roomManager.applyInternalGameAction(
-        roomId,
-        actorId,
-        { type: 'set-ai-report', payload: { status: 'failed' } },
-        { expectedEpoch, allowEnded: true }
-      );
-      if (failed.ok) {
-        broadcastRoomSnapshots(failed.room);
-      }
-    } finally {
-      aiBusyRooms.delete(roomId);
-    }
   }
 
   async function triggerOnuwAiRecap(roomId: string, expectedEpoch: number): Promise<void> {
@@ -1274,8 +1042,6 @@ export async function createApp(options?: {
       ok: true,
       ai: aiService.getStatus(),
       wordPairs: wordPairRepo.getStats(),
-      turtleSoups: turtleSoupRepo.getStats(),
-      bluffQuestions: bluffQuestionRepo.getStats(),
       truthOrDarePrompts: truthOrDareRepo.getStats(),
       tabooCards: tabooCardRepo.getStats(),
       codenamesWords: codenamesWordRepo.getStats(),
@@ -1859,115 +1625,6 @@ export async function createApp(options?: {
     return { ok: true };
   });
 
-  // 《无限流剧本》V2：自定义副本骨架列表、一句话 AI 生成沉淀与删除
-  const generateInfiniteScenarioBodySchema = z.object({
-    promptSeed: z.string().trim().min(10, '脑洞主题至少 10 个字').max(120, '脑洞主题最多 120 个字'),
-    genre: z.string().trim().min(2).max(24).default('悬疑推理')
-  });
-
-  fastify.get('/api/infinite-script/scenarios', async () => {
-    return {
-      ok: true,
-      scenarios: infiniteScriptScenarioRepo.list(40)
-    };
-  });
-
-  fastify.post('/api/infinite-script/scenarios/generate', async (req, reply) => {
-    const verified = requireAuthenticated(req, reply);
-    if (!verified || !verified.userId) return;
-
-    const parsed = generateInfiniteScenarioBodySchema.safeParse(req.body ?? {});
-    if (!parsed.success) {
-      return reply.code(400).send({
-        ok: false,
-        error: parsed.error.issues[0]?.message ?? '自定义副本参数无效'
-      });
-    }
-
-    const generatedId = `custom-${crypto.randomUUID().slice(0, 12)}`;
-    try {
-      const skeleton = await aiService.generateInfiniteScriptScenario({
-        quotaKey: verified.userId,
-        promptSeed: parsed.data.promptSeed,
-        genre: parsed.data.genre,
-        generatedId
-      });
-      const summary = infiniteScriptScenarioRepo.create({
-        skeleton,
-        promptSeed: parsed.data.promptSeed,
-        creatorUserId: verified.userId,
-        source: 'ai'
-      });
-      return reply.code(201).send({ ok: true, scenario: summary });
-    } catch (err) {
-      const status =
-        err instanceof AiServiceError && err.code === 'AI_RATE_LIMITED'
-          ? 429
-          : err instanceof AiServiceError && err.code === 'AI_NOT_CONFIGURED'
-            ? 503
-            : 502;
-      return reply.code(status).send({
-        ok: false,
-        error: err instanceof Error ? err.message : '自定义副本生成失败，可切换至预置副本'
-      });
-    }
-  });
-
-  fastify.delete('/api/infinite-script/scenarios/:scenarioId', async (req, reply) => {
-    const verified = requireAuthenticated(req, reply);
-    if (!verified || !verified.userId || !verified.role) return;
-    const { scenarioId } = req.params as { scenarioId: string };
-    const status = infiniteScriptScenarioRepo.deleteById(
-      scenarioId,
-      verified.userId,
-      verified.role === 'admin'
-    );
-    if (status === 'not_found') {
-      return reply.code(404).send({ ok: false, error: '自定义副本不存在' });
-    }
-    if (status === 'forbidden') {
-      return reply.code(403).send({ ok: false, error: '无权删除他人的自定义副本' });
-    }
-    return { ok: true };
-  });
-
-  // 《无限流剧本》V2：长局存档列表、删除与跨局主神称号档案
-  fastify.get('/api/infinite-script/saves', async (req, reply) => {
-    const verified = requireAuthenticated(req, reply);
-    if (!verified || !verified.userId) return;
-    return {
-      ok: true,
-      saves: infiniteScriptSaveRepo.listByOwner(verified.userId)
-    };
-  });
-
-  fastify.delete('/api/infinite-script/saves/:saveId', async (req, reply) => {
-    const verified = requireAuthenticated(req, reply);
-    if (!verified || !verified.userId || !verified.role) return;
-    const { saveId } = req.params as { saveId: string };
-    const status = infiniteScriptSaveRepo.deleteById(
-      saveId,
-      verified.userId,
-      verified.role === 'admin'
-    );
-    if (status === 'not_found') {
-      return reply.code(404).send({ ok: false, error: '存档不存在' });
-    }
-    if (status === 'forbidden') {
-      return reply.code(403).send({ ok: false, error: '无权删除他人存档' });
-    }
-    return { ok: true };
-  });
-
-  fastify.get('/api/infinite-script/profile', async (req, reply) => {
-    const verified = requireAuthenticated(req, reply);
-    if (!verified || !verified.userId) return;
-    return {
-      ok: true,
-      profile: infiniteScriptSaveRepo.getMasterProfile(verified.userId)
-    };
-  });
-
   fastify.get('/api/s/:code', async (req, reply) => {
     const ip = req.ip || 'unknown';
     if (!consumeShareAccessQuota(ip).allowed) {
@@ -2434,25 +2091,6 @@ export async function createApp(options?: {
             excludeWords: check.room.usedWordTerms,
             excludeKeys: check.room.usedWordPairKeys
           });
-        } else if (expectedGameId === 'turtle-soup') {
-          const cfg = check.room.gameConfig as Partial<TurtleSoupConfig>;
-          seed = await aiService.resolveTurtleSoup({
-            roomId,
-            genre: typeof cfg.genre === 'string' ? cfg.genre : '',
-            excludeTitles: check.room.usedTurtleSoupTitles
-          });
-        } else if (expectedGameId === 'bluff') {
-          const cfg = check.room.gameConfig as Partial<BluffConfig>;
-          const rounds = typeof cfg.rounds === 'number' ? cfg.rounds : 3;
-          seed = await aiService.resolveBluffQuestions({
-            roomId,
-            count: rounds,
-            questionType:
-              cfg.questionType === 'rare-word' || cfg.questionType === 'trivia'
-                ? cfg.questionType
-                : 'mixed',
-            excludeQuestions: check.room.usedBluffQuestions
-          });
         } else if (expectedGameId === 'taboo-head') {
           const cfg = check.room.gameConfig as Partial<TabooHeadConfig>;
           const lives = typeof cfg.lives === 'number' ? cfg.lives : 1;
@@ -2480,14 +2118,6 @@ export async function createApp(options?: {
             customFakeWord: typeof cfg.customFakeWord === 'string' ? cfg.customFakeWord : '',
             excludeWords: check.room.usedFakeArtistWords
           });
-        } else if (expectedGameId === 'draw-chain') {
-          const cfg = check.room.gameConfig as Partial<DrawChainConfig>;
-          seed = await aiService.resolveDrawChainPrompts({
-            roomId,
-            count: check.room.players.length * 3,
-            themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
-            excludePrompts: check.room.usedDrawChainPrompts
-          });
         } else if (expectedGameId === 'wavelength') {
           const cfg = check.room.gameConfig as Partial<WavelengthConfig>;
           const rounds = typeof cfg.rounds === 'number' ? cfg.rounds : 4;
@@ -2497,82 +2127,6 @@ export async function createApp(options?: {
             themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
             excludeSpectrums: check.room.usedWavelengthSpectrums
           });
-        } else if (expectedGameId === 'sync-pick') {
-          const cfg = check.room.gameConfig as Partial<SyncPickConfig>;
-          const rounds = typeof cfg.rounds === 'number' ? cfg.rounds : 6;
-          seed = await aiService.resolveSyncPickQuestions({
-            roomId,
-            count: rounds * 2 + 4,
-            themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
-            excludePrompts: check.room.usedSyncPickPrompts
-          });
-        } else if (expectedGameId === 'love-auction') {
-          const cfg = check.room.gameConfig as Partial<LoveAuctionConfig>;
-          const rounds = typeof cfg.rounds === 'number' ? cfg.rounds : 6;
-          seed = await aiService.resolveLoveAuctionCards({
-            roomId,
-            count: rounds * 2 + 4,
-            themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
-            excludeTitles: check.room.usedLoveAuctionTitles
-          });
-        } else if (expectedGameId === 'deep-talk') {
-          const cfg = check.room.gameConfig as Partial<DeepTalkConfig>;
-          seed = await aiService.resolveDeepTalkCards({
-            roomId,
-            themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
-            excludePrompts: check.room.usedDeepTalkPrompts
-          });
-        } else if (expectedGameId === 'guess-who-duo') {
-          const cfg = check.room.gameConfig as Partial<GuessWhoDuoConfig>;
-          seed = await aiService.resolveGuessWhoDeck({
-            roomId,
-            theme: cfg.theme ?? 'date-spots',
-            customTheme: typeof cfg.customTheme === 'string' ? cfg.customTheme : '',
-            useAiDeck: Boolean(cfg.useAiDeck),
-            excludeTitles: check.room.usedGuessWhoTitles
-          });
-        } else if (expectedGameId === 'infinite-script') {
-          const cfg = check.room.gameConfig as Partial<InfiniteScriptConfig>;
-          const resumeSaveId = typeof cfg.resumeSaveId === 'string' ? cfg.resumeSaveId.trim() : '';
-          if (resumeSaveId) {
-            const loadedSave = infiniteScriptSaveRepo.getById(
-              resumeSaveId,
-              check.room.ownerUserId,
-              true
-            );
-            if (!loadedSave) {
-              ack({
-                ok: false,
-                error: '所选存档不存在或已过期，请重新选择或开启新局',
-                code: 'SAVE_NOT_FOUND'
-              });
-              return;
-            }
-            seed = {
-              restoredSave: {
-                state: loadedSave.state,
-                playersMeta: loadedSave.playersMeta
-              }
-            };
-          } else {
-            const sid = typeof cfg.scenarioId === 'string' ? cfg.scenarioId.trim() : 'subway-404';
-            if (
-              sid &&
-              !['subway-404', 'snow-manor', 'wasteland-train', 'rainy-suite'].includes(sid)
-            ) {
-              const customSkeleton = infiniteScriptScenarioRepo.getSkeletonById(sid);
-              if (!customSkeleton) {
-                ack({
-                  ok: false,
-                  error: '所选自定义副本不存在，请重新选择副本或切换至内置预置剧本',
-                  code: 'SCENARIO_NOT_FOUND'
-                });
-                return;
-              }
-              seed = { customScenarioSkeleton: customSkeleton };
-              infiniteScriptScenarioRepo.incrementPlayCount(sid);
-            }
-          }
         }
 
         const expected = { epoch: expectedEpoch, gameId: expectedGameId };
@@ -2626,439 +2180,6 @@ export async function createApp(options?: {
         broadcastToast(res.room, res.toast);
       });
     });
-
-    async function triggerInfiniteScriptAssessment(
-      roomId: string,
-      expectedEpoch: number,
-      actorPlayerId: string,
-      jobId: string
-    ) {
-      if (aiBusyRooms.has(roomId)) return;
-      const room = roomManager.getRoom(roomId);
-      if (!room || room.sessionEpoch !== expectedEpoch || room.gameId !== 'infinite-script') {
-        return;
-      }
-      const scriptState = room.gameState as InfiniteScriptServerState | null;
-      if (!scriptState || scriptState.phase !== 'action-assessing') {
-        return;
-      }
-
-      aiBusyRooms.add(roomId);
-      try {
-        const assessments = scriptState.offlineFallbackMode
-          ? buildOfflineAssessmentDrafts(scriptState)
-          : await aiService.assessInfiniteScriptActions({
-              roomId,
-              state: scriptState,
-              players: room.players.map((p) => ({ playerId: p.id, name: p.name }))
-            });
-
-        const latestRoom = roomManager.getRoom(roomId);
-        if (!latestRoom || latestRoom.sessionEpoch !== expectedEpoch) {
-          return;
-        }
-        const latestState = latestRoom.gameState as InfiniteScriptServerState | null;
-        if (!latestState || latestState.phase !== 'action-assessing') {
-          return;
-        }
-
-        const assessmentByPlayer = new Map(assessments.map((item) => [item.playerId, item]));
-        const assistCountByTarget = new Map<string, number>();
-        for (const sub of Object.values(latestState.submissions)) {
-          if (sub.assistPlayerId) {
-            assistCountByTarget.set(
-              sub.assistPlayerId,
-              (assistCountByTarget.get(sub.assistPlayerId) ?? 0) + 1
-            );
-          }
-        }
-
-        const results = Object.values(latestState.submissions).map((sub) => {
-          const sheet = latestState.characters[sub.playerId];
-          const assessed = assessmentByPlayer.get(sub.playerId);
-          const stat = assessed?.stat ?? 'observe';
-          const difficulty = assessed?.difficulty ?? 9;
-          const itemBonus = assessed?.itemBonus ?? (sub.useItemId ? 1 : 0);
-          const reason = assessed?.reason ?? '常规行动检定';
-          const statValue = stat === 'none' ? 0 : (sheet?.stats[stat] ?? 2);
-          const dice: [number, number] =
-            difficulty === 0 || stat === 'none' ? [0, 0] : [randomInt(1, 7), randomInt(1, 7)];
-
-          return computeActionRollResult({
-            playerId: sub.playerId,
-            stat,
-            difficulty,
-            dice,
-            statValue,
-            itemBonus,
-            assistBonus: Math.min(2, assistCountByTarget.get(sub.playerId) ?? 0),
-            talentBonus: sub.useTalent && sheet && !sheet.talentUsed ? 2 : 0,
-            isCollapsed: (sheet?.san ?? 1) <= 0,
-            isPanicked: Boolean(sheet?.statusEffects?.includes('panicked')),
-            reason
-          });
-        });
-
-        const applied = roomManager.applyInternalGameAction(
-          roomId,
-          actorPlayerId,
-          {
-            type: 'apply-assessment-rolls',
-            payload: { jobId, results }
-          },
-          { expectedEpoch }
-        );
-        if (applied.ok) {
-          broadcastRoomSnapshots(applied.room);
-          broadcastToast(applied.room, applied.toast);
-        }
-      } catch (err) {
-        console.error('[XiGames] 无限流剧本行动评估异常:', err);
-        const latestRoom = roomManager.getRoom(roomId);
-        if (latestRoom && latestRoom.sessionEpoch === expectedEpoch) {
-          const message = err instanceof Error ? err.message : 'AI 主神评估行动失败，请稍后重试';
-          const reverted = roomManager.applyInternalGameAction(
-            roomId,
-            actorPlayerId,
-            {
-              type: 'ai-failed',
-              payload: { jobId, message, revertPhase: 'scene-discuss' }
-            },
-            { expectedEpoch }
-          );
-          if (reverted.ok) {
-            broadcastRoomSnapshots(reverted.room);
-            broadcastToast(reverted.room, reverted.toast);
-          }
-        }
-      } finally {
-        aiBusyRooms.delete(roomId);
-      }
-    }
-
-    async function triggerInfiniteScriptResolution(
-      roomId: string,
-      expectedEpoch: number,
-      actorPlayerId: string,
-      jobId: string
-    ) {
-      if (aiBusyRooms.has(roomId)) return;
-      const room = roomManager.getRoom(roomId);
-      if (!room || room.sessionEpoch !== expectedEpoch || room.gameId !== 'infinite-script') {
-        return;
-      }
-      const scriptState = room.gameState as InfiniteScriptServerState | null;
-      if (!scriptState || scriptState.phase !== 'scene-resolving') {
-        return;
-      }
-
-      aiBusyRooms.add(roomId);
-      const streamId = randomUUID();
-      const label = `第 ${scriptState.actIndex}/${scriptState.maxActs} 幕 · 主神演绎`;
-      io.to(roomId).emit('game:stream', {
-        streamId,
-        gameId: 'infinite-script',
-        status: 'start',
-        label,
-        text: ''
-      });
-
-      try {
-        const resolution = scriptState.offlineFallbackMode
-          ? buildOfflineSceneResolution(
-              scriptState,
-              scriptState.scenarioSkeleton ?? getScenarioSkeleton(scriptState.scenarioId),
-              scriptState.currentRolls
-            )
-          : await aiService.resolveInfiniteScriptScene({
-              roomId,
-              state: scriptState,
-              players: room.players.map((p) => ({ playerId: p.id, name: p.name })),
-              rolls: scriptState.currentRolls,
-              onDelta: (narrativeSoFar) => {
-                if (roomManager.getRoom(roomId)?.sessionEpoch !== expectedEpoch) return;
-                io.to(roomId).emit('game:stream', {
-                  streamId,
-                  gameId: 'infinite-script',
-                  status: 'delta',
-                  label,
-                  text: narrativeSoFar
-                });
-              }
-            });
-
-        if (roomManager.getRoom(roomId)?.sessionEpoch !== expectedEpoch) {
-          return;
-        }
-
-        io.to(roomId).emit('game:stream', {
-          streamId,
-          gameId: 'infinite-script',
-          status: 'done',
-          label,
-          text: resolution.narrative
-        });
-
-        const applied = roomManager.applyInternalGameAction(
-          roomId,
-          actorPlayerId,
-          {
-            type: 'apply-scene-resolution',
-            payload: { jobId, resolution }
-          },
-          { expectedEpoch }
-        );
-        if (applied.ok) {
-          if (applied.room.phase === 'ended') {
-            clearRoomTimer(applied.room.roomId);
-            persistRoomMatchRecord(applied.room);
-          } else {
-            syncRoomTimer(applied.room);
-            // 每幕演绎落地后自动写入长局检查点存档
-            const savedState = applied.room.gameState as InfiniteScriptServerState | null;
-            if (savedState && applied.room.ownerUserId) {
-              try {
-                infiniteScriptSaveRepo.upsertSave({
-                  saveId: `save-${applied.room.roomId}`,
-                  ownerUserId: applied.room.ownerUserId,
-                  roomTitle: applied.room.title,
-                  state: savedState,
-                  playersMeta: applied.room.players.map((p) => ({
-                    oldPlayerId: p.id,
-                    userId: p.userId ?? null,
-                    name: p.name,
-                    roleName: savedState.characters[p.id]?.roleName
-                  }))
-                });
-              } catch (saveErr) {
-                console.error('[XiGames] 无限流剧本自动存档失败:', saveErr);
-              }
-            }
-          }
-          broadcastRoomSnapshots(applied.room);
-          broadcastToast(applied.room, applied.toast);
-        }
-      } catch (err) {
-        console.error('[XiGames] 无限流剧本剧情演绎异常:', err);
-        if (roomManager.getRoom(roomId)?.sessionEpoch === expectedEpoch) {
-          io.to(roomId).emit('game:stream', {
-            streamId,
-            gameId: 'infinite-script',
-            status: 'done',
-            label,
-            text: ''
-          });
-          const message = err instanceof Error ? err.message : 'AI 主神演绎失败，请点击重试本幕';
-          const reverted = roomManager.applyInternalGameAction(
-            roomId,
-            actorPlayerId,
-            {
-              type: 'ai-failed',
-              payload: { jobId, message, revertPhase: 'action-rolled' }
-            },
-            { expectedEpoch }
-          );
-          if (reverted.ok) {
-            broadcastRoomSnapshots(reverted.room);
-            broadcastToast(reverted.room, reverted.toast);
-          }
-        }
-      } finally {
-        aiBusyRooms.delete(roomId);
-      }
-    }
-
-    async function handleTurtleSoupAsyncAction(
-      socketId: string,
-      actionType: 'ask-question' | 'submit-guess',
-      payload: unknown,
-      ack: SafeAck<void>
-    ) {
-      const ctx = roomManager.getGameActionContext(socketId);
-      if (!ctx.ok) {
-        ack({ ok: false, error: ctx.error, code: ctx.code });
-        return;
-      }
-
-      const { room, player } = ctx;
-      const soupState = room.gameState as TurtleSoupServerState;
-      if (soupState.stage !== 'investigating') {
-        ack({ ok: false, error: '当前海龟汤已揭晓，无法继续提问', code: 'GAME_ENDED' });
-        return;
-      }
-
-      if (aiBusyRooms.has(room.roomId)) {
-        ack({ ok: false, error: 'AI 裁判正在判定上一条，请稍候', code: 'AI_BUSY' });
-        return;
-      }
-
-      const expectedEpoch = room.sessionEpoch;
-
-      if (actionType === 'ask-question') {
-        const question =
-          payload && typeof payload === 'object'
-            ? String((payload as { question?: unknown }).question ?? '').trim()
-            : '';
-        if (!question) {
-          ack({ ok: false, error: '请输入要向 AI 裁判提问的问题', code: 'EMPTY_QUESTION' });
-          return;
-        }
-        const clippedQuestion = question.slice(0, 120);
-
-        aiBusyRooms.add(room.roomId);
-        const streamId = randomUUID();
-        const label = `${player.name}：${clippedQuestion}`;
-        io.to(room.roomId).emit('game:stream', {
-          streamId,
-          gameId: 'turtle-soup',
-          status: 'start',
-          label,
-          text: ''
-        });
-
-        try {
-          const judged = await aiService.judgeTurtleSoupQuestion({
-            roomId: room.roomId,
-            title: soupState.title,
-            surface: soupState.surface,
-            truth: soupState.truth,
-            keyClues: soupState.keyClues,
-            qaHistory: soupState.qaLog.map((q) => ({
-              question: q.question,
-              verdict: q.verdict,
-              reply: q.reply
-            })),
-            question: clippedQuestion,
-            onDelta: (replySoFar) => {
-              if (roomManager.getRoom(room.roomId)?.sessionEpoch !== expectedEpoch) return;
-              io.to(room.roomId).emit('game:stream', {
-                streamId,
-                gameId: 'turtle-soup',
-                status: 'delta',
-                label,
-                text: replySoFar
-              });
-            }
-          });
-
-          if (roomManager.getRoom(room.roomId)?.sessionEpoch !== expectedEpoch) {
-            ack({ ok: false, error: '对局状态已变更，操作已取消', code: 'STALE_ACTION' });
-            return;
-          }
-
-          io.to(room.roomId).emit('game:stream', {
-            streamId,
-            gameId: 'turtle-soup',
-            status: 'done',
-            label,
-            text: judged.reply
-          });
-
-          const applied = roomManager.applyInternalGameAction(
-            room.roomId,
-            player.id,
-            {
-              type: 'record-qa',
-              payload: {
-                id: streamId,
-                playerId: player.id,
-                question: clippedQuestion,
-                verdict: judged.verdict,
-                reply: judged.reply,
-                ...(judged.matchedClue ? { matchedClue: judged.matchedClue } : {}),
-                usedAi: judged.usedAi,
-                createdAt: Date.now()
-              }
-            },
-            { expectedEpoch }
-          );
-
-          if (!applied.ok) {
-            ack({ ok: false, error: applied.error, code: applied.code });
-            return;
-          }
-          ack({ ok: true, data: undefined });
-          broadcastRoomSnapshots(applied.room);
-        } catch (err) {
-          console.error('[XiGames] 海龟汤提问判定异常:', err);
-          if (roomManager.getRoom(room.roomId)?.sessionEpoch === expectedEpoch) {
-            io.to(room.roomId).emit('game:stream', {
-              streamId,
-              gameId: 'turtle-soup',
-              status: 'done',
-              label,
-              text: ''
-            });
-          }
-          ack({ ok: false, error: 'AI 裁判暂时不可用，请重试', code: 'AI_JUDGE_FAILED' });
-        } finally {
-          aiBusyRooms.delete(room.roomId);
-        }
-        return;
-      }
-
-      // submit-guess
-      const guess =
-        payload && typeof payload === 'object'
-          ? String((payload as { guess?: unknown }).guess ?? '').trim()
-          : '';
-      if (!guess) {
-        ack({ ok: false, error: '请输入你的汤底推理', code: 'EMPTY_GUESS' });
-        return;
-      }
-      const clippedGuess = guess.slice(0, 300);
-
-      aiBusyRooms.add(room.roomId);
-      try {
-        const evalRes = await aiService.evaluateTurtleSoupGuess({
-          roomId: room.roomId,
-          surface: soupState.surface,
-          truth: soupState.truth,
-          keyClues: soupState.keyClues,
-          guess: clippedGuess
-        });
-
-        if (roomManager.getRoom(room.roomId)?.sessionEpoch !== expectedEpoch) {
-          ack({ ok: false, error: '对局状态已变更，操作已取消', code: 'STALE_ACTION' });
-          return;
-        }
-
-        const applied = roomManager.applyInternalGameAction(
-          room.roomId,
-          player.id,
-          {
-            type: 'record-guess',
-            payload: {
-              id: randomUUID(),
-              playerId: player.id,
-              guess: clippedGuess,
-              solved: evalRes.solved,
-              score: evalRes.score,
-              feedback: evalRes.feedback,
-              usedAi: evalRes.usedAi,
-              createdAt: Date.now()
-            }
-          },
-          { expectedEpoch }
-        );
-
-        if (!applied.ok) {
-          ack({ ok: false, error: applied.error, code: applied.code });
-          return;
-        }
-        if (applied.room.phase === 'ended') {
-          persistRoomMatchRecord(applied.room);
-        }
-        ack({ ok: true, data: undefined });
-        broadcastRoomSnapshots(applied.room);
-        broadcastToast(applied.room, applied.toast);
-      } catch (err) {
-        console.error('[XiGames] 海龟汤猜底评估异常:', err);
-        ack({ ok: false, error: '推理评估失败，请重试', code: 'AI_EVAL_FAILED' });
-      } finally {
-        aiBusyRooms.delete(room.roomId);
-      }
-    }
 
     async function handleTruthOrDareAsyncAction(
       socketId: string,
@@ -3442,31 +2563,6 @@ export async function createApp(options?: {
           return;
         }
 
-        if (
-          ctxCheck?.room.gameId === 'draw-chain' &&
-          ctxCheck.room.phase === 'ended' &&
-          actionType === 'toggle-like'
-        ) {
-          const applied = roomManager.applyInternalGameAction(
-            ctxCheck.room.roomId,
-            ctxCheck.player.id,
-            { type: 'toggle-like', payload: parsed.data.payload },
-            {
-              expectedEpoch: ctxCheck.room.sessionEpoch,
-              hasAdminSession: hasValidHostSession(),
-              allowEnded: true
-            }
-          );
-          if (!applied.ok) {
-            ack({ ok: false, error: applied.error, code: applied.code });
-            return;
-          }
-          ack({ ok: true, data: undefined });
-          broadcastRoomSnapshots(applied.room);
-          broadcastToast(applied.room, applied.toast);
-          return;
-        }
-
         if (ctxCheck?.room.gameId === 'one-night-werewolf' && actionType === 'regenerate-recap') {
           const room = ctxCheck.room;
           if (room.phase !== 'ended') {
@@ -3501,14 +2597,6 @@ export async function createApp(options?: {
         }
 
         if (
-          ctxCheck?.room.gameId === 'turtle-soup' &&
-          (actionType === 'ask-question' || actionType === 'submit-guess')
-        ) {
-          await handleTurtleSoupAsyncAction(socket.id, actionType, parsed.data.payload, ack);
-          return;
-        }
-
-        if (
           ctxCheck?.room.gameId === 'truth-or-dare' &&
           (actionType === 'pick-choice' || actionType === 'reroll-prompt')
         ) {
@@ -3522,19 +2610,6 @@ export async function createApp(options?: {
           (ctxCheck.room.gameState as CodenamesServerState | null)?.config.clueCheckMode === 'ai'
         ) {
           await handleCodenamesSubmitClue(socket.id, parsed.data.payload, ack);
-          return;
-        }
-
-        const hadInfiniteScriptErrorBefore =
-          ctxCheck?.room.gameId === 'infinite-script' &&
-          Boolean((ctxCheck.room.gameState as InfiniteScriptServerState | null)?.lastAiError);
-
-        if (
-          ctxCheck?.room.gameId === 'infinite-script' &&
-          (actionType === 'lock-actions' || actionType === 'begin-resolve') &&
-          aiBusyRooms.has(ctxCheck.room.roomId)
-        ) {
-          ack({ ok: false, error: 'AI 主神正在处理中，请稍候', code: 'AI_BUSY' });
           return;
         }
 
@@ -3558,11 +2633,6 @@ export async function createApp(options?: {
             (res.room.gameState as OneNightWerewolfServerState | null)?.config.enableAiRecap
           ) {
             void triggerOnuwAiRecap(res.room.roomId, res.room.sessionEpoch);
-          } else if (
-            res.room.gameId === 'sync-pick' &&
-            (res.room.gameState as SyncPickServerState | null)?.config.enableAiReport
-          ) {
-            void triggerSyncPickAiReport(res.room.roomId, res.room.sessionEpoch);
           }
         } else {
           syncRoomTimer(res.room);
@@ -3581,85 +2651,6 @@ export async function createApp(options?: {
           broadcastRoomSnapshots(res.room);
         }
         broadcastToast(res.room, res.toast);
-
-        if (
-          res.room.gameId === 'deep-talk' &&
-          res.room.phase === 'playing' &&
-          actionType === 'request-ai-followup'
-        ) {
-          const dtState = res.room.gameState as DeepTalkServerState | null;
-          const actorBinding = roomManager.getSocketBinding(socket.id);
-          const actorId = actorBinding?.player.id ?? res.room.players[0]?.id ?? '';
-          if (dtState?.currentCard?.followupLoading) {
-            void triggerDeepTalkAiFollowup(
-              res.room.roomId,
-              res.room.sessionEpoch,
-              actorId,
-              dtState.currentCard.card.id
-            );
-          }
-        }
-
-        if (res.room.gameId === 'infinite-script' && res.room.phase === 'playing') {
-          const scriptState = res.room.gameState as InfiniteScriptServerState | null;
-          const actorBinding = roomManager.getSocketBinding(socket.id);
-          const actorId = actorBinding?.player.id ?? res.room.players[0]?.id ?? '';
-
-          if (
-            scriptState &&
-            actionType === 'submit-action' &&
-            scriptState.phase === 'scene-discuss' &&
-            !hadInfiniteScriptErrorBefore
-          ) {
-            const activeIds = res.room.players
-              .map((p) => p.id)
-              .filter((id) => (scriptState.characters[id]?.hp ?? 0) > 0);
-            const allSubmitted =
-              activeIds.length > 0 && activeIds.every((id) => Boolean(scriptState.submissions[id]));
-            if (allSubmitted && !aiBusyRooms.has(res.room.roomId)) {
-              const autoJobId = `assess-${scriptState.actIndex}-${Date.now()}`;
-              const locked = roomManager.applyInternalGameAction(
-                res.room.roomId,
-                actorId,
-                { type: 'lock-actions', payload: { jobId: autoJobId } },
-                { expectedEpoch: res.room.sessionEpoch, hasAdminSession: true }
-              );
-              if (locked.ok) {
-                broadcastRoomSnapshots(locked.room);
-                void triggerInfiniteScriptAssessment(
-                  locked.room.roomId,
-                  locked.room.sessionEpoch,
-                  actorId,
-                  autoJobId
-                );
-              }
-            }
-          } else if (
-            scriptState &&
-            actionType === 'lock-actions' &&
-            scriptState.phase === 'action-assessing' &&
-            scriptState.pendingAiJobId
-          ) {
-            void triggerInfiniteScriptAssessment(
-              res.room.roomId,
-              res.room.sessionEpoch,
-              actorId,
-              scriptState.pendingAiJobId
-            );
-          } else if (
-            scriptState &&
-            actionType === 'begin-resolve' &&
-            scriptState.phase === 'scene-resolving' &&
-            scriptState.pendingAiJobId
-          ) {
-            void triggerInfiniteScriptResolution(
-              res.room.roomId,
-              res.room.sessionEpoch,
-              actorId,
-              scriptState.pendingAiJobId
-            );
-          }
-        }
       });
     });
 
@@ -3817,8 +2808,6 @@ export async function createApp(options?: {
     gameRecordRepo,
     shareLinkRepo,
     wordPairRepo,
-    turtleSoupRepo,
-    bluffQuestionRepo,
     truthOrDareRepo,
     tabooCardRepo,
     codenamesWordRepo,

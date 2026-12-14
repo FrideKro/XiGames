@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseTurtleSoupGenrePreference, parseUndercoverThemes } from '@xigames/games';
+import { parseUndercoverThemes } from '@xigames/games';
 import { loadServerEnv } from '../config/env.js';
 import { AppDatabase } from '../db/database.js';
-import { seedTurtleSoups } from '../db/seedTurtleSoups.js';
 import { seedUndercoverWords } from '../db/seedUndercoverWords.js';
 import { makeGroupKey, WordPairRepo } from '../db/wordPairRepo.js';
-import { TurtleSoupRepo } from '../db/turtleSoupRepo.js';
-import { BluffQuestionRepo } from '../db/bluffQuestionRepo.js';
 import { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
 import { TabooCardRepo } from '../db/tabooCardRepo.js';
 import { seedTabooCards } from '../db/seedTabooCards.js';
@@ -23,8 +20,6 @@ function createTestRepos(db: AppDatabase) {
   return {
     aiConfig: new AiConfigRepo(db),
     wordPairs: new WordPairRepo(db),
-    turtleSoups: new TurtleSoupRepo(db),
-    bluffQuestions: new BluffQuestionRepo(db),
     truthOrDarePrompts: new TruthOrDareRepo(db),
     tabooCards: new TabooCardRepo(db),
     codenamesWords: new CodenamesWordRepo(db),
@@ -130,18 +125,7 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
       });
       assert.equal(words.wordOrigin, 'ai');
 
-      const judge = await ai.judgeTurtleSoupQuestion({
-        roomId: 'test-room-off',
-        title: '测试汤',
-        surface: '测试汤面',
-        truth: '测试汤底',
-        keyClues: ['关键线索'],
-        qaHistory: [],
-        question: '是这样吗？'
-      });
-      assert.equal(judge.usedAi, true);
-
-      assert.equal(capturedBodies.length, 2);
+      assert.equal(capturedBodies.length, 1);
       for (const body of capturedBodies) {
         assert.equal('thinking' in body, false);
       }
@@ -222,20 +206,7 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
         new Set(['豆浆', '米浆'])
       );
 
-      const judge = await ai.judgeTurtleSoupQuestion({
-        roomId: 'test-room-on',
-        title: '测试汤',
-        surface: '测试汤面',
-        truth: '测试汤底',
-        keyClues: ['关键线索'],
-        qaHistory: [],
-        question: '是这样吗？'
-      });
-      assert.equal(judge.usedAi, true);
-      assert.equal(judge.verdict, 'yes');
-      assert.equal(judge.matchedClue, '关键线索');
-
-      assert.equal(capturedBodies.length, 2);
+      assert.equal(capturedBodies.length, 1);
       for (const body of capturedBodies) {
         assert.deepEqual(body.thinking, { type: 'disabled' });
         assert.equal('chat_template_kwargs' in body, false);
@@ -309,17 +280,7 @@ describe('AI_DISABLE_THINKING 配置与请求体透传', () => {
         excludeKeys: new Set()
       });
 
-      await ai.judgeTurtleSoupQuestion({
-        roomId: 'test-room-agnes',
-        title: '测试汤',
-        surface: '测试汤面',
-        truth: '测试汤底',
-        keyClues: ['关键线索'],
-        qaHistory: [],
-        question: '是这样吗？'
-      });
-
-      assert.equal(capturedBodies.length, 2);
+      assert.equal(capturedBodies.length, 1);
       for (const body of capturedBodies) {
         assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false });
         assert.equal('thinking' in body, false);
@@ -499,129 +460,7 @@ describe('《谁是卧底》多主题与任意类型出词', () => {
   });
 });
 
-describe('《海龟汤》多题材与任意题材出题', () => {
-  it('parseTurtleSoupGenrePreference 应支持中英文题材别名、多选去重、自定义题材与任意题材', () => {
-    assert.deepEqual(parseTurtleSoupGenrePreference(''), { genres: [], customThemes: [] });
-    assert.deepEqual(parseTurtleSoupGenrePreference('  任意题材 '), {
-      genres: [],
-      customThemes: []
-    });
-    assert.deepEqual(parseTurtleSoupGenrePreference('不限'), { genres: [], customThemes: [] });
-    assert.deepEqual(parseTurtleSoupGenrePreference('urban'), {
-      genres: ['urban'],
-      customThemes: []
-    });
-    assert.deepEqual(
-      parseTurtleSoupGenrePreference('本格推理、微恐脑洞, classic 古风悬疑 古风悬疑'),
-      {
-        genres: ['classic', 'thriller'],
-        customThemes: ['古风悬疑']
-      }
-    );
-  });
-
-  it('TurtleSoupRepo 应支持多题材联合筛选与任意题材全库抽取', () => {
-    const db = new AppDatabase(':memory:');
-    try {
-      seedTurtleSoups(db);
-      const repo = new TurtleSoupRepo(db);
-      const excludeTitles = new Set<string>();
-      const pickedGenres = new Set<string>();
-
-      for (let i = 0; i < 6; i += 1) {
-        const picked = repo.pickSoup({
-          genre: '都市日常、搞笑反转',
-          excludeTitles
-        });
-        assert.ok(picked);
-        assert.ok(
-          picked.genre === 'urban' || picked.genre === 'comedy',
-          `意外命中非指定题材: ${picked.genre}`
-        );
-        pickedGenres.add(picked.genre);
-        excludeTitles.add(picked.title);
-      }
-      assert.equal(pickedGenres.size, 2, '多题材连续抽取应覆盖所选内置题材');
-
-      const anyPicked = repo.pickSoup({ genre: '任意题材' });
-      assert.ok(anyPicked);
-    } finally {
-      db.close();
-    }
-  });
-
-  it('AiService 应正确处理海龟汤多选题材、任意题材与自定义题材提示词', async () => {
-    const db = new AppDatabase(':memory:');
-    const userPrompts: string[] = [];
-    let callIdx = 0;
-
-    try {
-      const env = loadServerEnv({
-        NODE_ENV: 'test',
-        DATABASE_PATH: ':memory:',
-        AI_API_KEY: 'sk-mock-key',
-        AI_MODEL: 'mock-model'
-      });
-
-      const ai = new AiService(env, createTestRepos(db), {
-        random: () => 0.9,
-        fetcher: async (_input, init) => {
-          callIdx += 1;
-          const body = JSON.parse(String(init?.body ?? '{}')) as {
-            messages?: Array<{ role: string; content: string }>;
-          };
-          const userMsg = body.messages?.find((m) => m.role === 'user')?.content ?? '';
-          userPrompts.push(userMsg);
-
-          return new Response(
-            JSON.stringify({
-              choices: [
-                {
-                  message: {
-                    content: JSON.stringify({
-                      title: `测试汤${callIdx}`,
-                      surface: '这是一段用于测试多题材与任意题材的悬念汤面描述文字。',
-                      truth: '这是一段完整且逻辑自洽的汤底解析，用于验证题材归属与存储。',
-                      keyClues: ['关键线索一', '关键线索二']
-                    })
-                  }
-                }
-              ]
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } }
-          );
-        }
-      });
-
-      const multiSoup = await ai.resolveTurtleSoup({
-        roomId: 'soup-multi',
-        genre: '本格推理、微恐脑洞',
-        excludeTitles: new Set()
-      });
-      assert.equal(multiSoup.origin, 'ai');
-      assert.ok(multiSoup.genre === 'classic' || multiSoup.genre === 'thriller');
-      assert.match(userPrompts[0] ?? '', /从房主指定的多选偏好中随机抽取/);
-
-      const anySoup = await ai.resolveTurtleSoup({
-        roomId: 'soup-any',
-        genre: '',
-        excludeTitles: new Set()
-      });
-      assert.equal(anySoup.origin, 'ai');
-      assert.match(userPrompts[1] ?? '', /任意常见题材中随机创作/);
-
-      const customSoup = await ai.resolveTurtleSoup({
-        roomId: 'soup-custom',
-        genre: '古风悬疑',
-        excludeTitles: new Set()
-      });
-      assert.equal(customSoup.origin, 'ai');
-      assert.match(userPrompts[2] ?? '', /自定义题材【古风悬疑】/);
-    } finally {
-      db.close();
-    }
-  });
-
+describe('《行动代号》与词库策略', () => {
   it('AiService 应支持《行动代号》AI 词板生成、降级与线索检验', async () => {
     const db = new AppDatabase(':memory:');
     seedCodenamesWords(db);
@@ -1226,114 +1065,6 @@ describe('AI 多渠道/多模型、推理参数、排序与实时热更新', () 
     }
   });
 
-  it('流式裁判首包前首节点失败应切下一模型，已输出片段后中断不应重放', async () => {
-    const db = new AppDatabase(':memory:');
-    seedTurtleSoups(db);
-
-    try {
-      const repos = createTestRepos(db);
-      repos.aiConfig.updatePolicy({ failoverThreshold: 3 });
-      const backupCh = repos.aiConfig.createChannel({
-        name: '流式备渠道',
-        baseUrl: 'https://backup.example/v1',
-        apiKey: 'sk-backup-secret'
-      });
-      repos.aiConfig.createModel({
-        channelId: backupCh.id,
-        model: 'backup-stream-model'
-      });
-
-      const env = loadServerEnv({
-        NODE_ENV: 'test',
-        DATABASE_PATH: ':memory:',
-        AI_BASE_URL: 'https://primary.example/v1',
-        AI_API_KEY: 'sk-primary-secret'
-      });
-
-      const encoder = new TextEncoder();
-      const preChunkFailAi = new AiService(env, repos, {
-        fetcher: async (input) => {
-          const url = String(input);
-          if (url.startsWith('https://primary.example')) {
-            return new Response('unavailable', { status: 503 });
-          }
-          const sse = [
-            `data: ${JSON.stringify({ choices: [{ delta: { content: 'YES\n' } }] })}\n\n`,
-            `data: ${JSON.stringify({ choices: [{ delta: { content: '是，他确实认识对方。' } }] })}\n\n`,
-            'data: [DONE]\n\n'
-          ].join('');
-          return new Response(
-            new ReadableStream({
-              start(controller) {
-                controller.enqueue(encoder.encode(sse));
-                controller.close();
-              }
-            }),
-            { status: 200, headers: { 'content-type': 'text/event-stream' } }
-          );
-        }
-      });
-
-      const deltas: string[] = [];
-      const judgeRes = await preChunkFailAi.judgeTurtleSoupQuestion({
-        roomId: 'r-stream-1',
-        title: '测试汤',
-        surface: '汤面',
-        truth: '汤底',
-        keyClues: ['线索'],
-        qaHistory: [],
-        question: '他认识对方吗？',
-        onDelta: (text) => deltas.push(text)
-      });
-      assert.equal(judgeRes.usedAi, true);
-      assert.equal(judgeRes.verdict, 'yes');
-      assert.ok(deltas.length >= 1);
-
-      let backupStreamCalls = 0;
-      let chunkSent = false;
-      const midStreamFailAi = new AiService(env, repos, {
-        fetcher: async (input) => {
-          const url = String(input);
-          if (url.startsWith('https://backup.example')) {
-            backupStreamCalls += 1;
-            return new Response('should not be called', { status: 200 });
-          }
-          return new Response(
-            new ReadableStream({
-              pull(controller) {
-                if (!chunkSent) {
-                  chunkSent = true;
-                  controller.enqueue(
-                    encoder.encode(
-                      `data: ${JSON.stringify({ choices: [{ delta: { content: 'YES\n部分' } }] })}\n\n`
-                    )
-                  );
-                  return;
-                }
-                controller.error(new Error('stream aborted'));
-              }
-            }),
-            { status: 200, headers: { 'content-type': 'text/event-stream' } }
-          );
-        }
-      });
-
-      const fallbackJudge = await midStreamFailAi.judgeTurtleSoupQuestion({
-        roomId: 'r-stream-2',
-        title: '测试汤',
-        surface: '汤面',
-        truth: '汤底',
-        keyClues: ['关键线索'],
-        qaHistory: [],
-        question: '关键线索对吗？'
-      });
-      assert.equal(backupStreamCalls, 0);
-      assert.equal(fallbackJudge.usedAi, false);
-    } finally {
-      db.close();
-    }
-  });
-
   it('AI 管理接口应支持多渠道/多模型 CRUD、排序、测试连通实时生效且绝不泄露明文 API Key', async () => {
     const envKey = 'sk-super-secret-env-999';
     const customKey = 'sk-super-secret-custom-888';
@@ -1475,10 +1206,9 @@ describe('AI 多渠道/多模型、推理参数、排序与实时热更新', () 
 });
 
 describe('任意偏好下的 50/50 混合概率分流', () => {
-  it('偏好为任意且随机命中本地分流时，5 款游戏均应直接抽本地词库且不调用 AI', async () => {
+  it('偏好为任意且随机命中本地分流时，4 款游戏均应直接抽本地词库且不调用 AI', async () => {
     const db = new AppDatabase(':memory:');
     seedUndercoverWords(db);
-    seedTurtleSoups(db);
     seedTabooCards(db);
     seedCodenamesWords(db);
     seedFakeArtistWords(db);
@@ -1515,13 +1245,6 @@ describe('任意偏好下的 50/50 混合概率分流', () => {
         excludeKeys: new Set()
       });
       assert.equal(undercoverAnyToken.wordOrigin, 'builtin');
-
-      const soup = await ai.resolveTurtleSoup({
-        roomId: 'split-local-2',
-        genre: '任意',
-        excludeTitles: new Set()
-      });
-      assert.equal(soup.origin, 'builtin');
 
       const taboo = await ai.resolveTabooCards({
         roomId: 'split-local-3',

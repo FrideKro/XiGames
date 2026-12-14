@@ -1,22 +1,13 @@
 import type { GameConfigField, GameId } from '@xigames/shared';
 import {
   CODENAMES_THEME_PRESETS,
-  DRAW_CHAIN_THEME_PRESETS,
   FAKE_ARTIST_CATEGORY_PRESETS,
-  LOVE_AUCTION_THEME_PRESETS,
-  SYNC_PICK_THEME_PRESETS,
   TABOO_SCENE_PRESETS,
-  TURTLE_SOUP_GENRE_LABELS,
-  TURTLE_SOUP_GENRE_PRESETS,
   UNDERCOVER_THEME_PRESETS,
   WAVELENGTH_THEME_PRESETS,
   parseCodenamesThemes,
-  parseDrawChainThemes,
   parseFakeArtistCategories,
-  parseLoveAuctionThemes,
-  parseSyncPickThemes,
   parseTabooDisplayTokens,
-  parseTurtleSoupGenrePreference,
   parseUndercoverThemes,
   parseWavelengthThemes
 } from '@xigames/games';
@@ -28,39 +19,12 @@ interface TextPresetConfig {
   parse: (raw: string) => string[];
 }
 
-function parseTurtleSoupDisplayTokens(raw: string): string[] {
-  const pref = parseTurtleSoupGenrePreference(raw);
-  return [...pref.genres.map((g) => TURTLE_SOUP_GENRE_LABELS[g]), ...pref.customThemes];
-}
-
-const DEEP_TALK_THEME_PRESETS = [
-  '暧昧试探',
-  '初遇回忆',
-  '异地恋日常',
-  '三观与未来',
-  '深夜慢聊'
-] as const;
-
-function parseDeepTalkThemes(raw: string): string[] {
-  return raw
-    .split(/[、,，/]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
 const TEXT_FIELD_PRESETS: Partial<Record<GameId, Record<string, TextPresetConfig>>> = {
   undercover: {
     theme: {
       anyLabel: '任意类型',
       options: UNDERCOVER_THEME_PRESETS,
       parse: parseUndercoverThemes
-    }
-  },
-  'turtle-soup': {
-    genre: {
-      anyLabel: '任意题材',
-      options: TURTLE_SOUP_GENRE_PRESETS,
-      parse: parseTurtleSoupDisplayTokens
     }
   },
   'taboo-head': {
@@ -84,39 +48,11 @@ const TEXT_FIELD_PRESETS: Partial<Record<GameId, Record<string, TextPresetConfig
       parse: parseFakeArtistCategories
     }
   },
-  'draw-chain': {
-    theme: {
-      anyLabel: '任意主题',
-      options: DRAW_CHAIN_THEME_PRESETS,
-      parse: parseDrawChainThemes
-    }
-  },
   wavelength: {
     theme: {
       anyLabel: '任意主题',
       options: WAVELENGTH_THEME_PRESETS,
       parse: parseWavelengthThemes
-    }
-  },
-  'sync-pick': {
-    theme: {
-      anyLabel: '综合混搭',
-      options: SYNC_PICK_THEME_PRESETS,
-      parse: parseSyncPickThemes
-    }
-  },
-  'love-auction': {
-    theme: {
-      anyLabel: '综合特权',
-      options: LOVE_AUCTION_THEME_PRESETS,
-      parse: parseLoveAuctionThemes
-    }
-  },
-  'deep-talk': {
-    theme: {
-      anyLabel: '精选 36 问',
-      options: DEEP_TALK_THEME_PRESETS,
-      parse: parseDeepTalkThemes
     }
   }
 };

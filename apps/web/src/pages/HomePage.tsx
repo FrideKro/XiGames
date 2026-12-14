@@ -11,25 +11,13 @@ import { useSceneStore } from '../stores/sceneStore';
 const FEATURED_GAMES: readonly { id: GameId; name: string }[] = [
   { id: 'undercover', name: '谁是卧底' },
   { id: 'one-night-werewolf', name: '一夜终极狼人' },
-  { id: 'turtle-soup', name: '海龟汤' },
+  { id: 'fake-artist', name: '卧底画画' },
   { id: 'codenames', name: '行动代号' },
   { id: 'wavelength', name: '心灵波长' },
-  { id: 'infinite-script', name: '无限副本' }
+  { id: 'taboo-head', name: '害你在心口难开' }
 ];
 
-const MORE_GAMES = [
-  '瞎掰王',
-  '数字炸弹',
-  '真心话大冒险',
-  '聚会工具箱',
-  '头上禁词',
-  '假面画家',
-  '画画传声筒',
-  '灵魂同步',
-  '双人密码锁',
-  '心动拍卖会',
-  '深夜篝火'
-] as const;
+const MORE_GAMES = ['数字炸弹', '真心话大冒险', '聚会工具箱'] as const;
 
 const TOTAL_GAMES_COUNT = GAME_LIST.length;
 

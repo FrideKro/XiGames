@@ -202,17 +202,17 @@ describe('XiGames 房间安全底座与端到端流程', () => {
       // 3人局1卧底2平民：正好有2个相同平民词和1个不同卧底词
       assert.equal(new Set(words).size, 2);
 
-      // 5. 原班人马切换游戏（切到海龟汤 -> 再切到瞎掰王）
+      // 5. 原班人马切换游戏（切到数字炸弹）
       const switchRes = await emitAck((ack) =>
-        adminSocket.emit('room:switch-game', { gameId: 'turtle-soup' }, ack)
+        adminSocket.emit('room:switch-game', { gameId: 'number-bomb' }, ack)
       );
       assert.equal(switchRes.ok, true);
       await waitFor(
         () =>
-          (latestAliceSnap as RoomPublicSnapshot | null)?.gameId === 'turtle-soup' &&
+          (latestAliceSnap as RoomPublicSnapshot | null)?.gameId === 'number-bomb' &&
           (latestAliceSnap as RoomPublicSnapshot | null)?.phase === 'lobby'
       );
-      assert.equal((latestAliceSnap as RoomPublicSnapshot | null)?.gameId, 'turtle-soup');
+      assert.equal((latestAliceSnap as RoomPublicSnapshot | null)?.gameId, 'number-bomb');
       assert.equal((latestAliceSnap as RoomPublicSnapshot | null)?.phase, 'lobby');
 
       // 6. 重置邀请码后，旧邀请码失效、新邀请码生效

@@ -138,8 +138,6 @@ export const gameActionSocketSchema = z.object({
 export const expandWordBankBodySchema = z.object({
   bank: z.enum([
     'wordPairs',
-    'turtleSoups',
-    'bluffQuestions',
     'truthOrDarePrompts',
     'tabooCards',
     'codenamesWords',

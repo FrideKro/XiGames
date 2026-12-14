@@ -15,7 +15,6 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { DynamicConfigForm } from '../../components/DynamicConfigForm';
 import { GameCoverBanner } from '../../components/GameCoverBanner';
-import { InfiniteScriptScenarioPicker } from '../../components/InfiniteScriptScenarioPicker';
 import { api } from '../../lib/api';
 import { GAME_PLAY_GUIDES } from '../../lib/gameGuides';
 import { getGameVisual } from '../../lib/gameVisuals';
@@ -431,26 +430,6 @@ export function CreateRoomConfigPage() {
                 value={gameConfig}
                 onChange={(next) => setConfigDraft(currentGameId, next)}
                 twoColumnAt="fold"
-              />
-            )}
-            {currentGameId === 'infinite-script' && (
-              <InfiniteScriptScenarioPicker
-                selectedScenarioId={
-                  typeof gameConfig.scenarioId === 'string' ? gameConfig.scenarioId : 'subway-404'
-                }
-                onSelectScenarioId={(scenarioId) =>
-                  setConfigDraft(currentGameId, {
-                    ...gameConfig,
-                    scenarioId,
-                    resumeSaveId: undefined
-                  })
-                }
-                selectedSaveId={
-                  typeof gameConfig.resumeSaveId === 'string' ? gameConfig.resumeSaveId : undefined
-                }
-                onSelectSaveId={(resumeSaveId) =>
-                  setConfigDraft(currentGameId, { ...gameConfig, resumeSaveId })
-                }
               />
             )}
           </div>

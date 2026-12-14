@@ -142,33 +142,6 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
         });
       }
 
-      if (sysPrompt.includes('海龟汤')) {
-        return createMockAiJsonResponse({
-          soups: [
-            {
-              title: '凌晨三点的电梯镜子',
-              surface: '男人深夜乘电梯回家，看到镜子后立刻报警。',
-              truth: '镜子背面藏着破损的监控与求救字条，他发现被困在夹层的人。',
-              keyClues: ['电梯镜子', '夹层求救', '深夜回家'],
-              genre: 'urban'
-            }
-          ]
-        });
-      }
-
-      if (sysPrompt.includes('瞎掰王')) {
-        return createMockAiJsonResponse({
-          questions: [
-            {
-              promptTitle: '生僻词释义',
-              question: '古汉语中“朏”指的是什么自然现象？',
-              realAnswer: '农历每月初三新月微明的样子。',
-              questionType: 'rare-word'
-            }
-          ]
-        });
-      }
-
       if (sysPrompt.includes('真心话大冒险')) {
         return createMockAiJsonResponse({
           prompts: [
@@ -240,16 +213,6 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
           payload: { bank: 'wordPairs', count: 2, theme: '饮品甜点' },
           bank: 'wordPairs',
           expectedInserted: 2
-        },
-        {
-          payload: { bank: 'turtleSoups', count: 1, theme: '都市日常' },
-          bank: 'turtleSoups',
-          expectedInserted: 1
-        },
-        {
-          payload: { bank: 'bluffQuestions', count: 1, questionType: 'rare-word' },
-          bank: 'bluffQuestions',
-          expectedInserted: 1
         },
         {
           payload: {
@@ -350,7 +313,7 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
           'Content-Type': 'application/json',
           cookie: adminCookie
         },
-        body: JSON.stringify({ bank: 'turtleSoups', count: 1 })
+        body: JSON.stringify({ bank: 'codenamesWords', count: 5 })
       });
       assert.equal(errRes.status, 502);
     } finally {

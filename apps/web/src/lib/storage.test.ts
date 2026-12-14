@@ -32,12 +32,12 @@ describe('storage', () => {
     expect(getRecentGameIds()).toEqual([]);
 
     recordRecentGameId('undercover');
-    recordRecentGameId('bluff');
+    recordRecentGameId('wavelength');
     recordRecentGameId('codenames');
-    recordRecentGameId('turtle-soup');
+    recordRecentGameId('fake-artist');
     recordRecentGameId('number-bomb');
-    recordRecentGameId('bluff');
+    recordRecentGameId('wavelength');
 
-    expect(getRecentGameIds()).toEqual(['bluff', 'number-bomb', 'turtle-soup', 'codenames']);
+    expect(getRecentGameIds()).toEqual(['wavelength', 'number-bomb', 'fake-artist', 'codenames']);
   });
 });

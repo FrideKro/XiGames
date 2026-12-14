@@ -40,35 +40,6 @@ export class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_word_pairs_theme ON word_pairs(theme);
       CREATE INDEX IF NOT EXISTS idx_word_pairs_used ON word_pairs(used_count, id);
 
-      CREATE TABLE IF NOT EXISTS turtle_soups (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        title TEXT NOT NULL UNIQUE,
-        surface TEXT NOT NULL,
-        truth TEXT NOT NULL,
-        key_clues_json TEXT NOT NULL,
-        genre TEXT NOT NULL,
-        source TEXT NOT NULL DEFAULT 'builtin',
-        used_count INTEGER NOT NULL DEFAULT 0,
-        created_at INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_turtle_soups_genre ON turtle_soups(genre);
-      CREATE INDEX IF NOT EXISTS idx_turtle_soups_genre_used ON turtle_soups(genre, used_count, id);
-      CREATE INDEX IF NOT EXISTS idx_turtle_soups_used ON turtle_soups(used_count, id);
-
-      CREATE TABLE IF NOT EXISTS bluff_questions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        prompt_title TEXT NOT NULL,
-        question TEXT NOT NULL UNIQUE,
-        real_answer TEXT NOT NULL,
-        question_type TEXT NOT NULL,
-        source TEXT NOT NULL DEFAULT 'builtin',
-        used_count INTEGER NOT NULL DEFAULT 0,
-        created_at INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_bluff_questions_type ON bluff_questions(question_type);
-      CREATE INDEX IF NOT EXISTS idx_bluff_questions_type_used ON bluff_questions(question_type, used_count, id);
-      CREATE INDEX IF NOT EXISTS idx_bluff_questions_used ON bluff_questions(used_count, id);
-
       CREATE TABLE IF NOT EXISTS truth_or_dare_prompts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         choice TEXT NOT NULL,
@@ -200,35 +171,6 @@ export class AppDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_share_links_creator ON share_links(creator_user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_share_links_expires ON share_links(expires_at);
-
-      CREATE TABLE IF NOT EXISTS infinite_script_scenarios (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        genre TEXT NOT NULL,
-        prompt_seed TEXT NOT NULL,
-        skeleton_json TEXT NOT NULL,
-        creator_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
-        source TEXT NOT NULL DEFAULT 'ai',
-        play_count INTEGER NOT NULL DEFAULT 0,
-        created_at INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_infinite_script_scenarios_created
-        ON infinite_script_scenarios(created_at DESC);
-
-      CREATE TABLE IF NOT EXISTS infinite_script_saves (
-        save_id TEXT PRIMARY KEY,
-        owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        room_title TEXT NOT NULL,
-        scenario_id TEXT NOT NULL,
-        scenario_title TEXT NOT NULL,
-        act_index INTEGER NOT NULL,
-        max_acts INTEGER NOT NULL,
-        state_json TEXT NOT NULL,
-        players_meta_json TEXT NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_infinite_script_saves_owner
-        ON infinite_script_saves(owner_user_id, updated_at DESC);
 
       CREATE TABLE IF NOT EXISTS ai_channels (
         id TEXT PRIMARY KEY,

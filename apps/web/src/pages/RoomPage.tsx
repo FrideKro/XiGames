@@ -34,7 +34,6 @@ import { createRoomSocket, emitAck, type TypedSocket } from '../lib/socket';
 import { clearRoomToken, getRoomToken, getSavedProfile, saveRoomToken } from '../lib/storage';
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { GameCoverBanner } from '../components/GameCoverBanner';
-import { InfiniteScriptScenarioPicker } from '../components/InfiniteScriptScenarioPicker';
 import { GamePicker } from '../components/GamePicker';
 import { ModalSheet } from '../components/ModalSheet';
 import { AudioControlButton } from '../components/AudioControlButton';
@@ -42,7 +41,7 @@ import { getGameVisual } from '../lib/gameVisuals';
 import { useAudioStore } from '../stores/audioStore';
 import { useSceneStore } from '../stores/sceneStore';
 import { useSiteStore } from '../stores/siteStore';
-import type { ActiveStreamState, StreamListener } from '../games/TurtleSoupView';
+import type { ActiveStreamState, StreamListener } from '../lib/stream';
 import { RoomGameStage } from './room/RoomGameStage';
 
 const QrInviteModal = lazy(() =>
@@ -1117,44 +1116,6 @@ export function RoomPage() {
                             )
                           }
                         />
-                        {snapshot.gameId === 'infinite-script' && (
-                          <InfiniteScriptScenarioPicker
-                            selectedScenarioId={
-                              typeof snapshot.gameConfig.scenarioId === 'string'
-                                ? snapshot.gameConfig.scenarioId
-                                : 'subway-404'
-                            }
-                            onSelectScenarioId={(scenarioId) =>
-                              void runSocketCommand((s, ack) =>
-                                s.emit(
-                                  'room:update-config',
-                                  {
-                                    config: {
-                                      ...snapshot.gameConfig,
-                                      scenarioId,
-                                      resumeSaveId: undefined
-                                    }
-                                  },
-                                  ack
-                                )
-                              )
-                            }
-                            selectedSaveId={
-                              typeof snapshot.gameConfig.resumeSaveId === 'string'
-                                ? snapshot.gameConfig.resumeSaveId
-                                : undefined
-                            }
-                            onSelectSaveId={(resumeSaveId) =>
-                              void runSocketCommand((s, ack) =>
-                                s.emit(
-                                  'room:update-config',
-                                  { config: { ...snapshot.gameConfig, resumeSaveId } },
-                                  ack
-                                )
-                              )
-                            }
-                          />
-                        )}
                       </div>
                     )}
 

@@ -57,18 +57,11 @@ export interface RoomRecord {
   currentMatchRecorded: boolean;
   usedWordPairKeys: Set<string>;
   usedWordTerms: string[];
-  usedTurtleSoupTitles: Set<string>;
-  usedBluffQuestions: Set<string>;
   usedTruthOrDarePrompts: Set<string>;
   usedTabooCards: Set<string>;
   usedCodenamesWords: Set<string>;
   usedFakeArtistWords: Set<string>;
-  usedDrawChainPrompts: Set<string>;
   usedWavelengthSpectrums: Set<string>;
-  usedSyncPickPrompts: Set<string>;
-  usedLoveAuctionTitles: Set<string>;
-  usedDeepTalkPrompts: Set<string>;
-  usedGuessWhoTitles: Set<string>;
   createdAt: number;
   updatedAt: number;
 }
@@ -112,17 +105,11 @@ export function addToBoundedSet<T>(set: Set<T>, value: T, maxSize = 500): void {
 }
 
 export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>> = {
-  'turtle-soup': new Set(['record-qa', 'record-guess']),
   'truth-or-dare': new Set(['set-prompt']),
   'one-night-werewolf': new Set(['advance-night-step', 'set-ai-recap', 'auto-start-voting']),
   codenames: new Set(['commit-clue', 'timeout-turn']),
   'fake-artist': new Set(['timeout-turn', 'apply-fake-guess-result']),
-  'draw-chain': new Set(['timeout-step']),
-  wavelength: new Set(['timeout-guess']),
-  'infinite-script': new Set(['apply-assessment-rolls', 'apply-scene-resolution', 'ai-failed']),
-  'sync-pick': new Set(['set-ai-report']),
-  'duo-cipher': new Set(['timeout-stage']),
-  'deep-talk': new Set(['apply-ai-followup'])
+  wavelength: new Set(['timeout-guess'])
 };
 
 export function isInternalOnlyAction(gameId: GameId, actionType: string): boolean {
@@ -312,18 +299,11 @@ export class RoomManager {
       currentMatchRecorded: false,
       usedWordPairKeys: new Set<string>(),
       usedWordTerms: [],
-      usedTurtleSoupTitles: new Set<string>(),
-      usedBluffQuestions: new Set<string>(),
       usedTruthOrDarePrompts: new Set<string>(),
       usedTabooCards: new Set<string>(),
       usedCodenamesWords: new Set<string>(),
       usedFakeArtistWords: new Set<string>(),
-      usedDrawChainPrompts: new Set<string>(),
       usedWavelengthSpectrums: new Set<string>(),
-      usedSyncPickPrompts: new Set<string>(),
-      usedLoveAuctionTitles: new Set<string>(),
-      usedDeepTalkPrompts: new Set<string>(),
-      usedGuessWhoTitles: new Set<string>(),
       createdAt: now,
       updatedAt: now
     };
@@ -1065,20 +1045,6 @@ export class RoomManager {
           addToBoundedSet(room.usedWordPairKeys, makePairKey(s.civilianWord, s.undercoverWord));
           room.usedWordTerms = [...room.usedWordTerms, s.civilianWord, s.undercoverWord].slice(-40);
         }
-      } else if (room.gameId === 'turtle-soup') {
-        const s = seed as { title?: unknown };
-        if (typeof s.title === 'string' && s.title.trim()) {
-          addToBoundedSet(room.usedTurtleSoupTitles, s.title.trim());
-        }
-      } else if (room.gameId === 'bluff') {
-        const s = seed as { questions?: Array<{ question?: unknown }> };
-        if (Array.isArray(s.questions)) {
-          for (const q of s.questions) {
-            if (typeof q?.question === 'string' && q.question.trim()) {
-              addToBoundedSet(room.usedBluffQuestions, q.question.trim());
-            }
-          }
-        }
       } else if (room.gameId === 'taboo-head') {
         const s = seed as { cards?: Array<{ content?: unknown }> };
         if (Array.isArray(s.cards)) {
@@ -1102,15 +1068,6 @@ export class RoomManager {
         if (typeof s.word === 'string' && s.word.trim()) {
           addToBoundedSet(room.usedFakeArtistWords, s.word.trim());
         }
-      } else if (room.gameId === 'draw-chain') {
-        const s = seed as { inspirations?: unknown[] };
-        if (Array.isArray(s.inspirations)) {
-          for (const prompt of s.inspirations) {
-            if (typeof prompt === 'string' && prompt.trim()) {
-              addToBoundedSet(room.usedDrawChainPrompts, prompt.trim());
-            }
-          }
-        }
       } else if (room.gameId === 'wavelength') {
         const s = seed as { spectrums?: Array<{ left?: unknown; right?: unknown }> };
         if (Array.isArray(s.spectrums)) {
@@ -1129,50 +1086,6 @@ export class RoomManager {
                 room.usedWavelengthSpectrums,
                 `${item.left.trim()}—${item.right.trim()}`
               );
-            }
-          }
-        }
-      } else if (room.gameId === 'sync-pick') {
-        const s = seed as { questions?: Array<{ prompt?: unknown }> };
-        if (Array.isArray(s.questions)) {
-          const cfgRounds =
-            typeof (room.gameConfig as { rounds?: unknown }).rounds === 'number'
-              ? Math.max(1, Math.floor((room.gameConfig as { rounds: number }).rounds))
-              : 6;
-          for (const item of s.questions.slice(0, cfgRounds)) {
-            if (typeof item?.prompt === 'string' && item.prompt.trim()) {
-              addToBoundedSet(room.usedSyncPickPrompts, item.prompt.trim());
-            }
-          }
-        }
-      } else if (room.gameId === 'love-auction') {
-        const s = seed as { cards?: Array<{ title?: unknown }> };
-        if (Array.isArray(s.cards)) {
-          const cfgRounds =
-            typeof (room.gameConfig as { rounds?: unknown }).rounds === 'number'
-              ? Math.max(1, Math.floor((room.gameConfig as { rounds: number }).rounds))
-              : 6;
-          for (const item of s.cards.slice(0, cfgRounds)) {
-            if (typeof item?.title === 'string' && item.title.trim()) {
-              addToBoundedSet(room.usedLoveAuctionTitles, item.title.trim());
-            }
-          }
-        }
-      } else if (room.gameId === 'deep-talk') {
-        const s = seed as { cards?: Array<{ prompt?: unknown }> };
-        if (Array.isArray(s.cards)) {
-          for (const item of s.cards.slice(0, 12)) {
-            if (typeof item?.prompt === 'string' && item.prompt.trim()) {
-              addToBoundedSet(room.usedDeepTalkPrompts, item.prompt.trim());
-            }
-          }
-        }
-      } else if (room.gameId === 'guess-who-duo') {
-        const s = seed as { cards?: Array<{ title?: unknown }> };
-        if (Array.isArray(s.cards)) {
-          for (const item of s.cards.slice(0, 16)) {
-            if (typeof item?.title === 'string' && item.title.trim()) {
-              addToBoundedSet(room.usedGuessWhoTitles, item.title.trim());
             }
           }
         }

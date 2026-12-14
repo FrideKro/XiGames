@@ -2,7 +2,6 @@ import {
   CODENAMES_THEME_PRESETS,
   FAKE_ARTIST_CATEGORY_PRESETS,
   TABOO_SCENE_PRESETS,
-  TURTLE_SOUP_GENRE_OPTIONS,
   UNDERCOVER_THEME_PRESETS
 } from '@xigames/games';
 import { Database, EyeOff, Loader2, Wand2 } from 'lucide-react';
@@ -22,8 +21,6 @@ import { useSiteStore } from '../../stores/siteStore';
 
 const WORD_BANK_ITEMS: Array<{ key: WordBankKey; label: string }> = [
   { key: 'wordPairs', label: '谁是卧底' },
-  { key: 'turtleSoups', label: '海龟汤' },
-  { key: 'bluffQuestions', label: '瞎掰王' },
   { key: 'truthOrDarePrompts', label: '真心话大冒险' },
   { key: 'tabooCards', label: '禁忌词' },
   { key: 'codenamesWords', label: '行动代号' },
@@ -32,8 +29,6 @@ const WORD_BANK_ITEMS: Array<{ key: WordBankKey; label: string }> = [
 
 const EXPAND_COUNT_OPTIONS: Record<WordBankKey, number[]> = {
   wordPairs: [5, 10, 15],
-  turtleSoups: [1, 3, 5],
-  bluffQuestions: [5, 8, 10],
   truthOrDarePrompts: [6, 10, 15],
   tabooCards: [8, 12, 20],
   codenamesWords: [15, 25, 35],
@@ -42,8 +37,6 @@ const EXPAND_COUNT_OPTIONS: Record<WordBankKey, number[]> = {
 
 const DEFAULT_EXPAND_COUNT: Record<WordBankKey, number> = {
   wordPairs: 10,
-  turtleSoups: 3,
-  bluffQuestions: 8,
   truthOrDarePrompts: 10,
   tabooCards: 12,
   codenamesWords: 25,
@@ -80,8 +73,6 @@ export function AdminSettingsPage() {
   );
   const [expandCount, setExpandCount] = useState(10);
   const [expandTheme, setExpandTheme] = useState('');
-  const [expandQuestionType, setExpandQuestionType] =
-    useState<NonNullable<ExpandWordBankPayload['questionType']>>('mixed');
   const [expandChoice, setExpandChoice] =
     useState<NonNullable<ExpandWordBankPayload['choice']>>('mixed');
   const [expandRelation, setExpandRelation] =
@@ -159,7 +150,6 @@ export function AdminSettingsPage() {
     setExpandTarget(item);
     setExpandCount(DEFAULT_EXPAND_COUNT[item.key]);
     setExpandTheme('');
-    setExpandQuestionType('mixed');
     setExpandChoice('mixed');
     setExpandRelation('all');
     setExpandIntensity('mixed');
@@ -197,17 +187,12 @@ export function AdminSettingsPage() {
 
     if (
       expandTarget.key === 'wordPairs' ||
-      expandTarget.key === 'turtleSoups' ||
       expandTarget.key === 'tabooCards' ||
       expandTarget.key === 'codenamesWords' ||
       expandTarget.key === 'fakeArtistWords'
     ) {
       const trimmedTheme = expandTheme.trim();
       if (trimmedTheme) payload.theme = trimmedTheme;
-    }
-
-    if (expandTarget.key === 'bluffQuestions') {
-      payload.questionType = expandQuestionType;
     }
 
     if (expandTarget.key === 'truthOrDarePrompts') {
@@ -532,86 +517,6 @@ export function AdminSettingsPage() {
                   maxLength={80}
                   className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                 />
-              </div>
-            )}
-
-            {expandTarget.key === 'turtleSoups' && (
-              <div className="space-y-2">
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  题材偏好（可选，留空为混合题材）
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {TURTLE_SOUP_GENRE_OPTIONS.map((opt) => {
-                    const selected = expandTheme
-                      .split(/[、,，/]+/)
-                      .map((s) => s.trim())
-                      .includes(opt.label);
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        disabled={expanding}
-                        onClick={() => handleToggleThemePreset(opt.label)}
-                        className="rounded-full border px-2.5 py-1 text-xs transition active:scale-95 disabled:opacity-60"
-                        style={{
-                          borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                          color: selected ? 'var(--accent-primary)' : 'var(--text-muted)',
-                          background: selected
-                            ? 'color-mix(in srgb, var(--accent-primary) 12%, transparent)'
-                            : 'var(--bg-elevated)'
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <input
-                  type="text"
-                  value={expandTheme}
-                  disabled={expanding}
-                  onChange={(e) => setExpandTheme(e.target.value)}
-                  placeholder="可输入自定义题材，如：校园怪谈"
-                  maxLength={80}
-                  className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-                />
-              </div>
-            )}
-
-            {expandTarget.key === 'bluffQuestions' && (
-              <div className="space-y-2">
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  题型分布
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      { value: 'mixed', label: '混合题型' },
-                      { value: 'rare-word', label: '生僻词释义' },
-                      { value: 'trivia', label: '离谱冷知识' }
-                    ] as const
-                  ).map((opt) => {
-                    const active = expandQuestionType === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        disabled={expanding}
-                        onClick={() => setExpandQuestionType(opt.value)}
-                        className="min-h-10 rounded-xl border px-2 py-2 text-xs transition active:scale-95 disabled:opacity-60"
-                        style={{
-                          borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                          color: active ? 'var(--accent-primary)' : 'var(--text-primary)',
-                          background: active
-                            ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)'
-                            : 'var(--bg-elevated)'
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
             )}
 
