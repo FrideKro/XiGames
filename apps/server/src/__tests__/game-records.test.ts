@@ -297,4 +297,198 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
       await app.close();
     }
   });
+
+  it('用户更名或换头像后，历史记录列表、详情与战报分享应动态显示最新信息，删号后回退快照', async () => {
+    const app = await createApp({ envOverrides: createTestEnv() });
+    await app.start();
+    const pool = createSocketPool();
+
+    try {
+      const adminCookie = await loginAs(app.baseUrl, 'admin', 'admin-password-123');
+
+      const createAlice = await fetch(`${app.baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          username: '旧名阿丽',
+          displayName: '旧名阿丽',
+          avatar: '🦊',
+          password: 'alice-password'
+        })
+      });
+      assert.equal(createAlice.status, 201);
+      const { user: aliceUser } = (await createAlice.json()) as { user: AuthUserPublic };
+      const aliceCookie = await loginAs(app.baseUrl, '旧名阿丽', 'alice-password');
+
+      // 管理员开房，阿丽以注册身份参战
+      const roomRes = await fetch(`${app.baseUrl}/api/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          title: '更名同步验证局',
+          gameId: 'truth-or-dare',
+          config: { allowAnySpin: true },
+          entryPolicy: 'guest',
+          password: '123456'
+        })
+      });
+      assert.equal(roomRes.status, 201);
+      const { room } = (await roomRes.json()) as {
+        room: { roomId: string; inviteCode: string };
+      };
+
+      const sAdmin = await pool.connect(app.baseUrl, adminCookie);
+      const sAlice = await pool.connect(app.baseUrl, aliceCookie);
+      let snap: RoomPublicSnapshot | null = null;
+      sAdmin.on('room:snapshot', (s) => {
+        snap = s;
+      });
+
+      const jAdmin = await emitAck<JoinRoomSuccess>((ack) =>
+        sAdmin.emit('room:join', { roomId: room.roomId, name: '管理员' }, ack)
+      );
+      const jAlice = await emitAck<JoinRoomSuccess>((ack) =>
+        sAlice.emit(
+          'room:join',
+          { inviteCode: room.inviteCode, name: '旧名阿丽', roomPassword: '123456' },
+          ack
+        )
+      );
+      assert.equal(jAdmin.ok && jAlice.ok, true);
+      if (!jAdmin.ok || !jAlice.ok) throw new Error('join failed');
+
+      assert.equal((await emitAck((ack) => sAdmin.emit('room:start', ack))).ok, true);
+      await waitFor(() => snap?.phase === 'playing');
+      assert.equal(
+        (
+          await emitAck((ack) =>
+            sAdmin.emit(
+              'game:action',
+              { type: 'spin', payload: { targetPlayerId: jAlice.data.playerId } },
+              ack
+            )
+          )
+        ).ok,
+        true
+      );
+      assert.equal(
+        (
+          await emitAck((ack) =>
+            sAlice.emit('game:action', { type: 'pick-choice', payload: { choice: 'truth' } }, ack)
+          )
+        ).ok,
+        true
+      );
+      assert.equal(
+        (
+          await emitAck((ack) =>
+            sAlice.emit(
+              'game:action',
+              { type: 'complete-round', payload: { status: 'completed' } },
+              ack
+            )
+          )
+        ).ok,
+        true
+      );
+      assert.equal((await emitAck((ack) => sAdmin.emit('room:return-lobby', ack))).ok, true);
+
+      const initialList = (await (
+        await fetch(`${app.baseUrl}/api/records`, { headers: { cookie: adminCookie } })
+      ).json()) as { records: GameRecordSummary[] };
+      const recordId = initialList.records[0]?.id;
+      assert.ok(recordId);
+
+      // 1) 管理员更新自身昵称与头像，并给阿丽改名换头像
+      const patchSelfRes = await fetch(`${app.baseUrl}/api/auth/profile`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ displayName: '超级房主', avatar: '🦁' })
+      });
+      assert.equal(patchSelfRes.status, 200);
+
+      const patchAliceRes = await fetch(`${app.baseUrl}/api/admin/users/${aliceUser.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ displayName: '新名阿丽', avatar: '🐱' })
+      });
+      assert.equal(patchAliceRes.status, 200);
+
+      // 2) 记录列表应反映最新房主名与玩家昵称/头像
+      const listAfter = (await (
+        await fetch(`${app.baseUrl}/api/records`, { headers: { cookie: adminCookie } })
+      ).json()) as { records: GameRecordSummary[] };
+      const listed = listAfter.records.find((r) => r.id === recordId);
+      assert.ok(listed);
+      assert.equal(listed.ownerName, '超级房主');
+      const listedAlice = listed.players.find((p) => p.userId === aliceUser.id);
+      assert.equal(listedAlice?.nickname, '新名阿丽');
+      assert.equal(listedAlice?.avatar, '🐱');
+
+      // 3) 记录详情应反映最新房主名与玩家昵称/头像
+      const detailAfter = (await (
+        await fetch(`${app.baseUrl}/api/records/${recordId}`, { headers: { cookie: adminCookie } })
+      ).json()) as { record: GameRecordDetail };
+      assert.equal(detailAfter.record.ownerName, '超级房主');
+      const detailAlice = detailAfter.record.players.find((p) => p.userId === aliceUser.id);
+      assert.equal(detailAlice?.nickname, '新名阿丽');
+      assert.equal(detailAlice?.avatar, '🐱');
+
+      // 4) 单局分享与时段分享均应反映最新名称
+      const singleShareRes = await fetch(`${app.baseUrl}/api/shares`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ recordId })
+      });
+      assert.equal(singleShareRes.status, 201);
+      const { share: singleShare } = (await singleShareRes.json()) as { share: { code: string } };
+      const singleSharePublic = (await (
+        await fetch(`${app.baseUrl}/api/s/${singleShare.code}`)
+      ).json()) as { record: GameRecordDetail };
+      assert.equal(singleSharePublic.record.ownerName, '超级房主');
+      assert.equal(
+        singleSharePublic.record.players.find((p) => p.userId === aliceUser.id)?.nickname,
+        '新名阿丽'
+      );
+
+      const periodShareRes = await fetch(`${app.baseUrl}/api/shares`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          period: 'all',
+          includeLeaderboard: true,
+          includeRecords: true,
+          includeAchievements: false
+        })
+      });
+      assert.equal(periodShareRes.status, 201);
+      const { share: periodShare } = (await periodShareRes.json()) as { share: { code: string } };
+      const periodSharePublic = (await (
+        await fetch(`${app.baseUrl}/api/s/${periodShare.code}`)
+      ).json()) as { records: GameRecordSummary[] };
+      const sharedRec = periodSharePublic.records.find((r) => r.id === recordId);
+      assert.equal(sharedRec?.ownerName, '超级房主');
+      assert.equal(sharedRec?.players.find((p) => p.userId === aliceUser.id)?.nickname, '新名阿丽');
+
+      // 5) 删除普通玩家后应安全回退至落库快照昵称
+      const delAliceRes = await fetch(`${app.baseUrl}/api/admin/users/${aliceUser.id}`, {
+        method: 'DELETE',
+        headers: { cookie: adminCookie }
+      });
+      assert.equal(delAliceRes.status, 200);
+
+      const detailAfterDelete = (await (
+        await fetch(`${app.baseUrl}/api/records/${recordId}`, { headers: { cookie: adminCookie } })
+      ).json()) as { record: GameRecordDetail };
+      const fallbackAlice = detailAfterDelete.record.players.find(
+        (p) => p.playerSeatId === jAlice.data.playerId
+      );
+      assert.equal(fallbackAlice?.userId, null);
+      assert.equal(fallbackAlice?.nickname, '旧名阿丽');
+      assert.equal(fallbackAlice?.avatar, '🦊');
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
 });

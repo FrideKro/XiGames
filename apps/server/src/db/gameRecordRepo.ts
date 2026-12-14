@@ -37,6 +37,7 @@ interface GameRecordRow {
   room_title: string;
   owner_user_id: string | null;
   owner_name: string;
+  owner_display_name?: string | null;
   game_id: string;
   game_name: string;
   entry_policy: string;
@@ -56,6 +57,8 @@ interface GameRecordPlayerRow {
   player_seat_id: string;
   nickname: string;
   avatar: string;
+  user_display_name?: string | null;
+  user_avatar?: string | null;
   is_guest: number;
   role_label: string | null;
   score: number | null;
@@ -106,8 +109,8 @@ function mapPlayerRow(row: GameRecordPlayerRow): GameRecordPlayerItem {
     recordId: row.record_id,
     userId: row.user_id,
     playerSeatId: row.player_seat_id,
-    nickname: row.nickname,
-    avatar: row.avatar,
+    nickname: row.user_display_name ?? row.nickname,
+    avatar: row.user_avatar ?? row.avatar,
     isGuest: row.is_guest === 1,
     roleLabel: row.role_label,
     score: row.score,
@@ -141,10 +144,23 @@ export class GameRecordRepo {
         role_label, score, is_winner, detail_json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    this.findRecordByIdStmt = db.prepare('SELECT * FROM game_records WHERE id = ? LIMIT 1');
-    this.findPlayersByRecordIdStmt = db.prepare(
-      'SELECT * FROM game_record_players WHERE record_id = ? ORDER BY id ASC'
-    );
+    this.findRecordByIdStmt = db.prepare(`
+      SELECT r.*, u.display_name AS owner_display_name
+      FROM game_records r
+      LEFT JOIN users u ON u.id = r.owner_user_id
+      WHERE r.id = ?
+      LIMIT 1
+    `);
+    this.findPlayersByRecordIdStmt = db.prepare(`
+      SELECT
+        grp.*,
+        u.display_name AS user_display_name,
+        u.avatar AS user_avatar
+      FROM game_record_players grp
+      LEFT JOIN users u ON u.id = grp.user_id
+      WHERE grp.record_id = ?
+      ORDER BY grp.id ASC
+    `);
     this.updateRecordSummaryStmt = db.prepare(
       'UPDATE game_records SET winner_summary = ?, topic_summary = ?, result_json = ? WHERE id = ?'
     );
@@ -262,7 +278,12 @@ export class GameRecordRepo {
 
     const rows = db
       .prepare(
-        `SELECT r.* FROM game_records r ${whereClause} ORDER BY r.ended_at DESC LIMIT ? OFFSET ?`
+        `SELECT r.*, u.display_name AS owner_display_name
+         FROM game_records r
+         LEFT JOIN users u ON u.id = r.owner_user_id
+         ${whereClause}
+         ORDER BY r.ended_at DESC
+         LIMIT ? OFFSET ?`
       )
       .all(...params, limit, offset) as unknown as GameRecordRow[];
 
@@ -274,7 +295,14 @@ export class GameRecordRepo {
     const placeholders = ids.map(() => '?').join(',');
     const playerRows = db
       .prepare(
-        `SELECT * FROM game_record_players WHERE record_id IN (${placeholders}) ORDER BY id ASC`
+        `SELECT
+           grp.*,
+           u.display_name AS user_display_name,
+           u.avatar AS user_avatar
+         FROM game_record_players grp
+         LEFT JOIN users u ON u.id = grp.user_id
+         WHERE grp.record_id IN (${placeholders})
+         ORDER BY grp.id ASC`
       )
       .all(...ids) as unknown as GameRecordPlayerRow[];
 
@@ -301,7 +329,7 @@ export class GameRecordRepo {
         roomId: r.room_id,
         roomTitle: r.room_title,
         ownerUserId: r.owner_user_id,
-        ownerName: r.owner_name,
+        ownerName: r.owner_display_name ?? r.owner_name,
         gameId: r.game_id as GameId,
         gameName: r.game_name,
         entryPolicy: r.entry_policy === 'registered' ? 'registered' : 'guest',
@@ -347,7 +375,7 @@ export class GameRecordRepo {
         roomId: row.room_id,
         roomTitle: row.room_title,
         ownerUserId: row.owner_user_id,
-        ownerName: row.owner_name,
+        ownerName: row.owner_display_name ?? row.owner_name,
         gameId: row.game_id as GameId,
         gameName: row.game_name,
         entryPolicy: row.entry_policy === 'registered' ? 'registered' : 'guest',
@@ -397,7 +425,12 @@ export class GameRecordRepo {
     const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
     const rows = db
       .prepare(
-        `SELECT r.* FROM game_records r ${whereClause} ORDER BY r.ended_at DESC, r.id DESC LIMIT ?`
+        `SELECT r.*, u.display_name AS owner_display_name
+         FROM game_records r
+         LEFT JOIN users u ON u.id = r.owner_user_id
+         ${whereClause}
+         ORDER BY r.ended_at DESC, r.id DESC
+         LIMIT ?`
       )
       .all(...params, limit) as unknown as GameRecordRow[];
 
@@ -407,7 +440,14 @@ export class GameRecordRepo {
     const placeholders = ids.map(() => '?').join(',');
     const playerRows = db
       .prepare(
-        `SELECT * FROM game_record_players WHERE record_id IN (${placeholders}) ORDER BY id ASC`
+        `SELECT
+           grp.*,
+           u.display_name AS user_display_name,
+           u.avatar AS user_avatar
+         FROM game_record_players grp
+         LEFT JOIN users u ON u.id = grp.user_id
+         WHERE grp.record_id IN (${placeholders})
+         ORDER BY grp.id ASC`
       )
       .all(...ids) as unknown as GameRecordPlayerRow[];
 
@@ -423,7 +463,7 @@ export class GameRecordRepo {
       roomId: r.room_id,
       roomTitle: r.room_title,
       ownerUserId: r.owner_user_id,
-      ownerName: r.owner_name,
+      ownerName: r.owner_display_name ?? r.owner_name,
       gameId: r.game_id as GameId,
       gameName: r.game_name,
       entryPolicy: r.entry_policy === 'registered' ? 'registered' : 'guest',
