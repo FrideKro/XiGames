@@ -84,19 +84,21 @@
     background-color 220ms ease;
 }
 
-.cyber-card-glow {
-  position: relative;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-glow);
-  box-shadow:
-    inset 0 1px 0 var(--surface-highlight),
-    var(--glow-shadow),
-    var(--card-shadow);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  transition:
-    border-color 220ms ease,
-    box-shadow 260ms ease;
+@layer components {
+  .cyber-card-glow {
+    position: relative;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-glow);
+    box-shadow:
+      inset 0 1px 0 var(--surface-highlight),
+      var(--glow-shadow),
+      var(--card-shadow);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    transition:
+      border-color 220ms ease,
+      box-shadow 260ms ease;
+  }
 }
 
 /* 动态场景背景光晕、羊皮纸肌理与暗角 */

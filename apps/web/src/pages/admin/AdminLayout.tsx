@@ -531,50 +531,49 @@ export function AdminLayout() {
             className="fixed inset-x-0 bottom-0 z-40 cyber-tabbar border-t fold:hidden short-landscape:hidden"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
-            {role === 'admin' && moreMenuOpen && (
-              <div
-                role="menu"
-                aria-label="更多功能菜单"
-                className="cyber-card-glow absolute right-3 bottom-[calc(100%+0.5rem)] w-44 rounded-2xl p-1.5"
-              >
-                <NavLink
-                  role="menuitem"
-                  to="/admin/profile"
-                  onClick={() => setMoreMenuOpen(false)}
-                  className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition"
-                  style={({ isActive }) => ({
-                    background: isActive
-                      ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
-                      : 'transparent',
-                    color: isActive ? 'var(--accent-primary)' : 'var(--text-primary)'
-                  })}
-                >
-                  <UserCircle className="h-4 w-4 shrink-0" />
-                  <span>个人资料</span>
-                </NavLink>
-                <NavLink
-                  role="menuitem"
-                  to="/admin/settings"
-                  onClick={() => setMoreMenuOpen(false)}
-                  className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition"
-                  style={({ isActive }) => ({
-                    background: isActive
-                      ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
-                      : 'transparent',
-                    color: isActive ? 'var(--accent-primary)' : 'var(--text-primary)'
-                  })}
-                >
-                  <Settings className="h-4 w-4 shrink-0" />
-                  <span>系统设置</span>
-                </NavLink>
-              </div>
-            )}
-
             <div
-              className={`mx-auto grid max-w-md px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] ${
+              className={`relative mx-auto grid max-w-md px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] ${
                 role === 'admin' ? 'grid-cols-5' : 'grid-cols-4'
               }`}
             >
+              {role === 'admin' && moreMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="更多功能菜单"
+                  className="cyber-card-glow absolute right-2 bottom-[calc(100%+0.5rem)] z-10 w-44 rounded-2xl p-1.5"
+                >
+                  <NavLink
+                    role="menuitem"
+                    to="/admin/profile"
+                    onClick={() => setMoreMenuOpen(false)}
+                    className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition"
+                    style={({ isActive }) => ({
+                      background: isActive
+                        ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
+                        : 'transparent',
+                      color: isActive ? 'var(--accent-primary)' : 'var(--text-primary)'
+                    })}
+                  >
+                    <UserCircle className="h-4 w-4 shrink-0" />
+                    <span>个人资料</span>
+                  </NavLink>
+                  <NavLink
+                    role="menuitem"
+                    to="/admin/settings"
+                    onClick={() => setMoreMenuOpen(false)}
+                    className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition"
+                    style={({ isActive }) => ({
+                      background: isActive
+                        ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
+                        : 'transparent',
+                      color: isActive ? 'var(--accent-primary)' : 'var(--text-primary)'
+                    })}
+                  >
+                    <Settings className="h-4 w-4 shrink-0" />
+                    <span>系统设置</span>
+                  </NavLink>
+                </div>
+              )}
               {mobileTabItems.map((item) => {
                 const Icon = item.icon;
                 return (
