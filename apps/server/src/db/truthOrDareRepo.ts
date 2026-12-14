@@ -42,7 +42,7 @@ function mapRow(row: TruthOrDareRow): TruthOrDarePromptRecord {
 }
 
 const OFFLINE_PHYSICAL_RE =
-  /公主抱|背背|拥抱|十指紧扣|牵手|摸手|额头|耳垂|锁骨|颈侧|轻吻|亲吻|腰侧|贴耳|手背|右手边/;
+  /公主抱|背背|拥抱|十指紧扣|牵手|摸手|额头|耳垂|锁骨|颈侧|轻吻|亲吻|腰侧|贴耳|手背|右手边|左手边|交杯|壁咚|捧脸|吻痕|怀里|挑起对方下巴/;
 
 function matchesTodScene(
   content: string,
@@ -180,8 +180,8 @@ export class TruthOrDareRepo {
         intensity: params.intensity,
         content:
           params.choice === 'truth'
-            ? '分享一件最近让你开心或者笑出声的小事'
-            : '对右手边的朋友竖起大拇指并真诚夸奖一句',
+            ? '坦白一件你最近瞒着伴侣或老友偷偷干过的小事，不说自罚一杯'
+            : '端起酒杯和右手边的朋友碰一杯，并附赠一句带点损意的真心评价',
         source: 'builtin'
       };
     }

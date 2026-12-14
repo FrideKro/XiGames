@@ -25,17 +25,17 @@ interface TruthOrDareViewProps {
 }
 
 const RELATION_LABEL: Record<TruthOrDareClientState['config']['relation'], string> = {
-  friends: '普通朋友',
-  besties: '熟人死党',
-  couple: '情侣升温',
+  friends: '饭局熟人',
+  besties: '老友死党',
+  couple: '夫妻情侣',
   drinking: '微醺酒局'
 };
 
 const INTENSITY_LABEL: Record<TruthOrDareClientState['config']['intensity'], string> = {
-  mild: '温和破冰',
-  flirt: '推拉调情',
-  spicy: '热辣挑逗',
-  intimate: '深夜两性'
+  mild: '饭局热身',
+  flirt: '微醺撩拨',
+  spicy: '熟人高能',
+  intimate: '深夜放飞'
 };
 
 const SCENE_LABEL: Record<TruthOrDareClientState['config']['scene'], string> = {
@@ -171,7 +171,7 @@ export function TruthOrDareView({
         <ConsentUnlockGate
           compact
           title={`即将进入「${INTENSITY_LABEL[activeIntensity]}」档位`}
-          subtitle="双方各自长按 2 秒确认开启，游玩中随时可换题或改用温柔贴贴替罚"
+          subtitle="双方各自长按 2 秒确认开启，游玩中随时可换题或自罚一杯代过"
           confirmedCount={state.consentConfirmedIds.length}
           requiredCount={Math.min(2, Math.max(1, players.length))}
           selfConfirmed={selfConfirmedConsent}
@@ -394,7 +394,7 @@ export function TruthOrDareView({
                   }}
                 >
                   <SkipForward className="h-3.5 w-3.5" />
-                  <span>{state.isDuoMode ? '改罚温柔贴贴' : '跳过认罚'}</span>
+                  <span>{state.isDuoMode ? '自罚一杯代过' : '跳过认罚'}</span>
                 </button>
 
                 <button

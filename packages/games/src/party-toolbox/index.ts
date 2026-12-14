@@ -91,12 +91,12 @@ export type PartyToolboxAction =
   | { type: 'reset-scores'; payload?: unknown };
 
 const DEFAULT_CUSTOM_WHEEL_ITEMS = [
-  '先手出牌',
-  '喝一口水',
-  '指定一人表演',
-  '发个小红包',
-  '讲个冷笑话',
-  '免罚金牌'
+  '自罚一杯',
+  '指定一人喝',
+  '高能真心话',
+  '发个拼手气红包',
+  '左右邻座陪喝半杯',
+  '免死金牌'
 ];
 
 const EXTRA_AVATARS = ['🔥', '⚡', '🎯', '🎲', '🃏', '🏆', '💎', '🌟'] as const;

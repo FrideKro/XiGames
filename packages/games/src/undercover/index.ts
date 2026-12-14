@@ -2,12 +2,15 @@ import type { GameConfigField, GameMeta, GameModule } from '@xigames/shared';
 import { z } from 'zod';
 
 export const UNDERCOVER_THEME_PRESETS = [
+  '婚恋夫妻',
+  '酒局夜生活',
+  '成年人话题',
+  '熟人社交',
   '日常美食',
   '休闲饮品',
   '生活日常',
   '娱乐影音',
   '职场校园',
-  '二次元动漫',
   '旅行出行'
 ] as const;
 
@@ -140,20 +143,12 @@ export type UndercoverAction =
   | { type: 'skip-blank-guess'; payload?: unknown };
 
 const FALLBACK_WORD_PAIRS: UndercoverInitSeed[] = [
-  {
-    category: '休闲饮品',
-    civilianWord: '珍珠奶茶',
-    undercoverWord: '芝士奶盖',
-    wordOrigin: 'builtin'
-  },
+  { category: '婚恋夫妻', civilianWord: '私房钱', undercoverWord: '零花钱', wordOrigin: 'builtin' },
+  { category: '酒局夜生活', civilianWord: '微醺', undercoverWord: '断片', wordOrigin: 'builtin' },
+  { category: '成年人话题', civilianWord: '海王', undercoverWord: '绿茶', wordOrigin: 'builtin' },
+  { category: '婚恋夫妻', civilianWord: '前任', undercoverWord: '初恋', wordOrigin: 'builtin' },
   { category: '日常美食', civilianWord: '火锅', undercoverWord: '麻辣烫', wordOrigin: 'builtin' },
-  { category: '娱乐影音', civilianWord: '狼人杀', undercoverWord: '剧本杀', wordOrigin: 'builtin' },
-  {
-    category: '生活日常',
-    civilianWord: '蓝牙耳机',
-    undercoverWord: '头戴耳机',
-    wordOrigin: 'builtin'
-  }
+  { category: '娱乐影音', civilianWord: '狼人杀', undercoverWord: '剧本杀', wordOrigin: 'builtin' }
 ];
 
 function shuffle<T>(items: T[]): T[] {
@@ -421,7 +416,7 @@ export const undercoverConfigFields: GameConfigField[] = [
     label: '词库主题偏好',
     description: '留空为任意类型随机出词；可点选多个内置主题或输入自定义主题（逗号/顿号/空格分隔）',
     type: 'text',
-    placeholder: '例如：日常美食、二次元动漫',
+    placeholder: '例如：婚恋夫妻、酒局夜生活、成年人话题',
     maxLength: 80
   }
 ];

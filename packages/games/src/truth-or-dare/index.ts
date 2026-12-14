@@ -3,8 +3,8 @@ import type { GameConfigField, GameModule } from '@xigames/shared';
 import { duoSceneSchema, type DuoScene } from '../shared/duoIntimate.js';
 
 export const truthOrDareConfigSchema = z.object({
-  relation: z.enum(['friends', 'besties', 'couple', 'drinking']).default('friends'),
-  intensity: z.enum(['mild', 'flirt', 'spicy', 'intimate']).default('mild'),
+  relation: z.enum(['friends', 'besties', 'couple', 'drinking']).default('drinking'),
+  intensity: z.enum(['mild', 'flirt', 'spicy', 'intimate']).default('spicy'),
   autoEscalate: z.boolean().default(false),
   scene: duoSceneSchema.default('both'),
   duoTurnMode: z.boolean().default(true),
@@ -143,8 +143,8 @@ export const truthOrDareModule: GameModule<
   configSchema: truthOrDareConfigSchema,
 
   defaultConfig: {
-    relation: 'friends',
-    intensity: 'mild',
+    relation: 'drinking',
+    intensity: 'spicy',
     autoEscalate: false,
     scene: 'both' as DuoScene,
     duoTurnMode: true,
@@ -155,25 +155,25 @@ export const truthOrDareModule: GameModule<
     {
       key: 'relation',
       label: '聚会关系场景',
-      description: '决定题目的聊天尺度与互动氛围',
+      description: '决定题目的酒局尺度、熟人互损深度与夫妻/伴侣互动氛围',
       type: 'select',
       options: [
-        { label: '普通朋友（破冰自然）', value: 'friends' },
-        { label: '熟人死党（互损爆笑）', value: 'besties' },
-        { label: '情侣升温（心动互动）', value: 'couple' },
-        { label: '微醺酒局（热闹放开）', value: 'drinking' }
+        { label: '微醺酒局（罚酒起哄、放开畅聊）', value: 'drinking' },
+        { label: '老友死党（夫妻吐槽、黑历史互坑）', value: 'besties' },
+        { label: '饭局熟人（成年人破冰、八卦互损）', value: 'friends' },
+        { label: '夫妻情侣（亲密升温、直球挑逗）', value: 'couple' }
       ]
     },
     {
       key: 'intensity',
       label: '起始尺度档位',
-      description: '四档温度循序渐进，配合自动升温体验更佳',
+      description: '四档温度从饭局热身直达深夜重口，配合自动升温更带感',
       type: 'select',
       options: [
-        { label: '一档 · 温和破冰（轻松自然）', value: 'mild' },
-        { label: '二档 · 推拉调情（暧昧试探）', value: 'flirt' },
-        { label: '三档 · 热辣挑逗（高能热场）', value: 'spicy' },
-        { label: '四档 · 深夜两性（情侣专属）', value: 'intimate' }
+        { label: '一档 · 饭局热身（八卦互损、轻度罚酒）', value: 'mild' },
+        { label: '二档 · 微醺撩拨（前任往事、婚恋试探）', value: 'flirt' },
+        { label: '三档 · 熟人高能（荤素搭配、夫妻互坑）', value: 'spicy' },
+        { label: '四档 · 深夜放飞（重口直白、无保留两性）', value: 'intimate' }
       ]
     },
     {
@@ -413,7 +413,7 @@ export const truthOrDareModule: GameModule<
               status === 'completed'
                 ? `${actorName} 已完成挑战，准备下一轮`
                 : softPenalty
-                  ? `${actorName} 改用温柔贴贴替罚，准备下一轮`
+                  ? `${actorName} 选择自罚一杯代过，准备下一轮`
                   : `${actorName} 选择跳过认罚，准备下一轮`
           }
         };

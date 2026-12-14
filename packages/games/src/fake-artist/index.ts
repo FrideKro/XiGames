@@ -2,6 +2,8 @@ import type { GameModule } from '@xigames/shared';
 import { z } from 'zod';
 
 export const FAKE_ARTIST_CATEGORY_PRESETS = [
+  '酒局夜生活',
+  '成年人梗',
   '动物',
   '美食',
   '日常物品',
@@ -233,16 +235,28 @@ export const FAKE_ARTIST_BUILTIN_SIMILAR_PAIRS: readonly FakeArtistSimilarPair[]
   { category: '人物角色', word: '奥特曼', fakeWord: '钢铁侠' },
   { category: '人物角色', word: '圣诞老人', fakeWord: '魔法师' },
   { category: '运动娱乐', word: '滑板', fakeWord: '冲浪板' },
-  { category: '运动娱乐', word: '篮球', fakeWord: '足球' }
+  { category: '运动娱乐', word: '篮球', fakeWord: '足球' },
+  { category: '酒局夜生活', word: '啤酒瓶', fakeWord: '红酒瓶' },
+  { category: '酒局夜生活', word: '高脚杯', fakeWord: '扎啤杯' },
+  { category: '酒局夜生活', word: '骰子', fakeWord: '麻将' },
+  { category: '酒局夜生活', word: '打火机', fakeWord: '口红' },
+  { category: '酒局夜生活', word: '烤串', fakeWord: '冰糖葫芦' },
+  { category: '成年人梗', word: '避孕套', fakeWord: '气球' },
+  { category: '成年人梗', word: '验孕棒', fakeWord: '体温计' },
+  { category: '成年人梗', word: '搓衣板', fakeWord: '键盘' },
+  { category: '成年人梗', word: '比基尼', fakeWord: '内衣' },
+  { category: '成年人梗', word: '结婚证', fakeWord: '房产证' },
+  { category: '成年人梗', word: '手铐', fakeWord: '墨镜' },
+  { category: '成年人梗', word: '高跟鞋', fakeWord: '丝袜' }
 ] as const;
 
 const FALLBACK_WORDS: FakeArtistInitSeed[] = [
+  { category: '酒局夜生活', word: '啤酒瓶', wordOrigin: 'builtin' },
+  { category: '成年人梗', word: '避孕套', wordOrigin: 'builtin' },
+  { category: '成年人梗', word: '搓衣板', wordOrigin: 'builtin' },
   { category: '动物', word: '长颈鹿', wordOrigin: 'builtin' },
   { category: '美食', word: '火锅', wordOrigin: 'builtin' },
-  { category: '日常物品', word: '雨伞', wordOrigin: 'builtin' },
-  { category: '交通工具', word: '热气球', wordOrigin: 'builtin' },
-  { category: '建筑地标', word: '金字塔', wordOrigin: 'builtin' },
-  { category: '自然植物', word: '向日葵', wordOrigin: 'builtin' }
+  { category: '日常物品', word: '雨伞', wordOrigin: 'builtin' }
 ];
 
 export function pickFallbackSimilarPair(
@@ -700,7 +714,7 @@ export const fakeArtistModule: GameModule<
       description:
         '留空为任意大类随机出题；可点选多个内置大类或输入自定义关键词（逗号/顿号/空格分隔）',
       type: 'text',
-      placeholder: '例如：动物、美食、交通工具',
+      placeholder: '例如：酒局夜生活、成年人梗、美食',
       maxLength: 80
     },
     {

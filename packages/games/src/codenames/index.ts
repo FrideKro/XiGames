@@ -2,6 +2,8 @@ import type { GameModule, GamePlayerSeed, GameRecordSummaryDraft } from '@xigame
 import { z } from 'zod';
 
 export const CODENAMES_THEME_PRESETS = [
+  '酒局夜生活',
+  '婚恋成人',
   '经典日常',
   '美食餐饮',
   '影视动漫',
@@ -582,7 +584,7 @@ export const codenamesModule: GameModule<
       description:
         '留空为任意主题混合抽取；可点选多个内置主题或输入自定义题材（逗号/顿号/空格分隔）',
       type: 'text',
-      placeholder: '例如：科幻电影、美食餐饮、二次元',
+      placeholder: '例如：酒局夜生活、婚恋成人、美食餐饮',
       maxLength: 80
     }
   ],

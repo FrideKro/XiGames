@@ -9,465 +9,844 @@ export interface SeedTruthOrDarePrompt {
 }
 
 export const BUILTIN_TRUTH_OR_DARE_PROMPTS: SeedTruthOrDarePrompt[] = [
-  // friends - truth (6)
+  // ==================== friends（饭局熟人）====================
+  // friends - mild - truth (4)
   {
     choice: 'truth',
     relation: 'friends',
     intensity: 'mild',
-    content: '最近一次让你忍不住笑出声的事情是什么'
-  },
-  {
-    choice: 'truth',
-    relation: 'friends',
-    intensity: 'mild',
-    content: '如果突然多出一周带薪假期，你最想一个人还是和谁去哪里'
+    content: '在场所有人里，第一眼见面时你对谁的印象和现在反差最大，直接点名说原因'
   },
   {
     choice: 'truth',
     relation: 'friends',
     intensity: 'mild',
-    content: '手机里使用时长最长、但最不好意思被人看见的 App 是哪个'
+    content: '最近一年你瞒着家里人或伴侣，偷偷花掉最肉疼的一笔钱买了什么'
   },
   {
     choice: 'truth',
     relation: 'friends',
     intensity: 'mild',
-    content: '你觉得自己身上最反差萌或者最容易被误解的特点是什么'
+    content: '你手机里最不想被同事或另一半顺手点开看的是哪个 App 或收藏夹'
   },
   {
     choice: 'truth',
     relation: 'friends',
-    intensity: 'spicy',
-    content: '在场所有人中，第一眼见面时你对谁的印象和现在反差最大'
+    intensity: 'mild',
+    content: '参加饭局或酒局时，你用过最离谱的「提前溜走」借口是什么'
+  },
+  // friends - mild - dare (4)
+  {
+    choice: 'dare',
+    relation: 'friends',
+    intensity: 'mild',
+    content: '举杯向全场最让你佩服的一位敬酒，并当众说出对方一个真优点和一个小缺点'
   },
   {
-    choice: 'truth',
+    choice: 'dare',
     relation: 'friends',
-    intensity: 'spicy',
-    content: '说出你买过最后悔但一直没舍得扔的一件东西'
+    intensity: 'mild',
+    content: '打开手机外卖或网购记录，大声念出最近买过最离谱的一单，拒念自罚半杯'
+  },
+  {
+    choice: 'dare',
+    relation: 'friends',
+    intensity: 'mild',
+    content: '给右手边的人倒满酒或饮料，并用极其诚恳的语气夸他三句不许笑场'
+  },
+  {
+    choice: 'dare',
+    relation: 'friends',
+    intensity: 'mild',
+    content: '在聚会群里发一个小额拼手气红包，金额由左手边的人说了算（上限 10 元）'
   },
 
-  // friends - dare (6)
+  // friends - flirt - truth (4)
+  {
+    choice: 'truth',
+    relation: 'friends',
+    intensity: 'flirt',
+    content: '老实交代，你谈过最短或最莫名其妙的一段感情持续了多久、怎么分的手'
+  },
+  {
+    choice: 'truth',
+    relation: 'friends',
+    intensity: 'flirt',
+    content: '如果时光倒流回单身时期，在场或共同朋友圈里有没有人曾让你偷偷心动过'
+  },
+  {
+    choice: 'truth',
+    relation: 'friends',
+    intensity: 'flirt',
+    content: '你平时看异性第一眼最先注意哪里（脸、身材、声音还是穿搭），不许打太极'
+  },
+  {
+    choice: 'truth',
+    relation: 'friends',
+    intensity: 'flirt',
+    content: '你这辈子收过或发过最肉麻、现在想起来脚趾抠地的一句表白或情话是什么'
+  },
+  // friends - flirt - dare (4)
   {
     choice: 'dare',
     relation: 'friends',
-    intensity: 'mild',
-    content: '用播音腔深情朗读桌上一件物品的使用说明或包装文字'
+    intensity: 'flirt',
+    content: '挑在场一位玩家深情对视 10 秒并说一句土味情话，谁先笑场谁喝半杯'
   },
   {
     choice: 'dare',
     relation: 'friends',
-    intensity: 'mild',
-    content: '站起来摆一个你自拍时最常用的招牌姿势定格 5 秒'
+    intensity: 'flirt',
+    content: '用最低沉撩人的气音对着对面的人念一句「今晚别回去了，留下来陪我」，破功自罚一口'
   },
   {
     choice: 'dare',
     relation: 'friends',
-    intensity: 'mild',
-    content: '给右手边的朋友起一个专属夸夸外号，并在接下来两轮这样称呼他'
+    intensity: 'flirt',
+    content: '给微信列表里的另一半（或最近一位异性好友）发一条「刚突然很想你」，现场等 1 分钟看回复'
   },
   {
     choice: 'dare',
     relation: 'friends',
-    intensity: 'mild',
-    content: '打开音乐软件随机播放你收藏歌单里的第一首歌并跟着哼两句'
+    intensity: 'flirt',
+    content: '和右手边的朋友喝一杯交杯酒，喝完必须互相夸一句「你今天真好看」'
+  },
+
+  // friends - spicy - truth (4)
+  {
+    choice: 'truth',
+    relation: 'friends',
+    intensity: 'spicy',
+    content: '婚后或恋爱中，你有没有偷偷联系过前任，或者深夜翻看过前任的朋友圈/抖音'
+  },
+  {
+    choice: 'truth',
+    relation: 'friends',
+    intensity: 'spicy',
+    content: '坦白你藏私房钱或偷偷给自己留后路最高明的一次操作，没藏过则说伴侣最让你崩溃的习惯'
+  },
+  {
+    choice: 'truth',
+    relation: 'friends',
+    intensity: 'spicy',
+    content: '在场所有人中，你觉得谁表面最正经、私下其实最闷骚或最会玩，直接点名'
+  },
+  {
+    choice: 'truth',
+    relation: 'friends',
+    intensity: 'spicy',
+    content: '说一件你做过最出格、至今连家里人或大部分朋友都蒙在鼓里的成年人秘密'
+  },
+  // friends - spicy - dare (4)
+  {
+    choice: 'dare',
+    relation: 'friends',
+    intensity: 'spicy',
+    content: '解锁手机把微信最近一条发出去的语音公放出来，不方便放就直接自罚满满一杯'
   },
   {
     choice: 'dare',
     relation: 'friends',
     intensity: 'spicy',
-    content: '把微信或常用聊天列表置顶的最后一条消息大声念出来（涉隐私可念上一条）'
+    content: '让左手边的玩家翻看你手机浏览器或短视频的最近 3 条搜索记录，拒绝则自罚一杯'
   },
   {
     choice: 'dare',
     relation: 'friends',
     intensity: 'spicy',
-    content: '挑一位在场玩家面对面夸他三个具体优点，全程不许笑场'
+    content: '用霸道总裁语气把对面的人拉近一点，说一句全场共同现编的虎狼台词'
+  },
+  {
+    choice: 'dare',
+    relation: 'friends',
+    intensity: 'spicy',
+    content: '现场自爆一个自己的真实黑历史，如果全场超过一半人投票觉得不够炸，加罚半杯'
   },
 
-  // besties - truth (6)
+  // friends - intimate - truth (4)
   {
     choice: 'truth',
-    relation: 'besties',
-    intensity: 'mild',
-    content: '说一件你做过最中二、现在想起来脚趾抠地但很好笑的事'
+    relation: 'friends',
+    intensity: 'intimate',
+    content: '成年人直白聊：你觉得一段长久关系里，两性生活的契合度占多少比例，有没有踩过雷'
   },
   {
     choice: 'truth',
-    relation: 'besties',
-    intensity: 'mild',
-    content: '如果必须在在场朋友里选一个合租一年，你会选谁以及原因'
+    relation: 'friends',
+    intensity: 'intimate',
+    content: '说一个你经历过最刺激或最差点被人撞破的亲密瞬间（地点或场景即可，不说自罚一杯）'
   },
   {
     choice: 'truth',
-    relation: 'besties',
-    intensity: 'mild',
-    content: '你曾经为了偷懒或者逃避某件事编过最离谱的理由是什么'
+    relation: 'friends',
+    intensity: 'intimate',
+    content: '在亲密关系里，你最看重伴侣的哪一点：技巧、主动程度、体力还是氛围感'
   },
   {
     choice: 'truth',
-    relation: 'besties',
-    intensity: 'spicy',
-    content: '如果大家建了一个没有你的小群，你猜他们平时最常吐槽你什么'
+    relation: 'friends',
+    intensity: 'intimate',
+    content: '坦白一次你在床上或亲密时刻最尴尬、最想立刻找地缝钻进去的翻车经历'
+  },
+  // friends - intimate - dare (4)
+  {
+    choice: 'dare',
+    relation: 'friends',
+    intensity: 'intimate',
+    content: '用 10 秒模仿一段让你脸红的电影亲密喘息或暧昧台词，不敢演就满杯干掉'
   },
   {
-    choice: 'truth',
-    relation: 'besties',
-    intensity: 'spicy',
-    content: '坦白一件在场某位死党至今不知道、但你知道的小秘密或糗事'
+    choice: 'dare',
+    relation: 'friends',
+    intensity: 'intimate',
+    content: '对着右手边的人耳边小声说一个你自己的真实癖好或幻想，对方听完必须给辣度打分'
   },
   {
-    choice: 'truth',
-    relation: 'besties',
-    intensity: 'spicy',
-    content: '在场谁最容易被一眼看穿心思，谁又最像深藏不露的老狐狸'
+    choice: 'dare',
+    relation: 'friends',
+    intensity: 'intimate',
+    content: '给伴侣（或指定好友）发一条「今晚回家穿你最喜欢的那套」，3 分钟内不许解释或撤回'
+  },
+  {
+    choice: 'dare',
+    relation: 'friends',
+    intensity: 'intimate',
+    content: '现场坦白你手机里是否收藏过成人向内容或情趣好物，如实回答并自选一人陪喝半杯'
   },
 
-  // besties - dare (6)
+  // ==================== besties（老友死党）====================
+  // besties - mild - truth (4)
+  {
+    choice: 'truth',
+    relation: 'besties',
+    intensity: 'mild',
+    content: '如果大家背着你建了一个吐槽小群，你觉得他们平时聊你最多的是哪件黑历史'
+  },
+  {
+    choice: 'truth',
+    relation: 'besties',
+    intensity: 'mild',
+    content: '坦白一次你为了逃避陪伴侣或躲避聚会，编过最荒唐但居然蒙混过关的理由'
+  },
+  {
+    choice: 'truth',
+    relation: 'besties',
+    intensity: 'mild',
+    content: '在场老友里，谁喝多以后最难伺候、谁又最适合当出事时的「毁尸灭迹」搭档'
+  },
+  {
+    choice: 'truth',
+    relation: 'besties',
+    intensity: 'mild',
+    content: '说说你另一半（或最近一任对象）最让你无语、但又拿 TA 没办法的一个奇葩习惯'
+  },
+  // besties - mild - dare (4)
   {
     choice: 'dare',
     relation: 'besties',
     intensity: 'mild',
-    content: '模仿在场任意一位朋友的经典口头禅或习惯动作，让大家猜是谁'
+    content: '现场模仿在场某位死党被另一半查岗或喝上头时的经典表情与口头禅，让大家猜是谁'
   },
   {
     choice: 'dare',
     relation: 'besties',
     intensity: 'mild',
-    content: '用 10 秒时间现场即兴推销一把你手边的杯子或手机，必须说得像神仙好物'
+    content: '在老友群里发一句「我宣布以后每次聚会我都抢着买单」，坚持 5 分钟不许撤回'
   },
   {
     choice: 'dare',
     relation: 'besties',
     intensity: 'mild',
-    content: '在微信群里发一条「我宣布我是今天最乖的崽」并坚持 3 分钟不撤回'
+    content: '挑在场一位死党当面揭他一件陈年糗事，揭完两人碰杯一饮而尽'
+  },
+  {
+    choice: 'dare',
+    relation: 'besties',
+    intensity: 'mild',
+    content: '给一位今天放鸽子没来的共同好友发语音，只说「刚才大家都在聊你前任」，看对方几秒回'
+  },
+
+  // besties - flirt - truth (4)
+  {
+    choice: 'truth',
+    relation: 'besties',
+    intensity: 'flirt',
+    content: '说实话，你的现任或伴侣身上，有没有哪一点其实不如你的某一位前任'
+  },
+  {
+    choice: 'truth',
+    relation: 'besties',
+    intensity: 'flirt',
+    content: '你曾经对哪位完全不该动心的人（比如前任的朋友、上司、相亲奇葩）产生过一瞬间冲动'
+  },
+  {
+    choice: 'truth',
+    relation: 'besties',
+    intensity: 'flirt',
+    content: '你在暧昧期或热恋期做过最恋爱脑、现在说出来会被全场群嘲的一件事是什么'
+  },
+  {
+    choice: 'truth',
+    relation: 'besties',
+    intensity: 'flirt',
+    content: '婚后或恋爱久了，如果突然遇到一个颜值身材全在审美点上的异性搭讪，你会怎么收场'
+  },
+  // besties - flirt - dare (4)
+  {
+    choice: 'dare',
+    relation: 'besties',
+    intensity: 'flirt',
+    content: '当场用撒娇粘人的语气给另一半（或一位没在场的异性好友）发一条 5 秒肉麻语音'
+  },
+  {
+    choice: 'dare',
+    relation: 'besties',
+    intensity: 'flirt',
+    content: '让死党帮你编辑一条不超 15 字的暧昧文案，发给你的伴侣或指定联系人，不敢发喝满杯'
+  },
+  {
+    choice: 'dare',
+    relation: 'besties',
+    intensity: 'flirt',
+    content: '坐在右手边死党身旁，贴耳用气音夸他 3 个外貌或身材优点，全程不许笑场'
+  },
+  {
+    choice: 'dare',
+    relation: 'besties',
+    intensity: 'flirt',
+    content: '用极其深情的眼神盯着对面的人唱两句情歌，唱完一起干掉半杯'
+  },
+
+  // besties - spicy - truth (4)
+  {
+    choice: 'truth',
+    relation: 'besties',
+    intensity: 'spicy',
+    content: '坦白一件你瞒着另一半至今没敢说出口的真相（私房钱、消费、行踪或前任相关均可）'
+  },
+  {
+    choice: 'truth',
+    relation: 'besties',
+    intensity: 'spicy',
+    content: '吵架冷战时，你脑子里有没有闪过「干脆分了/离了算了」的念头，当时到底因为什么'
+  },
+  {
+    choice: 'truth',
+    relation: 'besties',
+    intensity: 'spicy',
+    content: '在场所有人里，你觉得谁在感情里最双标、谁又是真正的隐藏老司机，必须各点一名'
+  },
+  {
+    choice: 'truth',
+    relation: 'besties',
+    intensity: 'spicy',
+    content: '你翻看过伴侣手机吗？如果翻过，看到过最让你心跳加速或火冒三丈的是什么'
+  },
+  // besties - spicy - dare (4)
+  {
+    choice: 'dare',
+    relation: 'besties',
+    intensity: 'spicy',
+    content: '把手机相册里「最近删除」或「隐藏相册」之外最新一张自拍/合照晒给全场看，拒看罚两杯'
   },
   {
     choice: 'dare',
     relation: 'besties',
     intensity: 'spicy',
-    content: '让左手边的死党选一个表情包，你必须现场神还原它的表情并拍照留念'
+    content: '现场回答由左手边和右手边死党联合商量的一道绝密真心话，拒答直接满杯吹掉'
   },
   {
     choice: 'dare',
     relation: 'besties',
     intensity: 'spicy',
-    content: '打电话或发语音给一位没来的共同好友，只说「我想你了」然后听对方反应'
+    content: '当众展示你和伴侣（或置顶好友）最近 3 条聊天记录的文字内容，不方便则自罚一杯'
   },
   {
     choice: 'dare',
     relation: 'besties',
     intensity: 'spicy',
-    content: '用霸道总裁语气对坐在对面的人说一句「今天全场的消费，算你头上」'
+    content: '挑一位死党完成 5 秒深情壁咚或捧脸对视，旁边的人负责拍照留黑历史'
   },
 
-  // couple - truth (6)
+  // besties - intimate - truth (4)
   {
     choice: 'truth',
-    relation: 'couple',
-    intensity: 'mild',
-    content: '回忆第一次对身边的人心动或者觉得「就是他/她了」的瞬间'
+    relation: 'besties',
+    intensity: 'intimate',
+    content: '老友深夜卧谈：你人生中最难忘、体验打满分的一次亲密夜晚有什么特别之处'
   },
   {
     choice: 'truth',
-    relation: 'couple',
-    intensity: 'mild',
-    content: '你最喜欢对方平时无意间流露出的哪一个小习惯或小动作'
+    relation: 'besties',
+    intensity: 'intimate',
+    content: '直白回答：你最受不了伴侣在床上做什么行为或说什么瞬间下头的话'
   },
   {
     choice: 'truth',
-    relation: 'couple',
-    intensity: 'mild',
-    content: '如果给接下来的双人周末设计一个完美行程，你最想安排哪一环'
+    relation: 'besties',
+    intensity: 'intimate',
+    content: '你买过或偷偷种草过最羞耻的情趣用品/制服/助兴道具是什么，用过效果如何'
   },
   {
     choice: 'truth',
-    relation: 'couple',
-    intensity: 'spicy',
-    content: '有没有哪一次对方其实只是随便一说，但你偷偷记在心里很久的事'
+    relation: 'besties',
+    intensity: 'intimate',
+    content: '诚实交代：婚后或长期同居后，你们俩现在平均频率是变高了还是进入「搭伙养生模式」'
+  },
+  // besties - intimate - dare (4)
+  {
+    choice: 'dare',
+    relation: 'besties',
+    intensity: 'intimate',
+    content: '给你的伴侣发一条极其直白的深夜邀约消息（内容由大家过目），拒发直接连罚两杯'
   },
   {
-    choice: 'truth',
-    relation: 'couple',
-    intensity: 'spicy',
-    content: '说出对方一个让你又好气又好笑、但其实觉得很可爱的小毛病'
+    choice: 'dare',
+    relation: 'besties',
+    intensity: 'intimate',
+    content: '用 15 秒面不改色地讲一个你知道的最荤段子，如果全场没人笑就自罚一杯'
   },
   {
-    choice: 'truth',
-    relation: 'couple',
-    intensity: 'spicy',
-    content: '如果马上能实现一个只属于你们俩的小约定，你现在最想许什么愿'
+    choice: 'dare',
+    relation: 'besties',
+    intensity: 'intimate',
+    content: '当众坦白一个自己从来没和这帮老友提过的真实性幻想或奇怪癖好，不说喝满杯'
+  },
+  {
+    choice: 'dare',
+    relation: 'besties',
+    intensity: 'intimate',
+    content: '让左手边死党指定一个部位（手背/脸颊/耳侧），由你闭眼接受对方 5 秒轻撩不许躲'
   },
 
-  // couple - dare (6)
+  // ==================== couple（夫妻情侣）====================
+  // couple - mild - truth (4)
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'mild',
+    content: '老实招供：在一起这么久，你背着对方偷偷藏私房钱或虚报购物价格最高的一次是多少'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'mild',
+    content: '回忆一个对方可能早就忘了、但当时让你觉得「这人真欠揍又真可爱」的瞬间'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'mild',
+    content: '平时吵架你表面嘴硬不低头，其实心里最希望对方用什么方式立刻把你哄好'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'mild',
+    content: '对方平时穿哪套衣服、或者做哪个无意识小动作时，最容易让你突然荷尔蒙飙升'
+  },
+  // couple - mild - dare (4)
   {
     choice: 'dare',
     relation: 'couple',
     intensity: 'mild',
-    content: '与对面的伙伴十指紧扣对视 10 秒，先笑场的人算输'
+    content: '与对方十指紧扣对视 15 秒，同时说出三个对方身上最让你欲罢不能的优点'
   },
   {
     choice: 'dare',
     relation: 'couple',
     intensity: 'mild',
-    content: '把对方手机里的某个备注当场改成一个你现编的甜宠昵称'
+    content: '当场把对方手机里自己的微信备注改成一个又肉麻又嚣张的昵称，保留一周'
   },
   {
     choice: 'dare',
     relation: 'couple',
     intensity: 'mild',
-    content: '靠近对方耳朵小声说一句平时不好意思直说的夸奖'
+    content: '和伴侣喝一杯交杯酒，喝完在对方脸颊或嘴角用力亲一口打卡'
   },
   {
     choice: 'dare',
     relation: 'couple',
-    intensity: 'spicy',
-    content: '闭上眼睛靠嗅觉或手感摸手猜出眼前站着的是不是那位特别的人'
-  },
-  {
-    choice: 'dare',
-    relation: 'couple',
-    intensity: 'spicy',
-    content: '现场完成一个 15 秒的公主抱、背背或者双向拥抱打卡'
-  },
-  {
-    choice: 'dare',
-    relation: 'couple',
-    intensity: 'spicy',
-    content: '在接下来的两轮游戏里，称呼对方必须加上「亲爱的」或「宝贝」前缀'
+    intensity: 'mild',
+    content: '凑近对方耳边小声坦白一件你最近一直想让 TA 替你做的小事'
   },
 
-  // couple - flirt truth (6)
+  // couple - flirt - truth (4)
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'flirt',
-    content: '老实说，你第一次对眼前这个人产生「想靠近一点」念头是在什么场景下'
+    content: '坦白一次你吃对方醋吃到后槽牙都要咬碎，但表面硬撑着装大度的真实经历'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'flirt',
-    content: '对方身上哪一个细节（声音、眼神、气味或小动作）最容易让你瞬间心软'
+    content: '当初我们俩还没彻底确定关系时，你脑子里第一次对我动「坏念头」是在什么场景下'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'flirt',
-    content: '有没有哪一刻你表面装得很淡定，心里其实已经开始吃醋或者心动到不行'
+    content: '你觉得我们俩谁更闷骚？嘴上正经、私下花样其实最多的到底是谁'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'flirt',
-    content: '如果今晚可以给对方定一个专属称呼，你会选哪一个，现场先叫一声'
+    content: '如果今晚可以给对方定一条必须无条件服从的睡前小规矩，你最想提什么要求'
   },
+  // couple - flirt - dare (4)
   {
-    choice: 'truth',
+    choice: 'dare',
     relation: 'couple',
     intensity: 'flirt',
-    content: '在你眼里，我们俩谁更擅长口是心非、明明很在意却嘴硬'
+    content: '压低嗓音用气音对着对方耳侧说一句平时不好意思直白的撩人骚话，必须让对方脸红'
   },
   {
-    choice: 'truth',
+    choice: 'dare',
     relation: 'couple',
     intensity: 'flirt',
-    content: '用三个词形容你此刻看着（或听着）对方时的真实感觉，不许用太敷衍的词'
+    content: '轻轻挑起对方下巴直视 15 秒，用最认真的语气说出你今晚回家后最想对 TA 做的事'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'flirt',
+    content: '给对方发一条 15 字以内的深夜挑逗语音或文字消息，对方现场给心动值打分（满分 10 分）'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'flirt',
+    content:
+      '在接下来的两轮里，称呼对方必须叫「老公/老婆」或「主人/宝贝」，忘叫一次罚亲一下或喝一口'
   },
 
-  // couple - flirt dare (6)
+  // couple - spicy - truth (4)
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'spicy',
+    content: '实话实说：除了家里卧室，你最想和对方在哪个有点刺激的新地方来一次亲密体验'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'spicy',
+    content: '你最喜欢对方在亲密前用哪种方式撩拨你：嘴上说骚话、眼神勾人还是直接上手'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'spicy',
+    content: '有没有哪一次对方其实完全没意识到，但 TA 的一个动作或声音让你当场就想要了'
+  },
+  {
+    choice: 'truth',
+    relation: 'couple',
+    intensity: 'spicy',
+    content: '如果今晚玩角色扮演或换装情趣，你最想让对方演什么身份、穿什么风格'
+  },
+  // couple - spicy - dare (4)
   {
     choice: 'dare',
     relation: 'couple',
-    intensity: 'flirt',
-    content: '压低嗓音，用气音对对方说一句平时不好意思直白出口的心动评价'
+    intensity: 'spicy',
+    content:
+      '让对方闭眼 15 秒，你只能用嘴唇轻触 TA 的耳垂、下巴或锁骨上方（线上则改为气音倒数撩拨）'
   },
   {
     choice: 'dare',
     relation: 'couple',
-    intensity: 'flirt',
-    content: '连续直视对方（或盯着镜头）15 秒，期间用三个完全不同的角度夸 TA 的魅力'
+    intensity: 'spicy',
+    content: '用极低的气音花 15 秒向对方描述你今晚最想对 TA 做的三件越界小事，不许含糊带过'
   },
   {
     choice: 'dare',
     relation: 'couple',
-    intensity: 'flirt',
-    content: '用最认真的语气模仿一次电影里的暧昧表白台词，结尾必须带上对方名字'
+    intensity: 'spicy',
+    content:
+      '立刻给对方发一条 15 秒让人心跳加速的深夜挑逗语音，对方现场听完给辣度打分，低于 8 分自罚一杯'
   },
   {
     choice: 'dare',
     relation: 'couple',
-    intensity: 'flirt',
-    content: '轻轻牵住对方手腕或指尖停留 15 秒，同时说出你现在最想和 TA 一起做的事'
-  },
-  {
-    choice: 'dare',
-    relation: 'couple',
-    intensity: 'flirt',
-    content: '给对方发一条 10 字以内的撩人语音或文字消息，对方必须立刻打分'
-  },
-  {
-    choice: 'dare',
-    relation: 'couple',
-    intensity: 'flirt',
-    content: '接下来一轮里，每次开口前都要先温柔叫一声对方的专属昵称'
+    intensity: 'spicy',
+    content: '现场让对方在你身上选一个隐蔽或显眼的位置留下一个吻痕/口红印（拒绝则自罚满杯）'
   },
 
-  // couple - intimate truth (6)
+  // couple - intimate - truth (4)
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'intimate',
-    content: '在亲密互动里，你更偏爱被对方强势主导，还是喜欢自己慢慢掌控节奏'
+    content: '直白聊偏好：在床上你更享受强势掌控对方、把节奏拿捏死，还是彻底放空被对方支配'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'intimate',
-    content: '坦白一个你最敏感、最容易让你瞬间失去抵抗力的小动作或声音'
+    content: '坦白你身上最敏感、只要对方一碰或一亲就会瞬间腿软失控的具体部位和力度'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'intimate',
-    content: '如果今晚气氛刚好，你更期待对方主动靠近的哪一个瞬间'
+    content: '说一个你藏在心里一直想和对方解锁的新姿势、新玩法或小道具，今晚直接列进清单'
   },
   {
     choice: 'truth',
     relation: 'couple',
     intensity: 'intimate',
-    content: '说一个你藏在心里、一直想和对方尝试但还没开口提过的浪漫或亲密情境'
+    content: '亲密时你最希望对方多说哪类「脏话/骚话」或发出什么声音，现场先举一个例子'
   },
+  // couple - intimate - dare (4)
   {
-    choice: 'truth',
+    choice: 'dare',
     relation: 'couple',
     intensity: 'intimate',
-    content: '亲密接触时，你更喜欢完全关灯的神秘感，还是留一盏暖黄小夜灯看清彼此'
+    content:
+      '闭眼把主动权交给对方 20 秒，由对方在双方舒适范围内任意轻吻或轻抚你（线上则由对方口述指令）'
   },
   {
-    choice: 'truth',
+    choice: 'dare',
     relation: 'couple',
     intensity: 'intimate',
-    content: '你最喜欢对方在亲近时对你说哪类话：直球夸奖、低声哄你还是带点挑逗的反问'
+    content: '凑近对方耳边或麦克风，用慢速低喘的嗓音从 10 倒数到 1，最后说出今晚最露骨的一句请求'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '让对方亲手给你定一条今晚回家关上门后必须兑现的大尺度「情趣任务」，现场拉钩盖章'
+  },
+  {
+    choice: 'dare',
+    relation: 'couple',
+    intensity: 'intimate',
+    content: '用 30 秒低声细说一次你幻想中你们俩最火辣的深夜画面，细节必须具体到让对方心跳加速'
   },
 
-  // couple - intimate dare (6)
+  // ==================== drinking（微醺酒局）====================
+  // drinking - mild - truth (4)
+  {
+    choice: 'truth',
+    relation: 'drinking',
+    intensity: 'mild',
+    content: '在场所有人里，你觉得谁最爱吹牛说自己能喝、其实最容易第一个上头倒下'
+  },
+  {
+    choice: 'truth',
+    relation: 'drinking',
+    intensity: 'mild',
+    content: '分享一次你喝高以后最丢人现眼的名场面（发酒疯、哭诉、乱发消息或认错门均可）'
+  },
+  {
+    choice: 'truth',
+    relation: 'drinking',
+    intensity: 'mild',
+    content: '你喝微醺以后最容易暴露什么本性：变话痨、乱转账、发疯表白还是直接秒睡'
+  },
+  {
+    choice: 'truth',
+    relation: 'drinking',
+    intensity: 'mild',
+    content: '如果今晚全场只能逼问一个人交代一件绝密隐私，你最想冲着谁开炮、想问什么'
+  },
+  // drinking - mild - dare (4)
   {
     choice: 'dare',
-    relation: 'couple',
-    intensity: 'intimate',
-    content: '闭上眼睛 15 秒，把节奏交给对方，由对方在安全边界内轻触你的手背、脸颊或耳畔'
+    relation: 'drinking',
+    intensity: 'mild',
+    content:
+      '端起酒杯来一段 15 秒「醉汉式奥斯卡获奖感言」，感谢在场每一位陪你喝酒的酒肉朋友，说完干一口'
   },
   {
     choice: 'dare',
-    relation: 'couple',
-    intensity: 'intimate',
-    content: '凑近对方耳侧用极轻的气音说出你此刻最想对 TA 做的一件事，不能敷衍带过'
+    relation: 'drinking',
+    intensity: 'mild',
+    content: '和左右邻座各碰一次杯，并分别给他们起一个带点损意的今晚专属外号'
   },
   {
     choice: 'dare',
-    relation: 'couple',
-    intensity: 'intimate',
-    content: '贴近麦克风或靠近对方，用慢速低沉的嗓音从 10 倒数到 1，并在最后说一句专属撩人话'
+    relation: 'drinking',
+    intensity: 'mild',
+    content: '接下来三分钟内说话必须带「本座」或「爷」自称，破功一次自罚喝一口'
   },
   {
     choice: 'dare',
-    relation: 'couple',
-    intensity: 'intimate',
-    content: '让对方指定今晚接下来 5 分钟里你必须遵守的一条暧昧小规矩'
-  },
-  {
-    choice: 'dare',
-    relation: 'couple',
-    intensity: 'intimate',
-    content: '额头轻抵对方停留 10 秒，只听彼此呼吸，倒计时结束时轻吻对方手背或脸颊'
-  },
-  {
-    choice: 'dare',
-    relation: 'couple',
-    intensity: 'intimate',
-    content: '用 30 秒语音或当面低声描述一次你想象中属于你们俩最心动的深夜约会画面'
+    relation: 'drinking',
+    intensity: 'mild',
+    content: '挑在场一位你觉得酒量不如你的人划拳或猜拳三局两胜，输的人直接干掉半杯'
   },
 
-  // drinking - truth (6)
+  // drinking - flirt - truth (4)
   {
     choice: 'truth',
     relation: 'drinking',
-    intensity: 'mild',
-    content: '你微醺或者彻底放松以后最常出现的状态是话痨、犯困还是笑个不停'
+    intensity: 'flirt',
+    content: '老实交代：你有没有借着酒劲干过平时清醒时绝对不敢干的撩人或表白蠢事'
   },
   {
     choice: 'truth',
     relation: 'drinking',
-    intensity: 'mild',
-    content: '分享一次你印象最深的夜宵摊或聚会名场面'
+    intensity: 'flirt',
+    content: '你喝醉后给谁发过最社死、第二天酒醒恨不得把手机砸了的微信消息，念或复述出来'
   },
   {
     choice: 'truth',
     relation: 'drinking',
-    intensity: 'mild',
-    content: '如果今晚全场只能带走一个人的秘密，你最想听谁坦白'
+    intensity: 'flirt',
+    content: '夜场、清吧或酒局上，你遇到过最离谱的一次搭讪或被人搭讪是什么经历'
   },
   {
     choice: 'truth',
     relation: 'drinking',
-    intensity: 'spicy',
-    content: '在场谁最适合当酒局军师，谁又最容易成为今晚第一个上头的人'
+    intensity: 'flirt',
+    content: '实话实说：酒后微醺状态下，你是更容易变得粘人求抱抱，还是更容易和伴侣翻旧账'
+  },
+  // drinking - flirt - dare (4)
+  {
+    choice: 'dare',
+    relation: 'drinking',
+    intensity: 'flirt',
+    content: '挑在场任意一位玩家喝交杯酒，喝完用极度深情的语气对 TA 说一句「今晚别走了」'
   },
   {
-    choice: 'truth',
+    choice: 'dare',
     relation: 'drinking',
-    intensity: 'spicy',
-    content: '坦白你做过最冲动、但当时觉得「管他呢爽了再说」的一件事'
+    intensity: 'flirt',
+    content: '给另一半（或微信里最近聊天的异性）发一条语音：「喝微醺了，现在满脑子都是你」'
   },
   {
-    choice: 'truth',
+    choice: 'dare',
     relation: 'drinking',
-    intensity: 'spicy',
-    content: '说说你在感情或交友里最看重也最不能妥协的一条底线'
+    intensity: 'flirt',
+    content: '现场和右手边玩家贴近对视 10 秒，期间必须用最撩人的眼神放电，先破功者喝半杯'
+  },
+  {
+    choice: 'dare',
+    relation: 'drinking',
+    intensity: 'flirt',
+    content: '点名一位在场玩家陪你来 8 秒魔性贴身热舞或摇摆，谁扭捏放不开谁多喝半杯'
   },
 
-  // drinking - dare (6)
+  // drinking - spicy - truth (4)
   {
-    choice: 'dare',
+    choice: 'truth',
     relation: 'drinking',
-    intensity: 'mild',
-    content: '举起手里的饮品发表一段不超过 15 秒的「奥斯卡获奖感言式」祝酒词'
+    intensity: 'spicy',
+    content: '坦白你人生中最冲动、当时脑子一热觉得「管他呢爽了再说」的一件事，不许拿小事敷衍'
   },
   {
-    choice: 'dare',
+    choice: 'truth',
     relation: 'drinking',
-    intensity: 'mild',
-    content: '跟左边和右边的朋友各碰一次杯，并分别给他们送上一句今晚的好运祝福'
+    intensity: 'spicy',
+    content: '你这辈子撒过最大、至今没被戳穿的一个弥天大谎是什么（对伴侣、父母或老板均可）'
   },
+  {
+    choice: 'truth',
+    relation: 'drinking',
+    intensity: 'spicy',
+    content: '如果今天让你和在场某位交换手机 5 分钟随便看，你最怕被翻到哪一项内容'
+  },
+  {
+    choice: 'truth',
+    relation: 'drinking',
+    intensity: 'spicy',
+    content: '直说你对在场某位玩家（或某对夫妻）藏在心里很久的一个真实八卦好奇心'
+  },
+  // drinking - spicy - dare (4)
   {
     choice: 'dare',
     relation: 'drinking',
-    intensity: 'mild',
-    content: '接下来三分钟内说话必须带「本座」或「朕」自称，破功补喝一口'
+    intensity: 'spicy',
+    content:
+      '由全场每人往你杯里加一点桌上的饮品调成「酒局特调」，一口闷掉或者老实回答全场一道绝密提问'
   },
   {
     choice: 'dare',
     relation: 'drinking',
     intensity: 'spicy',
-    content: '选在场任意一位玩家划拳或石头剪刀布三局两胜，输的人喝掉杯中半杯饮料'
+    content: '当众给另一半或前任之外的某位联系人打电话，假装喝醉向对方借 500 块急用，听完反应再解释'
   },
   {
     choice: 'dare',
     relation: 'drinking',
     intensity: 'spicy',
-    content: '现场点名一位玩家陪你一起完成一段 8 秒的魔性双人热舞或摇摆'
+    content: '把微信最近一条转账或红包记录的金额与备注当众念出来，不方便念则自罚两杯'
   },
   {
     choice: 'dare',
     relation: 'drinking',
     intensity: 'spicy',
-    content: '由大家现场投票决定一个搞怪小词，接下来两轮你每句话末尾都要加上它'
+    content: '由全场起哄指定一个虎狼词，接下来两轮你每说一句话结尾都必须带上它，忘一次罚一口'
+  },
+
+  // drinking - intimate - truth (4)
+  {
+    choice: 'truth',
+    relation: 'drinking',
+    intensity: 'intimate',
+    content: '酒后吐真言：你这辈子发生过最疯狂、最上头的一次酒后亲密经历是什么样的'
+  },
+  {
+    choice: 'truth',
+    relation: 'drinking',
+    intensity: 'intimate',
+    content: '成年人深夜局直球：你人生中一共谈过几个对象、或者最让你念念不忘的身体记忆是哪种类型'
+  },
+  {
+    choice: 'truth',
+    relation: 'drinking',
+    intensity: 'intimate',
+    content: '微醺助兴时，你最想尝试但平时清醒时一直不好意思开口提的床第花样是什么'
+  },
+  {
+    choice: 'truth',
+    relation: 'drinking',
+    intensity: 'intimate',
+    content: '坦白一次你在亲密关系中「假装很享受」或者中途出戏的真实经历，不说直接吹一瓶/干满杯'
+  },
+  // drinking - intimate - dare (4)
+  {
+    choice: 'dare',
+    relation: 'drinking',
+    intensity: 'intimate',
+    content: '现场选一位伴侣或全场指定对象，贴着对方耳侧说一句最露骨的深夜情话，不敢说直接满杯干掉'
+  },
+  {
+    choice: 'dare',
+    relation: 'drinking',
+    intensity: 'intimate',
+    content: '用 10 秒声音表演「微醺撩人」状态，全场举手打分，没过半数满意就自罚满满一杯'
+  },
+  {
+    choice: 'dare',
+    relation: 'drinking',
+    intensity: 'intimate',
+    content: '现场自爆一件你从来没对桌上任何人讲过的两性或私密糗事，大家不满意就加罚一杯'
+  },
+  {
+    choice: 'dare',
+    relation: 'drinking',
+    intensity: 'intimate',
+    content:
+      '发一条「今晚酒喝到位了，回家等你收拾我」给伴侣（单身则发「今晚有点上头想谈恋爱了」到朋友圈 3 分钟）'
   }
 ];
 
 export function seedTruthOrDarePrompts(database: AppDatabase): number {
-  const stmt = database.db.prepare(`
+  const db = database.db;
+  const activeContents = new Set(BUILTIN_TRUTH_OR_DARE_PROMPTS.map((item) => item.content));
+  const existingBuiltins = db
+    .prepare(`SELECT id, content FROM truth_or_dare_prompts WHERE source = 'builtin'`)
+    .all() as Array<{ id: number; content: string }>;
+  const deleteStaleStmt = db.prepare(
+    `DELETE FROM truth_or_dare_prompts WHERE id = ? AND source = 'builtin'`
+  );
+  const insertStmt = db.prepare(`
     INSERT OR IGNORE INTO truth_or_dare_prompts (
       choice,
       relation,
@@ -481,9 +860,21 @@ export function seedTruthOrDarePrompts(database: AppDatabase): number {
 
   const now = Date.now();
   let inserted = 0;
-  for (const item of BUILTIN_TRUTH_OR_DARE_PROMPTS) {
-    const res = stmt.run(item.choice, item.relation, item.intensity, item.content, now);
-    inserted += Number(res.changes ?? 0);
+  db.exec('BEGIN');
+  try {
+    for (const row of existingBuiltins) {
+      if (!activeContents.has(row.content)) {
+        deleteStaleStmt.run(row.id);
+      }
+    }
+    for (const item of BUILTIN_TRUTH_OR_DARE_PROMPTS) {
+      const res = insertStmt.run(item.choice, item.relation, item.intensity, item.content, now);
+      inserted += Number(res.changes ?? 0);
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
   }
   return inserted;
 }

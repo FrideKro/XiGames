@@ -100,7 +100,35 @@ const BUILTIN_FAKE_ARTIST_WORDS: BuiltinFakeArtistWord[] = [
   { word: '乒乓球拍', category: '运动娱乐' },
   { word: '拳击手套', category: '运动娱乐' },
   { word: '风筝', category: '运动娱乐' },
-  { word: '钢琴', category: '运动娱乐' }
+  { word: '钢琴', category: '运动娱乐' },
+
+  // 酒局夜生活 (12)
+  { word: '啤酒瓶', category: '酒局夜生活' },
+  { word: '高脚杯', category: '酒局夜生活' },
+  { word: '骰子', category: '酒局夜生活' },
+  { word: '麻将', category: '酒局夜生活' },
+  { word: '打火机', category: '酒局夜生活' },
+  { word: '烟灰缸', category: '酒局夜生活' },
+  { word: '烤串', category: '酒局夜生活' },
+  { word: '小龙虾', category: '酒局夜生活' },
+  { word: '鸡尾酒', category: '酒局夜生活' },
+  { word: '开瓶器', category: '酒局夜生活' },
+  { word: '足浴盆', category: '酒局夜生活' },
+  { word: 'KTV话筒', category: '酒局夜生活' },
+
+  // 成年人梗 (12)
+  { word: '避孕套', category: '成年人梗' },
+  { word: '验孕棒', category: '成年人梗' },
+  { word: '搓衣板', category: '成年人梗' },
+  { word: '比基尼', category: '成年人梗' },
+  { word: '内衣', category: '成年人梗' },
+  { word: '黑丝袜', category: '成年人梗' },
+  { word: '结婚证', category: '成年人梗' },
+  { word: '房产证', category: '成年人梗' },
+  { word: '口红', category: '成年人梗' },
+  { word: '唇印', category: '成年人梗' },
+  { word: '手铐', category: '成年人梗' },
+  { word: '私房钱', category: '成年人梗' }
 ];
 
 export function seedFakeArtistWords(database: AppDatabase): number {

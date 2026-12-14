@@ -293,7 +293,260 @@ export const BUILTIN_UNDERCOVER_PAIRS: SeedWordPair[] = [
     category: '旅行住宿',
     theme: '旅行出行'
   },
-  { civilianWord: '跟团游', undercoverWord: '自由行', category: '出游方式', theme: '旅行出行' }
+  { civilianWord: '跟团游', undercoverWord: '自由行', category: '出游方式', theme: '旅行出行' },
+
+  // 婚恋夫妻
+  {
+    civilianWord: '私房钱',
+    undercoverWord: '零花钱',
+    words: ['私房钱', '零花钱', '彩礼', '嫁妆'],
+    category: '夫妻财务',
+    theme: '婚恋夫妻'
+  },
+  {
+    civilianWord: '前任',
+    undercoverWord: '初恋',
+    words: ['前任', '初恋', '白月光', '朱砂痣'],
+    category: '情感过往',
+    theme: '婚恋夫妻'
+  },
+  {
+    civilianWord: '冷战',
+    undercoverWord: '翻旧账',
+    words: ['冷战', '翻旧账', '跪搓衣板', '睡沙发'],
+    category: '夫妻斗法',
+    theme: '婚恋夫妻'
+  },
+  {
+    civilianWord: '查岗',
+    undercoverWord: '报备',
+    words: ['查岗', '报备', '查手机', '共享定位'],
+    category: '伴侣日常',
+    theme: '婚恋夫妻'
+  },
+  {
+    civilianWord: '相亲',
+    undercoverWord: '网恋',
+    words: ['相亲', '网恋', '闪婚', '裸婚'],
+    category: '婚恋方式',
+    theme: '婚恋夫妻'
+  },
+  {
+    civilianWord: '七年之痒',
+    undercoverWord: '蜜月期',
+    words: ['七年之痒', '蜜月期', '热恋期', '老夫老妻'],
+    category: '感情阶段',
+    theme: '婚恋夫妻'
+  },
+  {
+    civilianWord: '婆媳关系',
+    undercoverWord: '岳父岳母',
+    words: ['婆媳关系', '岳父岳母', '催生', '催婚'],
+    category: '家庭话题',
+    theme: '婚恋夫妻'
+  },
+  {
+    civilianWord: '结婚证',
+    undercoverWord: '离婚证',
+    words: ['结婚证', '离婚证', '房产证', '户口本'],
+    category: '人生红本',
+    theme: '婚恋夫妻'
+  },
+  {
+    civilianWord: 'AA制',
+    undercoverWord: '上交工资',
+    words: ['AA制', '上交工资', '共同账户', '记账'],
+    category: '消费模式',
+    theme: '婚恋夫妻'
+  },
+  {
+    civilianWord: '结婚周年',
+    undercoverWord: '情人节',
+    words: ['结婚周年', '情人节', '七夕', '纪念日'],
+    category: '送礼大考',
+    theme: '婚恋夫妻'
+  },
+
+  // 酒局夜生活
+  {
+    civilianWord: '微醺',
+    undercoverWord: '断片',
+    words: ['微醺', '断片', '宿醉', '上头'],
+    category: '饮酒状态',
+    theme: '酒局夜生活'
+  },
+  {
+    civilianWord: '吹瓶',
+    undercoverWord: '干杯',
+    words: ['吹瓶', '干杯', '交杯酒', '罚酒'],
+    category: '酒桌礼仪',
+    theme: '酒局夜生活'
+  },
+  {
+    civilianWord: '清吧',
+    undercoverWord: '夜店',
+    words: ['清吧', '夜店', 'Livehouse', '大排档'],
+    category: '夜间据点',
+    theme: '酒局夜生活'
+  },
+  {
+    civilianWord: '威士忌',
+    undercoverWord: '伏特加',
+    words: ['威士忌', '伏特加', '精酿啤酒', '二锅头'],
+    category: '烈酒微醺',
+    theme: '酒局夜生活'
+  },
+  {
+    civilianWord: '代驾',
+    undercoverWord: '网约车',
+    words: ['代驾', '网约车', '拼车', '顺风车'],
+    category: '散场回家',
+    theme: '酒局夜生活'
+  },
+  {
+    civilianWord: '摇骰子',
+    undercoverWord: '划拳',
+    words: ['摇骰子', '划拳', '行酒令', '真心话'],
+    category: '酒桌玩法',
+    theme: '酒局夜生活'
+  },
+  {
+    civilianWord: '解酒药',
+    undercoverWord: '蜂蜜水',
+    words: ['解酒药', '蜂蜜水', '醒酒汤', '浓茶'],
+    category: '醒酒续命',
+    theme: '酒局夜生活'
+  },
+  {
+    civilianWord: '足浴按摩',
+    undercoverWord: '搓澡',
+    words: ['足浴按摩', '搓澡', '采耳', '汗蒸'],
+    category: '中年解压',
+    theme: '酒局夜生活'
+  },
+
+  // 成年人话题
+  {
+    civilianWord: '安全套',
+    undercoverWord: '避孕药',
+    words: ['安全套', '避孕药', '验孕棒', '排卵试纸'],
+    category: '成年必备',
+    theme: '成年人话题'
+  },
+  {
+    civilianWord: '情趣内衣',
+    undercoverWord: '睡衣',
+    words: ['情趣内衣', '睡衣', '比基尼', '黑丝'],
+    category: '深夜穿搭',
+    theme: '成年人话题'
+  },
+  {
+    civilianWord: '海王',
+    undercoverWord: '绿茶',
+    words: ['海王', '绿茶', '渣男', '中央空调'],
+    category: '情场人设',
+    theme: '成年人话题'
+  },
+  {
+    civilianWord: '备胎',
+    undercoverWord: '舔狗',
+    words: ['备胎', '舔狗', '蓝颜知己', '暧昧对象'],
+    category: '情感角色',
+    theme: '成年人话题'
+  },
+  {
+    civilianWord: '种草莓',
+    undercoverWord: '咬耳朵',
+    words: ['种草莓', '咬耳朵', '法式热吻', '壁咚'],
+    category: '亲密动作',
+    theme: '成年人话题'
+  },
+  {
+    civilianWord: '钟点房',
+    undercoverWord: '情趣酒店',
+    words: ['钟点房', '情趣酒店', '温泉民宿', '大床房'],
+    category: '约会空间',
+    theme: '成年人话题'
+  },
+  {
+    civilianWord: '润滑剂',
+    undercoverWord: '按摩精油',
+    words: ['润滑剂', '按摩精油', '身体乳', '香薰蜡烛'],
+    category: '助兴好物',
+    theme: '成年人话题'
+  },
+  {
+    civilianWord: '前戏',
+    undercoverWord: '贤者时间',
+    words: ['前戏', '贤者时间', '耳鬓厮磨', '缠绵'],
+    category: '亲密节奏',
+    theme: '成年人话题'
+  },
+  {
+    civilianWord: '老司机',
+    undercoverWord: '闷骚',
+    words: ['老司机', '闷骚', '纯情小白', '钢铁直男'],
+    category: '成人性格',
+    theme: '成年人话题'
+  },
+  {
+    civilianWord: '一夜情',
+    undercoverWord: '网奔',
+    words: ['一夜情', '网奔', '搭讪', '闪恋'],
+    category: '成人奇遇',
+    theme: '成年人话题'
+  },
+  {
+    civilianWord: '红颜知己',
+    undercoverWord: '情敌',
+    words: ['红颜知己', '情敌', '小三', '前妻'],
+    category: '危险关系',
+    theme: '成年人话题'
+  },
+  {
+    civilianWord: '开房',
+    undercoverWord: '同居',
+    words: ['开房', '同居', '留宿', '借宿'],
+    category: '过夜安排',
+    theme: '成年人话题'
+  },
+
+  // 熟人社交
+  {
+    civilianWord: '酒肉朋友',
+    undercoverWord: '饭搭子',
+    words: ['酒肉朋友', '饭搭子', '损友', '塑料姐妹'],
+    category: '社交关系',
+    theme: '熟人社交'
+  },
+  {
+    civilianWord: '拼手气红包',
+    undercoverWord: 'AA收款',
+    words: ['拼手气红包', 'AA收款', '买单', '转账'],
+    category: '聚会算账',
+    theme: '熟人社交'
+  },
+  {
+    civilianWord: '仅三天可见',
+    undercoverWord: '分组可见',
+    words: ['仅三天可见', '分组可见', '拉黑删除', '屏蔽朋友圈'],
+    category: '微信攻防',
+    theme: '熟人社交'
+  },
+  {
+    civilianWord: '八卦小群',
+    undercoverWord: '家族群',
+    words: ['八卦小群', '家族群', '工作大群', '相亲群'],
+    category: '微信群聊',
+    theme: '熟人社交'
+  },
+  {
+    civilianWord: '画大饼',
+    undercoverWord: 'PUA',
+    words: ['画大饼', 'PUA', '甩锅', '内卷'],
+    category: '社会套路',
+    theme: '熟人社交'
+  }
 ];
 
 export function seedUndercoverWords(database: AppDatabase): number {

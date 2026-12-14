@@ -453,7 +453,7 @@ describe('《谁是卧底》多主题与任意类型出词', () => {
         excludeWords: ['火影忍者'],
         excludeKeys: new Set()
       });
-      assert.match(userPrompts[1] ?? '', /任意类型（日常聚会热门，题材不限）/);
+      assert.match(userPrompts[1] ?? '', /任意类型（成年人饭局\/酒局热门/);
     } finally {
       db.close();
     }

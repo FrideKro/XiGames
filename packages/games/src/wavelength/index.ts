@@ -8,14 +8,16 @@ import type {
 } from '@xigames/shared';
 
 export const WAVELENGTH_THEME_PRESETS = [
+  '酒局人间真实',
+  '婚姻现实',
+  '暧昧调情',
+  '两性观',
+  '深夜重口',
+  '情感社交',
   '经典生活',
   '脑洞哲学',
-  '流行文化',
   '美食日常',
-  '情感社交',
-  '科幻奇幻',
-  '暧昧调情',
-  '两性观'
+  '流行文化'
 ] as const;
 
 export function parseWavelengthThemes(raw: string): string[] {
@@ -142,37 +144,37 @@ export type WavelengthAction =
   | { type: 'next-round'; payload?: unknown };
 
 const FALLBACK_SPECTRUMS: WavelengthSpectrumItem[] = [
-  { left: '冷', right: '热', category: '经典生活' },
-  { left: '被高估', right: '被低估', category: '脑洞哲学' },
-  { left: '便宜货', right: '奢侈品', category: '经典生活' },
-  { left: '无聊', right: '刺激', category: '情感社交' },
-  { left: '黑暗料理', right: '人间美味', category: '美食日常' },
-  { left: '冷门小众', right: '国民爆款', category: '流行文化' },
-  { left: '微不足道', right: '改变世界', category: '脑洞哲学' },
-  { left: '尴尬社死', right: '高光时刻', category: '情感社交' },
-  { left: '纯属虚构', right: '科学事实', category: '科幻奇幻' },
-  { left: '随时能做', right: '一辈子一次', category: '经典生活' },
-  { left: '很软', right: '很硬', category: '经典生活' },
-  { left: '完全没用', right: '救命神器', category: '经典生活' },
+  { left: '酒量吹牛', right: '千杯不醉', category: '酒局人间真实' },
+  { left: '微醺话痨', right: '断片发疯', category: '酒局人间真实' },
+  { left: '表面客套', right: '酒后吐真言', category: '酒局人间真实' },
+  { left: '上交全部工资', right: '私房钱大户', category: '婚姻现实' },
+  { left: '吵架秒认错', right: '冷战到底', category: '婚姻现实' },
+  { left: '纪念日拉满', right: '老夫老妻摆烂', category: '婚姻现实' },
   { left: '口是心非', right: '直球打法', category: '暧昧调情' },
   { left: '高冷克制', right: '黏人撒娇', category: '暧昧调情' },
-  { left: '慢热试探', right: '一秒沦陷', category: '暧昧调情' },
   { left: '微醺轻甜', right: '彻夜失控', category: '暧昧调情' },
   { left: '纯爱柏拉图', right: '极致感官控', category: '两性观' },
   { left: '主动掌控', right: '喜欢被引导', category: '两性观' },
-  { left: '浪漫仪式感', right: '随性冲动派', category: '两性观' },
-  { left: '温柔安抚', right: '热烈占有', category: '两性观' }
+  { left: '关灯神秘感', right: '开灯视觉控', category: '两性观' },
+  { left: '嘴上老司机', right: '实战老司机', category: '深夜重口' },
+  { left: '体面克制', right: '放飞自我', category: '深夜重口' },
+  { left: '绝对底线', right: '越羞越上头', category: '深夜重口' },
+  { left: '尴尬社死', right: '高光时刻', category: '情感社交' },
+  { left: '被高估', right: '被低估', category: '脑洞哲学' },
+  { left: '黑暗料理', right: '人间美味', category: '美食日常' },
+  { left: '便宜货', right: '奢侈品', category: '经典生活' },
+  { left: '很软', right: '很硬', category: '经典生活' }
 ];
 
 const COUPLE_METER_SPECTRUMS: WavelengthSpectrumItem[] = [
-  { left: '完全淡定', right: '此刻极度想亲你', category: '我此刻的心动刻度' },
+  { left: '完全淡定', right: '此刻极度想扑倒你', category: '我此刻的心动刻度' },
   { left: '佛系大度', right: '占有欲爆棚', category: '我吃醋时的危险指数' },
   { left: '装作若无其事', right: '一秒彻底破防', category: '你贴耳说话时我的抵抗力' },
-  { left: '乖巧听话', right: '只想掌控节奏', category: '今晚我想主导气氛的程度' },
-  { left: '轻甜拥抱就够', right: '想彻夜黏在一起', category: '我今晚对你的思念浓度' },
-  { left: '一本正经', right: '心里全是坏念头', category: '我看着你时脑海里的危险度' },
-  { left: '理智冷静', right: '嘴硬心软', category: '我对你撒娇时的反差指数' },
-  { left: '顺其自然', right: '早就蓄谋已久', category: '我对你动心的早晚程度' }
+  { left: '乖巧听话', right: '只想强势掌控', category: '今晚我想主导节奏的程度' },
+  { left: '轻甜拥抱就够', right: '今晚别想早睡', category: '我对你今晚的欲望浓度' },
+  { left: '一本正经', right: '脑子里全是少儿不宜', category: '我看着你时脑海里的危险度' },
+  { left: '嘴硬心软', right: '一哄就投降', category: '吵架后你撒娇我的投降速度' },
+  { left: '纯纯装矜持', right: '早就蓄谋已久', category: '当初我对你动坏心思的早晚' }
 ];
 
 export function scoreWavelengthGuess(guess: number, target: number): 4 | 3 | 2 | 0 {
@@ -390,7 +392,7 @@ export const wavelengthConfigFields: GameConfigField[] = [
     label: '光谱主题偏好',
     description: '留空为任意题材随机生成；可点选多个内置标签或输入自定义主题（逗号/顿号/空格分隔）',
     type: 'text',
-    placeholder: '例如：经典生活、脑洞哲学',
+    placeholder: '例如：酒局人间真实、婚姻现实、两性观',
     maxLength: 60
   }
 ];

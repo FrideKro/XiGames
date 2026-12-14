@@ -189,7 +189,77 @@ export const BUILTIN_TABOO_CARDS: readonly BuiltinTabooCardSeed[] = [
     scene: 'icebreaker',
     hint: '压低声音说“我跟你说个秘密”'
   },
-  { content: '搓手', kind: 'action', scene: 'icebreaker', hint: '聊空调温度太低或准备抽大奖' }
+  { content: '搓手', kind: 'action', scene: 'icebreaker', hint: '聊空调温度太低或准备抽大奖' },
+
+  // adult (深夜熟人 / 夫妻酒局)
+  { content: '说“老公”或“老婆”', kind: 'word', scene: 'adult', hint: '追问对方家里财政大权归谁管' },
+  { content: '说“前任”', kind: 'word', scene: 'adult', hint: '起哄聊各自谈过最离谱的一段感情' },
+  { content: '说“私房钱”', kind: 'word', scene: 'adult', hint: '聊买贵东西怎么瞒着另一半报低价' },
+  { content: '说“查岗”', kind: 'word', scene: 'adult', hint: '故意问对方今晚几点必须回家报备' },
+  { content: '说“不回家”', kind: 'word', scene: 'adult', hint: '起哄今晚通宵喝完再去下半场' },
+  {
+    content: '说“开车”或“污”',
+    kind: 'word',
+    scene: 'adult',
+    hint: '一本正经抛一个带点擦边的双关梗'
+  },
+  {
+    content: '说“结婚”或“离婚”',
+    kind: 'word',
+    scene: 'adult',
+    hint: '聊婚前婚后反差或催婚催生八卦'
+  },
+  { content: '说“断片”', kind: 'word', scene: 'adult', hint: '盘点大家喝醉后最社死的黑历史' },
+  {
+    content: '说“买单”或“请客”',
+    kind: 'word',
+    scene: 'adult',
+    hint: '假装叫服务员结账看对方怎么接话'
+  },
+  {
+    content: '说“吹瓶”或“满上”',
+    kind: 'word',
+    scene: 'adult',
+    hint: '故意给对方杯子只倒个底激将他'
+  },
+  {
+    content: '低头回伴侣消息',
+    kind: 'action',
+    scene: 'adult',
+    hint: '起哄“你家那位是不是来查岗了”'
+  },
+  {
+    content: '脸红或用手扇风',
+    kind: 'action',
+    scene: 'adult',
+    hint: '突然聊对方的私密糗事或荤段子'
+  },
+  { content: '碰杯后一口闷', kind: 'action', scene: 'adult', hint: '挑衅说对方酒量退步不敢干杯' },
+  {
+    content: '捂脸不敢看人',
+    kind: 'action',
+    scene: 'adult',
+    hint: '当众复述对方喝醉后的肉麻名场面'
+  },
+  {
+    content: '主动给邻座倒酒',
+    kind: 'action',
+    scene: 'adult',
+    hint: '故意把空酒杯往对方手边推一推'
+  },
+  { content: '伸手拍别人肩膀', kind: 'action', scene: 'adult', hint: '讲完扎心吐槽等对方过来打你' },
+  {
+    content: '把手机屏幕反扣',
+    kind: 'action',
+    scene: 'adult',
+    hint: '假装凑过去偷看对方微信聊天列表'
+  },
+  {
+    content: '笑到趴在桌上',
+    kind: 'action',
+    scene: 'adult',
+    hint: '猛抛一个只有熟人听得懂的社死旧瓜'
+  }
 ];
 
 export function seedTabooCards(database: AppDatabase): number {

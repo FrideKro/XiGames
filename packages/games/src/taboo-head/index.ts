@@ -2,9 +2,10 @@ import { z } from 'zod';
 import type { GameModule, GamePlayerSeed, GameRecordSummaryDraft } from '@xigames/shared';
 
 export const TABOO_SCENE_PRESETS = [
-  '饭局聚餐',
   '酒局微醺',
   '熟人互损',
+  '深夜熟人',
+  '饭局聚餐',
   '职场团建',
   '温和破冰'
 ] as const;
@@ -13,6 +14,7 @@ export const TABOO_SCENE_KEYS = [
   'dinner',
   'drinking',
   'banter',
+  'adult',
   'workplace',
   'icebreaker'
 ] as const;
@@ -23,6 +25,7 @@ export const TABOO_SCENE_LABELS: Record<TabooSceneKey, string> = {
   dinner: '饭局聚餐',
   drinking: '酒局微醺',
   banter: '熟人互损',
+  adult: '深夜熟人',
   workplace: '职场团建',
   icebreaker: '温和破冰'
 };
@@ -40,6 +43,11 @@ const LABEL_TO_SCENE_KEY: Record<string, TabooSceneKey> = {
   互损: 'banter',
   熟人: 'banter',
   banter: 'banter',
+  深夜熟人: 'adult',
+  深夜: 'adult',
+  夫妻酒局: 'adult',
+  成年人: 'adult',
+  adult: 'adult',
   职场团建: 'workplace',
   职场: 'workplace',
   团建: 'workplace',
@@ -571,7 +579,7 @@ export const tabooHeadModule: GameModule<
       description:
         '留空为任意场景随机出题；可点选多个内置场景或输入自定义场景（逗号/顿号/空格分隔）',
       type: 'text',
-      placeholder: '例如：露营烧烤、室友夜谈',
+      placeholder: '例如：深夜熟人、酒局微醺、熟人互损',
       maxLength: 80
     }
   ],

@@ -48,10 +48,10 @@ const TOD_RELATION_OPTIONS: Array<{
   label: string;
 }> = [
   { value: 'all', label: '不限' },
-  { value: 'friends', label: '普通朋友' },
-  { value: 'besties', label: '熟人死党' },
-  { value: 'couple', label: '情侣升温' },
-  { value: 'drinking', label: '微醺酒局' }
+  { value: 'drinking', label: '微醺酒局' },
+  { value: 'besties', label: '老友死党' },
+  { value: 'friends', label: '饭局熟人' },
+  { value: 'couple', label: '夫妻情侣' }
 ];
 
 export function AdminSettingsPage() {
@@ -513,7 +513,7 @@ export function AdminSettingsPage() {
                   value={expandTheme}
                   disabled={expanding}
                   onChange={(e) => setExpandTheme(e.target.value)}
-                  placeholder="例如：日常美食、二次元动漫"
+                  placeholder="例如：婚恋夫妻、酒局夜生活、成年人话题"
                   maxLength={80}
                   className="cyber-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                 />
@@ -594,10 +594,10 @@ export function AdminSettingsPage() {
                     {(
                       [
                         { value: 'mixed', label: '混合' },
-                        { value: 'mild', label: '温和破冰' },
-                        { value: 'flirt', label: '推拉调情' },
-                        { value: 'spicy', label: '热辣挑逗' },
-                        { value: 'intimate', label: '深夜两性' }
+                        { value: 'mild', label: '饭局热身' },
+                        { value: 'flirt', label: '微醺撩拨' },
+                        { value: 'spicy', label: '熟人高能' },
+                        { value: 'intimate', label: '深夜放飞' }
                       ] as const
                     ).map((opt) => {
                       const active = expandIntensity === opt.value;

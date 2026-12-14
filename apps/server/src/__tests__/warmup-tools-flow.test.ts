@@ -8,6 +8,9 @@ import type {
   TruthOrDareClientState
 } from '@xigames/games';
 import { createApp } from '../app.js';
+import { AppDatabase } from '../db/database.js';
+import { BUILTIN_TRUTH_OR_DARE_PROMPTS, seedTruthOrDarePrompts } from '../db/seedTruthOrDare.js';
+import { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
 import { createSocketPool, emitAck, waitFor } from './test-helpers.js';
 
 async function loginAdmin(baseUrl: string): Promise<string> {
@@ -196,7 +199,10 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
     await app.start();
     const pool = createSocketPool();
     try {
-      assert.equal(app.truthOrDareRepo.getStats().builtinCount, 72);
+      assert.equal(
+        app.truthOrDareRepo.getStats().builtinCount,
+        BUILTIN_TRUTH_OR_DARE_PROMPTS.length
+      );
 
       const adminCookie = await loginAdmin(app.baseUrl);
       const createRes = await fetch(`${app.baseUrl}/api/admin/rooms`, {
@@ -323,6 +329,45 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
     } finally {
       pool.disconnectAll();
       await app.close();
+    }
+  });
+
+  it('《真心话大冒险》seedTruthOrDarePrompts 应自动淘汰过时 builtin 题并保留既有 AI 题', () => {
+    const db = new AppDatabase(':memory:');
+    try {
+      const repo = new TruthOrDareRepo(db);
+      db.db
+        .prepare(
+          `INSERT INTO truth_or_dare_prompts (choice, relation, intensity, content, source, used_count, created_at)
+           VALUES ('truth', 'friends', 'mild', '旧版过时保守内置题', 'builtin', 3, 1000)`
+        )
+        .run();
+      repo.saveAiPrompt({
+        choice: 'truth',
+        relation: 'drinking',
+        intensity: 'spicy',
+        content: '历史 AI 生成的酒局真心话题目'
+      });
+
+      const inserted = seedTruthOrDarePrompts(db);
+      assert.equal(inserted, BUILTIN_TRUTH_OR_DARE_PROMPTS.length);
+      const stats = repo.getStats();
+      assert.equal(stats.builtinCount, BUILTIN_TRUTH_OR_DARE_PROMPTS.length);
+      assert.equal(stats.aiCount, 1);
+
+      const staleRow = db.db
+        .prepare(`SELECT id FROM truth_or_dare_prompts WHERE content = '旧版过时保守内置题'`)
+        .get();
+      assert.equal(staleRow, undefined);
+
+      const aiRow = db.db
+        .prepare(
+          `SELECT id FROM truth_or_dare_prompts WHERE content = '历史 AI 生成的酒局真心话题目'`
+        )
+        .get();
+      assert.ok(aiRow);
+    } finally {
+      db.close();
     }
   });
 
