@@ -2,7 +2,19 @@ import { z } from 'zod';
 import type { GameConfigField, GameModule } from '@xigames/shared';
 import { duoSceneSchema, type DuoScene } from '../shared/duoIntimate.js';
 
+import {
+  canRerollTruth,
+  createInteraction,
+  projectInteraction,
+  updateInteraction,
+  settlePoints,
+  type Interaction,
+  type InteractionAction
+} from './interaction.js';
+
+export { canRerollTruth } from './interaction.js';
 export const truthOrDareConfigSchema = z.object({
+  truthMode: z.enum(['classic', 'guess', 'proxy', 'oral', 'bluff']).default('classic'),
   relation: z.enum(['friends', 'besties', 'couple', 'drinking']).default('drinking'),
   intensity: z.enum(['mild', 'flirt', 'spicy', 'intimate']).default('spicy'),
   spinMode: z.enum(['fair', 'random', 'weighted']).default('random'),
@@ -44,6 +56,8 @@ function normalizeTruthOrDareIntensity(raw: unknown): TruthOrDareIntensity {
 }
 
 export interface TruthOrDarePromptCard {
+  scene?: DuoScene;
+  options?: string[];
   text: string;
   choice: TruthOrDareChoice;
   relation: TruthOrDareRelation;
@@ -69,6 +83,9 @@ export interface TruthOrDarePlayerStat {
 }
 
 export interface TruthOrDareServerState {
+  interaction: Interaction | null;
+  version: string;
+  points: Record<string, number>;
   stage: TruthOrDareStage;
   config: TruthOrDareConfig;
   roundNumber: number;
@@ -92,6 +109,9 @@ export interface TruthOrDareServerState {
 
 export interface TruthOrDareClientState {
   kind: 'truth-or-dare';
+  interaction: ReturnType<typeof projectInteraction>;
+  version: string;
+  points: Record<string, number>;
   stage: TruthOrDareStage;
   config: TruthOrDareConfig;
   effectiveIntensity: TruthOrDareIntensity;
@@ -116,10 +136,12 @@ export interface TruthOrDareClientState {
 }
 
 export type TruthOrDareAction =
+  | InteractionAction
   | { type: 'spin'; payload?: { targetPlayerId?: unknown } }
   | {
       type: 'set-prompt';
       payload?: {
+        options?: unknown;
         choice?: unknown;
         text?: unknown;
         relation?: unknown;
@@ -130,9 +152,9 @@ export type TruthOrDareAction =
     }
   | {
       type: 'complete-round';
-      payload?: { status?: unknown; softPenalty?: unknown; reason?: unknown };
+      payload?: { version?: unknown; status?: unknown; softPenalty?: unknown; reason?: unknown };
     }
-  | { type: 'reselect-player'; payload?: unknown }
+  | { type: 'reselect-player'; payload?: { version?: unknown } }
   | { type: 'confirm-consent'; payload?: unknown };
 
 function drawPlayer(state: TruthOrDareServerState): string {
@@ -180,6 +202,7 @@ export const truthOrDareModule: GameModule<
   configSchema: truthOrDareConfigSchema,
 
   defaultConfig: {
+    truthMode: 'classic',
     relation: 'drinking',
     intensity: 'spicy',
     spinMode: 'fair',
@@ -191,6 +214,19 @@ export const truthOrDareModule: GameModule<
   },
 
   configFields: [
+    {
+      key: 'truthMode',
+      label: '真心话玩法',
+      type: 'select',
+      description: '只影响真心话，大冒险照常进行',
+      options: [
+        { label: '经典开放题', value: 'classic' },
+        { label: '全员竞猜', value: 'guess' },
+        { label: '熟人补刀 · 选择题', value: 'proxy' },
+        { label: '熟人补刀 · 口头题', value: 'oral' },
+        { label: '真假回答', value: 'bluff' }
+      ]
+    },
     {
       key: 'relation',
       label: '聚会关系场景',
@@ -277,6 +313,9 @@ export const truthOrDareModule: GameModule<
     return {
       stage: 'idle',
       config: parsed,
+      version: `${now}:idle`,
+      interaction: null,
+      points: Object.fromEntries(players.map((p) => [p.id, 0])),
       roundNumber: 0,
       spinSeq: 0,
       selectedPlayerId: null,
@@ -298,7 +337,21 @@ export const truthOrDareModule: GameModule<
   },
 
   reduce(state, action, context) {
+    if (
+      state.config.truthMode !== 'classic' &&
+      (action.type === 'complete-round' || action.type === 'reselect-player') &&
+      action.payload?.version !== state.version
+    )
+      return { state };
     switch (action.type) {
+      case 'spoken':
+      case 'compare-answers':
+      case 'finish-follow-up':
+      case 'reveal-answer':
+      case 'lock-answer':
+      case 'end-vote':
+      case 'truth-timeout':
+        return { state: updateInteraction(state, action, context) };
       case 'spin': {
         if (!context.isAdmin && !state.config.allowAnySpin) {
           return {
@@ -345,6 +398,7 @@ export const truthOrDareModule: GameModule<
           state: {
             ...state,
             stage: 'choosing',
+            version: `${state.startedAt}:${state.spinSeq + 1}`,
             roundNumber: state.roundNumber + 1,
             spinSeq: state.spinSeq + 1,
             selectedPlayerId: chosenId,
@@ -372,7 +426,13 @@ export const truthOrDareModule: GameModule<
         }
         const choice: TruthOrDareChoice = p.choice === 'dare' ? 'dare' : 'truth';
         const text = typeof p.text === 'string' ? p.text.trim() : '';
-        if (!text) return { state };
+        if (!text || (isReroll && !canRerollTruth(state))) return { state };
+        const mode = choice === 'truth' ? state.config.truthMode : 'classic';
+        const interactive = mode === 'guess' || mode === 'proxy';
+        const options = interactive
+          ? z.array(z.string().trim().min(1).max(80)).min(2).max(4).safeParse(p.options).data
+          : undefined;
+        if (interactive && (!options || new Set(options).size !== options.length)) return { state };
 
         const relation: TruthOrDareRelation =
           p.relation === 'besties' || p.relation === 'couple' || p.relation === 'drinking'
@@ -386,8 +446,12 @@ export const truthOrDareModule: GameModule<
           state: {
             ...state,
             stage: 'prompt',
+            version: `${state.startedAt}:${state.spinSeq}:${isReroll ? state.rerollCount + 1 : 0}`,
+            interaction: mode === 'classic' ? null : createInteraction(state),
             currentChoice: choice,
             currentPrompt: {
+              ...(options ? { options, scene: state.config.scene } : {}),
+              ...(mode === 'bluff' ? { options: ['真话', '假话'] } : {}),
               text,
               choice,
               relation,
@@ -421,6 +485,8 @@ export const truthOrDareModule: GameModule<
 
         const softPenalty = Boolean(action.payload?.softPenalty);
         const status = action.payload?.status === 'skipped' ? 'skipped' : 'completed';
+        if (status === 'completed' && state.interaction && state.interaction.phase !== 'revealed')
+          return { state };
         const pid = state.selectedPlayerId;
         const covered = new Set(state.coveredIds).add(pid);
         const cycleDone = covered.size === state.wheelPlayerIds.length;
@@ -454,6 +520,9 @@ export const truthOrDareModule: GameModule<
           state: {
             ...state,
             stage: 'idle',
+            version: `${state.startedAt}:${state.spinSeq}:idle`,
+            interaction: null,
+            points: status === 'completed' ? settlePoints(state) : state.points,
             lastSelectedPlayerId: pid,
             coveredIds: cycleDone ? [] : [...covered],
             completedCycles: state.completedCycles + Number(cycleDone),
@@ -498,6 +567,8 @@ export const truthOrDareModule: GameModule<
           state: {
             ...state,
             stage: 'idle',
+            version: `${state.startedAt}:${state.spinSeq}:idle`,
+            interaction: null,
             roundNumber: state.roundNumber - 1,
             selectedPlayerId: null,
             selectedPlayerIndex: null,
@@ -543,6 +614,9 @@ export const truthOrDareModule: GameModule<
 
     return {
       kind: 'truth-or-dare',
+      version: state.version,
+      points: state.points,
+      interaction: projectInteraction(state, playerId),
       stage: state.stage,
       config: state.config,
       effectiveIntensity,
@@ -581,7 +655,10 @@ export const truthOrDareModule: GameModule<
       return {
         playerSeatId: p.id,
         roleLabel: `真心话 ${stat.truthCount} / 大冒险 ${stat.dareCount}`,
-        score: stat.truthCount + stat.dareCount,
+        score:
+          state.config.truthMode === 'guess' || state.config.truthMode === 'bluff'
+            ? (state.points[p.id] ?? 0)
+            : stat.truthCount + stat.dareCount,
         isWinner: null,
         detail: { ...stat }
       };

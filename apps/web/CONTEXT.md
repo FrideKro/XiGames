@@ -70,7 +70,7 @@ apps/web/src/
 | `undercover` | [src/games/UndercoverView.tsx](src/games/UndercoverView.tsx)（发言挑战卡与首轮延后） | `packages/games/src/undercover/index.ts` |
 | `one-night-werewolf` | [src/games/OneNightWerewolfView.tsx](src/games/OneNightWerewolfView.tsx) | `packages/games/src/one-night-werewolf/index.ts` |
 | `number-bomb` | [src/games/NumberBombView.tsx](src/games/NumberBombView.tsx) | `packages/games/src/number-bomb/index.ts` |
-| `truth-or-dare` | [src/games/TruthOrDareView.tsx](src/games/TruthOrDareView.tsx)（抽选模式、本圈进度、升温预览和暂离处理） | `packages/games/src/truth-or-dare/index.ts` |
+| `truth-or-dare` | [src/games/TruthOrDareView.tsx](src/games/TruthOrDareView.tsx)（抽选模式、本圈进度、升温预览、暂离处理、全员竞猜、选择题与口头补刀、真假回答及积分结算） | `packages/games/src/truth-or-dare/index.ts` |
 | `party-toolbox` | [src/games/PartyToolboxView.tsx](src/games/PartyToolboxView.tsx)（转盘分圈、重置与积分板） | `packages/games/src/party-toolbox/index.ts` |
 | `taboo-head` | [src/games/TabooHeadView.tsx](src/games/TabooHeadView.tsx)（经典生命值、积分畅玩与倒计时） | `packages/games/src/taboo-head/index.ts` |
 | `codenames` | [src/games/CodenamesView.tsx](src/games/CodenamesView.tsx) | `packages/games/src/codenames/index.ts` |

@@ -23,6 +23,7 @@ import {
   type TabooHeadConfig,
   type TabooInitSeed,
   type TruthOrDareChoice,
+  type TruthOrDareConfig,
   type TruthOrDareIntensity,
   type TruthOrDareRelation,
   type DuoScene,
@@ -64,6 +65,8 @@ import {
   aiFakeArtistWordSchema,
   AiServiceError,
   aiTabooListSchema,
+  aiTruthGuessSchema,
+  truthGuessPool,
   aiTruthOrDareListSchema,
   aiTruthOrDareSchema,
   aiWavelengthSchema,
@@ -1207,6 +1210,8 @@ export class AiService {
     relation: TruthOrDareRelation;
     intensity: TruthOrDareIntensity;
     scene?: DuoScene;
+    truthMode?: TruthOrDareConfig['truthMode'];
+    currentText?: string;
     targetPlayerName?: string;
     excludeContents: Set<string>;
     allowPersist?: boolean;
@@ -1221,7 +1226,24 @@ export class AiService {
       allowPersist = true
     } = params;
 
+    const guess =
+      choice === 'truth' && (params.truthMode === 'guess' || params.truthMode === 'proxy');
     const pickLocal = (): ResolvedTruthOrDarePrompt => {
+      if (guess) {
+        const pool = truthGuessPool[intensity];
+        const fresh = pool.filter((p) => !excludeContents.has(p.text));
+        const last = params.currentText ?? [...excludeContents].at(-1);
+        const candidates = fresh.length ? fresh : pool.filter((p) => p.text !== last);
+        const picked = candidates[Math.floor(this.random() * candidates.length)]!;
+        return {
+          choice,
+          relation,
+          intensity,
+          text: picked.text,
+          options: [...picked.options],
+          origin: 'ai-fallback'
+        };
+      }
       const picked = this.truthOrDarePrompts.pickPrompt({
         choice,
         relation,
@@ -1260,7 +1282,12 @@ export class AiService {
     try {
       const parsed = await this.requestChatCompletion({
         parse: (text) => {
-          const prompt = aiTruthOrDareSchema.parse(extractJsonValue(text));
+          const raw = extractJsonValue(text);
+          const prompt = guess
+            ? aiTruthGuessSchema.parse(raw)
+            : { ...aiTruthOrDareSchema.parse(raw), scene: undefined, options: undefined };
+          if (prompt.scene && scene !== 'both' && prompt.scene !== 'both' && prompt.scene !== scene)
+            throw new Error('AI 竞猜题场景不符');
           const storedIntensity = this.truthOrDarePrompts.findIntensityByContent(prompt.content);
           if (
             (prompt.choice && prompt.choice !== choice) ||
@@ -1270,7 +1297,12 @@ export class AiService {
           ) {
             throw new Error('AI 题目与所选题型、关系或档位不符');
           }
-          if (!matchesTodScene(prompt.content, scene))
+          if (
+            !matchesTodScene(
+              prompt.options ? [prompt.content, ...prompt.options].join(' ') : prompt.content,
+              scene
+            )
+          )
             throw new Error('AI 题目不适用于当前互动场景');
           if (excludeContents.has(prompt.content)) throw new Error('AI 生成了重复题目');
           return prompt;
@@ -1287,7 +1319,9 @@ export class AiService {
                 ? '仅通过说话、模仿、讲故事或回答问题完成，优先满足语音场景限制，不附加其他任务或惩罚。'
                 : '鼓励自然融入罚酒起哄、夫妻/伴侣互坑、私房钱、前任八卦、酒后黑历史、成年人荤素段子；在 spicy/intimate 档位可直白展开两性偏好、亲密经历与大胆感官互动，不要扭捏回避。',
               '只输出一道题（15-65字），仅守住不违法、不造成人身伤害的现实底线；正文使用通用第二人称“你”，禁止写入具体玩家昵称。',
-              `严格输出合法 JSON：{"content":"题目正文","choice":"${choice}","intensity":"${intensity}"}`
+              guess
+                ? `出一道主角私选、其他人预测的单选题，给出 2～4 个互不重复、简短且适合当前场景的选项，不提供答案。严格输出合法 JSON：{"content":"题目正文","choice":"truth","intensity":"${intensity}","scene":"${scene}","options":["选项一","选项二"]}`
+                : `严格输出合法 JSON：{"content":"题目正文","choice":"${choice}","intensity":"${intensity}"}`
             ].join('\n')
           },
           {
@@ -1307,7 +1341,8 @@ export class AiService {
         ]
       });
 
-      if (allowPersist) {
+      // 经典表只保存正文，不能混入缺失选项的竞猜题。
+      if (allowPersist && !guess) {
         this.truthOrDarePrompts.saveAiPrompt({
           choice,
           relation,
@@ -1321,6 +1356,7 @@ export class AiService {
         relation,
         intensity,
         text: parsed.content,
+        ...(parsed.options ? { options: parsed.options } : {}),
         origin: 'ai'
       };
     } catch (err) {

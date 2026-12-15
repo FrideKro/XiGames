@@ -28,6 +28,7 @@ import {
   getGameWithSchema,
   isValidGameId,
   normalizeFakeArtistGuess,
+  canRerollTruth,
   resolveTruthOrDareRoundIntensity,
   type CodenamesConfig,
   type CodenamesServerState,
@@ -2270,6 +2271,13 @@ export async function createApp(options?: {
         return;
       }
 
+      const request = payload as { choice?: unknown; version?: unknown } | null;
+      const expectedVersion = todState.version;
+      if (todState.config.truthMode !== 'classic' && request?.version !== expectedVersion) {
+        ack({ ok: false, error: '题目已变更，请重试', code: 'STALE_ACTION' });
+        return;
+      }
+
       if (actionType === 'pick-choice' && todState.stage !== 'choosing') {
         ack({ ok: false, error: '当前不在选择真心话或大冒险阶段', code: 'INVALID_STAGE' });
         return;
@@ -2277,7 +2285,7 @@ export async function createApp(options?: {
 
       if (
         actionType === 'reroll-prompt' &&
-        (todState.stage !== 'prompt' || !todState.currentChoice)
+        (todState.stage !== 'prompt' || !todState.currentChoice || !canRerollTruth(todState))
       ) {
         ack({ ok: false, error: '当前没有可更换的题目', code: 'INVALID_STAGE' });
         return;
@@ -2288,14 +2296,10 @@ export async function createApp(options?: {
         return;
       }
 
-      const rawChoice =
-        payload && typeof payload === 'object'
-          ? (payload as { choice?: unknown }).choice
-          : undefined;
       const choice: TruthOrDareChoice =
         actionType === 'reroll-prompt'
           ? (todState.currentChoice ?? 'truth')
-          : rawChoice === 'dare'
+          : request?.choice === 'dare'
             ? 'dare'
             : 'truth';
 
@@ -2317,6 +2321,8 @@ export async function createApp(options?: {
           relation: todState.config.relation,
           intensity: effectiveIntensity,
           scene: todState.config.scene,
+          truthMode: todState.config.truthMode,
+          currentText: todState.currentPrompt?.text,
           targetPlayerName: targetPlayer?.name,
           excludeContents: room.usedTruthOrDarePrompts
         });
@@ -2331,15 +2337,14 @@ export async function createApp(options?: {
           latestRoom.phase !== 'playing' ||
           latestRoom.sessionEpoch !== expectedEpoch ||
           !latestState ||
-          latestState.spinSeq !== todState.spinSeq ||
+          latestState.version !== expectedVersion ||
+          (actionType === 'reroll-prompt' && !canRerollTruth(latestState)) ||
           latestState.selectedPlayerId !== expectedSelectedId ||
           latestState.stage !== expectedStage
         ) {
           ack({ ok: false, error: '本轮状态已变更，请重试', code: 'STALE_ACTION' });
           return;
         }
-
-        addToBoundedSet(latestRoom.usedTruthOrDarePrompts, resolved.text);
 
         const applied = roomManager.applyInternalGameAction(
           latestRoom.roomId,
@@ -2348,6 +2353,7 @@ export async function createApp(options?: {
             type: 'set-prompt',
             payload: {
               choice: resolved.choice,
+              options: resolved.options,
               text: resolved.text,
               relation: resolved.relation,
               intensity: resolved.intensity,
@@ -2362,6 +2368,8 @@ export async function createApp(options?: {
           ack({ ok: false, error: applied.error, code: applied.code });
           return;
         }
+        addToBoundedSet(latestRoom.usedTruthOrDarePrompts, resolved.text);
+        syncRoomTimer(applied.room);
         ack({ ok: true, data: undefined });
         broadcastRoomSnapshots(applied.room);
         broadcastToast(applied.room, applied.toast);

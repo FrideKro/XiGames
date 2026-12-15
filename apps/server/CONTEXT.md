@@ -26,10 +26,10 @@ apps/server/src/
 | ---- | ---- | ---------- |
 | 应用装配 | [src/app.ts](src/app.ts) | `createApp()`、HTTP/Socket 注册（Zod 载荷校验与统一 `TRUST_PROXY` 匹配）、异步 AI 协调、房间计时器调度、零依赖 Brotli/Gzip 压缩、`WEB_DIST_DIR` 缓存托管 |
 | 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 卧底挑战卡近期防重、工具箱转盘席位同步、波长实际用题记录与 `know_me` 主角跳过权限、固定席位、离线开局检查、登录用户及原设备恢复席位，`sessionEpoch` 作废旧出题结果，空房 4 小时、创建后 24 小时回收，`buildSnapshotForPlayer` 逐人投影 |
-| 回合计时 | [src/rooms/RoomTimerScheduler.ts](src/rooms/RoomTimerScheduler.ts) | 一夜狼、行动代号、卧底画画、波长的定时推进及害你在心口难开积分畅玩到期结算，空房内部动作不续期 |
+| 回合计时 | [src/rooms/RoomTimerScheduler.ts](src/rooms/RoomTimerScheduler.ts) | 一夜狼、行动代号、卧底画画、波长的定时推进、真心话竞猜与真假投票按 `version` 和 `deadline` 触发内部 `truth-timeout`及害你在心口难开积分畅玩到期结算，空房内部动作不续期 |
 | 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL、支持内置超管与 SQLite 多用户 `scrypt` 校验、假哈希防用户名枚举、`token_version` 即时吊销与 `revoked_admin_tokens` 登出吊销）、账号+IP/账号/纯IP 三维登录限流与改密原密码 5 次失败锁定（抗洪水逐出） |
 | 环境配置 | [src/config/env.ts](src/config/env.ts) | `loadServerEnv()`，含默认 AI 打底配置、`TRUST_PROXY` 解析与生产口令护栏，支持测试期 `envOverrides` |
-| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 多渠道/多模型池热更新、手动与稳健优先自动排序、推理参数合并、熔断冷却、4 款持久化词库游戏任意偏好 50/50 混合分流（本地词库/AI）、卧底出词、一夜狼夜晚复盘战报、真心话/禁忌词出题、行动代号主题词板生成与线索检验、卧底画画出词与扩库、波长经典光谱按开局轮数备题与本地补足（`app.ts` 对双人刻度、`know_me` 和全桌 `table` 跳过 AI） |
+| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 多渠道/多模型池热更新、手动与稳健优先自动排序、推理参数合并、熔断冷却、4 款持久化词库游戏任意偏好 50/50 混合分流（本地词库/AI）、卧底出词、一夜狼夜晚复盘战报、真心话/禁忌词出题（`aiHelpers.ts` 校验竞猜题 2～4 个不同选项并提供分档本地题组，竞猜题不写入开放题库）、行动代号主题词板生成与线索检验、卧底画画出词与扩库、波长经典光谱按开局轮数备题与本地补足（`app.ts` 对双人刻度、`know_me` 和全桌 `table` 跳过 AI） |
 | 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0`、`O`、`1`、`I`、`l`）、`roomId`/`playerId`/`userId`/`recordId`/`aiChannelId`/`aiModelId` 与高熵重连令牌 |
 | 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式、`PRAGMA foreign_keys = ON` 与 `user_version` 迁移（v8 含 `ai_channels` 与 `ai_models`） |
 | 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `aiConfigRepo`、`userRepo`、`gameRecordRepo`、`shareLinkRepo`、`wordPairRepo`、`truthOrDareRepo`、`tabooCardRepo`、`codenamesWordRepo`、`fakeArtistWordRepo`、`siteSettingsRepo` |
@@ -66,7 +66,7 @@ apps/server/src/
 
 - **客户端 → 服务端（14 个 + 断连）**：`room:join`、`room:update-profile`、`room:toggle-ready`、`room:update-config`、`room:update-entry-policy`、`room:update-password`、`room:switch-game`、`room:toggle-lock`、`room:reset-invite`、`room:kick`、`room:start`、`room:restart`、`room:return-lobby`、`game:action`、`disconnect`
 - **服务端 → 客户端（5 个）**：`room:snapshot`、`room:kicked`、`room:closed`、`room:toast`、`game:stream`
-- **异步 AI 钩子与定时调度（`src/app.ts`）**：`handleLaunchGame` 校验出题期间的席位和配置版本，`handleTruthOrDareAsyncAction` 按当前轮次和已完成圈数计算出题档位，以 `spinSeq` 区分重复抽到的同一玩家。`syncRoomTimer` 调度回合，`triggerOnuwAiRecap` 生成一夜狼战报
+- **异步 AI 钩子与定时调度（`src/app.ts`）**：`handleLaunchGame` 校验出题期间的席位和配置版本，`handleTruthOrDareAsyncAction` 按当前轮次和已完成圈数计算出题档位，所有非经典模式下 `pick-choice` 和 `reroll-prompt` 必须携带 `version`，换题前及异步回写时调用 `canRerollTruth`。`guess` 和 `proxy` 共用选择题，`oral` 和 `bluff` 使用开放题，补刀追问与真假揭晓由游戏包处理，不向 AI 发送口述内容。`syncRoomTimer` 调度回合，`triggerOnuwAiRecap` 生成一夜狼战报
 - **战报存取**：`persistRoomMatchRecord` 固定结算快照，`saveMatch` 按对局编号写入并对失败记录做有限重试。`src/db/gameRecordRepo.ts` 的 `mapRecordSummary` 和 `mapRecordResult` 从席位还原可确认的最新昵称
 
 ## SQLite 表清单（`src/db/database.ts`）

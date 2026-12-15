@@ -21,6 +21,7 @@ export interface ResolvedTruthOrDarePrompt {
   choice: TruthOrDareChoice;
   relation: TruthOrDareRelation;
   intensity: TruthOrDareIntensity;
+  options?: string[];
   text: string;
   origin: ContentOrigin;
 }
@@ -94,6 +95,79 @@ export const aiTruthOrDareSchema = z.object({
   relation: z.enum(['friends', 'besties', 'couple', 'drinking']).optional(),
   intensity: z.enum(['mild', 'flirt', 'spicy', 'intimate']).optional()
 });
+
+export const aiTruthGuessSchema = aiTruthOrDareSchema.extend({
+  scene: z.enum(['both', 'online', 'offline']).optional(),
+  options: z
+    .array(z.string().trim().min(1).max(80))
+    .min(2)
+    .max(4)
+    .refine((options) => new Set(options).size === options.length)
+});
+
+// 均可纯语音回答，线上和线下共用，按当前档位抽取。
+export const truthGuessPool: Record<TruthOrDareIntensity, { text: string; options: string[] }[]> = {
+  mild: [
+    {
+      text: '朋友聚餐散场时，你最可能是哪一种人？',
+      options: ['张罗下一场', '悄悄先溜', '负责叫车', '留下算账']
+    },
+    {
+      text: '饭桌上突然冷场，你通常会怎么办？',
+      options: ['讲自己的糗事', '点名损老友', '埋头夹菜']
+    },
+    {
+      text: '如果今晚全桌都抢着买单，你会怎么做？',
+      options: ['提前结账', '抢两下就算了', '约好下次我请']
+    },
+    { text: '你最容易在哪件事上超预算？', options: ['吃喝', '旅行', '兴趣装备', '送礼'] }
+  ],
+  flirt: [
+    {
+      text: '前任半夜发来一句睡了吗，你第一反应是什么？',
+      options: ['装睡', '直接问来意', '截图给死党', '拉黑']
+    },
+    {
+      text: '你对喜欢的人最藏不住的表现是什么？',
+      options: ['秒回消息', '故意抬杠', '找借口约见面']
+    },
+    { text: '暧昧期你最吃哪一种主动？', options: ['直接告白', '撒娇示弱', '记住小习惯'] },
+    {
+      text: '如果伴侣被人当面示好，你会怎么做？',
+      options: ['当场宣示主权', '等对方处理', '回家再酸两句']
+    }
+  ],
+  spicy: [
+    {
+      text: '如果你有一笔私房钱，最可能藏在哪里？',
+      options: ['另开的银行卡', '电子钱包', '家里某个角落', '根本藏不住']
+    },
+    {
+      text: '你最怕老朋友在伴侣面前抖出哪段黑历史？',
+      options: ['追前任的糗事', '酒后失态', '消费瞒报', '吹过的牛']
+    },
+    {
+      text: '伴侣突然问起一件贵价新玩意，你会怎么报价格？',
+      options: ['照实说', '抹掉一个零', '说是抽奖送的']
+    },
+    {
+      text: '微醺后你最容易给谁发出第二天想撤回的消息？',
+      options: ['前任', '暗恋对象', '老板', '家族群']
+    }
+  ],
+  intimate: [
+    { text: '亲密时刻你更希望谁来掌握节奏？', options: ['自己主动', '对方主动', '轮流主导'] },
+    { text: '伴侣哪种示爱方式最容易让你心动？', options: ['耳边情话', '突然拥吻', '长时间对视'] },
+    {
+      text: '你更愿意怎样告诉伴侣自己的亲密偏好？',
+      options: ['直接说', '靠动作暗示', '发私密消息']
+    },
+    {
+      text: '你最介意伴侣在亲热时做什么？',
+      options: ['看手机', '提起前任', '突然讲笑话', '聊家务']
+    }
+  ]
+};
 
 export const aiTabooCardItemSchema = z.object({
   content: z.string().trim().min(2).max(24),

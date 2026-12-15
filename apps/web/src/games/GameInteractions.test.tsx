@@ -396,6 +396,232 @@ describe('真心话大冒险轮转与结算', () => {
     };
   }
 
+  function guessSnapshot(): TruthOrDareClientState {
+    const state = snapshot('prompt');
+    state.config = { ...state.config, truthMode: 'guess' };
+    state.version = 'v1';
+    state.currentPrompt = {
+      ...state.currentPrompt!,
+      text: '私房钱最可能藏在哪？',
+      options: ['鞋盒', '车里', '书架', '没有私房钱']
+    };
+    state.interaction = {
+      proxyId: null,
+      proxyIndex: null,
+      followUp: null,
+      fooledMajority: false,
+      perfect: false,
+      phase: 'answer',
+      ownIndex: null,
+      answerIndex: null,
+      voteCount: 0,
+      deadline: null,
+      counts: []
+    };
+    return state;
+  }
+
+  async function clickGuess(name: RegExp) {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name }));
+    });
+  }
+
+  function renderVariant(mode: 'proxy' | 'oral' | 'bluff') {
+    const state = guessSnapshot();
+    state.config.truthMode = mode;
+    if (mode === 'oral') delete state.currentPrompt!.options;
+    if (mode === 'bluff') state.currentPrompt!.options = ['真话', '假话'];
+    const round = state.interaction!;
+    if (mode !== 'bluff') {
+      round.proxyId = '甲';
+      round.phase = 'proxy';
+    }
+    const onAction = vi.fn().mockResolvedValue(true);
+    const view = (selfPlayerId: string) => (
+      <TruthOrDareView
+        {...props}
+        selfPlayerId={selfPlayerId}
+        isAdmin={selfPlayerId === '甲'}
+        state={state}
+        onAction={onAction}
+      />
+    );
+    const { rerender } = render(view('甲'));
+    return { round, onAction, update: (id: string) => rerender(view(id)) };
+  }
+  it('代答先公布，揭晓后不能换题，追问允许跳过', async () => {
+    const { round, onAction, update } = renderVariant('proxy');
+    await clickGuess(/鞋盒/);
+    expect(onAction).toHaveBeenCalledWith('lock-answer', { version: 'v1', index: 0 });
+    round.phase = 'proxy-reveal';
+    round.proxyIndex = 0;
+    update('甲');
+    expect(screen.getByText('代答答案')).toBeTruthy();
+    expect(screen.queryByText('主角答案')).toBeNull();
+    expect(screen.queryByText(/换一题/)).toBeNull();
+    await clickGuess(/揭晓主角答案/);
+    expect(onAction).toHaveBeenLastCalledWith('reveal-answer', { version: 'v1' });
+    round.phase = 'follow-up';
+    round.answerIndex = 1;
+    round.followUp = '为什么选车里？';
+    update('乙');
+    expect(screen.getByText('为什么选车里？')).toBeTruthy();
+    await clickGuess(/跳过追问/);
+    expect(onAction).toHaveBeenLastCalledWith('finish-follow-up', { version: 'v1', skipped: true });
+  });
+  it('口头补刀只让当前发言人确认说完', async () => {
+    const { round, onAction, update } = renderVariant('oral');
+    update('乙');
+    expect(screen.queryByText('我说完了')).toBeNull();
+    update('甲');
+    await clickGuess(/我说完了/);
+    expect(onAction).toHaveBeenCalledWith('spoken', { version: 'v1' });
+    round.phase = 'answer';
+    update('甲');
+    expect(screen.queryByText('我说完了')).toBeNull();
+    round.phase = 'compare';
+    update('乙');
+    await clickGuess(/答案不同/);
+    expect(onAction).toHaveBeenLastCalledWith('compare-answers', { version: 'v1', same: false });
+  });
+  it('真假回答秘密锁定后口述，区分无票、平票与全员被骗', async () => {
+    const { round, onAction, update } = renderVariant('bluff');
+    update('乙');
+    await clickGuess(/假话/);
+    expect(onAction).toHaveBeenCalledWith('lock-answer', { version: 'v1', index: 1 });
+    round.phase = 'speak';
+    round.ownIndex = 1;
+    update('乙');
+    await clickGuess(/我说完了/);
+    round.phase = 'revealed';
+    round.answerIndex = 1;
+    update('乙');
+    expect(screen.getByText(/无人投票/)).toBeTruthy();
+    round.voteCount = 2;
+    round.counts = [1, 1];
+    update('乙');
+    expect(screen.getByText(/被骗票数未过半/)).toBeTruthy();
+    round.counts = [2, 0];
+    round.fooledMajority = true;
+    round.perfect = true;
+    update('乙');
+    expect(screen.getByText(/全桌影帝/)).toBeTruthy();
+  });
+  it('仅主角先答，重连后不标记秘密选项，换题后可重新锁定', async () => {
+    const state = guessSnapshot();
+    const onAction = vi.fn().mockResolvedValue(true);
+    const view = (id: string) => (
+      <TruthOrDareView
+        {...props}
+        selfPlayerId={id}
+        isAdmin={id === '甲'}
+        state={state}
+        onAction={onAction}
+      />
+    );
+    const { rerender } = render(view('甲'));
+    expect(screen.getByRole('button', { name: '鞋盒' })).toBeDisabled();
+    expect(screen.queryByText(/完成挑战/)).toBeNull();
+    rerender(view('乙'));
+    await clickGuess(/鞋盒/);
+    expect(onAction).toHaveBeenCalledWith('lock-answer', { version: 'v1', index: 0 });
+    state.interaction = {
+      ...state.interaction!,
+      phase: 'vote',
+      ownIndex: 0,
+      deadline: Date.now() + 30000
+    };
+    rerender(view('乙'));
+    expect(screen.getByRole('button', { name: '鞋盒' })).toBeDisabled();
+    expect(screen.queryByText(/主角答案|结束预测|我的预测/)).toBeNull();
+    await clickGuess(/换一题/);
+    expect(onAction).toHaveBeenLastCalledWith('reroll-prompt', { version: 'v1' });
+    state.version = 'v2';
+    state.interaction = guessSnapshot().interaction;
+    rerender(view('乙'));
+    await clickGuess(/车里/);
+    expect(onAction).toHaveBeenLastCalledWith('lock-answer', { version: 'v2', index: 1 });
+  });
+
+  it('房主可预测与提前揭晓，揭晓才展示票数和完成入口，积分取已结算快照', async () => {
+    const state = guessSnapshot();
+    state.interaction = { ...state.interaction!, phase: 'vote', deadline: Date.now() + 30000 };
+    const onAction = vi.fn().mockResolvedValue(true);
+    const view = () => <TruthOrDareView {...props} state={state} onAction={onAction} />;
+    const { rerender } = render(view());
+    await clickGuess(/书架/);
+    expect(onAction).toHaveBeenLastCalledWith('lock-answer', { version: 'v1', index: 2 });
+    state.interaction = { ...state.interaction, ownIndex: 2, voteCount: 1 };
+    rerender(view());
+    expect(screen.getByRole('button', { name: '书架' })).toBeDisabled();
+    expect(screen.getByText('已预测 1/3 人')).toBeInTheDocument();
+    expect(screen.queryByText(/主角答案|我的预测|票/)).toBeNull();
+    await clickGuess(/结束预测/);
+    expect(onAction).toHaveBeenLastCalledWith('end-vote', { version: 'v1' });
+    state.interaction = {
+      ...state.interaction,
+      phase: 'revealed',
+      deadline: null,
+      answerIndex: 2,
+      counts: [0, 0, 1, 0]
+    };
+    state.points = { 甲: 3 };
+    rerender(view());
+    expect(screen.getByRole('button', { name: /书架.*主角答案.*我的预测.*1 票/ })).toBeDisabled();
+    expect(screen.queryByText(/换一题|结束预测/)).toBeNull();
+    await clickGuess(/挑战统计与历史/);
+    expect(screen.getByText('竞猜 3 分')).toBeInTheDocument();
+    await clickGuess(/完成挑战并结算/);
+    expect(onAction).toHaveBeenLastCalledWith('complete-round', {
+      version: 'v1',
+      status: 'completed'
+    });
+  });
+
+  it('预测到期停止提交，等待权威揭晓', () => {
+    vi.useFakeTimers();
+    try {
+      const state = guessSnapshot();
+      state.interaction = { ...state.interaction!, phase: 'vote', deadline: Date.now() + 30000 };
+      const onAction = vi.fn();
+      render(<TruthOrDareView {...props} state={state} onAction={onAction} />);
+      const button = screen.getByRole('button', { name: '鞋盒' });
+      expect(button).toBeEnabled();
+      act(() => {
+        vi.advanceTimersByTime(30000);
+      });
+      expect(button).toBeDisabled();
+      expect(onAction).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('竞猜模式选题、取消、暂离及大冒险完成均带版本', async () => {
+    const state = guessSnapshot();
+    state.stage = 'choosing';
+    state.interaction = null;
+    const onAction = vi.fn().mockResolvedValue(true);
+    const view = () => <TruthOrDareView {...props} state={state} onAction={onAction} />;
+    const { rerender } = render(view());
+    await clickGuess(/真心话/);
+    await clickGuess(/大冒险/);
+    await clickGuess(/取消并重新抽人/);
+    await clickGuess(/暂离跳过/);
+    state.stage = 'prompt';
+    state.currentPrompt = { ...state.currentPrompt!, choice: 'dare' };
+    rerender(view());
+    await clickGuess(/完成挑战/);
+    expect(onAction.mock.calls).toEqual([
+      ['pick-choice', { choice: 'truth', version: 'v1' }],
+      ['pick-choice', { choice: 'dare', version: 'v1' }],
+      ['reselect-player', { version: 'v1' }],
+      ['complete-round', { version: 'v1', status: 'skipped', reason: 'absent' }],
+      ['complete-round', { version: 'v1', status: 'completed' }]
+    ]);
+  });
+
   it('空闲时预览下一轮，圈数与档位取自快照，未选题的跳过展示原因', () => {
     const state = snapshot('idle');
     state.history = [

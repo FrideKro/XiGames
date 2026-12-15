@@ -312,6 +312,301 @@ it('真心话仅房主可标注暂离，锁房重连恢复覆盖数，迟到换�
   assert.equal(room.usedTruthOrDarePrompts.has('迟到换题'), false);
 });
 
+async function guessingRoom(
+  t: TestContext,
+  truthMode: 'guess' | 'proxy' | 'oral' | 'bluff' = 'guess'
+) {
+  const session = await socketRoom(t, 'truth-or-dare', 4);
+  const { room, host, start, action, sockets } = session;
+  const seat = room.players[1]!;
+  const state = () => room.gameState as TruthOrDareServerState;
+  const views: TruthOrDareClientState[] = [];
+  sockets.forEach((socket, i) =>
+    socket.on('room:snapshot', (snapshot) => {
+      views[i] = snapshot.gameState as TruthOrDareClientState;
+    })
+  );
+  const config = { truthMode, intensity: 'spicy' };
+  assert.ok((await emitAck((ack) => host.emit('room:update-config', { config }, ack))).ok);
+  assert.ok((await emitAck((ack) => host.emit('room:toggle-lock', { locked: true }, ack))).ok);
+  assert.ok((await start()).ok);
+  const spin = () => action(host, 'spin', { targetPlayerId: seat.id });
+  assert.ok((await spin()).ok);
+  const pick = () => action(host, 'pick-choice', { choice: 'truth', version: state().version });
+  return { ...session, seat, state, views, spin, pick, actor: sockets[1]!, guest: sockets[2]! };
+}
+
+it('竞猜私房钱四选一仅本人可见锁定值，锁房重连恢复，并发预测只在结算时各计一次', async (t) => {
+  const { app, room, host, actor, guest, seat, sockets, pool, action, state, views, pick } =
+    await guessingRoom(t);
+  const options = ['银行卡', '钱包', '床底', '不藏'];
+  t.mock.method(app.aiService, 'resolveTruthOrDarePrompt', async () => ({
+    choice: 'truth',
+    relation: 'friends',
+    intensity: 'spicy',
+    origin: 'ai',
+    text: '你的私房钱藏在哪里？',
+    options
+  }));
+  const missing = await action(host, 'pick-choice', { choice: 'truth' });
+  assert.ok(!missing.ok && missing.code === 'STALE_ACTION');
+  assert.ok((await pick()).ok);
+  const { version } = state();
+  const lock = (socket: TestSocket, index: number) =>
+    action(socket, 'lock-answer', { version, index });
+  await lock(guest, 1);
+  assert.equal(state().interaction?.phase, 'answer');
+  await lock(actor, 3);
+  const view = await waitFor(() => views[2]?.interaction?.phase === 'vote' && views[2]);
+  assert.deepEqual(view.currentPrompt?.options, options);
+  assert.equal(view.interaction?.answerIndex, null);
+  assert.equal(view.interaction?.ownIndex, null);
+  assert.equal(view.interaction?.voteCount, 0);
+  assert.ok(view.interaction && !('answers' in view.interaction));
+  assert.equal(view.coveredCount, 0);
+  const forged = await action(host, 'truth-timeout', {
+    version,
+    deadline: view.interaction.deadline
+  });
+  assert.ok(!forged.ok && forged.code === 'FORBIDDEN_ACTION');
+  await action(guest, 'end-vote', { version });
+  await action(host, 'complete-round', { version });
+  assert.equal(state().interaction?.phase, 'vote');
+  actor.disconnect();
+  await waitFor(() => !seat.online);
+  const reconnect = await pool.connect(app.baseUrl);
+  const joined = await emitAck<JoinRoomSuccess>((ack) =>
+    reconnect.emit('room:join', { roomId: room.roomId, reconnectToken: seat.reconnectToken }, ack)
+  );
+  assert.ok(joined.ok);
+  const restored = joined.data.snapshot.gameState as TruthOrDareClientState;
+  assert.equal(restored.interaction?.ownIndex, 3);
+  assert.equal(restored.interaction?.deadline, view.interaction.deadline);
+  await Promise.all([lock(host, 3), lock(guest, 3), lock(guest, 0)]);
+  const partial = await waitFor(() => views[3]?.interaction?.voteCount === 2 && views[3]);
+  assert.equal(partial.interaction?.answerIndex, null);
+  assert.equal(partial.interaction?.ownIndex, null);
+  assert.deepEqual(partial.interaction?.counts, []);
+  await lock(sockets[3]!, 1);
+  const revealed = await waitFor(() => views[0]?.interaction?.phase === 'revealed' && views[0]);
+  assert.equal(revealed.interaction?.answerIndex, 3);
+  assert.equal(revealed.interaction?.voteCount, 3);
+  assert.deepEqual(revealed.interaction?.counts, [0, 1, 0, 2]);
+  assert.equal(revealed.coveredCount, 0);
+  assert.deepEqual(Object.values(revealed.points), [0, 0, 0, 0]);
+  await action(host, 'complete-round', { version: 'old' });
+  assert.equal(state().stage, 'prompt');
+  await action(host, 'complete-round', { version });
+  const settled = await waitFor(() => views[0]?.coveredCount === 1 && views[0]);
+  assert.deepEqual(
+    room.players.map((p) => settled.points[p.id]),
+    [1, 0, 1, 0]
+  );
+  assert.equal(settled.history.length, 1);
+});
+
+it('竞猜换题清除提交，连点被拦截，揭晓后丢弃迟到出题', async (t) => {
+  const { app, room, host, actor, guest, action, state, pick } = await guessingRoom(t);
+  assert.ok((await pick()).ok);
+  const old = state().version;
+  await action(actor, 'lock-answer', { version: old, index: 1 });
+  await action(guest, 'lock-answer', { version: old, index: 0 });
+  assert.ok((await action(host, 'reroll-prompt', { version: old })).ok);
+  const { version } = state();
+  assert.notEqual(version, old);
+  assert.deepEqual(state().interaction?.answers, {});
+  const stale = await action(host, 'reroll-prompt', { version: old });
+  assert.ok(!stale.ok && stale.code === 'STALE_ACTION');
+  await action(actor, 'lock-answer', { version: old, index: 0 });
+  assert.equal(state().interaction?.phase, 'answer');
+  await action(actor, 'lock-answer', { version, index: 1 });
+  const deferred =
+    controlledReply<Awaited<ReturnType<typeof app.aiService.resolveTruthOrDarePrompt>>>();
+  const resolve = t.mock.method(app.aiService, 'resolveTruthOrDarePrompt', () => deferred.promise);
+  const reroll = () => action(host, 'reroll-prompt', { version });
+  const pending = reroll();
+  await waitFor(() => resolve.mock.callCount() === 1);
+  const busy = await reroll();
+  assert.ok(!busy.ok && busy.code === 'AI_BUSY');
+  await action(host, 'end-vote', { version });
+  deferred.resolve({
+    choice: 'truth',
+    text: '迟到的竞猜题',
+    options: ['是', '否'],
+    relation: 'friends',
+    intensity: 'spicy',
+    origin: 'ai'
+  });
+  const late = await pending;
+  assert.ok(!late.ok && late.code === 'STALE_ACTION');
+  assert.equal(room.usedTruthOrDarePrompts.has('迟到的竞猜题'), false);
+  assert.equal(state().interaction?.phase, 'revealed');
+  assert.equal((await reroll()).ok, false);
+  assert.equal(resolve.mock.callCount(), 1);
+});
+
+it('竞猜房主取消重抽清除旧版本，截止后拒收迟到预测并自动广播揭晓', async (t) => {
+  const { host, actor, guest, action, state, views, pick, spin } = await guessingRoom(t);
+  assert.ok((await pick()).ok);
+  const old = state().version;
+  await action(actor, 'lock-answer', { version: old, index: 1 });
+  await action(host, 'reselect-player', {});
+  assert.equal(state().version, old);
+  await action(host, 'reselect-player', { version: old });
+  assert.equal(state().interaction, null);
+  assert.ok((await spin()).ok);
+  assert.ok((await pick()).ok);
+  const { version } = state();
+  assert.notEqual(version, old);
+  await action(actor, 'lock-answer', { version, index: 0 });
+  const deadline = state().interaction?.deadline;
+  assert.ok(deadline);
+  // 推进服务端时钟，迟到动作触发按原截止时间重新调度，保留真实 Socket 和计时器。
+  const now = Date.now;
+  const deadlineOffset = deadline - now() + 1;
+  t.mock.method(Date, 'now', () => now() + deadlineOffset);
+  await action(guest, 'lock-answer', { version, index: 0 });
+  const revealed = await waitFor(() => views[0]?.interaction?.phase === 'revealed' && views[0]);
+  assert.equal(revealed.interaction?.answerIndex, 0);
+  assert.equal(revealed.interaction?.voteCount, 0);
+  assert.equal(revealed.coveredCount, 0);
+});
+
+async function truthInteractionRoom(t: TestContext, mode: 'proxy' | 'oral' | 'bluff') {
+  const session = await guessingRoom(t, mode);
+  const { state, host, action, pick, views } = session;
+  const missing = await action(host, 'pick-choice', { choice: 'truth' });
+  assert.ok(!missing.ok && missing.code === 'STALE_ACTION');
+  assert.ok((await pick()).ok);
+  const { version } = state();
+  const stale = await action(host, 'reroll-prompt', { version: 'old' });
+  assert.ok(!stale.ok && stale.code === 'STALE_ACTION');
+  const act = (socket: TestSocket, type: string, data: Record<string, unknown> = {}) =>
+    action(socket, type, { version, ...data });
+  const viewAt = (phase: string, index = 0) =>
+    waitFor(
+      () =>
+        views[index]?.version === version &&
+        views[index]?.interaction?.phase === phase &&
+        views[index]
+    );
+  return { ...session, act, viewAt };
+}
+
+it('选择题补刀分步公布，换题等待期间代答揭晓后不能覆盖，追问只结算一次', async (t) => {
+  const { app, room, host, actor, guest, sockets, seat, act, viewAt, state } =
+    await truthInteractionRoom(t, 'proxy');
+  const prompt = await viewAt('proxy');
+  assert.ok(prompt.currentPrompt?.options?.length);
+  const proxyId = prompt.interaction?.proxyId;
+  assert.ok(proxyId && proxyId !== seat.id);
+  const proxy = sockets[room.players.findIndex((p) => p.id === proxyId)]!;
+  const deferred =
+    controlledReply<Awaited<ReturnType<typeof app.aiService.resolveTruthOrDarePrompt>>>();
+  const resolve = t.mock.method(app.aiService, 'resolveTruthOrDarePrompt', () => deferred.promise);
+  const pending = act(host, 'reroll-prompt');
+  await waitFor(() => resolve.mock.callCount() === 1);
+  await act(actor, 'lock-answer', { index: 1 });
+  assert.equal(state().interaction?.phase, 'proxy');
+  await act(proxy, 'lock-answer', { index: 0 });
+  const hidden = await viewAt('answer', 1);
+  assert.equal(hidden.interaction?.proxyIndex, null);
+  assert.equal(hidden.interaction?.ownIndex, null);
+  await act(actor, 'lock-answer', { index: 1 });
+  const first = await viewAt('proxy-reveal');
+  assert.equal(first.interaction?.proxyIndex, 0);
+  assert.equal(first.interaction?.answerIndex, null);
+  deferred.resolve({
+    choice: 'truth',
+    text: '迟到的补刀题',
+    options: ['是', '否'],
+    relation: 'friends',
+    intensity: 'spicy',
+    origin: 'ai'
+  });
+  const late = await pending;
+  assert.ok(!late.ok && late.code === 'STALE_ACTION');
+  assert.equal(room.usedTruthOrDarePrompts.has('迟到的补刀题'), false);
+  assert.equal((await act(host, 'reroll-prompt')).ok, false);
+  assert.equal(resolve.mock.callCount(), 1);
+  await act(guest, 'reveal-answer');
+  assert.equal(state().interaction?.phase, 'proxy-reveal');
+  await act(actor, 'reveal-answer');
+  const follow = await viewAt('follow-up');
+  assert.equal(follow.interaction?.answerIndex, 1);
+  assert.ok(follow.interaction?.followUp);
+  assert.equal(follow.coveredCount, 0);
+  await act(guest, 'finish-follow-up', { skipped: false });
+  assert.equal(state().interaction?.phase, 'follow-up');
+  await act(host, 'finish-follow-up', { skipped: true });
+  await act(actor, 'finish-follow-up', { skipped: false });
+  assert.equal((await viewAt('revealed')).coveredCount, 0);
+  await act(host, 'complete-round');
+  assert.equal(state().history.length, 1);
+});
+
+it('口头补刀按代答和主角顺序确认，旁观者不能裁定，跳过追问不保留口述内容', async (t) => {
+  const { room, sockets, actor, guest, host, state, act, viewAt } = await truthInteractionRoom(
+    t,
+    'oral'
+  );
+  const prompt = await viewAt('proxy');
+  assert.equal(prompt.currentPrompt?.options, undefined);
+  const proxy = sockets[room.players.findIndex((p) => p.id === prompt.interaction?.proxyId)]!;
+  assert.ok(proxy && proxy !== actor);
+  await act(actor, 'spoken');
+  assert.equal(state().interaction?.phase, 'proxy');
+  await act(proxy, 'spoken');
+  await viewAt('answer');
+  await act(actor, 'spoken', { text: '不应持久化的口述内容' });
+  await viewAt('compare');
+  await act(guest, 'compare-answers', { same: true });
+  assert.equal(state().interaction?.phase, 'compare');
+  await act(host, 'compare-answers', { same: false });
+  assert.ok((await viewAt('follow-up')).interaction?.followUp);
+  await act(actor, 'finish-follow-up', { skipped: true });
+  await viewAt('revealed');
+  await act(host, 'complete-round');
+  assert.equal(state().history.length, 1);
+  assert.ok(!JSON.stringify(state()).includes('不应持久化的口述内容'));
+});
+
+for (const [label, votes, majority, perfect] of [
+  ['平票', [0, 1], false, false],
+  ['全员被骗', [0, 0, 0], true, true],
+  ['有人弃权', [0, 0], true, false],
+  ['无人投票', [], false, false]
+] as const) {
+  it(`真假回答${label}按有效票严格过半判定，结算前不计分`, async (t) => {
+    const { host, actor, guest, sockets, seat, state, act, viewAt } = await truthInteractionRoom(
+      t,
+      'bluff'
+    );
+    const prompt = await viewAt('answer');
+    assert.deepEqual(prompt.currentPrompt?.options, ['真话', '假话']);
+    await act(actor, 'lock-answer', { index: 1 });
+    const speech = await viewAt('speak');
+    assert.equal(speech.interaction?.answerIndex, null);
+    assert.equal(speech.interaction?.deadline, null);
+    await act(guest, 'spoken');
+    assert.equal(state().interaction?.phase, 'speak');
+    await act(actor, 'spoken');
+    const poll = await viewAt('vote');
+    assert.equal(poll.interaction?.answerIndex, null);
+    assert.ok(poll.interaction?.deadline);
+    const voters = [host, guest, sockets[3]!];
+    await Promise.all(votes.map((index, i) => act(voters[i]!, 'lock-answer', { index })));
+    if (votes.length < voters.length) await act(host, 'end-vote');
+    const result = await viewAt('revealed');
+    assert.equal(result.interaction?.fooledMajority, majority);
+    assert.equal(result.interaction?.perfect, perfect);
+    assert.equal(result.interaction?.voteCount, votes.length);
+    assert.equal(result.points[seat.id], 0);
+    await act(host, 'complete-round');
+    assert.equal(state().points[seat.id], Number(majority));
+  });
+}
+
 it('真心话双人攻守结算后必定换人，房主点名也不能连抽', async (t) => {
   const { room, host, start, action } = await socketRoom(t, 'truth-or-dare');
   assert.ok((await start()).ok);

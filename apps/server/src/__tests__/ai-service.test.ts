@@ -1265,6 +1265,57 @@ describe('AI 出题校验、冷却与词条消耗', () => {
     };
   }
 
+  it('竞猜校验选项和场景，失败按档位降级，结构化题不写入开放题库', async (t) => {
+    const { ai, replies, count, calls } = setup(t, { threshold: 20 });
+    const params = {
+      choice: 'truth',
+      truthMode: 'guess',
+      relation: 'friends',
+      intensity: 'spicy',
+      scene: 'online',
+      roomId: 'guess',
+      excludeContents: new Set<string>()
+    } as const;
+    const content = '你最可能把私房钱藏在哪里？';
+    const options = ['银行卡', '现金', '电子钱包', '从不藏钱'];
+    replies.push({ content, options });
+    const good = await ai.resolveTruthOrDarePrompt(params);
+    assert.equal(good.origin, 'ai');
+    assert.deepEqual(good.options, options);
+    const invalid = [
+      {},
+      { options: ['钱', ' 钱 '] },
+      { options: ['一个'] },
+      { options: [...options, '五'] },
+      { options: ['', '好'] },
+      { options, scene: 'offline' },
+      { options, intensity: 'mild' }
+    ];
+    let currentText: string | undefined;
+    for (const [i, bad] of invalid.entries()) {
+      replies.push({ content, ...bad });
+      const fallback = await ai.resolveTruthOrDarePrompt({
+        ...params,
+        currentText,
+        roomId: `bad-${i}`
+      });
+      assert.notEqual(fallback.text, currentText);
+      currentText = fallback.text;
+      assert.equal(fallback.origin, 'ai-fallback');
+      assert.equal(fallback.intensity, 'spicy');
+      assert.ok(fallback.options && fallback.options.length >= 2 && fallback.options.length <= 4);
+      assert.equal(new Set(fallback.options).size, fallback.options.length);
+      if (i < 4) assert.ok(!params.excludeContents.has(fallback.text));
+      params.excludeContents.add(fallback.text);
+    }
+    assert.equal(calls.length, invalid.length + 1);
+    assert.equal(count('SELECT COUNT(*) n FROM truth_or_dare_prompts'), 0);
+    replies.push({ content: '请用方言说一句情话' });
+    const dare = await ai.resolveTruthOrDarePrompt({ ...params, choice: 'dare' });
+    assert.equal(dare.origin, 'ai');
+    assert.equal(dare.options, undefined);
+  });
+
   it('无效 JSON、缺字段和重复相近词均在单模型内判失败，备用结果只计一次', async (t) => {
     const { ai, calls, replies, count } = setup(t, { backup: true });
     const good = { word: '狐狸', fakeWord: '小狗', category: '动物' };

@@ -13,6 +13,8 @@ import {
 import { motion } from 'motion/react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import type { TruthOrDareClientState } from '@xigames/games';
+import { SecretCard } from '../components/SecretCard';
+import { CountdownBadge } from '../components/CountdownBadge';
 import { ConsentUnlockGate } from '../components/ConsentUnlockGate';
 import { LuckyWheel, type LuckyWheelItem } from '../components/LuckyWheel';
 
@@ -23,6 +25,14 @@ interface TruthOrDareViewProps {
   isAdmin: boolean;
   onAction: (type: string, payload?: unknown) => Promise<boolean>;
 }
+
+const TRUTH_MODES = {
+  classic: ['AI 定制模式', '坦白回答问题'],
+  guess: ['真心话 · 全员竞猜', '秘密作答，全桌来猜'],
+  proxy: ['选择题补刀', '代答与主角分别选答案'],
+  oral: ['口头补刀', '代答与主角依次口述'],
+  bluff: ['真假回答', '先定真假，再骗过全桌']
+} as const;
 
 const SPIN_LABEL: Record<TruthOrDareClientState['config']['spinMode'], string> = {
   fair: '公平轮转',
@@ -100,6 +110,11 @@ export function TruthOrDareView({
 
   const selectedPlayer = state.selectedPlayerId ? playerMap.get(state.selectedPlayerId) : undefined;
 
+  const mode = state.config.truthMode ?? 'classic';
+  const guessing = mode === 'guess' || mode === 'bluff';
+  const canReroll =
+    !state.interaction || ['proxy', 'answer', 'speak', 'vote'].includes(state.interaction.phase);
+  const revealed = state.interaction?.phase === 'revealed';
   const canSpinNow = state.stage === 'idle' && (isAdmin || state.canSpin);
   const canActCurrent = isAdmin || state.canActCurrent || state.selectedPlayerId === selfPlayerId;
   const isWheelAnimating =
@@ -111,11 +126,11 @@ export function TruthOrDareView({
       (state.config.relation === 'couple' && activeIntensity === 'spicy'));
   const selfConfirmedConsent = state.consentConfirmedIds.includes(selfPlayerId);
 
-  const runAction = async (type: string, payload?: unknown) => {
+  const runAction = async (type: string, payload?: Record<string, unknown>) => {
     if (busy) return;
     setBusy(true);
     try {
-      await onAction(type, payload);
+      await onAction(type, mode === 'classic' ? payload : { ...payload, version: state.version });
     } finally {
       setBusy(false);
     }
@@ -170,7 +185,7 @@ export function TruthOrDareView({
           style={{ color: 'var(--accent-gold)' }}
         >
           <Sparkles className="h-3.5 w-3.5" />
-          <span>AI 定制模式</span>
+          <span>{TRUTH_MODES[mode][0]}</span>
         </span>
       </div>
 
@@ -338,7 +353,7 @@ export function TruthOrDareView({
                         />
                         <span className="text-base">真心话</span>
                         <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                          {busy ? '出题中…' : '坦白回答问题'}
+                          {busy ? '出题中…' : TRUTH_MODES[mode][1]}
                         </span>
                       </button>
 
@@ -417,24 +432,44 @@ export function TruthOrDareView({
               <p className="text-base xs:text-lg leading-relaxed">{state.currentPrompt.text}</p>
             </div>
 
+            {state.interaction && (
+              <TruthInteraction
+                key={state.version}
+                state={state}
+                selfPlayerId={selfPlayerId}
+                isAdmin={isAdmin}
+                busy={busy}
+                players={players}
+                runAction={runAction}
+              />
+            )}
+
             {canActCurrent ? (
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void runAction('reroll-prompt')}
-                  className="flex min-h-11 flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-sm transition active:scale-98 disabled:opacity-50"
-                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
-                  <span>{busy ? '生成中' : '换一题'}</span>
-                </button>
+                {canReroll && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void runAction('reroll-prompt')}
+                    className="flex min-h-11 flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-sm transition active:scale-98 disabled:opacity-50"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+                    <span>换一题</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() =>
-                    void runAction('complete-round', { status: 'skipped', softPenalty: true })
+                    void runAction('complete-round', {
+                      status: 'skipped',
+                      softPenalty: true
+                    })
                   }
                   className="flex min-h-11 flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-sm transition active:scale-98 disabled:opacity-50"
                   style={{
@@ -447,18 +482,20 @@ export function TruthOrDareView({
                   <span>{state.isDuoMode ? '自罚一杯代过' : '跳过认罚'}</span>
                 </button>
 
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void runAction('complete-round', { status: 'completed' })}
-                  className="flex min-h-11 flex-[1.4] min-w-[140px] items-center justify-center gap-1.5 rounded-2xl py-2.5 px-4 text-sm transition active:scale-98 disabled:opacity-50"
-                  style={{ background: 'var(--accent-success)', color: 'var(--text-inverse)' }}
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>完成挑战</span>
-                </button>
+                {(!state.interaction || revealed) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void runAction('complete-round', { status: 'completed' })}
+                    className="flex min-h-11 flex-[1.4] min-w-[140px] items-center justify-center gap-1.5 rounded-2xl py-2.5 px-4 text-sm transition active:scale-98 disabled:opacity-50"
+                    style={{ background: 'var(--accent-success)', color: 'var(--text-inverse)' }}
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>{revealed ? '完成挑战并结算' : '完成挑战'}</span>
+                  </button>
+                )}
               </div>
-            ) : (
+            ) : state.interaction ? null : (
               <div className="text-center text-sm" style={{ color: 'var(--text-muted)' }}>
                 大家一起来监督 {selectedPlayer.name} 完成这道题吧！
               </div>
@@ -483,7 +520,10 @@ export function TruthOrDareView({
               type="button"
               disabled={busy}
               onClick={() =>
-                void runAction('complete-round', { status: 'skipped', reason: 'absent' })
+                void runAction('complete-round', {
+                  status: 'skipped',
+                  reason: 'absent'
+                })
               }
               className="flex min-h-11 items-center gap-1 disabled:opacity-50"
             >
@@ -495,7 +535,7 @@ export function TruthOrDareView({
       </section>
 
       {/* 历史与玩家统计折叠板 */}
-      {(state.history.length > 0 || Object.keys(state.stats).length > 0) && (
+      {(guessing || state.history.length > 0 || Object.keys(state.stats).length > 0) && (
         <section className="cyber-card rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5">
           <button
             type="button"
@@ -531,6 +571,11 @@ export function TruthOrDareView({
                         <span>冒 {s.dareCount}</span>
                         <span>跳 {s.skipCount}</span>
                       </div>
+                      {guessing && (
+                        <div className="text-sm text-[var(--accent-primary)]">
+                          竞猜 {state.points[p.id] ?? 0} 分
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -578,6 +623,191 @@ export function TruthOrDareView({
             </div>
           )}
         </section>
+      )}
+    </div>
+  );
+}
+
+function TruthInteraction({
+  state,
+  selfPlayerId,
+  isAdmin,
+  busy,
+  players,
+  runAction
+}: Pick<TruthOrDareViewProps, 'state' | 'selfPlayerId' | 'isAdmin' | 'players'> & {
+  busy: boolean;
+  runAction: (type: string, payload?: Record<string, unknown>) => Promise<void>;
+}) {
+  const round = state.interaction;
+  const deadline = round?.deadline;
+  const [expired, setExpired] = useState(() => deadline != null && deadline <= Date.now());
+  useEffect(() => {
+    if (deadline == null) return;
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, deadline - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [deadline]);
+  if (!round) return null;
+  const { phase, ownIndex, answerIndex, counts, voteCount } = round;
+  const protagonist = selfPlayerId === state.selectedPlayerId;
+  const revealed = phase === 'revealed';
+  const mode = state.config.truthMode;
+  const oral = mode === 'oral';
+  const bluff = mode === 'bluff';
+  const isProxy = round.proxyId === selfPlayerId;
+  const proxyName = players.find((p) => p.id === round.proxyId)?.name ?? '代答者';
+  const canManage = protagonist || isAdmin;
+  const speaking = phase === 'speak' || (oral && (phase === 'proxy' || phase === 'answer'));
+  const canLock =
+    !speaking &&
+    ownIndex === null &&
+    state.wheelPlayerIds.includes(selfPlayerId) &&
+    ((phase === 'proxy' && isProxy) ||
+      (phase === 'answer' && protagonist) ||
+      (phase === 'vote' && !protagonist && !expired));
+  const showProxy =
+    mode === 'proxy' && (phase === 'proxy-reveal' || phase === 'follow-up' || revealed);
+  const showAnswer = revealed || phase === 'follow-up';
+  const actionButton = (label: string, type: string, payload?: Record<string, unknown>) => (
+    <button
+      type="button"
+      className="min-h-11 rounded-xl bg-[var(--accent-primary)] px-4 text-[var(--text-inverse)] disabled:opacity-50"
+      disabled={busy}
+      onClick={() => void runAction(type, payload)}
+    >
+      {label}
+    </button>
+  );
+  let message = protagonist
+    ? bluff
+      ? '先秘密锁定真话或假话，再开口回答'
+      : '请秘密选择，点击即锁定'
+    : '等待主角秘密作答';
+  if (speaking)
+    message = phase === 'proxy' ? `请 ${proxyName} 替主角口头回答` : '请主角现场口述答案';
+  else if (phase === 'proxy')
+    message = isProxy ? '请替主角秘密选择，点击即锁定' : `等待 ${proxyName} 秘密代答`;
+  else if (phase === 'proxy-reveal') message = '代答已公布，等待揭晓主角答案';
+  else if (phase === 'compare') message = '请主角或房主确认两人说的是否一致';
+  else if (phase === 'follow-up') message = '答案不同，追问一次';
+  else if (phase === 'vote') {
+    message = expired
+      ? '预测已截止，等待揭晓'
+      : protagonist
+        ? '答案已锁定，等待大家预测'
+        : ownIndex !== null
+          ? '预测已锁定，等待揭晓'
+          : bluff
+            ? '主角说的是真话还是假话？点击即锁定'
+            : '猜猜主角选了哪项，点击即锁定';
+  } else if (revealed) {
+    message =
+      oral || mode === 'proxy'
+        ? '补刀结束，本轮不计竞猜分'
+        : protagonist
+          ? '答案揭晓'
+          : ownIndex === null
+            ? '本题未预测'
+            : ownIndex === answerIndex
+              ? '猜中了，完成挑战后加 1 分'
+              : '没猜中';
+  }
+  return (
+    <div className="space-y-3 text-sm">
+      <p role="status" className="text-center text-[var(--accent-primary)]">
+        {message}
+      </p>
+      {round.proxyId && <p className="text-center">代答者：{proxyName}</p>}
+      {!showAnswer && !(showProxy && isProxy) && ownIndex !== null && (
+        <SecretCard
+          title="本人已锁定"
+          secretText={state.currentPrompt?.options?.[ownIndex] ?? null}
+        />
+      )}
+      {phase === 'vote' && (
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <span>
+            已预测 {voteCount}/{state.wheelPlayerIds.length - 1} 人
+          </span>
+          <CountdownBadge endsAt={round.deadline} />
+          {isAdmin && (
+            <button
+              type="button"
+              className="min-h-11 rounded-xl border border-[var(--border-subtle)] px-3 disabled:opacity-50"
+              disabled={busy}
+              onClick={() => void runAction('end-vote')}
+            >
+              结束预测并揭晓
+            </button>
+          )}
+        </div>
+      )}
+      <div className="grid gap-2">
+        {state.currentPrompt?.options?.map((option, index) => {
+          const correct = showAnswer && index === answerIndex;
+          return (
+            <button
+              key={index}
+              type="button"
+              disabled={!canLock || busy}
+              onClick={() => {
+                if (deadline != null && Date.now() >= deadline) return;
+                void runAction('lock-answer', { index });
+              }}
+              className="flex min-h-12 items-center gap-2 rounded-xl border bg-[var(--bg-elevated)] px-3 py-2 text-left enabled:active:scale-98"
+              style={{ borderColor: correct ? 'var(--accent-success)' : 'var(--border-subtle)' }}
+            >
+              <span className="min-w-0 flex-1">{option}</span>
+              {showProxy && index === round.proxyIndex && <span className="text-xs">代答答案</span>}
+              {mode === 'proxy' && correct && (
+                <span className="text-xs text-[var(--accent-success)]">主角答案</span>
+              )}
+              {revealed && (mode === 'guess' || bluff) && (
+                <span className="text-right text-xs">
+                  {correct && <span className="text-[var(--accent-success)]">主角答案 · </span>}
+                  {!protagonist && index === ownIndex && '我的预测 · '}
+                  {counts[index] ?? 0} 票
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {phase === 'follow-up' && (
+        <p className="rounded-xl bg-[var(--bg-elevated)] p-3 text-base">{round.followUp}</p>
+      )}
+      <div className="flex flex-wrap justify-center gap-2">
+        {speaking &&
+          (phase === 'proxy' ? isProxy : protagonist) &&
+          actionButton('我说完了', 'spoken')}
+        {canManage && phase === 'proxy-reveal' && actionButton('揭晓主角答案', 'reveal-answer')}
+        {canManage && phase === 'compare' && (
+          <>
+            {actionButton('答案一致', 'compare-answers', { same: true })}
+            {actionButton('答案不同', 'compare-answers', { same: false })}
+          </>
+        )}
+        {canManage && phase === 'follow-up' && (
+          <>
+            {actionButton('已回答追问', 'finish-follow-up', { skipped: false })}
+            {actionButton('跳过追问', 'finish-follow-up', { skipped: true })}
+          </>
+        )}
+      </div>
+      {bluff && revealed && (
+        <p className="text-center text-[var(--accent-gold)]">
+          {round.perfect && '全桌影帝 · '}
+          {round.fooledMajority
+            ? '被骗票数超过有效票的一半，完成挑战后主角加 1 分'
+            : voteCount === 0
+              ? '无人投票，本题不计分'
+              : '被骗票数未过半，主角不加分'}
+        </p>
+      )}
+      {revealed && (mode === 'guess' || bluff) && (
+        <p className="text-center text-xs text-[var(--text-muted)]">
+          完成挑战才计分，跳过或取消不计分
+        </p>
       )}
     </div>
   );

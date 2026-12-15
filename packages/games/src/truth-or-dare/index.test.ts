@@ -31,7 +31,7 @@ function table(count: number, patch: Partial<TruthOrDareConfig> = {}) {
   return {
     host,
     act,
-    view: () => truthOrDareModule.projectState(state, 'p0'),
+    view: (id = 'p0') => truthOrDareModule.projectState(state, id),
     spin: (targetPlayerId?: string) =>
       act({ type: 'spin', payload: { targetPlayerId } }).selectedPlayerId,
     finish: () => {
@@ -247,5 +247,172 @@ describe('truthOrDareModule', () => {
     expect(state.history).toHaveLength(1);
     expect(state.stage).toBe('idle');
     expect(state.roundNumber).toBe(1);
+  });
+});
+
+function interactiveTable(count: number, truthMode: TruthOrDareConfig['truthMode'] = 'guess') {
+  const t = table(count, { truthMode, duoTurnMode: false });
+  t.spin('p1');
+  const actor = (playerId: string, now = 1) => ({
+    ...t.host,
+    playerId,
+    isAdmin: playerId === 'p0',
+    now
+  });
+  const prompt = (isReroll = false, options = ['钱包', '鞋盒', '工资卡', '不藏']) =>
+    t.act({ type: 'set-prompt', payload: { text: '私房钱一般藏在哪？', options, isReroll } });
+  const lock = (id: string, index: number, version = t.view().version, now = 1) =>
+    t.act({ type: 'lock-answer', payload: { version, index } }, actor(id, now));
+  const complete = (version = t.view().version) =>
+    t.act({ type: 'complete-round', payload: { version } });
+  return { ...t, prompt, lock, complete, actor };
+}
+
+describe('全员竞猜', () => {
+  it.each([2, 12])('%i 人独立锁定，揭晓后只结算一次', (count) => {
+    const t = interactiveTable(count);
+    const start = t.prompt();
+    expect(t.lock('p0', 0)).toBe(start);
+    expect(t.lock('p1', 4)).toBe(start);
+    const vote = t.lock('p1', 0);
+    expect(t.lock('p1', 1)).toBe(vote);
+    expect(t.complete()).toBe(vote);
+    expect(t.view('p1').interaction?.ownIndex).toBe(0);
+    expect(t.view().interaction).toMatchObject({ answerIndex: null, ownIndex: null, counts: [] });
+    expect(t.view().interaction).not.toHaveProperty('answers');
+    for (const { id } of t.host.players) if (id !== 'p1') t.lock(id, id === 'p2' ? 1 : 0);
+    expect(t.view().interaction).toMatchObject({
+      phase: 'revealed',
+      answerIndex: 0,
+      voteCount: count - 1
+    });
+    expect(t.view().coveredCount).toBe(0);
+    expect(t.view().points.p0).toBe(0);
+    const done = t.complete();
+    expect(t.complete(vote.version)).toBe(done);
+    expect(done.points).toMatchObject({ p0: 1, p1: 0 });
+    if (count > 2) expect(done.points.p2).toBe(0);
+    expect(done.coveredIds).toEqual(['p1']);
+    expect(done.stats.p1?.truthCount).toBe(1);
+    const summary = truthOrDareModule.extractRecordSummary!(done, t.host.players)!;
+    expect(summary.players[0]?.score).toBe(1);
+    expect(JSON.stringify(summary)).not.toMatch(/钱包|answers|answerIndex/);
+  });
+  it('校验选项，换题、取消和重抽使旧动作失效', () => {
+    const t = interactiveTable(3);
+    for (const options of [['a'], ['a', ' a'], ['a', ' '], ['a', 'b', 'c', 'd', 'e']])
+      expect(t.prompt(false, options).stage).toBe('choosing');
+    const { version } = t.prompt();
+    t.lock('p1', 0);
+    t.lock('p2', 0);
+    const next = t.prompt(true);
+    expect(next.interaction?.answers).toEqual({});
+    expect(t.lock('p1', 0, version)).toBe(next);
+    expect(t.complete(version)).toBe(next);
+    expect(t.act({ type: 'reselect-player', payload: { version } })).toBe(next);
+    t.act({ type: 'reselect-player', payload: { version: next.version } });
+    t.spin('p1');
+    const fresh = t.prompt();
+    expect(t.lock('p1', 1, version)).toBe(fresh);
+    expect(fresh.coveredIds).toEqual([]);
+    expect(fresh.roundNumber).toBe(1);
+  });
+  it('截止时间与版本双校验，迟到不算票，跳过不加分', () => {
+    const t = interactiveTable(4);
+    const { version } = t.prompt();
+    t.lock('p1', 1);
+    const vote = t.lock('p0', 1);
+    const deadline = vote.interaction!.deadline!;
+    const timeout = (now: number, v = version, d = deadline) =>
+      t.act({ type: 'truth-timeout', payload: { version: v, deadline: d } }, t.actor('p0', now));
+    expect(timeout(deadline - 1)).toBe(vote);
+    expect(timeout(deadline, 'old')).toBe(vote);
+    expect(timeout(deadline, version, deadline - 1)).toBe(vote);
+    expect(t.lock('p2', 1, version, deadline)).toBe(vote);
+    expect(t.act({ type: 'end-vote', payload: { version } }, t.actor('p2'))).toBe(vote);
+    expect(timeout(deadline).interaction?.phase).toBe('revealed');
+    expect(
+      t.act({ type: 'complete-round', payload: { version, status: 'skipped' } }).points.p0
+    ).toBe(0);
+  });
+});
+
+describe('熟人补刀', () => {
+  it.each([2, 12])('%i 人先公布代答，追问仅一次且可跳过', (n) => {
+    const t = interactiveTable(n, 'proxy');
+    const start = t.prompt();
+    const { version } = start;
+    const proxy = start.interaction!.proxyId!;
+    expect(proxy).not.toBe('p1');
+    expect(t.lock('p1', 1)).toBe(start);
+    t.lock(proxy, 0);
+    expect(t.view('p1').interaction?.proxyIndex).toBeNull();
+    t.lock('p1', 1);
+    expect(t.view(proxy).interaction).toMatchObject({
+      proxyIndex: 0,
+      answerIndex: null,
+      followUp: null
+    });
+    const reveal = { type: 'reveal-answer', payload: { version } } as const;
+    const follow = t.act(reveal);
+    expect(t.view().interaction?.followUp).toContain('鞋盒');
+    expect(t.complete()).toBe(follow);
+    expect(t.act(reveal)).toBe(follow);
+    const skip = { type: 'finish-follow-up', payload: { version, skipped: true } } as const;
+    const done = t.act(skip);
+    expect(t.act(skip)).toBe(done);
+    expect(done.coveredIds).toEqual([]);
+    expect(t.complete().coveredIds).toEqual(['p1']);
+  });
+  it.each([true, false])('口头代答不留回答，现场确认一致为 %s', (same) => {
+    const t = interactiveTable(3, 'oral');
+    const start = t.prompt();
+    const { version } = start;
+    const spoken = { type: 'spoken', payload: { version } } as const;
+    expect(t.act(spoken, t.actor('p1'))).toBe(start);
+    t.act(spoken, t.actor(start.interaction!.proxyId!));
+    const compare = t.act(spoken, t.actor('p1'));
+    const confirm = { type: 'compare-answers', payload: { version, same } } as const;
+    expect(t.act(confirm, t.actor('p2'))).toBe(compare);
+    expect(t.act(confirm).interaction).toMatchObject({
+      phase: same ? 'revealed' : 'follow-up',
+      answers: {}
+    });
+  });
+});
+describe('真假回答', () => {
+  it.each([
+    { votes: [], bonus: 0, perfect: false },
+    { votes: [1, 0], bonus: 0, perfect: false },
+    { votes: [0], bonus: 1, perfect: false },
+    { votes: [0, 0, 1], bonus: 1, perfect: false },
+    { votes: [0, 0, 0], bonus: 1, perfect: true }
+  ])('按有效票判定 $votes', ({ votes, bonus, perfect }) => {
+    const t = interactiveTable(4, 'bluff');
+    const { version } = t.prompt();
+    const speak = t.lock('p1', 1);
+    expect(t.lock('p0', 0)).toBe(speak);
+    expect(t.view().interaction?.answerIndex).toBeNull();
+    t.act({ type: 'spoken', payload: { version } }, t.actor('p1'));
+    const voters = ['p0', 'p2', 'p3'];
+    votes.forEach((v, i) => t.lock(voters[i]!, v));
+    const end = t.act({ type: 'end-vote', payload: { version } });
+    expect(t.lock('p3', 1)).toBe(end);
+    expect(t.view().interaction).toMatchObject({ perfect, fooledMajority: Boolean(bonus) });
+    const done = t.complete();
+    expect(done.points.p1).toBe(bonus);
+    voters.forEach((id, i) => expect(done.points[id]).toBe(Number(votes[i] === 1)));
+    expect(done.interaction).toBeNull();
+  });
+  it('取消已揭晓的全骗局不记分，旧版本无法重放', () => {
+    const t = interactiveTable(2, 'bluff');
+    const { version } = t.prompt();
+    t.lock('p1', 1);
+    t.act({ type: 'spoken', payload: { version } }, t.actor('p1'));
+    t.lock('p0', 0);
+    expect(t.view().interaction?.perfect).toBe(true);
+    const reset = t.act({ type: 'reselect-player', payload: { version } });
+    expect(reset.points.p1).toBe(0);
+    expect(t.complete(version)).toBe(reset);
   });
 });
