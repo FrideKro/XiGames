@@ -27,12 +27,12 @@
 
 | 编号 | 本次交付 | 前置 | 状态 |
 |---|---|---|---|
-| [A01](gameplay/01-core.md#a01) | 真心话大冒险 · 公平轮转、权重随机、按圈升温 | — | 待做 |
-| [A02](gameplay/01-core.md#a02) | 波长 · 按开局人数匹配轮数，快局保留 | — | 待做 |
-| [A03](gameplay/01-core.md#a03) | 卧底画画 · 按实际词牌模式决定首位保护 | — | 待做 |
-| [A04](gameplay/01-core.md#a04) | 谁是卧底 · 发言挑战卡、首轮延后 | — | 待做 |
-| [A05](gameplay/01-core.md#a05) | 聚会工具箱 · 转盘按圈防重与重置 | — | 待做 |
-| [A06](gameplay/01-core.md#a06) | 害你在心口难开 · 不淘汰畅玩与定时结算 | — | 待做 |
+| [A01](gameplay/01-core.md#a01) | 真心话大冒险 · 公平轮转、权重随机、按圈升温 | — | 完成 |
+| [A02](gameplay/01-core.md#a02) | 波长 · 按开局人数匹配轮数，快局保留 | — | 完成 |
+| [A03](gameplay/01-core.md#a03) | 卧底画画 · 按实际词牌模式决定首位保护 | — | 完成 |
+| [A04](gameplay/01-core.md#a04) | 谁是卧底 · 发言挑战卡、首轮延后 | — | 完成 |
+| [A05](gameplay/01-core.md#a05) | 聚会工具箱 · 转盘按圈防重与重置 | — | 完成 |
+| [A06](gameplay/01-core.md#a06) | 害你在心口难开 · 不淘汰畅玩与定时结算 | — | 完成 |
 
 ### 阶段 B · 熟人互动与揭晓
 
@@ -106,29 +106,29 @@
 
 ### 检查命令
 
-从仓库根目录按涉及范围运行，优先使用 `rtk`。`shared` 和 `games` 的导出指向 `dist`，调整后先按依赖顺序构建，再执行下游检查
+从仓库根目录按涉及范围运行。`shared` 和 `games` 的导出指向 `dist`，调整后先按依赖顺序构建，再执行下游检查。当前 `rtk` 对 `pnpm --filter ... typecheck` 的过滤转发不可靠，类型检查请使用原生 `pnpm`，避免出现 `tsc not found`
 
 ```bash
-rtk pnpm --filter @xigames/shared build
-rtk pnpm --filter @xigames/games build
-rtk pnpm --filter @xigames/games typecheck
-rtk pnpm --filter @xigames/games test
-rtk pnpm --filter @xigames/server typecheck
-rtk pnpm --filter @xigames/server test
-rtk pnpm --filter @xigames/server build
-rtk pnpm --filter @xigames/web typecheck
-rtk pnpm --filter @xigames/web test
-rtk pnpm --filter @xigames/web build
+pnpm --filter @xigames/shared build
+pnpm --filter @xigames/games build
+pnpm --filter @xigames/games typecheck
+pnpm --filter @xigames/games test
+pnpm --filter @xigames/server typecheck
+pnpm --filter @xigames/server test
+pnpm --filter @xigames/server build
+pnpm --filter @xigames/web typecheck
+pnpm --filter @xigames/web test
+pnpm --filter @xigames/web build
 ```
 
 阶段收尾运行全仓检查，记录结果和已知基线问题
 
 ```bash
-rtk pnpm format:check
-rtk pnpm lint
-rtk pnpm typecheck
-rtk pnpm test
-rtk pnpm build
+pnpm format:check
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
 ```
 
 ## 会话交接记录
@@ -138,3 +138,10 @@ rtk pnpm build
 | 日期 | 编号与状态 | 已交付、规则决定与证据 | 未完成、阻塞与下一步 |
 |---|---|---|---|
 | 2026-12-15 | 计划建档 | 基于 `d226bdd` 核对规则与接入点，尚无业务改动 | 首张 A01，先用测试覆盖抽选与升温边界 |
+| 2026-12-15 | A01 完成 | 新房公平轮转，自动升温默认关闭，开启后默认按圈。旧配置保留经典随机与每两轮升档。支持权重随机、取消、暂离跳过，B04 注意未选题跳过时 `choice` 为 `null`。`truth-or-dare/index.test.ts`、`room-regressions.test.ts`、`GameInteractions.test.tsx` 覆盖轮转、8 人第 9 轮升档、重连、迟到响应与交互。games/server/web 测试 43/101/51 全通过，三包类型检查、构建及全仓格式、lint 通过 | 未做窄屏浏览器实测（缺少浏览器技能所需工具）和真人试玩，留待 F05。下一张 A02 |
+| 2026-12-15 | A01 复审整改完成 | 房主点名仅对非双人攻守模式生效，双人攻守真实 Socket 回归确认必定换人；暂离跳过不虚增题型次数，未选题保留 `choice: null`。复核公平轮转、权重、圈进度投影与迟到出题隔离 | 窄屏浏览器实测与真人试玩未做，留待 F05；阶段 A 收尾后按顺序进入 B01 |
+| 2026-12-15 | A02 完成 | 新房按最终席位锁定标准每人一轮、尽兴两轮或快速 4 轮，手动轮数兼容旧配置；AI 单批上限 28、总量 48，本地补足并记录实际题源，已展示/换过光谱供重开防重。`wavelength/index.test.ts` 11 项、`wavelength-flow.test.ts` 4 项覆盖轮数、来源、换题和重开防重 | 窄屏浏览器实测与真人试玩未做，留待 F05。A02 前置已满足，下一张可执行 B01 |
+| 2026-12-15 | A03 完成 | `avoidFirstFake` 支持 `auto/always/off` 并兼容旧布尔；先校验词对再决定首位保护，坏词对回退经典规则。`fake-artist/index.test.ts` 13 项、`FakeArtistView.test.tsx` 9 项及 `fake-artist-flow.test.ts` 覆盖配置、顺位、防窥与锁房重连 | 窄屏浏览器实测与真人试玩未做，留待 F05；无阶段 A 遗留 |
+| 2026-12-15 | A04 完成 | 增加全桌共享挑战卡、最近 6 张防重和首轮一次延后；`speakerTurn` 阻止旧顺序请求，全员延后后也不因队首与下标复原而误判。首轮发生延后后拒绝无标识的旧客户端推进并提示房主刷新。`undercover/index.test.ts` 12 项、`UndercoverView.test.tsx` 5 项、`undercover-flow.test.ts` 覆盖延后交错、旧载荷、锁房重连与逐人裁剪 | 窄屏浏览器实测与真人试玩未做，留待 F05；兼容边界已封闭 |
+| 2026-12-15 | A05 完成 | 新房转盘按圈抽完再洗，旧配置维持随机；成员席位与自定义位置独立防重，重置不影响积分/历史/撤销。旧快照回退普通随机；选项编辑版本与成员同步解耦，冲突保留草稿。`party-toolbox/index.test.ts` 7 项、`PartyToolboxView.test.tsx` 7 项、`warmup-tools-flow.test.ts` 覆盖最后一项、重置、连点、旧快照与编辑冲突 | 窄屏浏览器实测与真人试玩未做，留待 F05；无阶段 A 遗留 |
+| 2026-12-15 | A06 完成 | 保留经典模式并新增不淘汰积分畅玩和 15/30/60 分钟结算；积分动作绑定 `matchId`、卡片版本/指认 ID，旧历史不泄漏新卡。到期先于最后一票，重置前补结算并以 `endedAt` 记录战报时长。`taboo-head/index.test.ts` 13 项、`TabooHeadView.test.tsx` 5 项、`taboo-head-flow.test.ts` 覆盖跨局旧动作、计时竞争、卡面防窥与战报落库 | 阶段 A 全部完成。最终全仓检查：format、lint、typecheck、build、diff-check、agents lint 均通过；games 79 项、web 75 项、server 105 项测试通过。窄屏浏览器实测与真人试玩留待 F05；未提交、未推送。下一张可执行 B01 |

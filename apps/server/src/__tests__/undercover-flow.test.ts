@@ -127,12 +127,21 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       assert.ok(firstWord === '螺蛳粉' || firstWord === '臭豆腐');
       assert.equal(app.wordPairRepo.getStats().aiCount, 1);
 
+      const firstCard = snap1?.gameState?.currentChallenge;
+      assert.ok(firstCard);
+      await emitAck((ack) => s1.emit('game:action', { type: 'change-speaking-challenge' }, ack));
+      await waitFor(() => latestSnap?.gameState?.currentChallenge !== firstCard);
+      const changed = (latestSnap as RoomPublicSnapshot<UndercoverClientState> | null)?.gameState
+        ?.currentChallenge;
+      assert.ok(changed);
       // 一键再来一局，应去重出第二组词
       const restartRes = await emitAck((ack) => s1.emit('room:restart', ack));
       assert.equal(restartRes.ok, true);
       await waitFor(() => latestSnap?.gameState?.category === '提神饮品');
 
       const snap2 = latestSnap as RoomPublicSnapshot<UndercoverClientState> | null;
+      assert.ok(snap2?.gameState?.currentChallenge);
+      assert.ok(![firstCard, changed].includes(snap2.gameState.currentChallenge));
       assert.equal(aiCalls, 2);
       assert.equal(snap2?.gameState?.category, '提神饮品');
       assert.equal(app.wordPairRepo.getStats().aiCount, 2);
@@ -232,6 +241,7 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
 
       const snaps = new Map<string, RoomPublicSnapshot<UndercoverClientState>>();
       const playerIds: string[] = [];
+      const tokens: string[] = [];
 
       for (let i = 0; i < sockets.length; i += 1) {
         const sock = sockets[i]!;
@@ -245,6 +255,7 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
           )
         );
         assert.equal(joinRes.ok, true);
+        tokens.push(joinRes.data.reconnectToken);
         playerIds.push(joinRes.data.playerId);
         sock.on('room:snapshot', (snap) => {
           snaps.set(joinRes.data.playerId, snap as RoomPublicSnapshot<UndercoverClientState>);
@@ -270,6 +281,64 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       const civilianIds = playerIds.filter((id) => id !== undercoverId);
       assert.equal(civilianIds.length, 3);
 
+      const first = snaps.get(playerIds[0]!)!.gameState!;
+      assert.ok(first.currentChallenge);
+      const guest = sockets[1];
+      await emitAck((ack) => guest.emit('game:action', { type: 'change-speaking-challenge' }, ack));
+      await emitAck((ack) =>
+        guest.emit(
+          'game:action',
+          { type: 'set-speaking-challenge', payload: { enabled: false } },
+          ack
+        )
+      );
+      const speaker = sockets[playerIds.indexOf(first.currentSpeakerId!)]!;
+      const payload = { speakerTurn: first.speakerTurn };
+      await emitAck((ack) => speaker.emit('game:action', { type: 'delay-speaker', payload }, ack));
+      await emitAck((ack) => adminSock.emit('game:action', { type: 'next-speaker', payload }, ack));
+      await emitAck((ack) => adminSock.emit('game:action', { type: 'next-speaker' }, ack));
+      await waitFor(() =>
+        playerIds.every(
+          (id) => snaps.get(id)?.gameState?.currentSpeakerId === first.speakerOrder[1]
+        )
+      );
+      for (const id of playerIds) {
+        const view = snaps.get(id)!.gameState!;
+        assert.equal(view.currentChallenge, first.currentChallenge);
+        assert.equal(view.speakerOrder.at(-1), first.currentSpeakerId);
+        assert.equal(view.canDelaySpeaker, id === first.speakerOrder[1]);
+        for (const key of [
+          'rolesByPlayer',
+          'challengeHistory',
+          'delayedSpeakerIds',
+          'civilianWord',
+          'undercoverWord',
+          'revealedSummary'
+        ])
+          assert.ok(!(key in view));
+      }
+      assert.ok(
+        (await emitAck((ack) => adminSock.emit('room:toggle-lock', { locked: true }, ack))).ok
+      );
+      guest.disconnect();
+      const restored = await pool.connect(app.baseUrl);
+      const joined = await emitAck<JoinRoomSuccess>((ack) =>
+        restored.emit('room:join', { roomId, reconnectToken: tokens[1]! }, ack)
+      );
+      assert.ok(joined.ok);
+      assert.deepEqual(joined.data.snapshot.gameState, snaps.get(playerIds[1]!)!.gameState);
+      const current = snaps.get(playerIds[0]!)!.gameState!;
+      assert.equal(current.currentSpeakerId, first.speakerOrder[1]);
+      await emitAck((ack) =>
+        adminSock.emit(
+          'game:action',
+          { type: 'next-speaker', payload: { speakerTurn: current.speakerTurn } },
+          ack
+        )
+      );
+      await waitFor(
+        () => snaps.get(playerIds[0]!)?.gameState?.currentSpeakerId === first.speakerOrder[2]
+      );
       // 房主切到投票阶段
       assert.equal(
         (await emitAck((ack) => adminSock.emit('game:action', { type: 'start-voting' }, ack))).ok,
@@ -278,7 +347,9 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
 
       // 构造 2:2 平票：civilians[0], civilians[1] 投 undercoverId；undercoverId, civilians[2] 投 civilians[0]
       const candidateB = civilianIds[0]!;
-      const sockMap = new Map(playerIds.map((id, idx) => [id, sockets[idx]!]));
+      const sockMap = new Map(
+        playerIds.map((id, idx) => [id, idx === 1 ? restored : sockets[idx]!])
+      );
 
       await emitAck((ack) =>
         sockMap

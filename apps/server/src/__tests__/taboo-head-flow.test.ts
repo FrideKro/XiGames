@@ -6,6 +6,7 @@ import {
   type TabooCard,
   type TabooHeadClientState,
   type TabooHeadConfig,
+  type TabooHeadServerState,
   type TabooInitSeed
 } from '@xigames/games';
 import { createApp } from '../app.js';
@@ -180,6 +181,9 @@ describe('《害你在心口难开》状态机与反视角裁剪', () => {
 describe('《害你在心口难开》端到端集成测试', () => {
   it('建房、开局反视角防泄密、抓现行结算入库与锁房重连恢复', async () => {
     const app = await createApp({
+      aiFetcher: async () => {
+        throw new Error('测试禁用外部 AI');
+      },
       envOverrides: {
         NODE_ENV: 'test',
         HOST: '127.0.0.1',
@@ -332,25 +336,190 @@ describe('《害你在心口难开》端到端集成测试', () => {
         assert.ok(gs3Re.players[j1.data.playerId]!.currentCard);
       }
 
+      assert.ok(reJoin.ok);
+      // 在同房切入计时畅玩，使用真实定时器，只缩短测试对局的截止时间。
+      const room = app.roomManager.getRoom(created.room.roomId)!;
+      const game = () => room.gameState as TabooHeadServerState;
+      const action = (socket: TestSocket, type: string, payload?: Record<string, unknown>) =>
+        emitAck((ack) => socket.emit('game:action', { type, payload }, ack));
+      const targetPlayerId = j2.data.playerId;
+      const accuse = () =>
+        action(s1, 'accuse', {
+          matchId: game().matchId,
+          targetPlayerId,
+          cardVersion: game().players[targetPlayerId]!.cardVersion
+        });
+      const approvalPayload = () => ({
+        matchId: game().matchId,
+        accusationId: game().activeAccusation!.id,
+        vote: 'approve'
+      });
+      const approve = (payload = approvalPayload()) => action(s3Re, 'vote-accusation', payload);
+      const restart = async () => {
+        assert.ok((await emitAck((ack) => s1.emit('room:restart', ack))).ok);
+        assert.equal(room.phase, 'playing');
+      };
+      const switchToPoints = async (second: TestSocket) => {
+        assert.ok(
+          (
+            await emitAck((ack) =>
+              s1.emit(
+                'room:switch-game',
+                { gameId: 'taboo-head', config: { mode: 'points', durationMinutes: '15' } },
+                ack
+              )
+            )
+          ).ok
+        );
+        for (const socket of [second, s3Re])
+          assert.ok(
+            (await emitAck((ack) => socket.emit('room:toggle-ready', { ready: true }, ack))).ok
+          );
+        assert.ok((await emitAck((ack) => s1.emit('room:start', ack))).ok);
+      };
+
+      const endGame = (socket: TestSocket) =>
+        action(socket, 'end-game', { matchId: game().matchId });
+
       // 房主提前结算并验证战绩入库
-      const endAck = await emitAck((ack) => s1.emit('game:action', { type: 'end-game' }, ack));
+      const endAck = await endGame(s1);
       assert.equal(endAck.ok, true);
       await waitFor(() => {
         const s = getSnap1();
         return s?.phase === 'ended' ? s : null;
       });
 
+      await switchToPoints(s2);
+      const deadline = game().endsAt!;
+      assert.equal(deadline - game().startedAt, 900000);
+      const forbidden = await action(s2, 'timeout-taboo', { expectedEndsAt: deadline });
+      assert.ok(!forbidden.ok && forbidden.code === 'FORBIDDEN_ACTION');
+      await endGame(s2);
+      assert.equal(room.phase, 'playing');
+      const oldConfession = {
+        matchId: game().matchId,
+        cardVersion: game().players[targetPlayerId]!.cardVersion
+      };
+      await accuse();
+      await approve();
+      assert.equal(game().players[j1.data.playerId]!.score, 2);
+      assert.equal(game().players[targetPlayerId]!.score, -1);
+      s2.disconnect();
+      const back = await pool.connect(app.baseUrl);
+      const recovered = await emitAck<JoinRoomSuccess>((ack) =>
+        back.emit(
+          'room:join',
+          {
+            roomId: room.roomId,
+            reconnectToken: j2.data.reconnectToken,
+            name: '玩家乙',
+            avatar: '🐼'
+          },
+          ack
+        )
+      );
+      assert.ok(recovered.ok);
+      const view = recovered.data.snapshot.gameState as TabooHeadClientState;
+      assert.equal(view.endsAt, deadline);
+      assert.equal(view.mySlot.score, -1);
+      assert.equal(view.mySlot.currentCard, null);
+      assert.equal(view.players[targetPlayerId]!.currentCard, null);
+      assert.ok(!('reserveDeck' in view));
+      assert.equal(view.matchId, game().matchId);
+      assert.deepEqual(view.mySlot.triggeredCards, []);
+      assert.ok(view.events.every((event) => !('cardContent' in event)));
+      const epoch = room.sessionEpoch;
+      await endGame(s1);
+      await restart();
+      assert.notEqual(game().matchId, oldConfession.matchId);
+      assert.equal(game().players[targetPlayerId]!.cardVersion, oldConfession.cardVersion);
+      await action(back, 'self-confess', oldConfession);
+      assert.equal(game().players[targetPlayerId]!.score, 0);
+      assert.equal(game().players[targetPlayerId]!.cardVersion, oldConfession.cardVersion);
+      assert.equal(
+        app.roomManager.applyInternalGameAction(
+          room.roomId,
+          targetPlayerId,
+          { type: 'timeout-taboo', payload: { expectedEndsAt: deadline } },
+          { expectedEpoch: epoch }
+        ).ok,
+        false
+      );
+      assert.equal(game().eventCount, 0);
+      game().endsAt = Date.now() + 100;
+      await accuse();
+      const lateApproval = approvalPayload();
+      const timed = await waitFor(() => {
+        const snap = getSnap1();
+        const gs = snap?.gameState as TabooHeadClientState | null;
+        return snap?.phase === 'ended' && gs?.winReason?.includes('畅玩时间到') ? gs : null;
+      });
+      assert.match(timed.winReason!, /未决指认已取消/);
+      assert.equal(timed.activeAccusation, null);
+      assert.equal(timed.winnerIds.length, 3);
+      assert.equal((await approve(lateApproval)).ok, false);
+      await restart();
+      await accuse();
+      const resolvedAt = Date.now();
+      game().endsAt = resolvedAt;
+      await approve();
+      assert.equal(game().stage, 'finished');
+      assert.equal(game().players[targetPlayerId]!.score, 0);
+      await restart();
+      game().endsAt = Date.now() + 150;
+      await accuse();
+      assert.ok(
+        (await emitAck((ack) => s1.emit('room:switch-game', { gameId: 'number-bomb' }, ack))).ok
+      );
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(room.gameId, 'number-bomb');
+      assert.equal(room.phase, 'lobby');
+
       const recordsRes = await fetch(`${app.baseUrl}/api/records?gameId=taboo-head`, {
         headers: { cookie }
       });
       const recordsJson = (await recordsRes.json()) as {
         ok: boolean;
-        records: Array<{ gameId: string; playerCount: number }>;
+        records: Array<{
+          gameId: string;
+          playerCount: number;
+          endedAt: number;
+          durationSec: number;
+        }>;
       };
       assert.equal(recordsJson.ok, true);
-      assert.equal(recordsJson.records.length, 1);
+      assert.equal(recordsJson.records.length, 4);
       assert.equal(recordsJson.records[0]!.gameId, 'taboo-head');
       assert.equal(recordsJson.records[0]!.playerCount, 3);
+      assert.equal(recordsJson.records[0]!.endedAt, resolvedAt);
+
+      await switchToPoints(back);
+      const resetDeadline = game().startedAt;
+      const resetStartedAt = game().startedAt;
+      game().endsAt = resetDeadline;
+      assert.ok((await emitAck((ack) => s1.emit('room:return-lobby', ack))).ok);
+      assert.equal(room.phase, 'lobby');
+      const afterDeadlineReset = await fetch(`${app.baseUrl}/api/records?gameId=taboo-head`, {
+        headers: { cookie }
+      });
+      const afterDeadlineJson = (await afterDeadlineReset.json()) as {
+        ok: boolean;
+        records: Array<{
+          gameId: string;
+          playerCount: number;
+          endedAt: number;
+          durationSec: number;
+        }>;
+      };
+      assert.equal(afterDeadlineJson.ok, true);
+      assert.equal(afterDeadlineJson.records.length, 5);
+      assert.equal(afterDeadlineJson.records[0]!.gameId, 'taboo-head');
+      assert.equal(afterDeadlineJson.records[0]!.playerCount, 3);
+      assert.equal(afterDeadlineJson.records[0]!.endedAt, resetDeadline);
+      assert.equal(
+        afterDeadlineJson.records[0]!.durationSec,
+        Math.max(0, Math.round((resetDeadline - resetStartedAt) / 1000))
+      );
     } finally {
       pool.disconnectAll();
       await app.close();

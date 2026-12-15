@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeArtistModule, type FakeArtistClientState } from '@xigames/games';
+import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { FakeArtistView } from './FakeArtistView';
 
 const players = ['甲', '乙', '丙', '丁'].map((name, i) => ({
@@ -59,6 +60,50 @@ afterEach(() => {
 });
 
 describe('卧底画画', () => {
+  it.each([
+    [true, 'always'],
+    [false, 'off'],
+    [undefined, 'auto']
+  ] as const)('首位保护回显旧值 %s 并支持手动覆盖与恢复自动', (avoidFirstFake, expected) => {
+    const onChange = vi.fn();
+    render(
+      <DynamicConfigForm
+        gameId="fake-artist"
+        fields={fakeArtistModule.configFields.filter((f) => f.key === 'avoidFirstFake')}
+        value={{ mode: 'similar-word', avoidFirstFake }}
+        onChange={onChange}
+      />
+    );
+    const select = screen.getByRole('combobox');
+    expect(select).toHaveValue(expected);
+    expect(screen.getByText(/优先于自动规则/)).toBeVisible();
+    for (const value of ['always', 'off', 'auto']) {
+      fireEvent.change(select, { target: { value } });
+      expect(onChange).toHaveBeenLastCalledWith({ mode: 'similar-word', avoidFirstFake: value });
+    }
+  });
+
+  it('相近词首位只显示作画顺序，长按查看自己的词，取消即隐藏', () => {
+    const { selfPlayerId, update } = createView();
+    const order = [selfPlayerId, ...players.map((p) => p.id).filter((id) => id !== selfPlayerId)];
+    update({
+      mode: 'similar-word',
+      myRole: 'unknown',
+      myWord: '斑马',
+      turnOrder: order,
+      roundTurnOrder: order,
+      currentTurnIndex: 0
+    });
+    const card = screen.getByRole('button', { name: /身份未知/ });
+    expect(screen.getByText(/^1\. .*（我）/)).toBeVisible();
+    expect(screen.queryByText('斑马')).toBeNull();
+    fireEvent.pointerDown(card, start);
+    expect(card).toHaveTextContent('斑马');
+    expect(card).not.toHaveTextContent('你是卧底');
+    fireEvent.pointerCancel(card, start);
+    expect(card).not.toHaveTextContent('斑马');
+  });
+
   it('经典卧底身份仅长按可见，松手后标题和提示均不剧透', () => {
     createView();
     const card = screen.getByRole('button', { name: /绘画词牌/ });

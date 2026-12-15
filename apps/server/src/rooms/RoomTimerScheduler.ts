@@ -2,6 +2,7 @@ import type {
   CodenamesServerState,
   FakeArtistServerState,
   OneNightWerewolfServerState,
+  TabooHeadServerState,
   WavelengthServerState
 } from '@xigames/games';
 import type { RoomManager, RoomRecord } from './RoomManager.js';
@@ -60,6 +61,38 @@ export class RoomTimerScheduler {
 
     const expectedEpoch = room.sessionEpoch;
     const roomId = room.roomId;
+
+    if (room.gameId === 'taboo-head') {
+      const { endsAt, stage } = room.gameState as TabooHeadServerState;
+      if (stage !== 'playing' || endsAt == null) return;
+      const timer = setTimeout(
+        () => {
+          if (this.roomTimers.get(roomId) !== timer) return;
+          this.roomTimers.delete(roomId);
+          const latest = this.deps.roomManager.getRoom(roomId);
+          if (
+            latest?.phase !== 'playing' ||
+            latest.gameId !== 'taboo-head' ||
+            latest.sessionEpoch !== expectedEpoch
+          )
+            return;
+          const state = latest.gameState as TabooHeadServerState | null;
+          if (state?.stage !== 'playing' || state.endsAt !== endsAt) return;
+          this.handleApplied(
+            this.deps.roomManager.applyInternalGameAction(
+              roomId,
+              state.playerOrder[0]!,
+              { type: 'timeout-taboo', payload: { expectedEndsAt: endsAt } },
+              { expectedEpoch }
+            )
+          );
+        },
+        Math.max(1, endsAt - Date.now())
+      );
+      timer.unref();
+      this.roomTimers.set(roomId, timer);
+      return;
+    }
 
     if (room.gameId === 'codenames') {
       const cn = room.gameState as CodenamesServerState;

@@ -70,7 +70,7 @@ export const fakeArtistConfigSchema = z.object({
   rounds: z.number().int().min(1).max(3).default(2),
   turnSeconds: z.number().int().min(0).max(90).default(60),
   turnOrderMode: z.enum(['snake', 'fixed']).default('snake'),
-  avoidFirstFake: z.boolean().default(true),
+  avoidFirstFake: z.union([z.enum(['auto', 'always', 'off']), z.boolean()]).default('auto'),
   inkLimit: z.number().int().min(0).max(3000).default(0),
   allowFakeGuess: z.boolean().default(true),
   category: z.string().trim().max(80).default(''),
@@ -648,7 +648,7 @@ export const fakeArtistModule: GameModule<
     rounds: 2,
     turnSeconds: 60,
     turnOrderMode: 'snake',
-    avoidFirstFake: true,
+    avoidFirstFake: 'auto',
     inkLimit: 0,
     allowFakeGuess: true,
     category: '',
@@ -696,9 +696,15 @@ export const fakeArtistModule: GameModule<
     },
     {
       key: 'avoidFirstFake',
-      label: '首轮避开 1 号位卧底',
-      description: '开启后卧底不会排在第 1 顺位，避免开局空白盲画',
-      type: 'boolean'
+      label: '首位保护',
+      description:
+        '自动按实际词牌生效：经典白板（含回退）首位不会是卧底，相近词所有顺位等概率。手动选择始终保护或关闭，优先于自动规则',
+      type: 'select',
+      options: [
+        { label: '自动', value: 'auto' },
+        { label: '始终保护', value: 'always' },
+        { label: '关闭', value: 'off' }
+      ]
     },
     {
       key: 'inkLimit',
@@ -759,8 +765,11 @@ export const fakeArtistModule: GameModule<
       parsedConfig.mode === 'similar-word' && validFakeWord ? 'similar-word' : 'classic';
 
     const turnOrder = shuffle(players.map((p) => p.id));
+    const policy = parsedConfig.avoidFirstFake;
+    const protectFirst =
+      policy === true || policy === 'always' || (policy === 'auto' && effectiveMode === 'classic');
     const fakeIndex =
-      parsedConfig.avoidFirstFake && turnOrder.length >= 2
+      protectFirst && turnOrder.length >= 2
         ? 1 + Math.floor(Math.random() * (turnOrder.length - 1))
         : Math.floor(Math.random() * Math.max(1, turnOrder.length));
     const fakePlayerId = turnOrder[fakeIndex] ?? players[0]?.id ?? '';

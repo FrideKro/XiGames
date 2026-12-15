@@ -39,11 +39,23 @@ export function parseUndercoverThemes(raw: string): string[] {
   return Array.from(new Set(tokens));
 }
 
+export const UNDERCOVER_SPEAKING_CHALLENGES = [
+  '四字描述',
+  '只谈缺点',
+  '上次经历',
+  '伴侣视角',
+  '只谈价格',
+  '吐槽',
+  '关键词不重复',
+  '容易想歪的描述'
+] as const;
+
 export const undercoverConfigSchema = z.object({
   undercoverCount: z.number().int().min(1).max(3).default(1),
   blankCount: z.number().int().min(0).max(2).default(0),
   theme: z.string().trim().max(80).default(''),
-  allowBlankGuess: z.boolean().default(true)
+  allowBlankGuess: z.boolean().default(true),
+  speakingChallenge: z.boolean().default(true)
 });
 
 export type UndercoverConfig = z.infer<typeof undercoverConfigSchema>;
@@ -113,6 +125,9 @@ export interface UndercoverServerState {
   winner: UndercoverWinner | null;
   winReason: string | null;
   startedAt: number;
+  currentChallenge: string | null;
+  challengeHistory: string[];
+  delayedSpeakerIds: string[];
 }
 
 export interface UndercoverClientState {
@@ -130,12 +145,15 @@ export interface UndercoverClientState {
   eliminatedRoles: Record<string, UndercoverRole>;
   speakerOrder: string[];
   currentSpeakerId: string | null;
+  speakerTurn: string;
   pkCandidates: string[] | null;
   votedPlayerIds: string[];
   myVoteTargetId: string | null;
   pendingBlankPlayerId: string | null;
   lastRoundResult: UndercoverRoundRecord | null;
   history: UndercoverRoundRecord[];
+  currentChallenge: string | null;
+  canDelaySpeaker: boolean;
   revealedSummary?: {
     civilianWord: string;
     undercoverWord: string;
@@ -146,7 +164,9 @@ export interface UndercoverClientState {
 }
 
 export type UndercoverAction =
-  | { type: 'next-speaker'; payload?: unknown }
+  | { type: 'next-speaker' | 'delay-speaker'; payload?: { speakerTurn?: unknown } }
+  | { type: 'set-speaking-challenge'; payload?: { enabled?: unknown } }
+  | { type: 'change-speaking-challenge'; payload?: unknown }
   | { type: 'start-voting'; payload?: unknown }
   | { type: 'submit-vote'; payload?: { targetPlayerId?: unknown } }
   | { type: 'finalize-voting'; payload?: unknown }
@@ -173,6 +193,31 @@ function shuffle<T>(items: T[]): T[] {
     arr[j] = tmp;
   }
   return arr;
+}
+
+function speakerTurn(state: UndercoverServerState) {
+  // 全员延后后队首和下标都可能与开局相同，延后次数仍能区分两次发言机会
+  const progress = state.currentSpeakerIndex + (state.delayedSpeakerIds?.length ?? 0);
+  return `${state.startedAt}:${state.round}:${progress}:${state.speakerOrder[state.currentSpeakerIndex]}`;
+}
+
+function drawChallenge(enabled: boolean, history: string[] = []) {
+  // 留两个以上候选，避免洗完一轮后固定顺序循环
+  const recent = history.slice(-6);
+  if (!enabled) return { currentChallenge: null, challengeHistory: recent };
+  const pool = UNDERCOVER_SPEAKING_CHALLENGES.filter((card) => !recent.includes(card));
+  const currentChallenge = pool[Math.floor(Math.random() * pool.length)]!;
+  return { currentChallenge, challengeHistory: [...recent, currentChallenge].slice(-6) };
+}
+
+function canDelay(state: UndercoverServerState, playerId: string) {
+  return (
+    state.stage === 'speaking' &&
+    state.round === 1 &&
+    state.speakerOrder[state.currentSpeakerIndex] === playerId &&
+    state.currentSpeakerIndex < state.speakerOrder.length - 1 &&
+    !state.delayedSpeakerIds?.includes(playerId)
+  );
 }
 
 function parseSeed(seed: unknown): UndercoverInitSeed | null {
@@ -425,6 +470,12 @@ export const undercoverConfigFields: GameConfigField[] = [
     type: 'boolean'
   },
   {
+    key: 'speakingChallenge',
+    label: '开启发言挑战卡',
+    description: '每轮发言全桌使用同一张挑战卡，可在现场自行遵守',
+    type: 'boolean'
+  },
+  {
     key: 'theme',
     label: '词库主题偏好',
     description: '留空为任意类型随机出词；可点选多个内置主题或输入自定义主题（逗号/顿号/空格分隔）',
@@ -446,6 +497,10 @@ export const undercoverModule: GameModule<
   configFields: undercoverConfigFields,
 
   createInitialState({ players, config, now, seed }) {
+    const history = (seed as { recentChallenges?: unknown } | null)?.recentChallenges;
+    const recent = Array.isArray(history)
+      ? history.filter((item): item is string => typeof item === 'string')
+      : [];
     const chosenSeed =
       parseSeed(seed) ??
       FALLBACK_WORD_PAIRS[Math.floor(Math.random() * FALLBACK_WORD_PAIRS.length)] ??
@@ -492,13 +547,23 @@ export const undercoverModule: GameModule<
       history: [],
       winner: null,
       winReason: null,
-      startedAt: now
+      startedAt: now,
+      ...drawChallenge(config.speakingChallenge, recent),
+      delayedSpeakerIds: []
     };
   },
 
   reduce(state, action, context) {
     if (state.stage === 'finished') {
       return { state };
+    }
+
+    if (
+      (action.type === 'next-speaker' || action.type === 'delay-speaker') &&
+      action.payload?.speakerTurn !== undefined &&
+      action.payload.speakerTurn !== speakerTurn(state)
+    ) {
+      return { state, toast: { level: 'info', message: '发言顺序已更新，请确认当前发言人' } };
     }
 
     switch (action.type) {
@@ -509,13 +574,52 @@ export const undercoverModule: GameModule<
         if (state.stage !== 'speaking') {
           return { state };
         }
-        const nextIndex =
-          state.speakerOrder.length > 0
-            ? (state.currentSpeakerIndex + 1) % state.speakerOrder.length
-            : 0;
+        // 旧客户端无发言标识，延后改变了队列后无法区分迟到的推进和新的推进
+        if (
+          state.round === 1 &&
+          state.delayedSpeakerIds?.length &&
+          action.payload?.speakerTurn === undefined
+        ) {
+          return {
+            state,
+            toast: { level: 'info', message: '有人延后发言，请房主刷新页面后再推进' }
+          };
+        }
+        const nextIndex = state.currentSpeakerIndex + 1;
+        if (nextIndex >= state.speakerOrder.length) {
+          return { state, toast: { level: 'info', message: '本轮发言顺序已结束，可发起投票' } };
+        }
+        return { state: { ...state, currentSpeakerIndex: nextIndex } };
+      }
+
+      case 'delay-speaker': {
+        if (!canDelay(state, context.playerId)) return { state };
         return {
-          state: { ...state, currentSpeakerIndex: nextIndex }
+          state: {
+            ...state,
+            speakerOrder: [
+              ...state.speakerOrder.slice(0, state.currentSpeakerIndex),
+              ...state.speakerOrder.slice(state.currentSpeakerIndex + 1),
+              context.playerId
+            ],
+            delayedSpeakerIds: [...(state.delayedSpeakerIds ?? []), context.playerId]
+          },
+          toast: { level: 'info', message: '已移至本轮发言队尾' }
         };
+      }
+
+      case 'set-speaking-challenge':
+      case 'change-speaking-challenge': {
+        if (!context.isAdmin || state.stage !== 'speaking') return { state };
+        const enabled = action.type === 'set-speaking-challenge' ? action.payload?.enabled : true;
+        if (
+          typeof enabled !== 'boolean' ||
+          (action.type === 'set-speaking-challenge'
+            ? enabled === Boolean(state.currentChallenge)
+            : !state.currentChallenge)
+        )
+          return { state };
+        return { state: { ...state, ...drawChallenge(enabled, state.challengeHistory) } };
       }
 
       case 'start-voting': {
@@ -636,6 +740,8 @@ export const undercoverModule: GameModule<
             round: nextRound,
             speakerOrder: shuffle(state.alivePlayerIds),
             currentSpeakerIndex: 0,
+            delayedSpeakerIds: [],
+            ...drawChallenge(Boolean(state.currentChallenge), state.challengeHistory),
             pkCandidates: null,
             currentVotes: {}
           },
@@ -794,7 +900,10 @@ export const undercoverModule: GameModule<
       myVoteTargetId: state.currentVotes[playerId] ?? null,
       pendingBlankPlayerId: state.pendingBlankPlayerId,
       lastRoundResult: state.lastRoundResult,
-      history: state.history
+      history: state.history,
+      currentChallenge: state.currentChallenge ?? null,
+      speakerTurn: speakerTurn(state),
+      canDelaySpeaker: canDelay(state, playerId)
     };
 
     if (state.stage === 'finished' && state.winner && state.winReason) {

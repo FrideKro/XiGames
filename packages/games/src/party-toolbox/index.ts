@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { GameConfigField, GameModule } from '@xigames/shared';
 
 export const partyToolboxConfigSchema = z.object({
+  wheelRule: z.enum(['random', 'cycle']).default('random'),
   defaultTab: z.enum(['wheel', 'touch', 'scoreboard']).default('wheel'),
   initialScore: z.number().int().min(0).max(10000).default(0),
   allowAllEditScore: z.boolean().default(true)
@@ -44,12 +45,20 @@ export interface ScoreTransaction {
   createdAt: number;
 }
 
-export interface PartyToolboxServerState {
+interface WheelProgress {
+  wheelRule: PartyToolboxConfig['wheelRule'];
+  wheelRevision: number;
+  drawnPlayerIds: string[];
+  drawnCustomIndices: number[];
+}
+
+export interface PartyToolboxServerState extends WheelProgress {
   defaultTab: PartyToolboxTab;
   initialScore: number;
   allowAllEditScore: boolean;
   wheelMode: WheelMode;
   customWheelItems: string[];
+  lastCustomEditorId?: string;
   wheelSpinSeq: number;
   wheelPlayerIds: string[];
   wheelLastResult: WheelResult | null;
@@ -60,7 +69,8 @@ export interface PartyToolboxServerState {
   startedAt: number;
 }
 
-export interface PartyToolboxClientState {
+// 旧版快照没有按圈进度和版本号，仍可使用普通随机转盘
+export interface PartyToolboxClientState extends Partial<WheelProgress> {
   kind: 'party-toolbox';
   defaultTab: PartyToolboxTab;
   initialScore: number;
@@ -73,13 +83,16 @@ export interface PartyToolboxClientState {
   wheelHistory: Array<{ id: string; label: string; createdAt: number }>;
   scoreEntries: ScoreEntry[];
   scoreTransactions: ScoreTransaction[];
+  customItemsEditedByMe?: boolean;
   canEdit: boolean;
 }
 
 export type PartyToolboxAction =
-  | { type: 'set-wheel-mode'; payload?: { mode?: unknown } }
-  | { type: 'set-custom-wheel-items'; payload?: { items?: unknown } }
-  | { type: 'spin-wheel'; payload?: { targetIndex?: unknown } }
+  | { type: 'set-wheel-rule'; payload?: { rule?: unknown; revision?: number } }
+  | { type: 'reset-wheel'; payload?: { revision?: number } }
+  | { type: 'set-wheel-mode'; payload?: { mode?: unknown; revision?: number } }
+  | { type: 'set-custom-wheel-items'; payload?: { items?: unknown; revision?: number } }
+  | { type: 'spin-wheel'; payload?: { targetIndex?: unknown; revision?: number } }
   | { type: 'adjust-score'; payload?: { entryId?: unknown; delta?: unknown; note?: unknown } }
   | {
       type: 'transfer-score';
@@ -101,6 +114,28 @@ const DEFAULT_CUSTOM_WHEEL_ITEMS = [
 ];
 
 const EXTRA_AVATARS = ['🔥', '⚡', '🎯', '🎲', '🃏', '🏆', '💎', '🌟'] as const;
+
+// 只同步席位，断线和改名不改变当圈资格，积分板仍由玩家手动同步
+export function syncToolboxWheelPlayers(
+  state: PartyToolboxServerState,
+  players: readonly { id: string }[]
+): PartyToolboxServerState {
+  const ids = players.map((p) => p.id);
+  if (
+    ids.length === state.wheelPlayerIds.length &&
+    ids.every((id, i) => id === state.wheelPlayerIds[i])
+  )
+    return state;
+  const drawn = state.drawnPlayerIds.filter((id) => ids.includes(id));
+  return {
+    ...state,
+    wheelPlayerIds: ids,
+    // 只让当前盘面的变更作废旧操作，切回成员盘时会另行更新版本
+    wheelRevision: state.wheelMode === 'players' ? state.wheelRevision + 1 : state.wheelRevision,
+    drawnPlayerIds: drawn.length === ids.length ? [] : drawn,
+    wheelLastResult: state.wheelLastResult?.mode === 'players' ? null : state.wheelLastResult
+  };
+}
 
 export const partyToolboxModule: GameModule<
   PartyToolboxConfig,
@@ -126,6 +161,7 @@ export const partyToolboxModule: GameModule<
   configSchema: partyToolboxConfigSchema,
 
   defaultConfig: {
+    wheelRule: 'cycle',
     defaultTab: 'wheel',
     initialScore: 0,
     allowAllEditScore: true
@@ -141,6 +177,16 @@ export const partyToolboxModule: GameModule<
         { label: '随机转盘（抽先手/抽签）', value: 'wheel' },
         { label: '多指触屏抽选', value: 'touch' },
         { label: '通用积分板', value: 'scoreboard' }
+      ]
+    },
+    {
+      key: 'wheelRule',
+      label: '转盘抽选规则',
+      description: '新房默认抽完再洗，旧房缺少此项时保留普通随机',
+      type: 'select',
+      options: [
+        { label: '抽完再洗', value: 'cycle' },
+        { label: '普通随机', value: 'random' }
       ]
     },
     {
@@ -176,6 +222,10 @@ export const partyToolboxModule: GameModule<
       allowAllEditScore: parsed.allowAllEditScore,
       wheelMode: players.length >= 2 ? 'players' : 'custom',
       customWheelItems: [...DEFAULT_CUSTOM_WHEEL_ITEMS],
+      wheelRule: parsed.wheelRule,
+      wheelRevision: now,
+      drawnPlayerIds: [],
+      drawnCustomIndices: [],
       wheelSpinSeq: 0,
       wheelPlayerIds: players.map((p) => p.id),
       wheelLastResult: null,
@@ -196,20 +246,45 @@ export const partyToolboxModule: GameModule<
       };
     }
 
+    state = syncToolboxWheelPlayers(state, context.players);
+    if (
+      action.payload &&
+      typeof action.payload === 'object' &&
+      'revision' in action.payload &&
+      action.payload.revision !== state.wheelRevision
+    ) {
+      return { state, toast: { level: 'warn', message: '转盘已更新，请重新操作' } };
+    }
     const actorName = context.players.find((p) => p.id === context.playerId)?.name ?? '成员';
 
     switch (action.type) {
-      case 'set-wheel-mode': {
-        const mode =
-          action.payload &&
-          typeof action.payload === 'object' &&
-          (action.payload as { mode?: unknown }).mode === 'custom'
-            ? 'custom'
-            : 'players';
+      case 'set-wheel-rule': {
+        const rule = action.payload?.rule;
+        if ((rule !== 'cycle' && rule !== 'random') || rule === state.wheelRule) return { state };
+        return { state: { ...state, wheelRule: rule, wheelRevision: state.wheelRevision + 1 } };
+      }
+      case 'reset-wheel': {
+        const cleared =
+          state.wheelMode === 'players' ? { drawnPlayerIds: [] } : { drawnCustomIndices: [] };
         return {
           state: {
             ...state,
-            wheelMode: mode
+            ...cleared,
+            wheelLastResult: null,
+            wheelRevision: state.wheelRevision + 1
+          },
+          toast: { level: 'success', message: '已重置当前转盘进度' }
+        };
+      }
+      case 'set-wheel-mode': {
+        const mode = action.payload?.mode;
+        if ((mode !== 'players' && mode !== 'custom') || mode === state.wheelMode) return { state };
+        return {
+          state: {
+            ...state,
+            wheelMode: mode,
+            wheelLastResult: null,
+            wheelRevision: state.wheelRevision + 1
           }
         };
       }
@@ -217,7 +292,7 @@ export const partyToolboxModule: GameModule<
       case 'set-custom-wheel-items': {
         const rawItems =
           action.payload && typeof action.payload === 'object'
-            ? (action.payload as { items?: unknown }).items
+            ? (action.payload as { items?: unknown; revision?: number }).items
             : undefined;
         if (!Array.isArray(rawItems)) {
           return { state, toast: { level: 'warn', message: '转盘选项格式无效' } };
@@ -231,12 +306,24 @@ export const partyToolboxModule: GameModule<
           return { state, toast: { level: 'warn', message: '请至少保留 2 个转盘选项' } };
         }
 
+        if (
+          cleaned.length === state.customWheelItems.length &&
+          cleaned.every((item, i) => item === state.customWheelItems[i])
+        )
+          return { state };
         return {
           state: {
             ...state,
-            customWheelItems: cleaned
+            drawnCustomIndices: [],
+            wheelRevision: state.wheelRevision + 1,
+            wheelLastResult: state.wheelMode === 'custom' ? null : state.wheelLastResult,
+            customWheelItems: cleaned,
+            lastCustomEditorId: context.playerId
           },
-          toast: { level: 'success', message: `已更新 ${cleaned.length} 个转盘选项` }
+          toast: {
+            level: 'success',
+            message: `已更新 ${cleaned.length} 个转盘选项，已重置自定义进度`
+          }
         };
       }
 
@@ -262,18 +349,30 @@ export const partyToolboxModule: GameModule<
           };
         }
 
-        const requestedIdx =
-          action.payload && typeof action.payload === 'object'
-            ? (action.payload as { targetIndex?: unknown }).targetIndex
-            : undefined;
-        const targetIndex =
+        // 盘面索引不变，最后一项也能沿用完整盘面的动画
+        const cycle = state.wheelRule === 'cycle';
+        const candidates = itemsSnapshot
+          .map((_, i) => i)
+          .filter(
+            (i) =>
+              !cycle ||
+              !(isPlayersMode
+                ? state.drawnPlayerIds.includes(playerItems[i]!.playerId)
+                : state.drawnCustomIndices.includes(i))
+          );
+        const requested = action.payload?.targetIndex;
+        const specified =
           context.isAdmin &&
-          typeof requestedIdx === 'number' &&
-          Number.isInteger(requestedIdx) &&
-          requestedIdx >= 0 &&
-          requestedIdx < itemsSnapshot.length
-            ? requestedIdx
-            : Math.floor(Math.random() * itemsSnapshot.length);
+          typeof requested === 'number' &&
+          Number.isInteger(requested) &&
+          requested >= 0 &&
+          requested < itemsSnapshot.length;
+        if (specified && !candidates.includes(requested)) {
+          return { state, toast: { level: 'warn', message: '该项本圈已抽过' } };
+        }
+        const targetIndex = specified
+          ? requested
+          : candidates[Math.floor(Math.random() * candidates.length)]!;
 
         const chosenLabel = itemsSnapshot[targetIndex]!;
         const chosenPlayerId = isPlayersMode ? playerItems[targetIndex]?.playerId : undefined;
@@ -290,7 +389,19 @@ export const partyToolboxModule: GameModule<
           state: {
             ...state,
             wheelSpinSeq: state.wheelSpinSeq + 1,
-            wheelPlayerIds: isPlayersMode ? context.players.map((p) => p.id) : state.wheelPlayerIds,
+            wheelRevision: state.wheelRevision + 1,
+            drawnPlayerIds:
+              cycle && chosenPlayerId
+                ? candidates.length === 1
+                  ? []
+                  : [...state.drawnPlayerIds, chosenPlayerId]
+                : state.drawnPlayerIds,
+            drawnCustomIndices:
+              cycle && !isPlayersMode
+                ? candidates.length === 1
+                  ? []
+                  : [...state.drawnCustomIndices, targetIndex]
+                : state.drawnCustomIndices,
             wheelLastResult: result,
             wheelHistory: [
               ...state.wheelHistory,
@@ -562,12 +673,19 @@ export const partyToolboxModule: GameModule<
   },
 
   projectState(state, playerId) {
-    void playerId;
     return {
       kind: 'party-toolbox',
+      // 同名选项可重复添加，两个玩家提交相同列表时也要能区分谁的编辑生效
+      ...(state.lastCustomEditorId && {
+        customItemsEditedByMe: state.lastCustomEditorId === playerId
+      }),
       defaultTab: state.defaultTab,
       initialScore: state.initialScore,
       allowAllEditScore: state.allowAllEditScore,
+      wheelRule: state.wheelRule,
+      wheelRevision: state.wheelRevision,
+      drawnPlayerIds: state.drawnPlayerIds,
+      drawnCustomIndices: state.drawnCustomIndices,
       wheelMode: state.wheelMode,
       customWheelItems: state.customWheelItems,
       wheelSpinSeq: state.wheelSpinSeq,
@@ -590,7 +708,7 @@ export const partyToolboxModule: GameModule<
     const winnerSummary =
       state.scoreTransactions.length > 0 && topEntry
         ? `记分领跑：${topEntry.name}（${topEntry.score} 分）`
-        : `转盘抽选 ${state.wheelHistory.length} 次`;
+        : `转盘抽选 ${state.wheelSpinSeq} 次`;
 
     const playerRows = players.map((p) => {
       const entry = state.scoreEntries.find((e) => e.playerId === p.id);
@@ -605,9 +723,9 @@ export const partyToolboxModule: GameModule<
 
     return {
       winnerSummary,
-      topicSummary: `转盘 ${state.wheelHistory.length} 次 · 记账 ${state.scoreTransactions.length} 笔`,
+      topicSummary: `转盘 ${state.wheelSpinSeq} 次 · 记账 ${state.scoreTransactions.length} 笔`,
       result: {
-        wheelCount: state.wheelHistory.length,
+        wheelCount: state.wheelSpinSeq,
         transactionCount: state.scoreTransactions.length,
         wheelHistory: state.wheelHistory.slice(0, 20),
         scoreEntries: sortedScores.map((e) => ({

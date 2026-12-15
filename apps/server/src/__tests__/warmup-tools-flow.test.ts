@@ -211,7 +211,12 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
         body: JSON.stringify({
           title: '真心话夜聊局',
           gameId: 'truth-or-dare',
-          config: { relation: 'besties', intensity: 'mild', allowAnySpin: false },
+          config: {
+            relation: 'besties',
+            intensity: 'mild',
+            allowAnySpin: false,
+            duoTurnMode: false
+          },
           entryPolicy: 'guest',
           password: '123456'
         })
@@ -373,6 +378,9 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
 
   it('《通用聚会工具箱》：单人即可开启 + 自定义转盘同步 + 积分板增减/原子转分/撤销/同步成员与权限控制', async () => {
     const app = await createApp({
+      aiFetcher: async () => {
+        throw new Error('工具箱不应触发 AI');
+      },
       envOverrides: {
         NODE_ENV: 'test',
         HOST: '127.0.0.1',
@@ -553,6 +561,77 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       );
       await new Promise((r) => setTimeout(r, 20));
       assert.equal(snaps.get(p1Id)?.gameState?.scoreEntries[0]?.score, 0);
+
+      // 8. 同版本连点只抽一次，进出房实时同步，断线不移除席位
+      const wheel = () => snaps.get(p1Id)!.gameState!;
+      assert.equal(wheel().wheelRule, 'random');
+      await emitAck((ack) =>
+        s1.emit('game:action', { type: 'set-wheel-rule', payload: { rule: 'cycle' } }, ack)
+      );
+      await waitFor(() => wheel().wheelRule === 'cycle');
+      const revision = wheel().wheelRevision;
+      await Promise.all(
+        [0, 1].map(() =>
+          emitAck((ack) =>
+            s1.emit(
+              'game:action',
+              { type: 'spin-wheel', payload: { revision, targetIndex: 0 } },
+              ack
+            )
+          )
+        )
+      );
+      await waitFor(() => wheel().wheelSpinSeq === 1);
+      await emitAck((ack) => s2.emit('game:action', { type: 'reset-wheel' }, ack));
+      await emitAck((ack) => s2.emit('game:action', { type: 'spin-wheel' }, ack));
+      await emitAck((ack) =>
+        s1.emit('room:update-profile', { name: '改名东家', avatar: '南' }, ack)
+      );
+      await waitFor(() => snaps.get(p1Id)?.players.some((p) => p.name === '改名东家') === true);
+      assert.deepEqual(wheel().drawnPlayerIds, [p1Id]);
+      assert.equal(wheel().wheelSpinSeq, 1);
+      const s3 = await pool.connect(app.baseUrl);
+      const extra = await emitAck<JoinRoomSuccess>((ack) =>
+        s3.emit('room:join', { inviteCode, name: '西家', roomPassword: '123456' }, ack)
+      );
+      assert.ok(extra.ok);
+      const third = extra.data.playerId;
+      await waitFor(() => wheel().wheelPlayerIds.includes(third));
+      assert.deepEqual(wheel().drawnPlayerIds, [p1Id]);
+      await emitAck((ack) =>
+        s1.emit('game:action', { type: 'spin-wheel', payload: { targetIndex: 2 } }, ack)
+      );
+      await waitFor(() => wheel().drawnPlayerIds?.includes(third));
+      await emitAck((ack) => s1.emit('room:kick', { targetPlayerId: third }, ack));
+      await waitFor(() => !wheel().wheelPlayerIds.includes(third));
+      assert.deepEqual(wheel().drawnPlayerIds, [p1Id]);
+      await emitAck((ack) => s1.emit('room:toggle-lock', { locked: true }, ack));
+      s2.disconnect();
+      await waitFor(
+        () => snaps.get(p1Id)?.players.some((p) => p.id === p2Id && !p.online) === true
+      );
+      const restored = await pool.connect(app.baseUrl);
+      restored.on('room:snapshot', (snap) =>
+        snaps.set(p2Id, snap as RoomPublicSnapshot<PartyToolboxClientState>)
+      );
+      const joined = await emitAck<JoinRoomSuccess>((ack) =>
+        restored.emit('room:join', { roomId, reconnectToken: j2.data.reconnectToken }, ack)
+      );
+      assert.ok(joined.ok);
+      assert.equal(joined.data.playerId, p2Id);
+      await waitFor(() => !!snaps.get(p2Id)?.gameState);
+      const guest = snaps.get(p2Id)!.gameState!;
+      assert.equal(guest.canEdit, false);
+      assert.deepEqual(guest.drawnPlayerIds, [p1Id]);
+      assert.equal('removedPlayerScores' in guest, false);
+      assert.equal('startedAt' in wheel(), false);
+      await emitAck((ack) => s1.emit('game:action', { type: 'spin-wheel' }, ack));
+      await waitFor(() => snaps.get(p2Id)?.gameState?.wheelSpinSeq === 3);
+      assert.equal(snaps.get(p2Id)?.gameState?.wheelLastResult?.playerId, p2Id);
+      assert.deepEqual(snaps.get(p2Id)?.gameState?.drawnPlayerIds, []);
+      await emitAck((ack) => s1.emit('room:restart', ack));
+      await waitFor(() => snaps.get(p1Id)?.gameState?.wheelSpinSeq === 0);
+      assert.deepEqual(wheel().wheelHistory, []);
     } finally {
       pool.disconnectAll();
       await app.close();

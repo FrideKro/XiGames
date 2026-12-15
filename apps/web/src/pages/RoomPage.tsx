@@ -40,6 +40,7 @@ import { useAudioStore } from '../stores/audioStore';
 import { useSceneStore } from '../stores/sceneStore';
 import { useSiteStore } from '../stores/siteStore';
 import type { ActiveStreamState, StreamListener } from '../lib/stream';
+import { WavelengthPreview } from '../games/wavelength/WavelengthPreview';
 import { RoomGameStage } from './room/RoomGameStage';
 import { useLobbyConfig } from './room/useLobbyConfig';
 import { useRoomCatalog } from './room/useRoomCatalog';
@@ -673,6 +674,9 @@ export function RoomPage() {
             </div>
 
             {/* 竖屏对局态默认折叠为横向可滑胶囊条 */}
+            {snapshot.phase === 'lobby' && snapshot.gameId === 'wavelength' && (
+              <WavelengthPreview config={config.value} seats={snapshot.players.length} />
+            )}
             {isPlaying && !mobileRosterOpen && (
               <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar fold:hidden short-landscape:hidden">
                 {snapshot.players.map((p) => {

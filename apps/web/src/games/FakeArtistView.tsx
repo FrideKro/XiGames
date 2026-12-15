@@ -383,7 +383,7 @@ export function FakeArtistView({
 
   const secretCardSubtitle =
     state.mode === 'similar-word' && state.myRole === 'unknown'
-      ? '本局为相近词模式，你可能是平民也可能是卧底，按住查看词牌'
+      ? '每人只看自己的词，按顺序画一笔，再从画里找卧底'
       : '按住不放查看秘密底牌，松手立即隐藏防窥';
 
   return (
@@ -445,7 +445,7 @@ export function FakeArtistView({
       {/* 玩家专属荧光色图例与轮次指示 */}
       <div className="cyber-card rounded-2xl p-3.5 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span style={{ color: 'var(--text-muted)' }}>
+          <span className="min-w-0 break-all" style={{ color: 'var(--text-muted)' }}>
             {state.stage === 'drawing' && currentDrawer
               ? state.currentDrawerId === selfPlayerId
                 ? pendingDraft
@@ -552,7 +552,7 @@ export function FakeArtistView({
                   if (!canInspectStrokes) return;
                   setHighlightPlayerId((prev) => (prev === pid ? null : pid));
                 }}
-                className="flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs transition"
+                className="flex max-w-full items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs transition"
                 style={{
                   borderColor:
                     isActiveDrawer || isHighlighted
@@ -571,7 +571,7 @@ export function FakeArtistView({
                   style={{ background: colorInfo?.hex ?? '#00C2FF' }}
                 />
                 {p && <UserAvatar avatar={p.avatar} className="h-5 w-5 rounded-md text-xs" />}
-                <span>
+                <span className="break-all">
                   {idx + 1}. {p?.name ?? '未知'}
                   {pid === selfPlayerId ? '（我）' : ''}
                 </span>

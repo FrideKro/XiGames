@@ -210,7 +210,7 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
         body: JSON.stringify({
           title: '暖场真心话',
           gameId: 'truth-or-dare',
-          config: { allowAnySpin: true },
+          config: { allowAnySpin: true, duoTurnMode: false },
           entryPolicy: 'guest',
           password: '123456'
         })
@@ -559,7 +559,7 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
         body: JSON.stringify({
           title: '更名同步验证局',
           gameId: 'truth-or-dare',
-          config: { allowAnySpin: true },
+          config: { allowAnySpin: true, duoTurnMode: false },
           entryPolicy: 'guest',
           password: '123456'
         })

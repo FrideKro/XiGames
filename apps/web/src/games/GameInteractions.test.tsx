@@ -5,6 +5,8 @@ import {
   oneNightWerewolfModule,
   partyToolboxModule,
   tabooHeadModule,
+  truthOrDareModule,
+  type TruthOrDareClientState,
   wavelengthModule,
   type CodenamesClientState,
   type WavelengthClientState
@@ -13,6 +15,7 @@ import { CodenamesView } from './CodenamesView';
 import { OneNightWerewolfView } from './OneNightWerewolfView';
 import { PartyToolboxView } from './PartyToolboxView';
 import { TabooHeadView } from './TabooHeadView';
+import { TruthOrDareView } from './TruthOrDareView';
 import { WavelengthView } from './WavelengthView';
 
 const players = ['甲', '乙', '丙', '丁'].map((name, i) => ({
@@ -239,4 +242,144 @@ it('积分板移除任一转分对象后，显示值、实际请求一致且仍�
       expect.objectContaining({ fromEntryId, toEntryId })
     );
   }
+});
+
+describe('真心话大冒险轮转与结算', () => {
+  function snapshot(stage: TruthOrDareClientState['stage']): TruthOrDareClientState {
+    const config = {
+      ...truthOrDareModule.defaultConfig,
+      spinMode: 'fair',
+      escalateEvery: 'cycle',
+      autoEscalate: true
+    } as const;
+    const game = truthOrDareModule.createInitialState({ ...params, config });
+    return {
+      ...truthOrDareModule.projectState(game, '甲'),
+      config,
+      stage,
+      roundNumber: stage === 'idle' ? 32 : 33,
+      coveredCount: 0,
+      completedCycles: 8,
+      effectiveIntensity: 'spicy',
+      nextIntensity: 'intimate',
+      selectedPlayerId: stage === 'idle' ? null : '乙',
+      currentPrompt:
+        stage === 'prompt'
+          ? {
+              choice: 'truth',
+              text: '谁最能藏私房钱？',
+              relation: 'friends',
+              intensity: 'spicy',
+              origin: 'builtin'
+            }
+          : null
+    };
+  }
+
+  it('空闲时预览下一轮，圈数与档位取自快照，未选题的跳过展示原因', () => {
+    const state = snapshot('idle');
+    state.history = [
+      {
+        id: 'skip',
+        round: 32,
+        playerId: '乙',
+        choice: null,
+        status: 'skipped',
+        text: '玩家暂离，房主跳过本轮',
+        origin: 'builtin',
+        createdAt: 1
+      }
+    ];
+    render(<TruthOrDareView {...props} state={state} onAction={vi.fn()} />);
+    for (const label of [
+      '第 33 轮',
+      '公平轮转',
+      '本圈已覆盖 0/4 人',
+      '已完成 8 圈',
+      '每圈升温 · 下一档：深夜放飞'
+    ]) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('button', { name: /暂离跳过/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /挑战统计与历史/ }));
+    expect(screen.getByText(/未选题/)).toBeInTheDocument();
+    expect(screen.getByText('玩家暂离，房主跳过本轮')).toBeInTheDocument();
+  });
+
+  it('仅多人房主可点名，下一次抽取自动清空指定', async () => {
+    const state = snapshot('idle');
+    const onAction = vi.fn().mockResolvedValue(true);
+    const view = (isAdmin = true) => (
+      <TruthOrDareView {...props} state={{ ...state }} isAdmin={isAdmin} onAction={onAction} />
+    );
+    const { rerender } = render(view(false));
+    expect(screen.queryByLabelText('房主指定')).toBeNull();
+    rerender(view());
+    fireEvent.change(screen.getByLabelText('房主指定'), { target: { value: '乙' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '确认点名' }));
+    });
+    expect(onAction).toHaveBeenCalledWith('spin', { targetPlayerId: '乙' });
+    state.spinSeq++;
+    rerender(view());
+    expect(screen.getByLabelText('房主指定')).toHaveValue('');
+    state.isDuoMode = true;
+    rerender(view());
+    expect(screen.queryByLabelText('房主指定')).toBeNull();
+  });
+
+  it('切换抽选模式与升温策略后更新预览', () => {
+    const state = snapshot('idle');
+    const view = () => <TruthOrDareView {...props} state={state} onAction={vi.fn()} />;
+    state.config = { ...state.config, spinMode: 'weighted', escalateEvery: 'two-rounds' };
+    const { rerender } = render(view());
+    expect(screen.getByText('权重随机')).toBeInTheDocument();
+    expect(screen.getByText(/每两轮升温/)).toBeInTheDocument();
+    state.nextIntensity = null;
+    state.effectiveIntensity = 'intimate';
+    rerender(view());
+    expect(screen.getByText('已达最高档')).toBeInTheDocument();
+    state.config = { ...state.config, spinMode: 'random', autoEscalate: false };
+    rerender(view());
+    expect(screen.getByText('普通随机')).toBeInTheDocument();
+    expect(screen.getByText('自动升温已关闭')).toBeInTheDocument();
+  });
+
+  it.each(['choosing', 'prompt'] as const)(
+    '%s 仅房主可取消重抽或标注暂离，普通跳过仍认罚',
+    async (stage) => {
+      const state = snapshot(stage);
+      const onAction = vi.fn().mockResolvedValue(true);
+      const { rerender } = render(
+        <TruthOrDareView
+          {...props}
+          state={state}
+          selfPlayerId="乙"
+          isAdmin={false}
+          onAction={onAction}
+        />
+      );
+      expect(screen.queryByRole('button', { name: /取消并重新抽人|暂离跳过/ })).toBeNull();
+      const click = async (name: RegExp) => {
+        await act(async () => {
+          fireEvent.click(screen.getByRole('button', { name }));
+        });
+      };
+      if (stage === 'prompt') {
+        await click(/跳过认罚/);
+        expect(onAction).toHaveBeenLastCalledWith('complete-round', {
+          status: 'skipped',
+          softPenalty: true
+        });
+      }
+      rerender(<TruthOrDareView {...props} state={state} onAction={onAction} />);
+      await click(/取消并重新抽人/);
+      expect(onAction).toHaveBeenLastCalledWith('reselect-player', undefined);
+      await click(/暂离跳过/);
+      expect(onAction).toHaveBeenLastCalledWith('complete-round', {
+        status: 'skipped',
+        reason: 'absent'
+      });
+    }
+  );
 });

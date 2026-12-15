@@ -16,6 +16,7 @@ import {
   XCircle
 } from 'lucide-react';
 import { useState } from 'react';
+import { CountdownBadge } from '../components/CountdownBadge';
 
 interface TabooHeadViewProps {
   state: TabooHeadClientState;
@@ -37,12 +38,16 @@ export function TabooHeadView({
   players,
   selfPlayerId,
   isAdmin,
-  onAction,
+  onAction: sendAction,
   onRestart
 }: TabooHeadViewProps) {
   const [privacyShield, setPrivacyShield] = useState(false);
-  const [confirmSelfConfess, setConfirmSelfConfess] = useState(false);
-  const [confirmEndGame, setConfirmEndGame] = useState(false);
+  const [confessKey, setConfessKey] = useState<string | null>(null);
+  const [endKey, setEndKey] = useState<string | null>(null);
+  const matchKey = state.matchId ?? String(state.startedAt);
+  const confirmEndGame = endKey === matchKey;
+  const onAction = (type: string, payload?: Record<string, unknown>) =>
+    sendAction(type, { ...payload, matchId: state.matchId });
 
   const playerMap = new Map(players.map((p) => [p.id, p]));
   const getName = (id: string) => playerMap.get(id)?.name ?? '玩家';
@@ -52,6 +57,13 @@ export function TabooHeadView({
   const otherPlayerIds = state.playerOrder.filter((id) => id !== selfPlayerId);
   const aliveCount = state.playerOrder.filter((id) => !state.players[id]?.eliminated).length;
   const activeAcc = state.activeAccusation;
+  const points = state.config.mode === 'points';
+  const currentKey = `${matchKey}-${mySlot.cardVersion}-${activeAcc?.id ?? ''}`;
+  const confirmSelfConfess = confessKey === currentKey;
+  const confess = () => {
+    setConfessKey(confirmSelfConfess ? null : currentKey);
+    if (confirmSelfConfess) onAction('self-confess', { cardVersion: mySlot.cardVersion });
+  };
 
   if (state.stage === 'finished') {
     const rankedIds = [...state.playerOrder].sort((a, b) => {
@@ -64,7 +76,7 @@ export function TabooHeadView({
     });
 
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 [overflow-wrap:anywhere]">
         <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -79,6 +91,13 @@ export function TabooHeadView({
             </span>
           </div>
 
+          {points && (
+            <div className="mt-2 text-sm">
+              积分畅玩 · {state.winnerIds.length > 1 ? '并列第一' : '第一名'}：
+              {state.winnerIds.map(getName).join('、')} · 累计 {state.eventCount}{' '}
+              条战况（每人展示最近 40 次踩雷）
+            </div>
+          )}
           {state.winReason && (
             <div
               className="mb-4 rounded-2xl border px-3.5 py-2.5 text-sm"
@@ -147,7 +166,7 @@ export function TabooHeadView({
                   }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span
                         className="inline-flex h-6 w-6 items-center justify-center rounded-full text-xs"
                         style={{
@@ -155,14 +174,18 @@ export function TabooHeadView({
                           color: isWinner ? 'var(--text-inverse)' : 'var(--text-muted)'
                         }}
                       >
-                        {idx + 1}
+                        {points
+                          ? rankedIds.findIndex(
+                              (other) => state.players[other]?.score === slot.score
+                            ) + 1
+                          : idx + 1}
                       </span>
                       <span className="text-lg">{getAvatar(id)}</span>
                       <span className="text-base">
                         {getName(id)}
                         {isMe ? '（我）' : ''}
                       </span>
-                      {!slot.eliminated && (
+                      {!points && !slot.eliminated && (
                         <span
                           className="rounded-full px-2 py-0.5 text-xs"
                           style={{
@@ -175,9 +198,9 @@ export function TabooHeadView({
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-3 text-sm">
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
                       <span style={{ color: 'var(--text-muted)' }}>
-                        抓现行 {slot.catchesCount} 次
+                        抓现行 {slot.catchesCount} 次{points && ` · 踩雷 ${slot.triggersCount} 次`}
                       </span>
                       <span
                         className="font-mono text-base"
@@ -244,7 +267,7 @@ export function TabooHeadView({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 [overflow-wrap:anywhere]">
       {/* 顶部：我的额头密封卡 + 防偷看控制 */}
       <section className="cyber-card-glow rounded-3xl p-4 xs:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -257,8 +280,8 @@ export function TabooHeadView({
               className="rounded-full border px-2.5 py-0.5 text-xs"
               style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
             >
-              {CONFIRM_RULE_LABELS[state.config.confirmRule]} · 存活 {aliveCount}/
-              {state.playerOrder.length}
+              {CONFIRM_RULE_LABELS[state.config.confirmRule]} ·{' '}
+              {points ? '积分畅玩' : `存活 ${aliveCount}/${state.playerOrder.length}`}
             </span>
             <button
               type="button"
@@ -278,6 +301,21 @@ export function TabooHeadView({
           </div>
         </div>
 
+        {points && (
+          <div className="mt-3 space-y-1 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              {state.endsAt != null ? (
+                <>
+                  <CountdownBadge endsAt={state.endsAt} />
+                  到时结算，未决指认取消
+                </>
+              ) : (
+                '不限时，房主可随时结算'
+              )}
+            </div>
+            <p>抓中 +2 分，踩雷 −1 分并换卡，自首只扣本人分。不淘汰，最高分可并列</p>
+          </div>
+        )}
         <div
           className="mt-3 flex flex-col gap-3 rounded-2xl border p-3.5 sm:flex-row sm:items-center sm:justify-between"
           style={{
@@ -299,39 +337,36 @@ export function TabooHeadView({
               className="flex flex-wrap items-center gap-3 text-xs"
               style={{ color: 'var(--text-muted)' }}
             >
-              <span className="inline-flex items-center gap-1">
-                {Array.from({ length: state.config.lives }).map((_, idx) => (
-                  <Heart
-                    key={idx}
-                    className="h-3.5 w-3.5"
-                    style={{
-                      color:
-                        idx < mySlot.livesLeft ? 'var(--accent-danger)' : 'var(--border-subtle)',
-                      fill: idx < mySlot.livesLeft ? 'var(--accent-danger)' : 'transparent'
-                    }}
-                  />
-                ))}
-                <span className="ml-0.5">
-                  剩余生命 {mySlot.livesLeft}/{state.config.lives}
+              {points ? (
+                <span>踩雷：{mySlot.triggersCount} 次</span>
+              ) : (
+                <span className="inline-flex items-center gap-1">
+                  {Array.from({ length: state.config.lives }).map((_, idx) => (
+                    <Heart
+                      key={idx}
+                      className="h-3.5 w-3.5"
+                      style={{
+                        color:
+                          idx < mySlot.livesLeft ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                        fill: idx < mySlot.livesLeft ? 'var(--accent-danger)' : 'transparent'
+                      }}
+                    />
+                  ))}
+                  <span className="ml-0.5">
+                    剩余生命 {mySlot.livesLeft}/{state.config.lives}
+                  </span>
                 </span>
-              </span>
+              )}
               <span>当前积分：{mySlot.score}</span>
               <span>抓现行：{mySlot.catchesCount} 次</span>
             </div>
           </div>
 
-          {!mySlot.eliminated && (!activeAcc || activeAcc.targetPlayerId === selfPlayerId) && (
+          {!mySlot.eliminated && !activeAcc && (
             <button
               type="button"
-              onClick={() => {
-                if (!confirmSelfConfess) {
-                  setConfirmSelfConfess(true);
-                  return;
-                }
-                setConfirmSelfConfess(false);
-                onAction('self-confess');
-              }}
-              onBlur={() => setConfirmSelfConfess(false)}
+              onClick={confess}
+              onBlur={() => setConfessKey(null)}
               className="min-h-10 shrink-0 rounded-xl border px-3.5 py-2 text-xs transition active:scale-95"
               style={{
                 borderColor: confirmSelfConfess ? 'var(--accent-danger)' : 'var(--border-subtle)',
@@ -392,7 +427,7 @@ export function TabooHeadView({
             {activeAcc.canCancel && (
               <button
                 type="button"
-                onClick={() => onAction('cancel-accusation')}
+                onClick={() => onAction('cancel-accusation', { accusationId: activeAcc.id })}
                 className="min-h-8 rounded-lg border px-2.5 py-1 text-xs transition active:scale-95"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
@@ -419,7 +454,8 @@ export function TabooHeadView({
             {activeAcc.canSelfConfess && (
               <button
                 type="button"
-                onClick={() => onAction('self-confess')}
+                onClick={confess}
+                onBlur={() => setConfessKey(null)}
                 className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm transition active:scale-95"
                 style={{
                   background: 'var(--accent-danger)',
@@ -427,7 +463,7 @@ export function TabooHeadView({
                 }}
               >
                 <Flame className="h-4 w-4" />
-                <span>我认了，确实踩雷！</span>
+                <span>{confirmSelfConfess ? '再次点击确认自首' : '我认了，确实踩雷！'}</span>
               </button>
             )}
 
@@ -435,7 +471,9 @@ export function TabooHeadView({
               <>
                 <button
                   type="button"
-                  onClick={() => onAction('vote-accusation', { vote: 'approve' })}
+                  onClick={() =>
+                    onAction('vote-accusation', { accusationId: activeAcc.id, vote: 'approve' })
+                  }
                   className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm transition active:scale-95"
                   style={{
                     borderColor:
@@ -455,7 +493,9 @@ export function TabooHeadView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onAction('vote-accusation', { vote: 'reject' })}
+                  onClick={() =>
+                    onAction('vote-accusation', { accusationId: activeAcc.id, vote: 'reject' })
+                  }
                   className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm transition active:scale-95"
                   style={{
                     borderColor:
@@ -480,7 +520,12 @@ export function TabooHeadView({
               <div className="flex w-full gap-2 pt-1 sm:w-auto sm:pt-0">
                 <button
                   type="button"
-                  onClick={() => onAction('host-resolve-accusation', { approve: true })}
+                  onClick={() =>
+                    onAction('host-resolve-accusation', {
+                      accusationId: activeAcc.id,
+                      approve: true
+                    })
+                  }
                   className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl border px-3 py-2 text-xs transition active:scale-95"
                   style={{
                     borderColor: 'var(--accent-gold)',
@@ -493,7 +538,12 @@ export function TabooHeadView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onAction('host-resolve-accusation', { approve: false })}
+                  onClick={() =>
+                    onAction('host-resolve-accusation', {
+                      accusationId: activeAcc.id,
+                      approve: false
+                    })
+                  }
                   className="inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-xl border px-3 py-2 text-xs transition active:scale-95"
                   style={{
                     borderColor: 'var(--border-subtle)',
@@ -566,7 +616,9 @@ export function TabooHeadView({
                         <span className="truncate text-base">{getName(id)}</span>
                       </div>
                       <div className="flex shrink-0 items-center gap-2 text-xs">
-                        {!slot.eliminated ? (
+                        {points ? (
+                          <span>抓中 {slot.catchesCount} 次</span>
+                        ) : !slot.eliminated ? (
                           <span className="inline-flex items-center gap-0.5">
                             {Array.from({ length: state.config.lives }).map((_, idx) => (
                               <Heart
@@ -655,8 +707,21 @@ export function TabooHeadView({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        disabled={Boolean(activeAcc && !isBeingAccused)}
-                        onClick={() => onAction('accuse', { targetPlayerId: id })}
+                        disabled={Boolean(
+                          activeAcc &&
+                          (!isBeingAccused || !activeAcc.canVote || activeAcc.myVote === 'approve')
+                        )}
+                        onClick={() =>
+                          isBeingAccused
+                            ? onAction('vote-accusation', {
+                                accusationId: activeAcc.id,
+                                vote: 'approve'
+                              })
+                            : onAction('accuse', {
+                                targetPlayerId: id,
+                                cardVersion: slot.cardVersion
+                              })
+                        }
                         className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm transition active:scale-95 disabled:opacity-40"
                         style={{
                           background: isBeingAccused
@@ -673,7 +738,12 @@ export function TabooHeadView({
                         <button
                           type="button"
                           title="悄悄为该玩家更换一张新禁忌卡"
-                          onClick={() => onAction('replace-card', { targetPlayerId: id })}
+                          onClick={() =>
+                            onAction('replace-card', {
+                              targetPlayerId: id,
+                              cardVersion: slot.cardVersion
+                            })
+                          }
                           className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border px-3 py-2 text-xs transition active:scale-95"
                           style={{
                             borderColor: 'var(--border-subtle)',
@@ -700,7 +770,7 @@ export function TabooHeadView({
           {state.events.length > 0 && (
             <div className="space-y-1.5">
               <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                最新战况
+                最新战况 · 累计 {state.eventCount} 条
               </div>
               {state.events.slice(0, 6).map((evt) => (
                 <div key={evt.id} className="text-xs" style={{ color: 'var(--text-primary)' }}>
@@ -719,13 +789,13 @@ export function TabooHeadView({
               type="button"
               onClick={() => {
                 if (!confirmEndGame) {
-                  setConfirmEndGame(true);
+                  setEndKey(matchKey);
                   return;
                 }
-                setConfirmEndGame(false);
+                setEndKey(null);
                 onAction('end-game');
               }}
-              onBlur={() => setConfirmEndGame(false)}
+              onBlur={() => setEndKey(null)}
               className="min-h-10 w-full rounded-xl border px-3 py-2 text-xs transition active:scale-98"
               style={{
                 borderColor: confirmEndGame ? 'var(--accent-gold)' : 'var(--border-subtle)',

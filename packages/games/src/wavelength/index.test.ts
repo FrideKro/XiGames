@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { GamePlayerSeed } from '@xigames/shared';
 import {
   computePsychicBonus,
+  wavelengthConfigSchema,
+  wavelengthSpectrumKey,
+  resolveWavelengthRounds,
   scoreWavelengthGuess,
   wavelengthModule,
   type WavelengthInitSeed
@@ -30,7 +33,7 @@ describe('wavelengthModule', () => {
     const guest = { ...host, playerId: 'p2', isAdmin: false };
     const initial = wavelengthModule.createInitialState({
       players: PLAYERS,
-      config: { ...wavelengthModule.defaultConfig, rounds: 3 },
+      config: { ...wavelengthModule.defaultConfig, roundMode: 'manual', rounds: 3 },
       now: 0,
       seed: SEED
     });
@@ -226,5 +229,131 @@ describe('wavelengthModule', () => {
 
     const summary = wavelengthModule.extractRecordSummary?.(endRes.state, PLAYERS);
     expect(summary?.winnerSummary).toBe('甲、乙 夺冠');
+  });
+});
+
+describe('波长开局轮数', () => {
+  it('旧配置按显式轮数，新房按人数，手动上限 24，自动档忽略旧数值', () => {
+    expect(resolveWavelengthRounds(wavelengthConfigSchema.parse({}), 8).rounds).toBe(8);
+    expect(resolveWavelengthRounds({ rounds: 5 }, 8)).toMatchObject({ mode: 'manual', rounds: 5 });
+    expect(
+      resolveWavelengthRounds({ roundMode: 'quick', rounds: 9, allowReroll: false }, 8)
+    ).toMatchObject({ rounds: 4, spectrumCount: 4 });
+    expect(resolveWavelengthRounds({ roundMode: 'manual', rounds: 24 }, 2).spectrumCount).toBe(48);
+    for (const rounds of [0, 1.5, 25])
+      expect(wavelengthConfigSchema.safeParse({ rounds }).success).toBe(false);
+  });
+
+  it.each(['reroll-spectrum', 'skip-clue'] as const)('%s 取到本地补题时切换来源', (type) => {
+    const first = SEED.spectrums[0]!;
+    const initial = wavelengthModule.createInitialState({
+      players: PLAYERS,
+      now: 0,
+      config: wavelengthModule.defaultConfig,
+      seed: {
+        ...SEED,
+        origin: 'ai',
+        aiSpectrumCount: 2,
+        used: new Set([wavelengthSpectrumKey(first)])
+      }
+    });
+    expect(initial.currentSpectrum).toEqual(SEED.spectrums[1]);
+    expect(wavelengthModule.projectState(initial, 'p2').origin).toBe('ai');
+    const { state } = wavelengthModule.reduce(
+      initial,
+      { type },
+      {
+        players: PLAYERS,
+        playerId: 'p1',
+        isAdmin: true,
+        now: 1
+      }
+    );
+    expect(state.currentSpectrum).toEqual(SEED.spectrums[2]);
+    const view = wavelengthModule.projectState(state, 'p2');
+    expect(view.origin).toBe('builtin');
+    expect(view).not.toHaveProperty('aiSpectrumCount');
+  });
+
+  it.each([
+    [8, 'standard', 8, 31],
+    [12, 'extended', 24, 94],
+    [2, 'extended', 4, 14],
+    [2, 'manual', 24, 84]
+  ] as const)('%i 人 %s 轮换且每轮换题，全员命中并列夺冠', (count, roundMode, total, score) => {
+    const players = Array.from({ length: count }, (_, i) => ({
+      ...PLAYERS[1]!,
+      id: String(i),
+      name: `席位${i}`,
+      isAdmin: i === 0
+    }));
+    const actor = (playerId: string) => ({ players, playerId, isAdmin: playerId === '0', now: 10 });
+    let state = wavelengthModule.createInitialState({
+      players,
+      now: 1,
+      config: {
+        ...wavelengthModule.defaultConfig,
+        roundMode,
+        ...(roundMode === 'manual' ? { rounds: total } : {}),
+        targetMode: count === 2 ? 'couple_meter' : 'classic'
+      },
+      seed: {
+        spectrums: [
+          { left: '冷', right: '热' },
+          { left: '热', right: '冷' }
+        ]
+      }
+    });
+    expect(state.totalRounds).toBe(total);
+    const seen = new Set<string>();
+    for (let i = 0; i < total; i++) {
+      expect(state.psychicId).toBe(String(i % count));
+      const psychic = actor(state.psychicId);
+      seen.add(wavelengthSpectrumKey(state.currentSpectrum));
+      state = wavelengthModule.reduce(state, { type: 'reroll-spectrum' }, psychic).state;
+      seen.add(wavelengthSpectrumKey(state.currentSpectrum));
+      expect(wavelengthModule.reduce(state, { type: 'reroll-spectrum' }, psychic).state).toBe(
+        state
+      );
+      state = wavelengthModule.reduce(
+        state,
+        { type: 'submit-clue', payload: { clue: '私密暗示', targetValue: 81 } },
+        psychic
+      ).state;
+      if (count === 2) expect(state.targetValue).toBe(81);
+      expect(wavelengthModule.reduce(state, { type: 'next-round' }, psychic).state).toBe(state);
+      expect(
+        wavelengthModule.reduce(
+          state,
+          { type: 'timeout-guess', payload: { expectedRound: i + 1 } },
+          psychic
+        ).state
+      ).toBe(state);
+      expect(
+        wavelengthModule.reduce(
+          state,
+          { type: 'timeout-guess', payload: { expectedRound: i } },
+          { ...psychic, now: 99999 }
+        ).state
+      ).toBe(state);
+      for (const { id } of players)
+        if (id !== psychic.playerId)
+          state = wavelengthModule.reduce(
+            state,
+            { type: 'submit-guess', payload: { value: state.targetValue } },
+            actor(id)
+          ).state;
+      expect(state.stage).toBe('reveal');
+      expect(wavelengthModule.reduce(state, { type: 'reveal-now' }, psychic).state).toBe(state);
+      state = wavelengthModule.reduce(state, { type: 'next-round' }, psychic).state;
+    }
+    expect(seen.size).toBe(total * 2);
+    expect(state.stage).toBe('finished');
+    expect(state.history).toHaveLength(total);
+    expect(Object.values(state.scores)).toEqual(Array(count).fill(score));
+    const record = wavelengthModule.extractRecordSummary!(state, players)!;
+    expect(record.players.every((p) => p.isWinner)).toBe(true);
+    expect(JSON.stringify(record)).not.toContain('私密暗示');
+    if (count === 2) expect(JSON.stringify(record)).not.toContain('targetValue');
   });
 });

@@ -5,6 +5,8 @@ import { duoSceneSchema, type DuoScene } from '../shared/duoIntimate.js';
 export const truthOrDareConfigSchema = z.object({
   relation: z.enum(['friends', 'besties', 'couple', 'drinking']).default('drinking'),
   intensity: z.enum(['mild', 'flirt', 'spicy', 'intimate']).default('spicy'),
+  spinMode: z.enum(['fair', 'random', 'weighted']).default('random'),
+  escalateEvery: z.enum(['cycle', 'two-rounds']).default('two-rounds'),
   autoEscalate: z.boolean().default(false),
   scene: duoSceneSchema.default('both'),
   duoTurnMode: z.boolean().default(true),
@@ -21,12 +23,17 @@ export type TruthOrDareStage = 'idle' | 'choosing' | 'prompt';
 const TOD_INTENSITY_ORDER: readonly TruthOrDareIntensity[] = ['mild', 'flirt', 'spicy', 'intimate'];
 
 export function resolveTruthOrDareRoundIntensity(
-  config: Pick<TruthOrDareConfig, 'intensity' | 'autoEscalate'>,
-  roundNumber: number
+  config: Pick<TruthOrDareConfig, 'intensity' | 'autoEscalate'> &
+    Partial<Pick<TruthOrDareConfig, 'escalateEvery'>>,
+  roundNumber: number,
+  completedCycles = 0
 ): TruthOrDareIntensity {
   if (!config.autoEscalate) return config.intensity;
   const startIdx = Math.max(0, TOD_INTENSITY_ORDER.indexOf(config.intensity));
-  const step = Math.floor(Math.max(0, roundNumber - 1) / 2);
+  const step =
+    config.escalateEvery === 'cycle'
+      ? completedCycles
+      : Math.floor(Math.max(0, roundNumber - 1) / 2);
   const resolvedIdx = Math.min(TOD_INTENSITY_ORDER.length - 1, startIdx + step);
   return TOD_INTENSITY_ORDER[resolvedIdx] ?? config.intensity;
 }
@@ -48,7 +55,7 @@ export interface TruthOrDareHistoryItem {
   id: string;
   round: number;
   playerId: string;
-  choice: TruthOrDareChoice;
+  choice: TruthOrDareChoice | null;
   text: string;
   origin: TruthOrDareOrigin;
   status: 'completed' | 'skipped';
@@ -66,6 +73,8 @@ export interface TruthOrDareServerState {
   config: TruthOrDareConfig;
   roundNumber: number;
   spinSeq: number;
+  coveredIds: string[];
+  completedCycles: number;
   selectedPlayerId: string | null;
   lastSelectedPlayerId: string | null;
   selectedPlayerIndex: number | null;
@@ -86,6 +95,9 @@ export interface TruthOrDareClientState {
   stage: TruthOrDareStage;
   config: TruthOrDareConfig;
   effectiveIntensity: TruthOrDareIntensity;
+  nextIntensity: TruthOrDareIntensity | null;
+  coveredCount: number;
+  completedCycles: number;
   isDuoMode: boolean;
   roundNumber: number;
   spinSeq: number;
@@ -116,9 +128,33 @@ export type TruthOrDareAction =
         isReroll?: unknown;
       };
     }
-  | { type: 'complete-round'; payload?: { status?: unknown; softPenalty?: unknown } }
+  | {
+      type: 'complete-round';
+      payload?: { status?: unknown; softPenalty?: unknown; reason?: unknown };
+    }
   | { type: 'reselect-player'; payload?: unknown }
   | { type: 'confirm-consent'; payload?: unknown };
+
+function drawPlayer(state: TruthOrDareServerState): string {
+  // 从剩余席位逐次等概率抽取，等价于按圈洗牌，取消时无需回滚队列
+  const candidates = state.wheelPlayerIds.filter(
+    (id) =>
+      id !== state.lastSelectedPlayerId &&
+      (state.config.spinMode !== 'fair' || !state.coveredIds.includes(id))
+  );
+  if (state.config.spinMode !== 'weighted')
+    return candidates[Math.floor(Math.random() * candidates.length)]!;
+  const weights = candidates.map((id) => {
+    const stat = state.stats[id]!;
+    return 1 / (1 + stat.truthCount + stat.dareCount + stat.skipCount);
+  });
+  let cursor = Math.random() * weights.reduce((sum, w) => sum + w, 0);
+  for (const [i, weight] of weights.entries()) {
+    cursor -= weight;
+    if (cursor < 0) return candidates[i]!;
+  }
+  return candidates[candidates.length - 1]!;
+}
 
 export const truthOrDareModule: GameModule<
   TruthOrDareConfig,
@@ -146,6 +182,8 @@ export const truthOrDareModule: GameModule<
   defaultConfig: {
     relation: 'drinking',
     intensity: 'spicy',
+    spinMode: 'fair',
+    escalateEvery: 'cycle',
     autoEscalate: false,
     scene: 'both' as DuoScene,
     duoTurnMode: true,
@@ -178,9 +216,30 @@ export const truthOrDareModule: GameModule<
       ]
     },
     {
+      key: 'spinMode',
+      label: '抽人方式',
+      type: 'select',
+      description: '自动抽选避开上次结算者，双人攻守以外的模式支持房主点名',
+      options: [
+        { label: '公平轮转（每圈每人一次）', value: 'fair' },
+        { label: '权重随机（优先少玩的人）', value: 'weighted' },
+        { label: '经典随机', value: 'random' }
+      ]
+    },
+    {
+      key: 'escalateEvery',
+      label: '升温节奏',
+      type: 'select',
+      description: '开启自动升温后生效，完成和跳过都计入',
+      options: [
+        { label: '全员各玩一次升一档', value: 'cycle' },
+        { label: '每两轮升一档', value: 'two-rounds' }
+      ]
+    },
+    {
       key: 'autoEscalate',
-      label: '随回合自动升温',
-      description: '开启后每 2 轮自动提升一个温度档位，直至深夜两性档',
+      label: '自动升温',
+      description: '按所选节奏升温，最高四档',
       type: 'boolean'
     },
     {
@@ -222,6 +281,8 @@ export const truthOrDareModule: GameModule<
       spinSeq: 0,
       selectedPlayerId: null,
       lastSelectedPlayerId: null,
+      coveredIds: [],
+      completedCycles: 0,
       selectedPlayerIndex: null,
       wheelPlayerIds: players.map((p) => p.id),
       currentChoice: null,
@@ -258,7 +319,7 @@ export const truthOrDareModule: GameModule<
           };
         }
 
-        const wheelPlayerIds = context.players.map((p) => p.id);
+        const { wheelPlayerIds } = state;
         const requestedTarget =
           action.payload && typeof action.payload === 'object'
             ? (action.payload as { targetPlayerId?: unknown }).targetPlayerId
@@ -267,16 +328,13 @@ export const truthOrDareModule: GameModule<
         let chosenId: string;
         if (
           context.isAdmin &&
+          !(wheelPlayerIds.length === 2 && state.config.duoTurnMode) &&
           typeof requestedTarget === 'string' &&
           wheelPlayerIds.includes(requestedTarget)
         ) {
           chosenId = requestedTarget;
         } else {
-          const candidates =
-            wheelPlayerIds.length >= 2 && state.lastSelectedPlayerId
-              ? wheelPlayerIds.filter((id) => id !== state.lastSelectedPlayerId)
-              : wheelPlayerIds;
-          chosenId = candidates[Math.floor(Math.random() * candidates.length)]!;
+          chosenId = drawPlayer(state);
         }
 
         const selectedIndex = wheelPlayerIds.indexOf(chosenId);
@@ -343,7 +401,12 @@ export const truthOrDareModule: GameModule<
       }
 
       case 'complete-round': {
-        if (state.stage !== 'prompt' || !state.selectedPlayerId || !state.currentPrompt) {
+        const absent =
+          context.isAdmin &&
+          action.payload?.status === 'skipped' &&
+          action.payload.reason === 'absent';
+        const hasPrompt = state.stage === 'prompt' && state.currentPrompt;
+        if (!state.selectedPlayerId || (!hasPrompt && !(state.stage === 'choosing' && absent))) {
           return {
             state,
             toast: { level: 'warn', message: '当前还没有待完成的题目' }
@@ -356,26 +419,20 @@ export const truthOrDareModule: GameModule<
           };
         }
 
-        const rawStatus =
-          action.payload && typeof action.payload === 'object'
-            ? (action.payload as { status?: unknown }).status
-            : undefined;
-        const softPenalty = Boolean(
-          action.payload &&
-          typeof action.payload === 'object' &&
-          (action.payload as { softPenalty?: unknown }).softPenalty
-        );
-        const status: 'completed' | 'skipped' = rawStatus === 'skipped' ? 'skipped' : 'completed';
-
+        const softPenalty = Boolean(action.payload?.softPenalty);
+        const status = action.payload?.status === 'skipped' ? 'skipped' : 'completed';
         const pid = state.selectedPlayerId;
+        const covered = new Set(state.coveredIds).add(pid);
+        const cycleDone = covered.size === state.wheelPlayerIds.length;
+        const choice = state.currentPrompt?.choice ?? null;
         const prevStat = state.stats[pid] ?? { truthCount: 0, dareCount: 0, skipCount: 0 };
         const nextStat: TruthOrDarePlayerStat = {
           truthCount:
-            status === 'completed' && state.currentPrompt.choice === 'truth'
+            status === 'completed' && choice === 'truth'
               ? prevStat.truthCount + 1
               : prevStat.truthCount,
           dareCount:
-            status === 'completed' && state.currentPrompt.choice === 'dare'
+            status === 'completed' && choice === 'dare'
               ? prevStat.dareCount + 1
               : prevStat.dareCount,
           skipCount: status === 'skipped' ? prevStat.skipCount + 1 : prevStat.skipCount
@@ -385,9 +442,9 @@ export const truthOrDareModule: GameModule<
           id: `tod-${context.now}-${state.roundNumber}`,
           round: state.roundNumber,
           playerId: pid,
-          choice: state.currentPrompt.choice,
-          text: state.currentPrompt.text,
-          origin: state.currentPrompt.origin,
+          choice,
+          text: absent ? '玩家暂离，房主跳过本轮' : state.currentPrompt!.text,
+          origin: state.currentPrompt?.origin ?? 'builtin',
           status,
           createdAt: context.now
         };
@@ -398,16 +455,17 @@ export const truthOrDareModule: GameModule<
             ...state,
             stage: 'idle',
             lastSelectedPlayerId: pid,
+            coveredIds: cycleDone ? [] : [...covered],
+            completedCycles: state.completedCycles + Number(cycleDone),
             selectedPlayerId: null,
             selectedPlayerIndex: null,
             currentChoice: null,
             currentPrompt: null,
             rerollCount: 0,
             history: [...state.history, item].slice(-30),
-            choiceTotals: {
-              ...state.choiceTotals,
-              [item.choice]: state.choiceTotals[item.choice] + 1
-            },
+            choiceTotals: choice
+              ? { ...state.choiceTotals, [choice]: state.choiceTotals[choice] + 1 }
+              : state.choiceTotals,
             stats: {
               ...state.stats,
               [pid]: nextStat
@@ -418,9 +476,11 @@ export const truthOrDareModule: GameModule<
             message:
               status === 'completed'
                 ? `${actorName} 已完成挑战，准备下一轮`
-                : softPenalty
-                  ? `${actorName} 选择自罚一杯代过，准备下一轮`
-                  : `${actorName} 选择跳过认罚，准备下一轮`
+                : absent
+                  ? `${actorName} 暂离，房主已跳过本轮`
+                  : softPenalty
+                    ? `${actorName} 选择自罚一杯代过，准备下一轮`
+                    : `${actorName} 选择跳过认罚，准备下一轮`
           }
         };
       }
@@ -476,7 +536,8 @@ export const truthOrDareModule: GameModule<
     const nextRound = state.stage === 'idle' ? state.roundNumber + 1 : state.roundNumber;
     const effectiveIntensity = resolveTruthOrDareRoundIntensity(
       state.config,
-      Math.max(1, nextRound)
+      Math.max(1, nextRound),
+      state.completedCycles
     );
     const isDuoMode = state.wheelPlayerIds.length === 2 && state.config.duoTurnMode;
 
@@ -485,6 +546,11 @@ export const truthOrDareModule: GameModule<
       stage: state.stage,
       config: state.config,
       effectiveIntensity,
+      nextIntensity: state.config.autoEscalate
+        ? (TOD_INTENSITY_ORDER[TOD_INTENSITY_ORDER.indexOf(effectiveIntensity) + 1] ?? null)
+        : null,
+      coveredCount: state.coveredIds.length,
+      completedCycles: state.completedCycles,
       isDuoMode,
       roundNumber: state.roundNumber,
       spinSeq: state.spinSeq,
@@ -505,7 +571,7 @@ export const truthOrDareModule: GameModule<
 
   extractRecordSummary(state, players) {
     const { truth: truthTotal, dare: dareTotal } = state.choiceTotals;
-    const totalRounds = truthTotal + dareTotal;
+    const totalRounds = state.roundNumber - Number(state.stage !== 'idle');
     if (totalRounds === 0) return null;
     const skippedCount = Object.values(state.stats).reduce((sum, stat) => sum + stat.skipCount, 0);
     const completedCount = totalRounds - skippedCount;

@@ -109,6 +109,8 @@ export function parseTabooDisplayTokens(raw: string): string[] {
 export const tabooHeadConfigSchema = z.object({
   scene: z.string().trim().max(80).default(''),
   cardMode: z.enum(['mixed', 'word', 'action']).default('mixed'),
+  mode: z.enum(['classic', 'points']).default('classic'),
+  durationMinutes: z.enum(['manual', '15', '30', '60']).default('manual'),
   lives: z.number().int().min(1).max(3).default(1),
   confirmRule: z.enum(['majority', 'two', 'host']).default('majority')
 });
@@ -146,6 +148,8 @@ export interface TabooPlayerServerSlot {
   eliminatedOrder: number | null;
   score: number;
   catchesCount: number;
+  triggersCount: number;
+  cardVersion: number;
   currentCard: TabooCard | null;
   triggeredCards: TabooTriggeredRecord[];
 }
@@ -179,6 +183,8 @@ export interface TabooTitleAward {
 }
 
 export interface TabooHeadServerState {
+  matchId: string;
+  accusationSeq: number;
   stage: 'playing' | 'finished';
   config: TabooHeadConfig;
   origin: TabooCardOrigin;
@@ -189,6 +195,8 @@ export interface TabooHeadServerState {
   hostReplaceRemaining: number;
   eliminatedCount: number;
   events: TabooEvent[];
+  eventCount: number;
+  endsAt: number | null;
   winnerIds: string[];
   winReason: string | null;
   startedAt: number;
@@ -202,6 +210,8 @@ export interface TabooPlayerPublicSlot {
   eliminatedOrder: number | null;
   score: number;
   catchesCount: number;
+  triggersCount: number;
+  cardVersion: number;
   /** 仅对除本人外玩家及终局揭晓可见；当前玩家本人始终为 null */
   currentCard: TabooCard | null;
   triggeredCards: TabooTriggeredRecord[];
@@ -225,6 +235,7 @@ export interface TabooClientAccusation {
 
 export interface TabooHeadClientState {
   kind: 'taboo-head';
+  matchId: string;
   stage: 'playing' | 'finished';
   config: TabooHeadConfig;
   origin: TabooCardOrigin;
@@ -235,6 +246,8 @@ export interface TabooHeadClientState {
   hostReplaceRemaining: number;
   reserveCount: number;
   events: TabooEvent[];
+  eventCount: number;
+  endsAt: number | null;
   winnerIds: string[];
   winReason: string | null;
   titles: TabooTitleAward[];
@@ -242,14 +255,22 @@ export interface TabooHeadClientState {
   endedAt: number | null;
 }
 
+// 仅经典旧客户端允许省略版本字段。积分畅玩和新版客户端的校验在 reduce 中统一处理
+interface TabooMatchPayload {
+  matchId?: unknown;
+}
+type CardPayload = TabooMatchPayload & { cardVersion?: unknown };
+type AccusationPayload = TabooMatchPayload & { accusationId?: unknown };
+
 export type TabooHeadAction =
-  | { type: 'accuse'; payload?: { targetPlayerId?: unknown } }
-  | { type: 'vote-accusation'; payload?: { vote?: unknown } }
-  | { type: 'cancel-accusation'; payload?: unknown }
-  | { type: 'self-confess'; payload?: unknown }
-  | { type: 'host-resolve-accusation'; payload?: { approve?: unknown } }
-  | { type: 'replace-card'; payload?: { targetPlayerId?: unknown } }
-  | { type: 'end-game'; payload?: unknown };
+  | { type: 'timeout-taboo'; payload?: { expectedEndsAt?: unknown } }
+  | { type: 'accuse'; payload?: CardPayload & { targetPlayerId?: unknown } }
+  | { type: 'vote-accusation'; payload?: AccusationPayload & { vote?: unknown } }
+  | { type: 'cancel-accusation'; payload?: AccusationPayload }
+  | { type: 'self-confess'; payload?: CardPayload }
+  | { type: 'host-resolve-accusation'; payload?: AccusationPayload & { approve?: unknown } }
+  | { type: 'replace-card'; payload?: CardPayload & { targetPlayerId?: unknown } }
+  | { type: 'end-game'; payload?: TabooMatchPayload };
 
 const FALLBACK_BUILTIN_CARDS: readonly Omit<TabooCard, 'id' | 'origin'>[] = [
   { content: '说“我”字', kind: 'word', scene: 'dinner', hint: '诱导对方自我介绍或表态' },
@@ -272,6 +293,8 @@ const FALLBACK_BUILTIN_CARDS: readonly Omit<TabooCard, 'id' | 'origin'>[] = [
     hint: '连续输出大家都赞同的废话'
   },
   { content: '说“哈哈”', kind: 'word', scene: 'banter', hint: '制造冷场或突然讲段子' },
+  { content: '说“前任”', kind: 'word', scene: 'adult', hint: '聊聊婚前那些事' },
+  { content: '双手抱臂', kind: 'action', scene: 'banter', hint: '请对方评评理' },
   { content: '托腮或撑下巴', kind: 'action', scene: 'dinner', hint: '聊发呆或让对方认真听你讲' }
 ];
 
@@ -321,12 +344,12 @@ function computeTitles(state: TabooHeadServerState): TabooTitleAward[] {
   if (slots.length === 0) return [];
 
   const awards: TabooTitleAward[] = [];
-  const topWinnerId = state.winnerIds[0];
-  if (topWinnerId) {
+  const points = state.config.mode === 'points';
+  for (const topWinnerId of points ? state.winnerIds : state.winnerIds.slice(0, 1)) {
     const winnerSlot = state.players[topWinnerId];
     if (winnerSlot) {
       awards.push({
-        title: winnerSlot.eliminated ? '积分霸主' : '最后幸存者',
+        title: points || winnerSlot.eliminated ? '积分霸主' : '最后幸存者',
         playerId: topWinnerId,
         description: `总分 ${winnerSlot.score} 分，稳坐全场 C 位`
       });
@@ -367,7 +390,7 @@ function finalizeGame(
     if (!slot) continue;
     nextPlayers[id] = {
       ...slot,
-      score: slot.eliminated ? slot.score : slot.score + 3
+      score: state.config.mode === 'points' || slot.eliminated ? slot.score : slot.score + 3
     };
   }
 
@@ -388,9 +411,17 @@ function finalizeGame(
     players: nextPlayers,
     activeAccusation: null,
     winnerIds,
-    winReason: reason,
+    winReason: state.activeAccusation ? `${reason}，未决指认已取消，不计分` : reason,
     endedAt: now
   };
+}
+
+// 初始按内容去重，备用队列与场上卡互斥。离场的卡排到队尾，优先使用新卡。
+function drawReplacement(state: TabooHeadServerState, previous: TabooCard) {
+  const [nextCard, ...nextDeck] = state.reserveDeck;
+  if (!nextCard) throw new Error('禁忌备用卡不足');
+  nextDeck.push(previous);
+  return { nextCard, nextDeck };
 }
 
 function resolveTriggerHit(
@@ -407,27 +438,12 @@ function resolveTriggerHit(
   }
 
   const hitCard = target.currentCard;
-  const nextLives = Math.max(0, target.livesLeft - 1);
-  const willEliminate = nextLives === 0;
-
-  let nextDeck = state.reserveDeck;
-  let nextCard: TabooCard | null = null;
-  if (!willEliminate) {
-    if (nextDeck.length > 0) {
-      nextCard = nextDeck[0]!;
-      nextDeck = nextDeck.slice(1);
-    } else {
-      const usedContents = new Set<string>();
-      for (const s of Object.values(state.players)) {
-        if (s.currentCard) usedContents.add(s.currentCard.content);
-        for (const t of s.triggeredCards) usedContents.add(t.card.content);
-      }
-      nextCard = {
-        ...buildFallbackDeck(1, state.config.cardMode, usedContents)[0]!,
-        id: `extra-${now}-${targetPlayerId}`
-      };
-    }
-  }
+  const points = state.config.mode === 'points';
+  const nextLives = points ? target.livesLeft : Math.max(0, target.livesLeft - 1);
+  const willEliminate = !points && nextLives === 0;
+  const { nextCard, nextDeck } = willEliminate
+    ? { nextCard: null, nextDeck: state.reserveDeck }
+    : drawReplacement(state, hitCard);
 
   const nextEliminatedCount = willEliminate ? state.eliminatedCount + 1 : state.eliminatedCount;
   const nextPlayers: Record<string, TabooPlayerServerSlot> = {};
@@ -439,12 +455,15 @@ function resolveTriggerHit(
     if (id === targetPlayerId) {
       nextPlayers[id] = {
         ...slot,
+        score: target.score - (points ? 1 : 0),
+        triggersCount: target.triggersCount + 1,
+        cardVersion: target.cardVersion + 1,
         livesLeft: nextLives,
         eliminated: willEliminate,
         eliminatedOrder: willEliminate ? nextEliminatedCount : slot.eliminatedOrder,
         currentCard: nextCard,
         triggeredCards: [
-          ...slot.triggeredCards,
+          ...slot.triggeredCards.slice(-39),
           { card: hitCard, triggeredAt: now, catcherId, method }
         ]
       };
@@ -464,7 +483,7 @@ function resolveTriggerHit(
   }
 
   const event: TabooEvent = {
-    id: `evt-${now}-${state.events.length + 1}`,
+    id: `evt-${now}-${state.eventCount + 1}`,
     type: 'trigger',
     targetPlayerId,
     actorPlayerId,
@@ -472,9 +491,13 @@ function resolveTriggerHit(
     cardKind: hitCard.kind,
     livesLeft: nextLives,
     eliminated: willEliminate,
-    message: willEliminate
-      ? `踩中禁忌「${hitCard.content}」，已被淘汰出局`
-      : `踩中禁忌「${hitCard.content}」，扣除 1 点生命（剩余 ${nextLives} 点）并换发新词`,
+    message: points
+      ? catcherId
+        ? '踩雷 −1 分并换卡，发起人 +2 分'
+        : '自首 −1 分并换卡'
+      : willEliminate
+        ? `踩中禁忌「${hitCard.content}」，已被淘汰出局`
+        : `踩中禁忌「${hitCard.content}」，扣除 1 点生命（剩余 ${nextLives} 点）并换发新词`,
     createdAt: now
   };
 
@@ -484,6 +507,7 @@ function resolveTriggerHit(
     reserveDeck: nextDeck,
     activeAccusation: null,
     eliminatedCount: nextEliminatedCount,
+    eventCount: state.eventCount + 1,
     events: [event, ...state.events].slice(0, 40)
   };
 
@@ -505,9 +529,11 @@ function resolveTriggerHit(
   return {
     state: nextState,
     ended: false,
-    toastMessage: willEliminate
-      ? `抓获现行！禁忌「${hitCard.content}」已揭晓`
-      : `抓获现行！「${hitCard.content}」已扣命并换发新词`
+    toastMessage: points
+      ? event.message
+      : willEliminate
+        ? `抓获现行！禁忌「${hitCard.content}」已揭晓`
+        : `抓获现行！「${hitCard.content}」已扣命并换发新词`
   };
 }
 
@@ -523,7 +549,7 @@ export const tabooHeadModule: GameModule<
     category: 'party',
     tagline: '反视角额头禁忌词，聊天设局诱导他人踩雷并抓现行',
     description:
-      '每位玩家拥有自己的未知禁忌词或禁忌动作，手机端为每人隐藏自身禁忌、仅展示其他人的禁忌，通过对话诱导对方触犯后点击「抓现行」确认淘汰计分',
+      '每位玩家拥有自己的未知禁忌词或禁忌动作，手机端为每人隐藏自身禁忌、仅展示其他人的禁忌，通过对话诱导对方触犯后点击「抓现行」，可选经典生命值或不淘汰积分畅玩',
     minPlayers: 3,
     maxPlayers: 8,
     estimatedMinutes: '10-15 分钟',
@@ -537,11 +563,33 @@ export const tabooHeadModule: GameModule<
   defaultConfig: {
     scene: '',
     cardMode: 'mixed',
+    mode: 'classic',
+    durationMinutes: 'manual',
     lives: 1,
     confirmRule: 'majority'
   },
 
   configFields: [
+    {
+      key: 'mode',
+      label: '玩法',
+      type: 'select',
+      options: [
+        { label: '经典生命值', value: 'classic' },
+        { label: '积分畅玩（不淘汰）', value: 'points' }
+      ],
+      description: '畅玩抓中 +2 分，踩雷 −1 分并换卡，自首只扣本人分，最高分可并列'
+    },
+    {
+      key: 'durationMinutes',
+      label: '积分畅玩时长',
+      type: 'select',
+      options: [
+        { label: '不限时，房主手动结算', value: 'manual' },
+        ...['15', '30', '60'].map((value) => ({ label: `${value} 分钟`, value }))
+      ],
+      description: '仅积分畅玩生效，到时取消未决指认，房主可提前结算'
+    },
     {
       key: 'cardMode',
       label: '禁忌类型',
@@ -566,7 +614,7 @@ export const tabooHeadModule: GameModule<
     },
     {
       key: 'lives',
-      label: '每人生命值',
+      label: '经典模式每人生命值',
       description: '1 命为经典一触即汰；2-3 命触犯后扣命并自动换新词',
       type: 'number',
       min: 1,
@@ -586,12 +634,17 @@ export const tabooHeadModule: GameModule<
 
   createInitialState({ players, config, now, seed }) {
     const parsedSeed = (seed as TabooInitSeed | undefined) ?? null;
-    const minNeeded = players.length * config.lives + 4;
-    const cards: TabooCard[] =
-      parsedSeed && Array.isArray(parsedSeed.cards) && parsedSeed.cards.length >= players.length
-        ? parsedSeed.cards
-        : buildFallbackDeck(minNeeded, config.cardMode);
-
+    const cards: TabooCard[] = [];
+    const seen = new Set<string>();
+    for (const card of parsedSeed?.cards ?? []) {
+      const key = card.content.trim();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      cards.push(card);
+    }
+    if (cards.length <= players.length) {
+      cards.push(...buildFallbackDeck(players.length + 1 - cards.length, config.cardMode, seen));
+    }
     const origin: TabooCardOrigin = parsedSeed?.origin ?? 'builtin';
     const playerOrder = players.map((p) => p.id);
     const playerSlots: Record<string, TabooPlayerServerSlot> = {};
@@ -605,6 +658,8 @@ export const tabooHeadModule: GameModule<
         eliminatedOrder: null,
         score: 0,
         catchesCount: 0,
+        triggersCount: 0,
+        cardVersion: 0,
         currentCard: assigned,
         triggeredCards: []
       };
@@ -613,6 +668,9 @@ export const tabooHeadModule: GameModule<
     const reserveDeck = cards.slice(players.length);
 
     return {
+      // 同一毫秒重开也要区分两局；编号仅用于动作关联，不用于鉴权
+      matchId: `${now}-${Math.random().toString(36).slice(2)}`,
+      accusationSeq: 0,
       stage: 'playing',
       config,
       origin,
@@ -622,6 +680,11 @@ export const tabooHeadModule: GameModule<
       activeAccusation: null,
       hostReplaceRemaining: 3,
       eliminatedCount: 0,
+      eventCount: 0,
+      endsAt:
+        config.mode === 'points' && config.durationMinutes !== 'manual'
+          ? now + Number(config.durationMinutes) * 60000
+          : null,
       events: [],
       winnerIds: [],
       winReason: null,
@@ -638,6 +701,45 @@ export const tabooHeadModule: GameModule<
       };
     }
 
+    // 截止瞬间即封盘，即使最后一票比定时回调先进入事件循环。
+    if (action.type === 'timeout-taboo' && action.payload?.expectedEndsAt !== state.endsAt)
+      return { state };
+    if (state.endsAt != null && context.now >= state.endsAt) {
+      const finished = finalizeGame(state, state.endsAt, '畅玩时间到，按总分结算');
+      return {
+        state: finished,
+        ended: true,
+        toast: { level: 'success', message: finished.winReason! }
+      };
+    }
+    if (action.type === 'timeout-taboo') return { state };
+    const versioned = state.config.mode === 'points' || action.payload?.matchId !== undefined;
+    if (versioned && action.payload?.matchId !== state.matchId) return { state };
+    if (
+      action.type === 'vote-accusation' ||
+      action.type === 'host-resolve-accusation' ||
+      action.type === 'cancel-accusation'
+    ) {
+      const id = action.payload?.accusationId;
+      if (
+        (versioned || id !== undefined) &&
+        (!state.activeAccusation || id !== state.activeAccusation.id)
+      )
+        return { state };
+    }
+    if (
+      action.type === 'self-confess' ||
+      action.type === 'replace-card' ||
+      action.type === 'accuse'
+    ) {
+      const id = action.type === 'self-confess' ? context.playerId : action.payload?.targetPlayerId;
+      const version = action.payload?.cardVersion;
+      if (
+        (versioned || version !== undefined) &&
+        (typeof id !== 'string' || version !== state.players[id]?.cardVersion)
+      )
+        return { state };
+    }
     const actorSlot = state.players[context.playerId];
     if (!actorSlot) {
       return { state, toast: { level: 'error', message: '你不在当前对局中' } };
@@ -662,7 +764,8 @@ export const tabooHeadModule: GameModule<
             toast: { level: 'warn', message: '当前已有正在判定的抓现行，请先完成确认' }
           };
         }
-        // 多人同时抓同一目标时自动转为确认赞成票
+        // 新版只有携带本次指认编号的投票才可跟票，兼容经典旧客户端的同目标抓现行
+        if (versioned) return { state };
         const acc = state.activeAccusation;
         if (acc.approvals.includes(context.playerId)) {
           return { state };
@@ -721,8 +824,9 @@ export const tabooHeadModule: GameModule<
       return {
         state: {
           ...state,
+          accusationSeq: state.accusationSeq + 1,
           activeAccusation: {
-            id: `acc-${context.now}`,
+            id: `acc-${state.matchId}-${state.accusationSeq + 1}`,
             targetPlayerId,
             accuserPlayerId: context.playerId,
             approvals: [context.playerId],
@@ -780,7 +884,7 @@ export const tabooHeadModule: GameModule<
 
       if (state.config.confirmRule !== 'host' && nextRejects.length > totalVoters - required) {
         const dismissEvt: TabooEvent = {
-          id: `evt-${context.now}-${state.events.length + 1}`,
+          id: `evt-${context.now}-${state.eventCount + 1}`,
           type: 'dismiss',
           targetPlayerId: acc.targetPlayerId,
           actorPlayerId: context.playerId,
@@ -791,6 +895,7 @@ export const tabooHeadModule: GameModule<
           state: {
             ...state,
             activeAccusation: null,
+            eventCount: state.eventCount + 1,
             events: [dismissEvt, ...state.events].slice(0, 40)
           },
           toast: { level: 'info', message: '反对人数已达上限，本次抓现行已驳回' }
@@ -834,7 +939,10 @@ export const tabooHeadModule: GameModule<
       if (acc && acc.targetPlayerId !== context.playerId) {
         return { state, toast: { level: 'warn', message: '请先等待当前判定结束' } };
       }
-      const catcherId = acc?.targetPlayerId === context.playerId ? acc.accuserPlayerId : null;
+      const catcherId =
+        state.config.mode !== 'points' && acc?.targetPlayerId === context.playerId
+          ? acc.accuserPlayerId
+          : null;
       const hit = resolveTriggerHit(
         state,
         context.playerId,
@@ -858,10 +966,11 @@ export const tabooHeadModule: GameModule<
       if (!acc) {
         return { state, toast: { level: 'warn', message: '当前没有进行中的抓现行判定' } };
       }
-      const approve = Boolean(action.payload?.approve);
+      const approve = action.payload?.approve;
+      if (typeof approve !== 'boolean') return { state };
       if (!approve) {
         const dismissEvt: TabooEvent = {
-          id: `evt-${context.now}-${state.events.length + 1}`,
+          id: `evt-${context.now}-${state.eventCount + 1}`,
           type: 'dismiss',
           targetPlayerId: acc.targetPlayerId,
           actorPlayerId: context.playerId,
@@ -872,6 +981,7 @@ export const tabooHeadModule: GameModule<
           state: {
             ...state,
             activeAccusation: null,
+            eventCount: state.eventCount + 1,
             events: [dismissEvt, ...state.events].slice(0, 40)
           },
           toast: { level: 'info', message: '房主已驳回本次判定' }
@@ -909,28 +1019,12 @@ export const tabooHeadModule: GameModule<
         return { state, toast: { level: 'warn', message: '只能为存活玩家更换禁忌词' } };
       }
 
-      let nextDeck = state.reserveDeck;
-      let nextCard: TabooCard;
-      if (nextDeck.length > 0) {
-        nextCard = nextDeck[0]!;
-        nextDeck = nextDeck.slice(1);
-      } else {
-        const usedContents = new Set<string>();
-        for (const s of Object.values(state.players)) {
-          if (s.currentCard) usedContents.add(s.currentCard.content);
-          for (const t of s.triggeredCards) usedContents.add(t.card.content);
-        }
-        nextCard = {
-          ...buildFallbackDeck(1, state.config.cardMode, usedContents)[0]!,
-          id: `replace-${context.now}-${targetPlayerId}`
-        };
-      }
-
+      const { nextCard, nextDeck } = drawReplacement(state, targetSlot.currentCard);
       const nextActiveAccusation =
         state.activeAccusation?.targetPlayerId === targetPlayerId ? null : state.activeAccusation;
 
       const replaceEvt: TabooEvent = {
-        id: `evt-${context.now}-${state.events.length + 1}`,
+        id: `evt-${context.now}-${state.eventCount + 1}`,
         type: 'replace',
         targetPlayerId,
         actorPlayerId: context.playerId,
@@ -945,12 +1039,14 @@ export const tabooHeadModule: GameModule<
             ...state.players,
             [targetPlayerId]: {
               ...targetSlot,
+              cardVersion: targetSlot.cardVersion + 1,
               currentCard: nextCard
             }
           },
           reserveDeck: nextDeck,
           activeAccusation: nextActiveAccusation,
           hostReplaceRemaining: state.hostReplaceRemaining - 1,
+          eventCount: state.eventCount + 1,
           events: [replaceEvt, ...state.events].slice(0, 40)
         },
         toast: { level: 'info', message: '已悄悄更换新的禁忌卡' }
@@ -975,6 +1071,9 @@ export const tabooHeadModule: GameModule<
   projectState(state, playerId) {
     const isFinished = state.stage === 'finished';
     const isParticipant = state.playerOrder.includes(playerId);
+    // 回收卡可能再次发给本人，局中统一隐藏牌面历史，避免从前后快照的差异推断新卡
+    const hideHistory = !isFinished && state.config.mode === 'points';
+    const hidden = isFinished ? undefined : state.players[playerId]?.currentCard?.content.trim();
     const projectedPlayers: Record<string, TabooPlayerPublicSlot> = {};
 
     for (const id of state.playerOrder) {
@@ -988,8 +1087,12 @@ export const tabooHeadModule: GameModule<
         eliminatedOrder: slot.eliminatedOrder,
         score: slot.score,
         catchesCount: slot.catchesCount,
+        triggersCount: slot.triggersCount,
+        cardVersion: slot.cardVersion,
         currentCard: canSeeCurrentCard ? slot.currentCard : null,
-        triggeredCards: slot.triggeredCards
+        triggeredCards: hideHistory
+          ? []
+          : slot.triggeredCards.filter((t) => t.card.content.trim() !== hidden)
       };
     }
 
@@ -1000,6 +1103,8 @@ export const tabooHeadModule: GameModule<
       eliminatedOrder: null,
       score: 0,
       catchesCount: 0,
+      triggersCount: 0,
+      cardVersion: 0,
       currentCard: null,
       triggeredCards: []
     };
@@ -1036,8 +1141,15 @@ export const tabooHeadModule: GameModule<
       };
     }
 
+    const events = hideHistory
+      ? state.events.map(({ cardContent: _content, cardKind: _kind, ...event }) => event)
+      : hidden
+        ? state.events.filter((e) => e.cardContent?.trim() !== hidden)
+        : state.events;
+
     return {
       kind: 'taboo-head',
+      matchId: state.matchId,
       stage: state.stage,
       config: state.config,
       origin: state.origin,
@@ -1047,7 +1159,9 @@ export const tabooHeadModule: GameModule<
       activeAccusation: clientAccusation,
       hostReplaceRemaining: state.hostReplaceRemaining,
       reserveCount: state.reserveDeck.length,
-      events: state.events,
+      eventCount: state.eventCount,
+      endsAt: state.endsAt,
+      events,
       winnerIds: state.winnerIds,
       winReason: state.winReason,
       titles: computeTitles(state),
@@ -1064,7 +1178,10 @@ export const tabooHeadModule: GameModule<
     const winnerSummary = winnerNames.length > 0 ? `${winnerNames.join('、')} 胜出` : '对局已结算';
 
     const sceneLabel = parseTabooDisplayTokens(state.config.scene).join('、') || '任意场景';
-    const topicSummary = `${sceneLabel} · ${state.config.lives} 命局`;
+    const topicSummary =
+      state.config.mode === 'points'
+        ? `${sceneLabel} · 积分畅玩`
+        : `${sceneLabel} · ${state.config.lives} 命局`;
 
     const cardsSummary = state.playerOrder.map((id) => {
       const slot = state.players[id];
@@ -1086,6 +1203,9 @@ export const tabooHeadModule: GameModule<
       result: {
         winReason: state.winReason ?? '对局结算完成',
         scene: sceneLabel,
+        mode: state.config.mode,
+        durationMinutes: state.config.durationMinutes,
+        eventCount: state.eventCount,
         lives: state.config.lives,
         cardsSummary
       },
@@ -1101,6 +1221,7 @@ export const tabooHeadModule: GameModule<
           score: slot?.score ?? 0,
           isWinner: state.winnerIds.includes(id),
           detail: {
+            triggersCount: slot?.triggersCount ?? 0,
             catchesCount: slot?.catchesCount ?? 0,
             eliminated: slot?.eliminated ?? false,
             cards: [

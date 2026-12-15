@@ -35,9 +35,11 @@ import {
   type FakeArtistServerState,
   type OneNightWerewolfServerState,
   type TabooHeadConfig,
+  type TabooHeadServerState,
   type TruthOrDareChoice,
   type TruthOrDareServerState,
   type WavelengthConfig,
+  resolveWavelengthRounds,
   type UndercoverConfig
 } from '@xigames/games';
 import { AiService, AiServiceError, type WordBankKey } from './ai/aiService.js';
@@ -296,7 +298,9 @@ export async function createApp(options?: {
     if (!draft) {
       return;
     }
-    const endedAt = Date.now();
+    const stateEndedAt =
+      room.gameId === 'taboo-head' ? (room.gameState as TabooHeadServerState).endedAt : null;
+    const endedAt = stateEndedAt ?? Date.now();
     const startedAt = room.currentMatchStartedAt ?? room.updatedAt;
     const durationSec = Math.max(0, Math.round((endedAt - startedAt) / 1000));
     const playersMeta = new Map(
@@ -342,6 +346,17 @@ export async function createApp(options?: {
       };
     },
     onBeforeRoomReset: (room) => {
+      if (room.gameId === 'taboo-head' && room.phase === 'playing' && room.gameState) {
+        const state = room.gameState as TabooHeadServerState;
+        if (state.stage === 'playing' && state.endsAt !== null && Date.now() >= state.endsAt) {
+          roomManager.applyInternalGameAction(
+            room.roomId,
+            state.playerOrder[0]!,
+            { type: 'timeout-taboo', payload: { expectedEndsAt: state.endsAt } },
+            { expectedEpoch: room.sessionEpoch }
+          );
+        }
+      }
       clearRoomTimer(room.roomId);
       persistRoomMatchRecord(room);
     },
@@ -2133,7 +2148,7 @@ export async function createApp(options?: {
           });
         } else if (expectedGameId === 'taboo-head') {
           const cfg = check.room.gameConfig as Partial<TabooHeadConfig>;
-          const lives = typeof cfg.lives === 'number' ? cfg.lives : 1;
+          const lives = cfg.mode === 'points' ? 3 : (cfg.lives ?? 1);
           seed = await aiService.resolveTabooCards({
             roomId,
             count: check.room.players.length * lives + 4,
@@ -2160,13 +2175,16 @@ export async function createApp(options?: {
           });
         } else if (expectedGameId === 'wavelength') {
           const cfg = check.room.gameConfig as Partial<WavelengthConfig>;
-          const rounds = typeof cfg.rounds === 'number' ? cfg.rounds : 4;
-          seed = await aiService.resolveWavelengthSpectrums({
-            roomId,
-            count: rounds * 2 + 2,
-            themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
-            excludeSpectrums: check.room.usedWavelengthSpectrums
-          });
+          const { spectrumCount } = resolveWavelengthRounds(cfg, expectedSeats.length);
+          seed =
+            cfg.targetMode === 'couple_meter'
+              ? { used: check.room.usedWavelengthSpectrums }
+              : await aiService.resolveWavelengthSpectrums({
+                  roomId,
+                  count: spectrumCount,
+                  themeRaw: cfg.theme ?? '',
+                  excludeSpectrums: check.room.usedWavelengthSpectrums
+                });
         }
 
         if (
@@ -2288,7 +2306,8 @@ export async function createApp(options?: {
       try {
         const effectiveIntensity = resolveTruthOrDareRoundIntensity(
           todState.config,
-          Math.max(1, todState.roundNumber)
+          Math.max(1, todState.roundNumber),
+          todState.completedCycles
         );
         const resolved = await aiService.resolveTruthOrDarePrompt({
           roomId: room.roomId,

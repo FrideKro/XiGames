@@ -15,9 +15,13 @@ import {
 } from '@xigames/shared';
 import {
   getGameModule,
+  syncToolboxWheelPlayers,
+  type PartyToolboxServerState,
   isValidGameId,
   resolveUndercoverRoleCounts,
+  type UndercoverServerState,
   type UndercoverConfig,
+  wavelengthSpectrumKey,
   type WavelengthServerState
 } from '@xigames/games';
 import { makePairKey } from '../db/wordPairRepo.js';
@@ -63,6 +67,7 @@ export interface RoomRecord {
   currentMatchRecorded: boolean;
   usedWordPairKeys: Set<string>;
   usedWordTerms: string[];
+  usedUndercoverChallenges: string[];
   usedTruthOrDarePrompts: Set<string>;
   usedTabooCards: Set<string>;
   usedCodenamesWords: Set<string>;
@@ -113,6 +118,7 @@ export function addToBoundedSet<T>(set: Set<T>, value: T, maxSize = 500): void {
 export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>> = {
   'truth-or-dare': new Set(['set-prompt']),
   'one-night-werewolf': new Set(['advance-night-step', 'set-ai-recap', 'auto-start-voting']),
+  'taboo-head': new Set(['timeout-taboo']),
   codenames: new Set(['commit-clue', 'timeout-turn']),
   'fake-artist': new Set(['timeout-turn', 'apply-fake-guess-result']),
   wavelength: new Set(['timeout-guess'])
@@ -151,6 +157,15 @@ export interface RegisteredPlayerMatch {
   userId: string;
   displayName: string;
   avatar: string;
+}
+
+function syncToolboxSeats(room: RoomRecord) {
+  if (room.gameId === 'party-toolbox' && room.gameState) {
+    room.gameState = syncToolboxWheelPlayers(
+      room.gameState as PartyToolboxServerState,
+      room.players
+    );
+  }
 }
 
 export class RoomManager {
@@ -305,6 +320,7 @@ export class RoomManager {
       currentMatchRecorded: false,
       usedWordPairKeys: new Set<string>(),
       usedWordTerms: [],
+      usedUndercoverChallenges: [],
       usedTruthOrDarePrompts: new Set<string>(),
       usedTabooCards: new Set<string>(),
       usedCodenamesWords: new Set<string>(),
@@ -731,6 +747,7 @@ export class RoomManager {
     };
 
     targetRoom.players.push(newPlayer);
+    syncToolboxSeats(targetRoom);
     targetRoom.updatedAt = now;
     this.socketToPlayer.set(socketId, {
       roomId: targetRoom.roomId,
@@ -843,7 +860,11 @@ export class RoomManager {
       return { ok: false, error: '请先返回大厅再修改参数', code: 'INVALID_PHASE' };
     }
     const mod = getGameModule(ctx.room.gameId);
-    const parsed = mod.configSchema.safeParse({ ...ctx.room.gameConfig, ...config });
+    const merged = { ...ctx.room.gameConfig, ...config };
+    if (ctx.room.gameId === 'wavelength' && 'rounds' in config && !('roundMode' in config)) {
+      merged.roundMode = 'manual';
+    }
+    const parsed = mod.configSchema.safeParse(merged);
     if (!parsed.success) {
       return { ok: false, error: '参数格式不符合要求', code: 'INVALID_CONFIG' };
     }
@@ -1012,6 +1033,7 @@ export class RoomManager {
     }
 
     const [removed] = ctx.room.players.splice(idx, 1);
+    syncToolboxSeats(ctx.room);
     const kickedSocketId = removed?.socketId ?? null;
     if (kickedSocketId) {
       this.socketToPlayer.delete(kickedSocketId);
@@ -1070,6 +1092,20 @@ export class RoomManager {
     const mod = getGameModule(room.gameId);
     const now = Date.now();
 
+    if (room.gameId === 'undercover') {
+      seed = {
+        ...(seed && typeof seed === 'object' ? seed : {}),
+        recentChallenges: room.usedUndercoverChallenges
+      };
+    }
+
+    if (room.gameId === 'wavelength') {
+      seed = {
+        ...(seed && typeof seed === 'object' ? seed : {}),
+        used: room.usedWavelengthSpectrums
+      };
+    }
+
     if (seed && typeof seed === 'object') {
       if (room.gameId === 'undercover') {
         const s = seed as { civilianWord?: unknown; undercoverWord?: unknown; groupKey?: unknown };
@@ -1105,27 +1141,6 @@ export class RoomManager {
             addToBoundedSet(room.usedFakeArtistWords, word.trim());
           }
         }
-      } else if (room.gameId === 'wavelength') {
-        const s = seed as { spectrums?: Array<{ left?: unknown; right?: unknown }> };
-        if (Array.isArray(s.spectrums)) {
-          const cfgRounds =
-            typeof (room.gameConfig as { rounds?: unknown }).rounds === 'number'
-              ? Math.max(1, Math.floor((room.gameConfig as { rounds: number }).rounds))
-              : 4;
-          for (const item of s.spectrums.slice(0, cfgRounds)) {
-            if (
-              typeof item?.left === 'string' &&
-              item.left.trim() &&
-              typeof item?.right === 'string' &&
-              item.right.trim()
-            ) {
-              addToBoundedSet(
-                room.usedWavelengthSpectrums,
-                `${item.left.trim()}—${item.right.trim()}`
-              );
-            }
-          }
-        }
       }
     }
 
@@ -1140,6 +1155,10 @@ export class RoomManager {
       now,
       seed
     });
+    if (room.gameId === 'wavelength') {
+      const state = room.gameState as WavelengthServerState;
+      addToBoundedSet(room.usedWavelengthSpectrums, wavelengthSpectrumKey(state.currentSpectrum));
+    }
     room.phase = 'playing';
     room.currentMatchId = generateRecordId();
     room.currentMatchStartedAt = now;
@@ -1149,6 +1168,7 @@ export class RoomManager {
 
     let message = toastMessage ?? `《${mod.meta.name}》已开始！`;
     if (room.gameId === 'undercover') {
+      room.usedUndercoverChallenges = (room.gameState as UndercoverServerState).challengeHistory;
       const config = room.gameConfig as UndercoverConfig;
       const actual = resolveUndercoverRoleCounts(room.players.length, config);
       if (
@@ -1329,6 +1349,19 @@ export class RoomManager {
         error: res.toast?.message ?? '笔画未提交，请重试',
         code: 'STROKE_REJECTED'
       };
+    }
+    if (ctx.room.gameId === 'wavelength') {
+      const before = ctx.room.gameState as WavelengthServerState;
+      const after = res.state as WavelengthServerState;
+      if (after.nextSpectrumCursor !== before.nextSpectrumCursor) {
+        addToBoundedSet(
+          ctx.room.usedWavelengthSpectrums,
+          wavelengthSpectrumKey(after.currentSpectrum)
+        );
+      }
+    }
+    if (ctx.room.gameId === 'undercover') {
+      ctx.room.usedUndercoverChallenges = (res.state as UndercoverServerState).challengeHistory;
     }
     ctx.room.gameState = res.state;
     if (res.ended) {

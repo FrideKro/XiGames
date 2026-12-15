@@ -338,6 +338,7 @@ describe('安全加固基线回归测试', () => {
                 config: {
                   relation: 'friends',
                   intensity: 'mild',
+                  duoTurnMode: false,
                   allowAnySpin: true
                 }
               },
@@ -517,7 +518,12 @@ describe('安全加固基线回归测试', () => {
         body: JSON.stringify({
           title: '登出隔离测试',
           gameId: 'truth-or-dare',
-          config: { relation: 'friends', intensity: 'mild', allowAnySpin: false },
+          config: {
+            relation: 'friends',
+            intensity: 'mild',
+            allowAnySpin: false,
+            duoTurnMode: false
+          },
           entryPolicy: 'guest',
           password: '123456'
         })

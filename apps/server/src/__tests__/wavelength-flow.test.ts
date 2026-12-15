@@ -1,9 +1,25 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/shared';
-import type { WavelengthClientState } from '@xigames/games';
+import {
+  wavelengthSpectrumKey,
+  type WavelengthClientState,
+  type WavelengthServerState
+} from '@xigames/games';
 import { createApp } from '../app.js';
+import { RoomManager } from '../rooms/RoomManager.js';
 import { createSocketPool, emitAck, waitFor, type TestSocket } from './test-helpers.js';
+
+const envOverrides = {
+  NODE_ENV: 'test',
+  HOST: '127.0.0.1',
+  PORT: '0',
+  DATABASE_PATH: ':memory:',
+  ADMIN_USERNAME: 'admin',
+  ADMIN_PASSWORD: 'test-admin-password',
+  ADMIN_SESSION_SECRET: 'test-session-secret-1234567890',
+  AI_API_KEY: ''
+} as const;
 
 function trackLatestSnapshot(socket: TestSocket): () => RoomPublicSnapshot | null {
   let latest: RoomPublicSnapshot | null = null;
@@ -14,17 +30,107 @@ function trackLatestSnapshot(socket: TestSocket): () => RoomPublicSnapshot | nul
 }
 
 describe('《波长》端到端联机对局与防泄密流程', () => {
+  for (const targetMode of ['classic', 'couple_meter'] as const) {
+    it(`${targetMode} 无 seed 重开排除上一局实际展示和换过的题`, (t) => {
+      const manager = new RoomManager();
+      t.after(() => manager.dispose());
+      const result = manager.createRoom({
+        gameId: 'wavelength',
+        ownerUserId: 'host',
+        config: { targetMode, rounds: 1 }
+      });
+      assert.ok(result.ok);
+      const { room } = result;
+      for (const id of ['host', 'second']) {
+        const joined = manager.joinRoom({
+          socketId: id,
+          payload: { inviteCode: room.inviteCode },
+          session: { valid: true, role: 'user', userId: id, displayName: id }
+        });
+        assert.ok(joined.ok);
+      }
+      t.mock.method(Math, 'random', () => 0.25);
+      const state = () => room.gameState as WavelengthServerState;
+      assert.ok(manager.startGame('host').ok);
+      const first = wavelengthSpectrumKey(state().currentSpectrum);
+      assert.ok(manager.handleGameAction('host', { type: 'reroll-spectrum' }).ok);
+      const second = wavelengthSpectrumKey(state().currentSpectrum);
+      assert.notEqual(first, second);
+      assert.deepEqual([...room.usedWavelengthSpectrums], [first, second]);
+      manager.handleGameAction('host', {
+        type: 'submit-clue',
+        payload: { clue: '下班', targetValue: 60 }
+      });
+      manager.handleGameAction('host', { type: 'reveal-now' });
+      manager.handleGameAction('host', { type: 'next-round' });
+      assert.equal(room.phase, 'ended');
+      assert.ok(manager.restartGame('host').ok);
+      const next = state().spectrumPool.map(wavelengthSpectrumKey);
+      assert.equal(new Set([first, second, ...next]).size, 4);
+      assert.deepEqual([...room.usedWavelengthSpectrums], [first, second, next[0]]);
+    });
+  }
+
+  it('AI 单批最多 28 张，过滤重复后补足 48 张，格式错误或超时回退本地', async (t) => {
+    const generated = Array.from({ length: 30 }, (_, i) => ({ left: `左${i}`, right: `右${i}` }));
+    const used = new Set([wavelengthSpectrumKey({ left: '冷', right: '热' })]);
+    const prompts: string[] = [];
+    const replies = [
+      JSON.stringify({ spectrums: generated }),
+      JSON.stringify({
+        spectrums: [
+          { left: '热', right: '冷' },
+          generated[0],
+          { left: '右0', right: '左0' },
+          { left: '相同', right: '相同' }
+        ]
+      }),
+      '非 JSON'
+    ];
+    const app = await createApp({
+      envOverrides,
+      aiFetcher: async (_, init) => {
+        const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] };
+        prompts.push(body.messages[1]!.content);
+        const content = replies.shift();
+        if (!content) throw new DOMException('模拟超时', 'TimeoutError');
+        return Response.json({ choices: [{ message: { content } }] });
+      }
+    });
+    t.after(() => app.close());
+    const channel = app.aiConfigRepo.createChannel({
+      name: '波长模拟',
+      baseUrl: 'https://wavelength.invalid/v1',
+      apiKey: 'mock'
+    });
+    app.aiConfigRepo.createModel({ channelId: channel.id, model: 'mock' });
+    app.aiService.reloadConfig();
+    for (const count of [28, 1, 0, 0]) {
+      const seed = await app.aiService.resolveWavelengthSpectrums({
+        roomId: 'wavelength',
+        count: 48,
+        themeRaw: '',
+        excludeSpectrums: used
+      });
+      assert.equal(seed.origin, count ? 'ai' : 'ai-fallback');
+      assert.equal(seed.aiSpectrumCount, count);
+      const keys = seed.spectrums.map(wavelengthSpectrumKey);
+      assert.equal(keys.length, 48);
+      assert.equal(new Set(keys).size, 48);
+      assert.ok(keys.every((key) => !used.has(key)));
+      const generatedKeys = generated.map(wavelengthSpectrumKey);
+      assert.deepEqual(keys.slice(0, count), generatedKeys.slice(0, count));
+      assert.ok(keys.slice(count).every((key) => !generatedKeys.includes(key)));
+    }
+    assert.equal(prompts.length, 4);
+    for (const prompt of prompts) assert.match(prompt, /请生成 28 组/);
+  });
+
   it('覆盖建房、视角防泄密、换光谱、猜刻度自动揭晓、内部动作拦截、锁房断线重连与终局结算', async () => {
     const app = await createApp({
-      envOverrides: {
-        NODE_ENV: 'test',
-        HOST: '127.0.0.1',
-        PORT: '0',
-        DATABASE_PATH: ':memory:',
-        ADMIN_USERNAME: 'admin',
-        ADMIN_PASSWORD: 'test-admin-password',
-        ADMIN_SESSION_SECRET: 'test-session-secret-1234567890',
-        AI_API_KEY: ''
+      envOverrides,
+      aiFetcher: async () => {
+        throw new Error('测试禁止外部 AI 请求');
       }
     });
 
@@ -96,6 +202,9 @@ describe('《波长》端到端联机对局与防泄密流程', () => {
         assert.equal(ready.ok, true);
       }
 
+      const room = app.roomManager.getRoom(created.room.roomId)!;
+      const serverState = () => room.gameState as WavelengthServerState;
+      assert.equal((await emitAck((ack) => p2.emit('room:start', ack))).ok, false);
       const startRes = await emitAck((ack) => host.emit('room:start', ack));
       assert.equal(startRes.ok, true);
 
@@ -107,6 +216,12 @@ describe('《波长》端到端联机对局与防泄密流程', () => {
       );
 
       const hostState0 = getSnaps[0]!()!.gameState as WavelengthClientState;
+      assert.equal(hostState0.totalRounds, 2);
+      assert.equal(serverState().spectrumPool.length, 4);
+      assert.deepEqual(
+        [...room.usedWavelengthSpectrums],
+        [wavelengthSpectrumKey(hostState0.currentSpectrum)]
+      );
       const p2State0 = getSnaps[1]!()!.gameState as WavelengthClientState;
       const p3State0 = getSnaps[2]!()!.gameState as WavelengthClientState;
 
@@ -209,6 +324,12 @@ describe('《波长》端到端联机对局与防泄密流程', () => {
       assert.equal(p2Round2.psychicId, p2Id);
       assert.equal(typeof p2Round2.targetValue, 'number');
 
+      assert.equal((getSnaps[0]!()!.gameState as WavelengthClientState).targetValue, null);
+      assert.equal(room.usedWavelengthSpectrums.size, 3);
+      assert.deepEqual(
+        [...room.usedWavelengthSpectrums],
+        serverState().spectrumPool.slice(0, 3).map(wavelengthSpectrumKey)
+      );
       // p2 提交线索
       const clue2Res = await emitAck((ack) =>
         p2Reconnected.emit(
@@ -254,6 +375,46 @@ describe('《波长》端到端联机对局与防泄密流程', () => {
       const endState = getSnaps[0]!()!.gameState as WavelengthClientState;
       assert.equal(endState.stage, 'finished');
       assert.ok(endState.leaderboard && endState.leaderboard.length === 3);
+      const act = (socket: TestSocket, type: string, payload?: unknown) =>
+        emitAck((ack) => socket.emit('game:action', { type, payload }, ack));
+      assert.equal((await act(host, 'next-round')).ok, false);
+      const records = await fetch(`${baseUrl}/api/records`, { headers: { cookie } });
+      assert.equal(((await records.json()) as { total: number }).total, 1);
+      const used = new Set(room.usedWavelengthSpectrums);
+      assert.equal((await emitAck((ack) => host.emit('room:restart', ack))).ok, true);
+      assert.equal(serverState().totalRounds, 2);
+      assert.equal(
+        serverState().spectrumPool.some((item) => used.has(wavelengthSpectrumKey(item))),
+        false
+      );
+      assert.equal((await emitAck((ack) => host.emit('room:return-lobby', ack))).ok, true);
+      const update = (config: Record<string, unknown>) =>
+        emitAck((ack) => host.emit('room:update-config', { config }, ack));
+      assert.equal((await update({ roundMode: 'extended', allowReroll: false })).ok, true);
+      assert.equal((await emitAck((ack) => host.emit('room:start', ack))).ok, true);
+      assert.equal(serverState().totalRounds, 6);
+      assert.equal(serverState().spectrumPool.length, 6);
+      assert.equal((await emitAck((ack) => host.emit('room:return-lobby', ack))).ok, true);
+      assert.equal((await update({ roundMode: 'standard' })).ok, true);
+      assert.equal((await emitAck((ack) => host.emit('room:start', ack))).ok, true);
+      assert.equal(serverState().totalRounds, 3);
+      await act(host, 'submit-clue', { clue: '这次不换' });
+      await act(host, 'reveal-now');
+      await act(host, 'next-round');
+      assert.equal((await act(host, 'skip-clue')).ok, false);
+      p2Reconnected.disconnect();
+      await waitFor(() => !room.players[1]!.online);
+      assert.equal(serverState().totalRounds, 3);
+      assert.equal((await act(p3, 'skip-clue')).ok, false);
+      assert.equal((await act(host, 'skip-clue')).ok, true);
+      assert.equal(serverState().currentRound, 3);
+      p3.disconnect();
+      await waitFor(() => !room.players[2]!.online);
+      assert.equal((await act(host, 'skip-clue')).ok, true);
+      await waitFor(() => getSnaps[0]!()?.phase === 'ended');
+      const skipped = getSnaps[0]!()!.gameState as WavelengthClientState;
+      assert.equal(skipped.targetValue, null);
+      assert.equal(skipped.history.length, 1);
     } finally {
       pool.disconnectAll();
       await app.close();

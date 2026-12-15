@@ -3,6 +3,7 @@ import { it, type TestContext } from 'node:test';
 import type { GameId, JoinRoomSuccess } from '@xigames/shared';
 import type {
   NumberBombServerState,
+  TruthOrDareClientState,
   TruthOrDareServerState,
   WavelengthServerState
 } from '@xigames/games';
@@ -176,7 +177,7 @@ async function socketRoom(t: TestContext, gameId: GameId, count = 2) {
   const action = (socket: TestSocket, type: string, payload?: unknown) =>
     emitAck((ack) => socket.emit('game:action', { type, payload }, ack));
   const start = () => emitAck((ack) => host.emit('room:start', ack));
-  return { app, room, sockets, host, action, start };
+  return { app, room, sockets, host, action, start, pool };
 }
 
 it('开局出题后修改配置会作废旧题，新局同时排除两张词卡并拒绝迟到笔画', async (t) => {
@@ -209,8 +210,122 @@ it('开局出题后修改配置会作废旧题，新局同时排除两张词卡�
   assert.equal(state.strokes.length, 0);
 });
 
+it('真心话新房公平轮转，第九轮出题和换题才升档，旧配置保留原随机和两轮升温', async (t) => {
+  const { app, room, host, start, action } = await socketRoom(t, 'truth-or-dare', 8);
+  assert.equal(room.gameConfig.spinMode, 'fair');
+  assert.equal(room.gameConfig.escalateEvery, 'cycle');
+  assert.equal(room.gameConfig.autoEscalate, false);
+  const legacy = app.roomManager.createRoom({
+    gameId: 'truth-or-dare',
+    config: { autoEscalate: true }
+  });
+  assert.ok(legacy.ok);
+  assert.equal(legacy.room.gameConfig.spinMode, 'random');
+  assert.equal(legacy.room.gameConfig.escalateEvery, 'two-rounds');
+  const config = { intensity: 'mild', autoEscalate: true };
+  assert.ok((await emitAck((ack) => host.emit('room:update-config', { config }, ack))).ok);
+  const resolve = t.mock.method(app.aiService, 'resolveTruthOrDarePrompt');
+  let view: TruthOrDareClientState | undefined;
+  host.on('room:snapshot', (snapshot) => {
+    view = snapshot.gameState as TruthOrDareClientState;
+  });
+  assert.ok((await start()).ok);
+  const seen = new Set<string>();
+  for (let round = 1; round <= 9; round++) {
+    assert.ok((await action(host, 'spin')).ok);
+    assert.ok((await action(host, 'pick-choice', { choice: 'truth' })).ok);
+    const state = await waitFor(() =>
+      view?.roundNumber === round && view.stage === 'prompt' ? view : undefined
+    );
+    assert.equal(state.coveredCount, (round - 1) % 8);
+    assert.equal(state.completedCycles, round === 9 ? 1 : 0);
+    assert.equal(state.effectiveIntensity, round === 9 ? 'flirt' : 'mild');
+    assert.equal(state.nextIntensity, round === 9 ? 'spicy' : 'flirt');
+    assert.equal(state.currentPrompt?.intensity, state.effectiveIntensity);
+    assert.ok(state.selectedPlayerId);
+    if (round <= 8) seen.add(state.selectedPlayerId);
+    if (round === 9) assert.ok((await action(host, 'reroll-prompt')).ok);
+    assert.ok((await action(host, 'complete-round')).ok);
+  }
+  assert.equal(seen.size, 8);
+  assert.deepEqual(
+    resolve.mock.calls.map(({ arguments: [params] }) => params.intensity),
+    [...Array(8).fill('mild'), 'flirt', 'flirt']
+  );
+});
+
+it('真心话仅房主可标注暂离，锁房重连恢复覆盖数，迟到换题不写入新轮', async (t) => {
+  const { app, room, host, sockets, pool, start, action } = await socketRoom(t, 'truth-or-dare', 3);
+  const seat = room.players[1]!;
+  const absent = { status: 'skipped', reason: 'absent' };
+  const state = () => room.gameState as TruthOrDareServerState;
+  assert.ok((await emitAck((ack) => host.emit('room:toggle-lock', { locked: true }, ack))).ok);
+  assert.ok((await start()).ok);
+  assert.ok((await action(host, 'spin', { targetPlayerId: seat.id })).ok);
+  await action(sockets[1]!, 'complete-round', absent);
+  assert.equal(state().stage, 'choosing');
+  sockets[1]!.disconnect();
+  await waitFor(() => !seat.online);
+  assert.ok((await action(host, 'complete-round', absent)).ok);
+  const socket = await pool.connect(app.baseUrl);
+  const joined = await emitAck<JoinRoomSuccess>((ack) =>
+    socket.emit(
+      'room:join',
+      {
+        roomId: room.roomId,
+        reconnectToken: seat.reconnectToken
+      },
+      ack
+    )
+  );
+  assert.ok(joined.ok);
+  assert.equal(joined.data.playerId, seat.id);
+  const view = joined.data.snapshot.gameState as TruthOrDareClientState;
+  assert.equal(view.coveredCount, 1);
+  assert.equal(view.history[0]?.text, '玩家暂离，房主跳过本轮');
+  assert.equal(view.history[0]?.choice, null);
+  assert.equal('coveredIds' in view, false);
+  assert.equal('choiceTotals' in view, false);
+  assert.ok((await action(host, 'spin', { targetPlayerId: room.players[2]!.id })).ok);
+  assert.ok((await action(host, 'pick-choice', { choice: 'truth' })).ok);
+  await action(socket, 'complete-round', absent);
+  assert.equal(state().stage, 'prompt');
+  const deferred =
+    controlledReply<Awaited<ReturnType<typeof app.aiService.resolveTruthOrDarePrompt>>>();
+  const resolve = t.mock.method(app.aiService, 'resolveTruthOrDarePrompt', () => deferred.promise);
+  const pending = action(host, 'reroll-prompt');
+  await waitFor(() => resolve.mock.callCount() === 1);
+  assert.ok((await action(host, 'complete-round', absent)).ok);
+  assert.ok((await action(host, 'spin')).ok);
+  deferred.resolve({
+    choice: 'truth',
+    text: '迟到换题',
+    intensity: 'spicy',
+    relation: 'friends',
+    origin: 'ai'
+  });
+  const result = await pending;
+  assert.ok(!result.ok && result.code === 'STALE_ACTION');
+  assert.equal(state().history[1]?.text, '玩家暂离，房主跳过本轮');
+  assert.equal(state().selectedPlayerId, room.players[0]!.id);
+  assert.equal(state().currentPrompt, null);
+  assert.equal(room.usedTruthOrDarePrompts.has('迟到换题'), false);
+});
+
+it('真心话双人攻守结算后必定换人，房主点名也不能连抽', async (t) => {
+  const { room, host, start, action } = await socketRoom(t, 'truth-or-dare');
+  assert.ok((await start()).ok);
+  const state = () => room.gameState as TruthOrDareServerState;
+  assert.ok((await action(host, 'spin')).ok);
+  const first = state().selectedPlayerId;
+  assert.ok(first);
+  assert.ok((await action(host, 'complete-round', { status: 'skipped', reason: 'absent' })).ok);
+  assert.ok((await action(host, 'spin', { targetPlayerId: first })).ok);
+  assert.equal(state().selectedPlayerId, room.players.find((p) => p.id !== first)!.id);
+});
+
 it('真心话取消抽人后再选同一人，旧请求不能覆盖新轮', async (t) => {
-  const { app, room, host, sockets, start, action } = await socketRoom(t, 'truth-or-dare');
+  const { app, room, host, sockets, start, action } = await socketRoom(t, 'truth-or-dare', 3);
   assert.ok((await start()).ok);
   const spin = () => action(host, 'spin', { targetPlayerId: room.players[1]!.id });
   await spin();

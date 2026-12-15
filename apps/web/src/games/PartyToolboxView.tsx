@@ -68,12 +68,57 @@ const WHEEL_TEMPLATES: Array<{ label: string; items: string[] }> = [
   }
 ];
 
+interface PendingWheelEdit {
+  items: string[];
+  previousItems: string[];
+  revision: number | undefined;
+  draft?: string;
+}
+
+function sameItems(left: string[], right: string[]) {
+  return left.length === right.length && left.every((item, i) => item === right[i]);
+}
+
 export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToolboxViewProps) {
   const [activeTab, setActiveTab] = useState<PartyToolboxTab>(state.defaultTab);
   const [busy, setBusy] = useState(false);
 
   // 自定义转盘输入
   const [newWheelItem, setNewWheelItem] = useState('');
+  const [pendingEdit, setPendingEdit] = useState<PendingWheelEdit | null>(null);
+  const [editError, setEditError] = useState('');
+  const editing = busy || pendingEdit !== null;
+  const { wheelRevision, wheelRule, drawnPlayerIds, drawnCustomIndices, customWheelItems } = state;
+  const supportsProgress =
+    (wheelRule === 'cycle' || wheelRule === 'random') &&
+    typeof wheelRevision === 'number' &&
+    Array.isArray(drawnPlayerIds) &&
+    Array.isArray(drawnCustomIndices);
+
+  // 回执只代表动作已送达，收到与提交内容一致的快照才可清空这次的输入
+  useEffect(() => {
+    if (!pendingEdit) return;
+    if (state.customItemsEditedByMe !== false && sameItems(customWheelItems, pendingEdit.items)) {
+      setNewWheelItem((current) => (current === pendingEdit.draft ? '' : current));
+    } else if (
+      wheelRevision !== pendingEdit.revision ||
+      !sameItems(customWheelItems, pendingEdit.previousItems)
+    ) {
+      setEditError('转盘已更新，请核对选项后重试');
+    } else {
+      return;
+    }
+    setPendingEdit(null);
+  }, [pendingEdit, customWheelItems, wheelRevision, state.customItemsEditedByMe]);
+
+  useEffect(() => {
+    if (!pendingEdit) return;
+    const timer = window.setTimeout(() => {
+      setPendingEdit(null);
+      setEditError('尚未确认选项已保存，请核对后重试');
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [pendingEdit]);
 
   // 积分板表单状态
   const [newMemberName, setNewMemberName] = useState('');
@@ -100,6 +145,13 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
   const [confirmRemoveEntryId, setConfirmRemoveEntryId] = useState<string | null>(null);
   const [showTxLogs, setShowTxLogs] = useState(false);
 
+  const [resetRevision, setResetRevision] = useState<number | null>(null);
+  useEffect(() => {
+    if (resetRevision === null) return;
+    const timer = window.setTimeout(() => setResetRevision(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [resetRevision]);
+
   const canMutate = isAdmin || state.canEdit;
 
   useEffect(() => {
@@ -115,13 +167,21 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
   }, [confirmRemoveEntryId]);
 
   const runAction = async (type: string, payload?: unknown) => {
-    if (busy || !canMutate) return;
+    if (busy || !canMutate) return false;
     setBusy(true);
     try {
-      await onAction(type, payload);
+      return await onAction(type, payload);
     } finally {
       setBusy(false);
     }
+  };
+
+  const wheelAction = (type: string, payload?: Record<string, unknown>) => {
+    setResetRevision(null);
+    return runAction(
+      type,
+      typeof wheelRevision === 'number' ? { ...payload, revision: wheelRevision } : payload
+    );
   };
 
   // 转盘项构建
@@ -135,25 +195,43 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
     }));
   }, [state.wheelMode, state.customWheelItems, players]);
 
+  const cycle = supportsProgress && wheelRule === 'cycle';
+  const drawn = wheelItems.map(
+    (item, index) =>
+      cycle &&
+      (state.wheelMode === 'players'
+        ? drawnPlayerIds.includes(item.id)
+        : drawnCustomIndices.includes(index))
+  );
+  const remaining = drawn.filter((value) => !value).length;
+
   const sortedEntries = useMemo(
     () => [...state.scoreEntries].sort((a, b) => b.score - a.score),
     [state.scoreEntries]
   );
 
-  const handleAddWheelItem = async (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = newWheelItem.trim();
-    if (!trimmed) return;
-    setNewWheelItem('');
-    await runAction('set-custom-wheel-items', {
-      items: [...state.customWheelItems, trimmed]
-    });
+  const submitWheelItems = async (items: string[], draft?: string) => {
+    if (editing || !canMutate) return;
+    setEditError('');
+    if (sameItems(items, customWheelItems)) return;
+    const sent = await wheelAction('set-custom-wheel-items', { items }).catch(() => false);
+    if (!sent) {
+      setEditError('选项未保存，请重试');
+      return;
+    }
+    setPendingEdit({ items, previousItems: customWheelItems, revision: wheelRevision, draft });
   };
 
-  const handleRemoveWheelItem = async (index: number) => {
-    if (state.customWheelItems.length <= 2) return;
-    const next = state.customWheelItems.filter((_, idx) => idx !== index);
-    await runAction('set-custom-wheel-items', { items: next });
+  const handleAddWheelItem = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = newWheelItem.trim();
+    if (!trimmed || customWheelItems.length >= 16) return;
+    void submitWheelItems([...customWheelItems, trimmed], newWheelItem);
+  };
+
+  const handleRemoveWheelItem = (index: number) => {
+    if (customWheelItems.length <= 2) return;
+    void submitWheelItems(customWheelItems.filter((_, idx) => idx !== index));
   };
 
   const handleAddMember = async (e: FormEvent) => {
@@ -220,13 +298,13 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
         <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-4 space-y-5 short-landscape:space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
-              className="flex rounded-xl border p-1 text-xs"
+              className="flex flex-wrap rounded-xl border p-1 text-xs"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
               <button
                 type="button"
                 disabled={!canMutate}
-                onClick={() => void runAction('set-wheel-mode', { mode: 'players' })}
+                onClick={() => void wheelAction('set-wheel-mode', { mode: 'players' })}
                 className="min-h-9 rounded-lg px-3 py-1.5 transition disabled:opacity-60"
                 style={{
                   background:
@@ -239,7 +317,7 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
               <button
                 type="button"
                 disabled={!canMutate}
-                onClick={() => void runAction('set-wheel-mode', { mode: 'custom' })}
+                onClick={() => void wheelAction('set-wheel-mode', { mode: 'custom' })}
                 className="min-h-9 rounded-lg px-3 py-1.5 transition disabled:opacity-60"
                 style={{
                   background:
@@ -252,9 +330,67 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
             </div>
 
             {state.wheelLastResult && (
-              <div className="text-xs" style={{ color: 'var(--accent-gold)' }}>
+              <div className="text-xs break-all" style={{ color: 'var(--accent-gold)' }}>
                 最新结果：{state.wheelLastResult.label}
               </div>
+            )}
+          </div>
+
+          <div className="space-y-2 text-sm">
+            {supportsProgress && (
+              <div className="flex flex-wrap items-center gap-2">
+                {(['cycle', 'random'] as const).map((rule) => (
+                  <button
+                    key={rule}
+                    type="button"
+                    aria-pressed={state.wheelRule === rule}
+                    disabled={!canMutate || busy}
+                    className="min-h-10 rounded-xl border px-3 disabled:opacity-60"
+                    style={{
+                      borderColor:
+                        state.wheelRule === rule ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                      background: state.wheelRule === rule ? 'var(--bg-elevated)' : 'transparent'
+                    }}
+                    onClick={() => void wheelAction('set-wheel-rule', { rule })}
+                  >
+                    {rule === 'cycle' ? '抽完再洗' : '普通随机'}
+                  </button>
+                ))}
+                {canMutate && cycle && (
+                  <button
+                    type="button"
+                    disabled={busy || remaining === wheelItems.length}
+                    className="min-h-10 px-2 text-xs disabled:opacity-50"
+                    onClick={() =>
+                      resetRevision === wheelRevision
+                        ? void wheelAction('reset-wheel')
+                        : setResetRevision(wheelRevision)
+                    }
+                  >
+                    {resetRevision === wheelRevision ? '确认重置本圈' : '重置本圈'}
+                  </button>
+                )}
+              </div>
+            )}
+            <p role="status" className="text-xs break-all" style={{ color: 'var(--text-muted)' }}>
+              {canMutate ? '点击中心开转' : '等待房主开转'} ·{' '}
+              {wheelItems.length < 2
+                ? '选项不足，可切换转盘'
+                : !supportsProgress
+                  ? '普通随机，可重复抽中'
+                  : !cycle
+                    ? '可重复抽中，按圈进度暂停'
+                    : remaining === 1
+                      ? '本圈仅剩 1 项，抽完自动洗牌'
+                      : `本圈剩余 ${remaining} / ${wheelItems.length} 项`}
+            </p>
+            {cycle && remaining < wheelItems.length && (
+              <p className="text-xs break-all">
+                本圈已抽：
+                {wheelItems
+                  .flatMap((item, i) => (drawn[i] ? [`${i + 1}. ${item.label}`] : []))
+                  .join('、')}
+              </p>
             )}
           </div>
 
@@ -266,12 +402,16 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
             }
           >
             <LuckyWheel
+              key={JSON.stringify([
+                state.wheelMode,
+                state.wheelMode === 'players' ? state.wheelPlayerIds : state.customWheelItems
+              ])}
               items={wheelItems}
               spinSeq={state.wheelSpinSeq}
               targetIndex={state.wheelLastResult?.targetIndex ?? null}
               canSpin={canMutate && !busy && wheelItems.length >= 2}
               centerLabel="开转"
-              onSpin={() => void runAction('spin-wheel')}
+              onSpin={() => void wheelAction('spin-wheel')}
             />
 
             {state.wheelMode === 'custom' && (
@@ -279,14 +419,19 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
                 className="space-y-3 rounded-2xl border p-3.5"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
+                {supportsProgress && (
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    增删选项或更换模板会重置自定义进度，列表不变则保留
+                  </p>
+                )}
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   <span style={{ color: 'var(--text-muted)' }}>快捷模板：</span>
                   {WHEEL_TEMPLATES.map((tpl) => (
                     <button
                       key={tpl.label}
                       type="button"
-                      disabled={!canMutate || busy}
-                      onClick={() => void runAction('set-custom-wheel-items', { items: tpl.items })}
+                      disabled={!canMutate || editing}
+                      onClick={() => void submitWheelItems(tpl.items)}
                       className="min-h-9 rounded-lg border px-2.5 py-1 transition active:scale-95 disabled:opacity-50"
                       style={{
                         borderColor: 'var(--border-subtle)',
@@ -308,12 +453,15 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
                         background: 'var(--bg-surface)'
                       }}
                     >
-                      <span>{item}</span>
+                      <span className="break-all">
+                        {idx + 1}. {item}
+                      </span>
                       {canMutate && state.customWheelItems.length > 2 && (
                         <button
                           type="button"
-                          aria-label={`删除 ${item}`}
-                          onClick={() => void handleRemoveWheelItem(idx)}
+                          aria-label={`删除第 ${idx + 1} 项 ${item}`}
+                          disabled={editing}
+                          onClick={() => handleRemoveWheelItem(idx)}
                           className="inline-flex h-6 w-6 items-center justify-center rounded-full opacity-75 hover:opacity-100"
                         >
                           <X className="h-3.5 w-3.5" />
@@ -335,7 +483,7 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
                     />
                     <button
                       type="submit"
-                      disabled={!newWheelItem.trim() || busy || state.customWheelItems.length >= 16}
+                      disabled={!newWheelItem.trim() || editing || customWheelItems.length >= 16}
                       className="inline-flex min-h-11 short-landscape:min-h-10 shrink-0 items-center gap-1 rounded-xl px-3.5 py-2 text-sm transition active:scale-95 disabled:opacity-45"
                       style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
                     >
@@ -348,6 +496,12 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
             )}
           </div>
 
+          {editError && (
+            <p role="alert" className="text-sm" style={{ color: 'var(--accent-danger)' }}>
+              {editError}
+              {newWheelItem && '，输入已保留'}
+            </p>
+          )}
           {state.wheelHistory.length > 0 && (
             <div
               className="flex flex-wrap items-center gap-1.5 text-xs"
@@ -360,7 +514,7 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
                 .map((h) => (
                   <span
                     key={h.id}
-                    className="rounded-md border px-2 py-0.5"
+                    className="break-all rounded-md border px-2 py-0.5"
                     style={{
                       borderColor: 'var(--border-subtle)',
                       background: 'var(--bg-elevated)'

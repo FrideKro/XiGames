@@ -149,7 +149,7 @@ export function UndercoverView({
                   </div>
                   <div className="mt-1.5 flex items-center gap-2 text-lg">
                     <span>{currentSpeaker?.avatar ?? '🎙️'}</span>
-                    <span style={{ color: 'var(--accent-gold)' }}>
+                    <span className="min-w-0 break-all" style={{ color: 'var(--accent-gold)' }}>
                       {currentSpeaker?.name ?? '待指定'}
                     </span>
                   </div>
@@ -162,7 +162,7 @@ export function UndercoverView({
                     return (
                       <span
                         key={pid}
-                        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
+                        className="inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
                         style={{
                           borderColor: isCurrent ? 'var(--accent-primary)' : 'var(--border-subtle)',
                           background: isCurrent
@@ -172,24 +172,70 @@ export function UndercoverView({
                         }}
                       >
                         <span>{p?.avatar}</span>
-                        <span>{p?.name}</span>
+                        <span className="truncate">{p?.name}</span>
                       </span>
                     );
                   })}
                 </div>
 
+                {state.currentChallenge && (
+                  <div
+                    className="rounded-xl border p-3 text-sm"
+                    style={{ borderColor: 'var(--accent-gold)', color: 'var(--accent-gold)' }}
+                  >
+                    本轮发言挑战 · {state.currentChallenge}
+                    <p className="text-xs">全桌同一规则，是否符合由现场判断</p>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        className="min-h-11 underline"
+                        onClick={() => onAction('change-speaking-challenge')}
+                      >
+                        换一张
+                      </button>
+                    )}
+                  </div>
+                )}
+                {isAdmin && state.currentChallenge !== undefined && (
+                  <button
+                    type="button"
+                    className="min-h-11 text-sm underline"
+                    onClick={() =>
+                      onAction('set-speaking-challenge', { enabled: !state.currentChallenge })
+                    }
+                  >
+                    {state.currentChallenge ? '关闭发言挑战卡' : '开启发言挑战卡'}
+                  </button>
+                )}
+                {state.canDelaySpeaker && state.currentSpeakerId === selfPlayerId && (
+                  <button
+                    type="button"
+                    onClick={() => onAction('delay-speaker', { speakerTurn: state.speakerTurn })}
+                    className="min-h-11 w-full rounded-xl border py-2 text-sm disabled:opacity-45"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    延后到队尾 · 首轮仅一次
+                  </button>
+                )}
+
                 {isAdmin ? (
                   <div className="grid grid-cols-1 xs:grid-cols-2 gap-2.5 pt-1">
                     <button
                       type="button"
-                      onClick={() => onAction('next-speaker')}
+                      disabled={state.currentSpeakerId === state.speakerOrder.at(-1)}
+                      onClick={() => onAction('next-speaker', { speakerTurn: state.speakerTurn })}
                       className="min-h-11 short-landscape:min-h-10 rounded-xl border py-2.5 text-sm transition active:scale-98"
                       style={{
                         borderColor: 'var(--border-subtle)',
                         background: 'var(--bg-elevated)'
                       }}
                     >
-                      下一位发言
+                      {state.currentSpeakerId === state.speakerOrder.at(-1)
+                        ? '已是最后一位'
+                        : '下一位发言'}
                     </button>
                     <button
                       type="button"

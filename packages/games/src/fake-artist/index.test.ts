@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { GamePlayerSeed } from '@xigames/shared';
 import { fakeArtistModule, parseFakeArtistCategories } from './index.js';
 
@@ -209,17 +209,79 @@ describe('fakeArtistModule', () => {
     expect(state.winner).toBe('fake');
   });
 
-  it('开启 avoidFirstFake 时卧底不会排在第 1 顺位，且蛇形顺位在第 2 轮倒序作画', () => {
-    for (let i = 0; i < 20; i += 1) {
-      const s = fakeArtistModule.createInitialState({
-        players: PLAYERS,
-        config: { ...fakeArtistModule.defaultConfig, avoidFirstFake: true },
-        now: 1000,
-        seed: { word: '长颈鹿', category: '动物', wordOrigin: 'builtin' }
-      });
-      expect(s.fakePlayerId).not.toBe(s.turnOrder[0]);
+  it.each([4, 8])('%i 人按实际模式及手动优先级等分卧底顺位', (count) => {
+    const players = Array.from({ length: count }, (_, i) => ({
+      ...PLAYERS[i % 4]!,
+      id: `p${i}`,
+      isAdmin: i === 0
+    }));
+    expect(fakeArtistModule.defaultConfig.avoidFirstFake).toBe('auto');
+    expect(fakeArtistModule.configSchema.parse({}).avoidFirstFake).toBe('auto');
+    const random = vi.spyOn(Math, 'random');
+    try {
+      for (const [mode, fakeWord, similar] of [
+        ['classic', '斑马', false],
+        ['similar-word', '斑马', true],
+        ['similar-word', undefined, false],
+        ['similar-word', ' 长 颈鹿！', false]
+      ] as const) {
+        for (const [avoidFirstFake, start] of [
+          ['auto', similar ? 0 : 1],
+          ['always', 1],
+          ['off', 0],
+          [true, 1],
+          [false, 0]
+        ] as const) {
+          for (let index = start; index < count; index++) {
+            // 取每个等宽区间的中点，按洗牌后的顺位断言
+            random.mockReturnValue((index - start + 0.5) / (count - start));
+            const state = fakeArtistModule.createInitialState({
+              players,
+              config: { ...fakeArtistModule.defaultConfig, mode, avoidFirstFake },
+              now: 1000,
+              seed: { word: '长颈鹿', category: '动物', fakeWord }
+            });
+            expect(state.mode).toBe(similar ? 'similar-word' : 'classic');
+            expect(state.fakePlayerId).toBe(state.turnOrder[index]);
+            expect(state.turnEndsAt).toBe(61000);
+            const first = fakeArtistModule.projectState(state, state.turnOrder[0]!);
+            expect(first.myRole).toBe(similar ? 'unknown' : index === 0 ? 'fake' : 'artist');
+            expect(first.myWord).toBe(index === 0 ? (similar ? '斑马' : null) : '长颈鹿');
+            expect(first.roundTurnOrder).toEqual(state.turnOrder);
+            expect(first.currentDrawerId).toBe(state.turnOrder[0]);
+            expect(first).not.toHaveProperty('fakePlayerId');
+          }
+        }
+      }
+    } finally {
+      random.mockRestore();
     }
+  });
 
+  it('禁止提前投票，重复投票不多计，卧底并列最高票仍进入反猜', () => {
+    let state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: { ...fakeArtistModule.defaultConfig, rounds: 1 },
+      now: 1000
+    });
+    const context = { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 2000 };
+    const vote = (i: number) =>
+      fakeArtistModule.reduce(
+        state,
+        { type: 'submit-vote', payload: { targetPlayerId: PLAYERS[(i + 1) % 4]!.id } },
+        { ...context, playerId: PLAYERS[i]!.id }
+      ).state;
+    expect(vote(0)).toBe(state);
+    for (let i = 0; i < PLAYERS.length; i++)
+      state = fakeArtistModule.reduce(state, { type: 'skip-turn' }, context).state;
+    state = vote(0);
+    state = vote(0);
+    expect(state.votes).toEqual({ p1: 'p2' });
+    for (const i of [1, 2, 3]) state = vote(i);
+    expect(state.stage).toBe('fake-guess');
+  });
+
+  it('蛇形顺位在第 2 轮倒序作画', () => {
     let state = fakeArtistModule.createInitialState({
       players: PLAYERS,
       config: { ...fakeArtistModule.defaultConfig, rounds: 2, turnOrderMode: 'snake' },

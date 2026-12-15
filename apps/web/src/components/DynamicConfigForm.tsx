@@ -5,6 +5,7 @@ import {
   TABOO_SCENE_PRESETS,
   UNDERCOVER_THEME_PRESETS,
   WAVELENGTH_THEME_PRESETS,
+  resolveWavelengthRounds,
   parseCodenamesThemes,
   parseFakeArtistCategories,
   parseTabooDisplayTokens,
@@ -86,9 +87,13 @@ export function DynamicConfigForm({
   disabled = false,
   twoColumnAt = 'none'
 }: DynamicConfigFormProps) {
+  const wavelength = gameId === 'wavelength' ? resolveWavelengthRounds(value, 0) : null;
   const updateKey = (key: string, nextVal: unknown) => {
     onChange({
       ...value,
+      ...(wavelength && key === 'roundMode' && nextVal === 'manual' && value.rounds === undefined
+        ? { rounds: 4 }
+        : {}),
       [key]: nextVal
     });
   };
@@ -96,10 +101,16 @@ export function DynamicConfigForm({
   return (
     <div className={GRID_CLASS_MAP[twoColumnAt]}>
       {fields.map((field) => {
-        const raw = value[field.key];
+        if (wavelength && field.key === 'rounds' && wavelength.mode !== 'manual') return null;
+        const raw = wavelength && field.key === 'roundMode' ? wavelength.mode : value[field.key];
 
         if (field.type === 'number') {
-          const num = typeof raw === 'number' ? raw : field.min;
+          const num =
+            typeof raw === 'number'
+              ? raw
+              : wavelength && field.key === 'rounds'
+                ? wavelength.rounds
+                : field.min;
           const step = field.step ?? 1;
           return (
             <div
@@ -192,7 +203,14 @@ export function DynamicConfigForm({
         }
 
         if (field.type === 'select') {
-          const selected = typeof raw === 'string' ? raw : (field.options[0]?.value ?? '');
+          const selected =
+            gameId === 'fake-artist' && field.key === 'avoidFirstFake' && typeof raw === 'boolean'
+              ? raw
+                ? 'always'
+                : 'off'
+              : typeof raw === 'string'
+                ? raw
+                : (field.options[0]?.value ?? '');
           return (
             <div
               key={field.key}

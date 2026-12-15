@@ -133,12 +133,13 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
   }
 
   if (detail.gameId === 'truth-or-dare' && Array.isArray(r.items)) {
-    const items = r.items as Array<{ choice?: string; text?: string; status?: string }>;
+    const items = r.items as Array<{ choice?: string | null; text?: string; status?: string }>;
     return (
       <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
         {items.slice(0, 5).map((item, idx) => (
           <div key={idx} className="truncate">
-            [{item.choice === 'dare' ? '大冒险' : '真心话'}] {item.text}
+            [{item.choice === null ? '未选题' : item.choice === 'dare' ? '大冒险' : '真心话'}]{' '}
+            {item.text}
           </div>
         ))}
       </div>

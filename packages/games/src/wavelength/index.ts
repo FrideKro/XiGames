@@ -35,7 +35,8 @@ export const wavelengthTargetModeSchema = z.enum(['classic', 'couple_meter']);
 export type WavelengthTargetMode = z.infer<typeof wavelengthTargetModeSchema>;
 
 export const wavelengthConfigSchema = z.object({
-  rounds: z.number().int().min(1).max(12).default(4),
+  roundMode: z.enum(['standard', 'quick', 'extended', 'manual']).optional(),
+  rounds: z.number().int().min(1).max(24).optional(),
   targetMode: wavelengthTargetModeSchema.default('classic'),
   theme: z.string().trim().max(60).default(''),
   guessSeconds: z.number().int().min(30).max(180).default(60),
@@ -43,6 +44,17 @@ export const wavelengthConfigSchema = z.object({
 });
 
 export type WavelengthConfig = z.infer<typeof wavelengthConfigSchema>;
+export function resolveWavelengthRounds(config: Partial<WavelengthConfig>, seats: number) {
+  const mode = config.roundMode ?? (config.rounds === undefined ? 'standard' : 'manual');
+  const rounds =
+    mode === 'manual'
+      ? (config.rounds ?? 4)
+      : mode === 'quick'
+        ? 4
+        : seats * (mode === 'extended' ? 2 : 1);
+  return { mode, rounds, spectrumCount: rounds * (config.allowReroll === false ? 1 : 2) };
+}
+
 export type WavelengthOrigin = 'ai' | 'builtin' | 'ai-fallback';
 export type WavelengthStage = 'clue' | 'guessing' | 'reveal' | 'finished';
 
@@ -53,7 +65,10 @@ export interface WavelengthSpectrumItem {
 }
 
 export interface WavelengthInitSeed {
+  used?: Set<string>;
   spectrums: WavelengthSpectrumItem[];
+  // AI 题排在本地补题之前，旧版 AI seed 按传入题目全部来自 AI 处理
+  aiSpectrumCount?: number;
   origin: WavelengthOrigin;
   themeLabel?: string;
 }
@@ -96,6 +111,7 @@ export interface WavelengthServerState {
   playerOrder: string[];
   psychicId: string;
   spectrumPool: WavelengthSpectrumItem[];
+  aiSpectrumCount: number;
   nextSpectrumCursor: number;
   currentSpectrum: WavelengthSpectrumItem;
   targetValue: number;
@@ -145,26 +161,78 @@ export type WavelengthAction =
   | { type: 'next-round'; payload?: unknown };
 
 const FALLBACK_SPECTRUMS: WavelengthSpectrumItem[] = [
+  { left: '冷', right: '热', category: '经典生活' },
+  { left: '便宜货', right: '奢侈品', category: '经典生活' },
+  { left: '很软', right: '很硬', category: '经典生活' },
+  { left: '完全没用', right: '救命神器', category: '经典生活' },
+  { left: '随时能做', right: '一辈子一次', category: '经典生活' },
+  { left: '早睡早起', right: '熬夜冠军', category: '经典生活' },
+  { left: '极简', right: '繁复', category: '经典生活' },
+  { left: '日常必需', right: '纯属智商税', category: '经典生活' },
+  { left: '很小声', right: '震耳欲聋', category: '经典生活' },
+  { left: '慢节奏', right: '火急火燎', category: '经典生活' },
+  { left: '被高估', right: '被低估', category: '脑洞哲学' },
+  { left: '微不足道', right: '改变世界', category: '脑洞哲学' },
+  { left: '纯属巧合', right: '命中注定', category: '脑洞哲学' },
+  { left: '理智冷静', right: '上头冲动', category: '脑洞哲学' },
+  { left: '表面功夫', right: '真材实料', category: '脑洞哲学' },
+  { left: '一眼看穿', right: '深不可测', category: '脑洞哲学' },
+  { left: '小确幸', right: '人生巅峰', category: '脑洞哲学' },
+  { left: '传统守旧', right: '离经叛道', category: '脑洞哲学' },
+  { left: '冷门小众', right: '国民爆款', category: '流行文化' },
+  { left: '过气老梗', right: '顶流热词', category: '流行文化' },
+  { left: '文艺晦涩', right: '爽文下饭', category: '流行文化' },
+  { left: '童年回忆', right: '未来潮流', category: '流行文化' },
+  { left: '硬核烧脑', right: '无脑解压', category: '流行文化' },
+  { left: '配角光环', right: '绝对主角', category: '流行文化' },
+  { left: '黑暗料理', right: '人间美味', category: '美食日常' },
+  { left: '清淡养生', right: '重口放纵', category: '美食日常' },
+  { left: '路边摊烟火', right: '米其林仪式', category: '美食日常' },
+  { left: '吃一口就腻', right: '炫完还想吃', category: '美食日常' },
+  { left: '冰凉清爽', right: '滚烫辛辣', category: '美食日常' },
+  { left: '饱腹硬菜', right: '零负担零食', category: '美食日常' },
+  { left: '尴尬社死', right: '高光时刻', category: '情感社交' },
+  { left: '礼貌客套', right: '掏心掏肺', category: '情感社交' },
+  { left: '塑料情谊', right: '过命交情', category: '情感社交' },
+  { left: '令人窒息', right: '松弛自在', category: '情感社交' },
+  { left: '暗恋试探', right: '直球表白', category: '情感社交' },
+  { left: '无聊透顶', right: '肾上腺素飙升', category: '情感社交' },
+  { left: '纯属虚构', right: '科学事实', category: '科幻奇幻' },
+  { left: '远古魔法', right: '赛博朋克', category: '科幻奇幻' },
+  { left: '战五渣', right: '灭世级', category: '科幻奇幻' },
+  { left: '温馨治愈', right: '细思极恐', category: '科幻奇幻' },
+  { left: '人类常识', right: '外星脑洞', category: '科幻奇幻' },
+  { left: '绝对安全', right: '九死一生', category: '科幻奇幻' },
   { left: '酒量吹牛', right: '千杯不醉', category: '酒局人间真实' },
   { left: '微醺话痨', right: '断片发疯', category: '酒局人间真实' },
   { left: '表面客套', right: '酒后吐真言', category: '酒局人间真实' },
+  { left: '抢着买单', right: '尿遁逃单', category: '酒局人间真实' },
+  { left: '清吧装文艺', right: '夜市撸串嗨', category: '酒局人间真实' },
+  { left: '一杯就倒', right: '喝趴全场', category: '酒局人间真实' },
   { left: '上交全部工资', right: '私房钱大户', category: '婚姻现实' },
+  { left: '秒回报备', right: '失联查岗', category: '婚姻现实' },
+  { left: '纪念日拉满', right: '忘得一干二净', category: '婚姻现实' },
   { left: '吵架秒认错', right: '冷战到底', category: '婚姻现实' },
-  { left: '纪念日拉满', right: '老夫老妻摆烂', category: '婚姻现实' },
+  { left: '刚领证热恋', right: '老夫老妻搭伙', category: '婚姻现实' },
+  { left: '百依百顺', right: '嘴硬跪键盘', category: '婚姻现实' },
   { left: '口是心非', right: '直球打法', category: '暧昧调情' },
   { left: '高冷克制', right: '黏人撒娇', category: '暧昧调情' },
+  { left: '慢热试探', right: '一秒沦陷', category: '暧昧调情' },
   { left: '微醺轻甜', right: '彻夜失控', category: '暧昧调情' },
+  { left: '礼貌边界', right: '越界疯狂撩拨', category: '暧昧调情' },
+  { left: '暗戳戳吃醋', right: '明牌占有欲', category: '暧昧调情' },
   { left: '纯爱柏拉图', right: '极致感官控', category: '两性观' },
   { left: '主动掌控', right: '喜欢被引导', category: '两性观' },
+  { left: '浪漫仪式感', right: '随性冲动派', category: '两性观' },
+  { left: '温柔前戏控', right: '直奔主题派', category: '两性观' },
   { left: '关灯神秘感', right: '开灯视觉控', category: '两性观' },
-  { left: '嘴上老司机', right: '实战老司机', category: '深夜重口' },
-  { left: '体面克制', right: '放飞自我', category: '深夜重口' },
-  { left: '绝对底线', right: '越羞越上头', category: '深夜重口' },
-  { left: '尴尬社死', right: '高光时刻', category: '情感社交' },
-  { left: '被高估', right: '被低估', category: '脑洞哲学' },
-  { left: '黑暗料理', right: '人间美味', category: '美食日常' },
-  { left: '便宜货', right: '奢侈品', category: '经典生活' },
-  { left: '很软', right: '很硬', category: '经典生活' }
+  { left: '嘴上老司机', right: '实战纯情派', category: '两性观' },
+  { left: '绝对底线禁区', right: '放飞自我尝试', category: '深夜重口' },
+  { left: '纯素清汤局', right: '荤段子满天飞', category: '深夜重口' },
+  { left: '正经聊人生', right: '深夜开车不刹', category: '深夜重口' },
+  { left: '体面克制', right: '彻底放纵', category: '深夜重口' },
+  { left: '传统保守派', right: '猎奇体验派', category: '深夜重口' },
+  { left: '社死脚趾抠地', right: '越羞越上头', category: '深夜重口' }
 ];
 
 const COUPLE_METER_SPECTRUMS: WavelengthSpectrumItem[] = [
@@ -175,7 +243,47 @@ const COUPLE_METER_SPECTRUMS: WavelengthSpectrumItem[] = [
   { left: '轻甜拥抱就够', right: '今晚别想早睡', category: '我对你今晚的欲望浓度' },
   { left: '一本正经', right: '脑子里全是少儿不宜', category: '我看着你时脑海里的危险度' },
   { left: '嘴硬心软', right: '一哄就投降', category: '吵架后你撒娇我的投降速度' },
-  { left: '纯纯装矜持', right: '早就蓄谋已久', category: '当初我对你动坏心思的早晚' }
+  { left: '纯纯装矜持', right: '早就蓄谋已久', category: '当初我对你动坏心思的早晚' },
+  { left: '只记得地点', right: '连香味都记得', category: '我对第一次约会的记忆' },
+  { left: '随手就发', right: '改了八个版本', category: '当初我给你发第一条消息' },
+  { left: '顺路而已', right: '绕城也要见', category: '刚认识时我为见你有多拼' },
+  { left: '当成玩笑', right: '当场想告白', category: '你第一次暗示时我的反应' },
+  { left: '吃完就散', right: '散步到天亮', category: '今晚约会我想待多久' },
+  { left: '各玩各的', right: '全程十指紧扣', category: '逛街时我有多黏你' },
+  { left: '悄悄收藏', right: '全网官宣', category: '拍到好看合照我想怎么晒' },
+  { left: '直呼大名', right: '肉麻到起鸡皮', category: '我喜欢你怎么叫我' },
+  { left: '一声不吭', right: '挨桌秀恩爱', category: '聚餐时我有多想炫耀你' },
+  { left: '当场拆台', right: '帮你圆到底', category: '你在饭桌吹牛时我有多配合' },
+  { left: '笑着听完', right: '立刻换话题', category: '朋友聊起你前任时我的尴尬度' },
+  { left: '绝口不提', right: '细节全抖出来', category: '我愿意跟你聊多少情史' },
+  { left: '照常社交', right: '立刻想回家', category: '饭局上你偷偷牵我的手' },
+  { left: '坐对面看你', right: '挤一起贴着你', category: '我最喜欢的饭局座位' },
+  { left: '默默递纸', right: '笑到拍桌', category: '看到你在朋友面前出糗' },
+  { left: '各自买单', right: '抢着请全桌', category: '第一次见你朋友我想多大方' },
+  { left: '各管各的', right: '全交给你', category: '我愿意让你管多少钱' },
+  { left: '一分不留', right: '能藏一笔首付', category: '我理想中的私房钱规模' },
+  { left: '实用就好', right: '仪式感拉满', category: '我期待的纪念日排场' },
+  { left: '提前列清单', right: '完全听天由命', category: '我有多想让你自由挑礼物' },
+  { left: '出门就行', right: '精确到分钟', category: '我希望你把旅行安排多细' },
+  { left: '沙发躺平', right: '跨城追日出', category: '周末我愿意陪你折腾多远' },
+  { left: '各吃各的', right: '最后一口也留你', category: '我对你分享美食的慷慨度' },
+  { left: '眼不见为净', right: '立刻重洗一遍', category: '你洗碗后我想返工的程度' },
+  { left: '独处充电', right: '想被抱紧', category: '我下班累瘫时最想怎么过' },
+  { left: '只要听我说', right: '赶紧出主意', category: '我吐槽老板时希望你怎么接' },
+  { left: '睡醒再谈', right: '当晚必须说开', category: '吵架后我有多急着和好' },
+  { left: '忘得一干二净', right: '能背出原话', category: '我对上次拌嘴有多记仇' },
+  { left: '报个平安', right: '全天直播', category: '异地时我想听多少你的日常' },
+  { left: '不用解释', right: '想知道每个细节', category: '你梦见我时我的好奇心' },
+  { left: '各盖各的', right: '挤一床小被子', category: '睡觉时我喜欢和你靠多近' },
+  { left: '闹钟一响就起', right: '陪你赖到中午', category: '早上你拉住我时我能赖多久' },
+  { left: '点到为止', right: '越直白越好', category: '我喜欢你说情话的尺度' },
+  { left: '耳根都不红', right: '瞬间脸红心跳', category: '你突然夸我性感的杀伤力' },
+  { left: '轻轻碰一下', right: '吻到忘了时间', category: '我想要的晚安吻' },
+  { left: '全黑才自在', right: '灯光越亮越好', category: '亲密时我喜欢的光线' },
+  { left: '安静无声', right: '音乐开满', category: '今晚我想要的卧室背景音' },
+  { left: '慢慢预热', right: '开门见山', category: '亲热时我最喜欢的节奏' },
+  { left: '熟悉最舒服', right: '想尝试新花样', category: '我今晚对亲密体验的好奇心' },
+  { left: '倒头就睡', right: '抱着聊到天亮', category: '亲密后我有多想说枕边话' }
 ];
 
 export function scoreWavelengthGuess(guess: number, target: number): 4 | 3 | 2 | 0 {
@@ -197,66 +305,110 @@ function randomTargetValue(): number {
   return 8 + Math.floor(Math.random() * 85);
 }
 
+export function wavelengthSpectrumKey(item: WavelengthSpectrumItem) {
+  return [item.left.trim(), item.right.trim()].sort().join('—');
+}
+
+// 先取未展示的偏好题和其他新题，整库用尽后按最早展示顺序复用
+export function fillWavelengthSpectrums(
+  needed: number,
+  themes: string[],
+  initial: WavelengthSpectrumItem[] = [],
+  used = new Set<string>(),
+  couple = false
+): WavelengthSpectrumItem[] {
+  const pool: WavelengthSpectrumItem[] = [];
+  const seen = new Set<string>();
+  const add = (item: WavelengthSpectrumItem) => {
+    const key = wavelengthSpectrumKey(item);
+    if (seen.has(key)) return;
+    seen.add(key);
+    pool.push(item);
+  };
+  if (!couple)
+    for (const item of initial) {
+      if (
+        typeof item?.left !== 'string' ||
+        typeof item.right !== 'string' ||
+        !item.left.trim() ||
+        !item.right.trim() ||
+        item.left.trim() === item.right.trim() ||
+        used.has(wavelengthSpectrumKey(item))
+      )
+        continue;
+      add(item);
+      if (pool.length >= needed) return pool;
+    }
+  const bank = couple ? COUPLE_METER_SPECTRUMS : FALLBACK_SPECTRUMS;
+  const order = new Map(Array.from(used, (key, index) => [key, index] as const));
+  const candidates = bank
+    .map((item) => {
+      const preferred = themes.some(
+        (t) =>
+          item.category?.includes(t) ||
+          (item.category && t.includes(item.category)) ||
+          item.left.includes(t) ||
+          item.right.includes(t)
+      );
+      return {
+        item,
+        priority: order.get(wavelengthSpectrumKey(item)) ?? (preferred ? -2 : -1),
+        random: Math.random()
+      };
+    })
+    .sort((a, b) => a.priority - b.priority || a.random - b.random);
+  for (const { item } of candidates) {
+    add(item);
+    if (pool.length >= needed) break;
+  }
+  return pool;
+}
+
 function parseSeed(
   seed: unknown,
   needed: number,
   targetMode: WavelengthTargetMode,
   themeRaw: string
-): WavelengthInitSeed {
-  if (targetMode === 'couple_meter') {
-    const pool: WavelengthSpectrumItem[] = [];
-    for (let i = 0; i < Math.max(needed, COUPLE_METER_SPECTRUMS.length); i += 1) {
-      pool.push(COUPLE_METER_SPECTRUMS[i % COUPLE_METER_SPECTRUMS.length]!);
-    }
-    return {
-      spectrums: pool,
-      origin: 'builtin',
-      themeLabel: '猜我对你的刻度'
-    };
-  }
-
-  if (seed && typeof seed === 'object') {
-    const s = seed as Partial<WavelengthInitSeed>;
-    if (Array.isArray(s.spectrums) && s.spectrums.length > 0) {
-      const valid = s.spectrums.filter(
-        (item): item is WavelengthSpectrumItem =>
-          Boolean(item) &&
-          typeof item.left === 'string' &&
-          item.left.trim().length > 0 &&
-          typeof item.right === 'string' &&
-          item.right.trim().length > 0
-      );
-      if (valid.length > 0) {
-        const pool: WavelengthSpectrumItem[] = [];
-        for (let i = 0; i < Math.max(needed, valid.length); i += 1) {
-          pool.push(valid[i % valid.length]!);
-        }
-        return {
-          spectrums: pool,
-          origin: s.origin === 'ai' || s.origin === 'ai-fallback' ? s.origin : 'builtin',
-          themeLabel:
-            typeof s.themeLabel === 'string' && s.themeLabel.trim()
-              ? s.themeLabel.trim()
-              : '综合脑洞'
-        };
-      }
-    }
-  }
-
+): WavelengthInitSeed & { aiSpectrumCount: number } {
+  const s = seed as Partial<WavelengthInitSeed> | undefined;
   const themes = parseWavelengthThemes(themeRaw);
-  const filtered =
-    themes.length > 0
-      ? FALLBACK_SPECTRUMS.filter((item) => item.category && themes.includes(item.category))
-      : FALLBACK_SPECTRUMS;
-  const source = filtered.length > 0 ? filtered : FALLBACK_SPECTRUMS;
-  const pool: WavelengthSpectrumItem[] = [];
-  for (let i = 0; i < Math.max(needed, source.length); i += 1) {
-    pool.push(source[i % source.length]!);
-  }
+  const couple = targetMode === 'couple_meter';
+  const used = s?.used instanceof Set ? s.used : undefined;
+  const initial = Array.isArray(s?.spectrums) ? s.spectrums : [];
+  const spectrums = fillWavelengthSpectrums(needed, themes, initial, used, couple);
+  // 去掉已展示、重复或无效的题后，按实际保留的 AI 题重新确定分界
+  const aiItems =
+    !couple && s?.origin === 'ai' ? new Set(initial.slice(0, s.aiSpectrumCount)) : null;
+  const aiSpectrumCount = aiItems ? spectrums.filter((item) => aiItems.has(item)).length : 0;
   return {
-    spectrums: pool,
-    origin: 'builtin',
-    themeLabel: themes.length > 0 ? themes.join(' / ') : '综合脑洞'
+    spectrums,
+    aiSpectrumCount,
+    origin:
+      aiSpectrumCount > 0
+        ? 'ai'
+        : !couple && s?.origin === 'ai-fallback'
+          ? 'ai-fallback'
+          : 'builtin',
+    themeLabel: couple
+      ? '猜我对你的刻度'
+      : (typeof s?.themeLabel === 'string' && s.themeLabel.trim()) ||
+        themes.join(' / ') ||
+        '综合脑洞'
+  };
+}
+
+function drawNextSpectrum(state: WavelengthServerState) {
+  const index = state.nextSpectrumCursor % Math.max(1, state.spectrumPool.length);
+  const origin: WavelengthOrigin =
+    index < state.aiSpectrumCount
+      ? 'ai'
+      : state.origin === 'ai-fallback'
+        ? 'ai-fallback'
+        : 'builtin';
+  return {
+    currentSpectrum: state.spectrumPool[index] ?? state.currentSpectrum,
+    nextSpectrumCursor: state.nextSpectrumCursor + 1,
+    origin
   };
 }
 
@@ -365,12 +517,24 @@ export const wavelengthConfigFields: GameConfigField[] = [
     ]
   },
   {
+    key: 'roundMode',
+    label: '轮数模式',
+    description: '按开局席位依次出题，中途离线不改变轮数',
+    type: 'select',
+    options: [
+      { label: '标准 · 每人 1 轮（推荐）', value: 'standard' },
+      { label: '快速 · 固定 4 轮', value: 'quick' },
+      { label: '尽兴 · 每人 2 轮', value: 'extended' },
+      { label: '手动设置', value: 'manual' }
+    ]
+  },
+  {
     key: 'rounds',
     label: '总轮数',
     description: '每轮轮换一名心灵感应者，建议设为玩家数的整数倍',
     type: 'number',
     min: 1,
-    max: 12,
+    max: 24,
     step: 1
   },
   {
@@ -407,6 +571,7 @@ export const wavelengthModule: GameModule<
   meta: wavelengthMeta,
   configSchema: wavelengthConfigSchema,
   defaultConfig: {
+    roundMode: 'standard',
     rounds: 4,
     targetMode: 'classic',
     theme: '',
@@ -418,7 +583,10 @@ export const wavelengthModule: GameModule<
   createInitialState({ players, config, now, seed }) {
     const parsedConfig = wavelengthConfigSchema.parse(config);
     const playerOrder = players.map((p) => p.id);
-    const needed = parsedConfig.rounds * 2 + 2;
+    const { rounds, spectrumCount: needed } = resolveWavelengthRounds(
+      parsedConfig,
+      playerOrder.length
+    );
     const parsedSeed = parseSeed(seed, needed, parsedConfig.targetMode, parsedConfig.theme);
 
     const scores: Record<string, number> = {};
@@ -437,13 +605,14 @@ export const wavelengthModule: GameModule<
       targetMode: parsedConfig.targetMode,
       themeLabel: parsedSeed.themeLabel ?? '综合脑洞',
       currentRound: 1,
-      totalRounds: parsedConfig.rounds,
+      totalRounds: rounds,
       guessSeconds: parsedConfig.guessSeconds,
       allowReroll: parsedConfig.allowReroll,
       phaseEndsAt: null,
       playerOrder,
       psychicId: firstPsychic,
       spectrumPool: parsedSeed.spectrums,
+      aiSpectrumCount: parsedSeed.aiSpectrumCount,
       nextSpectrumCursor: 1,
       currentSpectrum: firstSpectrum,
       targetValue: randomTargetValue(),
@@ -478,17 +647,10 @@ export const wavelengthModule: GameModule<
         return { state, toast: { level: 'warn', message: '本轮已使用过换光谱机会' } };
       }
 
-      const poolLen = state.spectrumPool.length;
-      const nextSpectrum =
-        poolLen > 0
-          ? (state.spectrumPool[state.nextSpectrumCursor % poolLen] ?? state.currentSpectrum)
-          : state.currentSpectrum;
-
       return {
         state: {
           ...state,
-          currentSpectrum: nextSpectrum,
-          nextSpectrumCursor: state.nextSpectrumCursor + 1,
+          ...drawNextSpectrum(state),
           targetValue: randomTargetValue(),
           rerollUsedInRound: state.rerollUsedInRound + 1
         },
@@ -593,7 +755,11 @@ export const wavelengthModule: GameModule<
         return { state };
       }
       const expectedRound = action.payload?.expectedRound;
-      if (typeof expectedRound === 'number' && expectedRound !== state.currentRound) {
+      if (
+        expectedRound !== state.currentRound ||
+        state.phaseEndsAt === null ||
+        context.now < state.phaseEndsAt
+      ) {
         return { state };
       }
       return {
@@ -636,11 +802,6 @@ export const wavelengthModule: GameModule<
       const nextPsychic =
         state.playerOrder[(nextRound - 1) % Math.max(1, state.playerOrder.length)] ??
         state.psychicId;
-      const poolLen = state.spectrumPool.length;
-      const nextSpectrum =
-        poolLen > 0
-          ? (state.spectrumPool[state.nextSpectrumCursor % poolLen] ?? state.currentSpectrum)
-          : state.currentSpectrum;
 
       return {
         state: {
@@ -648,8 +809,7 @@ export const wavelengthModule: GameModule<
           stage: 'clue',
           currentRound: nextRound,
           psychicId: nextPsychic,
-          currentSpectrum: nextSpectrum,
-          nextSpectrumCursor: state.nextSpectrumCursor + 1,
+          ...drawNextSpectrum(state),
           targetValue: randomTargetValue(),
           rerollUsedInRound: 0,
           clue: '',
@@ -729,8 +889,8 @@ export const wavelengthModule: GameModule<
           psychicName: nameMap.get(h.psychicId) ?? h.psychicId,
           left: h.spectrum.left,
           right: h.spectrum.right,
-          clue: h.clue,
-          targetValue: h.targetValue,
+          clue: '线索仅在局内可见',
+          ...(state.targetMode === 'classic' ? { targetValue: h.targetValue } : {}),
           maxGuessScore: h.maxGuessScore
         }))
       },

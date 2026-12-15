@@ -67,15 +67,15 @@ apps/web/src/
 
 | `GameId` | 前端视图 | 领域状态机（`packages/games`） |
 | -------- | -------- | ------------------------------ |
-| `undercover` | [src/games/UndercoverView.tsx](src/games/UndercoverView.tsx) | `packages/games/src/undercover/index.ts` |
+| `undercover` | [src/games/UndercoverView.tsx](src/games/UndercoverView.tsx)（发言挑战卡与首轮延后） | `packages/games/src/undercover/index.ts` |
 | `one-night-werewolf` | [src/games/OneNightWerewolfView.tsx](src/games/OneNightWerewolfView.tsx) | `packages/games/src/one-night-werewolf/index.ts` |
 | `number-bomb` | [src/games/NumberBombView.tsx](src/games/NumberBombView.tsx) | `packages/games/src/number-bomb/index.ts` |
-| `truth-or-dare` | [src/games/TruthOrDareView.tsx](src/games/TruthOrDareView.tsx) | `packages/games/src/truth-or-dare/index.ts` |
-| `party-toolbox` | [src/games/PartyToolboxView.tsx](src/games/PartyToolboxView.tsx) | `packages/games/src/party-toolbox/index.ts` |
-| `taboo-head` | [src/games/TabooHeadView.tsx](src/games/TabooHeadView.tsx) | `packages/games/src/taboo-head/index.ts` |
+| `truth-or-dare` | [src/games/TruthOrDareView.tsx](src/games/TruthOrDareView.tsx)（抽选模式、本圈进度、升温预览和暂离处理） | `packages/games/src/truth-or-dare/index.ts` |
+| `party-toolbox` | [src/games/PartyToolboxView.tsx](src/games/PartyToolboxView.tsx)（转盘分圈、重置与积分板） | `packages/games/src/party-toolbox/index.ts` |
+| `taboo-head` | [src/games/TabooHeadView.tsx](src/games/TabooHeadView.tsx)（经典生命值、积分畅玩与倒计时） | `packages/games/src/taboo-head/index.ts` |
 | `codenames` | [src/games/CodenamesView.tsx](src/games/CodenamesView.tsx) | `packages/games/src/codenames/index.ts` |
-| `fake-artist` | [src/games/FakeArtistView.tsx](src/games/FakeArtistView.tsx) | `packages/games/src/fake-artist/index.ts` |
-| `wavelength` | [src/games/WavelengthView.tsx](src/games/WavelengthView.tsx) | `packages/games/src/wavelength/index.ts` |
+| `fake-artist` | [src/games/FakeArtistView.tsx](src/games/FakeArtistView.tsx)（实际词牌与首位保护） | `packages/games/src/fake-artist/index.ts` |
+| `wavelength` | [src/games/WavelengthView.tsx](src/games/WavelengthView.tsx)（大厅预览见 [WavelengthPreview](src/games/wavelength/WavelengthPreview.tsx)） | `packages/games/src/wavelength/index.ts` |
 
 ## 基础封装与样式入口
 

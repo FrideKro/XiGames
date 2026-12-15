@@ -24,6 +24,12 @@ interface TruthOrDareViewProps {
   onAction: (type: string, payload?: unknown) => Promise<boolean>;
 }
 
+const SPIN_LABEL: Record<TruthOrDareClientState['config']['spinMode'], string> = {
+  fair: '公平轮转',
+  random: '普通随机',
+  weighted: '权重随机'
+};
+
 const RELATION_LABEL: Record<TruthOrDareClientState['config']['relation'], string> = {
   friends: '饭局熟人',
   besties: '老友死党',
@@ -60,6 +66,9 @@ export function TruthOrDareView({
   const [busy, setBusy] = useState(false);
   const [wheelSettledSeq, setWheelSettledSeq] = useState(state.spinSeq);
   const [showHistory, setShowHistory] = useState(false);
+  const [nomination, setNomination] = useState<{ seq: number; id: string }>();
+  const targetPlayerId =
+    isAdmin && !state.isDuoMode && nomination?.seq === state.spinSeq ? nomination.id : '';
   const mountedSeqRef = useRef(state.spinSeq);
 
   useEffect(() => {
@@ -113,7 +122,7 @@ export function TruthOrDareView({
   };
 
   return (
-    <div className="space-y-4 short-landscape:space-y-3">
+    <div className="space-y-4 [overflow-wrap:anywhere] short-landscape:space-y-3">
       {/* 顶部场景标签栏 */}
       <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 short-landscape:py-2 text-sm">
         <div className="flex flex-wrap items-center gap-2">
@@ -124,7 +133,7 @@ export function TruthOrDareView({
               color: 'var(--accent-primary)'
             }}
           >
-            第 {Math.max(1, state.roundNumber)} 轮
+            第 {state.stage === 'idle' ? state.roundNumber + 1 : state.roundNumber} 轮
           </span>
           <span>{RELATION_LABEL[state.config.relation]}</span>
           <span
@@ -145,7 +154,6 @@ export function TruthOrDareView({
             }}
           >
             {INTENSITY_LABEL[activeIntensity]}
-            {state.config.autoEscalate ? ' · 自动升温' : ''}
           </span>
           {state.config.scene !== 'both' && (
             <span
@@ -163,6 +171,24 @@ export function TruthOrDareView({
         >
           <Sparkles className="h-3.5 w-3.5" />
           <span>AI 定制模式</span>
+        </span>
+      </div>
+
+      <div
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
+        style={{ color: 'var(--text-secondary)' }}
+      >
+        <span>{state.isDuoMode ? '双人攻守' : SPIN_LABEL[state.config.spinMode]}</span>
+        <span>
+          本圈已覆盖 {state.coveredCount}/{players.length} 人
+        </span>
+        <span>已完成 {state.completedCycles} 圈</span>
+        <span style={{ color: 'var(--accent-primary)' }}>
+          {!state.config.autoEscalate
+            ? '自动升温已关闭'
+            : state.nextIntensity
+              ? `${state.config.escalateEvery === 'cycle' ? '每圈' : '每两轮'}升温 · 下一档：${INTENSITY_LABEL[state.nextIntensity]}`
+              : '已达最高档'}
         </span>
       </div>
 
@@ -195,8 +221,10 @@ export function TruthOrDareView({
                 spinSeq={state.spinSeq}
                 targetIndex={state.selectedPlayerIndex}
                 canSpin={canSpinNow && !busy}
-                centerLabel={state.stage === 'idle' ? '开转' : '已锁定'}
-                onSpin={() => void runAction('spin')}
+                centerLabel={state.stage !== 'idle' ? '已锁定' : targetPlayerId ? '点名' : '开转'}
+                onSpin={() =>
+                  void runAction('spin', targetPlayerId ? { targetPlayerId } : undefined)
+                }
                 onSpinComplete={() => setWheelSettledSeq(state.spinSeq)}
               />
             )}
@@ -209,16 +237,51 @@ export function TruthOrDareView({
                       双人攻守轮换已开启 · 自动交替出题免转盘
                     </p>
                   )}
+                  {isAdmin && !state.isDuoMode && (
+                    <div className="flex flex-wrap items-center justify-center gap-2 text-left">
+                      <label
+                        htmlFor="truth-or-dare-target"
+                        className="text-sm"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        房主指定
+                      </label>
+                      <select
+                        id="truth-or-dare-target"
+                        value={targetPlayerId}
+                        onChange={(event) =>
+                          setNomination({ seq: state.spinSeq, id: event.target.value })
+                        }
+                        disabled={busy}
+                        className="cyber-input min-h-11 min-w-0 flex-1 rounded-xl px-3 py-2 text-sm sm:flex-none"
+                      >
+                        <option value="">随机抽选</option>
+                        {players.map((player) => (
+                          <option key={player.id} value={player.id}>
+                            {player.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   {canSpinNow ? (
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => void runAction('spin')}
+                      onClick={() =>
+                        void runAction('spin', targetPlayerId ? { targetPlayerId } : undefined)
+                      }
                       className="inline-flex min-h-12 w-full short-landscape:w-full sm:w-auto items-center justify-center gap-2 rounded-2xl px-6 py-3 text-base transition active:scale-98 disabled:opacity-50"
                       style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
                     >
                       <Sparkles className="h-4 w-4" />
-                      <span>{state.isDuoMode ? '进入下一位回合' : '转动转盘抽人'}</span>
+                      <span>
+                        {state.isDuoMode
+                          ? '进入下一位回合'
+                          : targetPlayerId
+                            ? '确认点名'
+                            : '转动转盘抽人'}
+                      </span>
                     </button>
                   ) : (
                     <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -301,19 +364,6 @@ export function TruthOrDareView({
                     <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
                       等待 {selectedPlayer.name} 选择「真心话」或「大冒险」…
                     </div>
-                  )}
-
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void runAction('reselect-player')}
-                      className="inline-flex min-h-9 items-center gap-1 text-xs underline"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      <span>取消并重新抽人</span>
-                    </button>
                   )}
                 </motion.div>
               )}
@@ -415,6 +465,33 @@ export function TruthOrDareView({
             )}
           </motion.div>
         )}
+        {isAdmin && state.stage !== 'idle' && !isWheelAnimating && (
+          <div
+            className="flex flex-wrap justify-center gap-x-4 text-sm"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void runAction('reselect-player')}
+              className="flex min-h-11 items-center gap-1 disabled:opacity-50"
+            >
+              <RotateCcw className="h-4 w-4" />
+              取消并重新抽人（不计轮次）
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void runAction('complete-round', { status: 'skipped', reason: 'absent' })
+              }
+              className="flex min-h-11 items-center gap-1 disabled:opacity-50"
+            >
+              <SkipForward className="h-4 w-4" />
+              暂离跳过（计入本圈）
+            </button>
+          </div>
+        )}
       </section>
 
       {/* 历史与玩家统计折叠板 */}
@@ -425,7 +502,7 @@ export function TruthOrDareView({
             onClick={() => setShowHistory((v) => !v)}
             className="flex min-h-10 w-full items-center justify-between text-sm"
           >
-            <span>本场挑战统计与历史 ({state.history.length} 轮)</span>
+            <span>本场挑战统计与历史 (最近 {state.history.length} 轮)</span>
             {showHistory ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </button>
 
@@ -475,7 +552,11 @@ export function TruthOrDareView({
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span>
                             第{h.round}轮 · {p?.avatar ?? '🎭'} {p?.name ?? '玩家'} ·{' '}
-                            {h.choice === 'truth' ? '真心话' : '大冒险'}
+                            {h.choice === null
+                              ? '未选题'
+                              : h.choice === 'truth'
+                                ? '真心话'
+                                : '大冒险'}
                           </span>
                           <span
                             style={{

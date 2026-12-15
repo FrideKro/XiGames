@@ -164,7 +164,7 @@ export function WavelengthView({
       : [];
 
   return (
-    <div className="space-y-4 short-landscape:space-y-3">
+    <div className="min-w-0 space-y-4 [overflow-wrap:anywhere] short-landscape:space-y-3">
       {/* 顶部轮次与状态栏 */}
       <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-sm">
         <div className="flex flex-wrap items-center gap-2">
@@ -225,7 +225,7 @@ export function WavelengthView({
             border: '1px solid var(--border-subtle)'
           }}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Radio className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
             <span style={{ color: 'var(--text-muted)' }}>本轮心灵感应者</span>
             <span style={{ color: 'var(--text-primary)' }}>
@@ -310,7 +310,7 @@ export function WavelengthView({
                       ? '可选暗示（如：今晚已经快忍不住了）'
                       : '输入线索（如：刚出炉的蛋挞、周一早八）'
                   }
-                  className="cyber-input flex-1 rounded-xl px-3.5 py-2.5 text-sm"
+                  className="cyber-input min-w-0 flex-1 rounded-xl px-3.5 py-2.5 text-sm"
                 />
                 <button
                   type="submit"
@@ -518,6 +518,9 @@ export function WavelengthView({
             </div>
           )}
 
+          <p className="text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+            全员锁定或倒计时结束自动揭晓，未提交得 0 分
+          </p>
           {/* 锁定进度条 */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -653,7 +656,8 @@ export function WavelengthView({
             </button>
           ) : (
             <div className="text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-              等待 {psychic?.name ?? '心灵感应者'} 或房主开启下一轮
+              等待 {psychic?.name ?? '心灵感应者'} 或房主
+              {state.currentRound >= state.totalRounds ? '公布最终排名' : '开启下一轮'}
             </div>
           )}
         </div>

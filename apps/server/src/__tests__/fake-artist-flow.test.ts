@@ -16,6 +16,9 @@ function trackLatestSnapshot(socket: TestSocket): () => RoomPublicSnapshot | nul
 describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
   it('覆盖建房、4人入房、一笔接力作画、防窥隔离、投票抓卧底反猜、断线重连恢复与内部动作拦截', async () => {
     const app = await createApp({
+      aiFetcher: async () => {
+        throw new Error('测试禁止外部 AI 请求');
+      },
       envOverrides: {
         NODE_ENV: 'test',
         HOST: '127.0.0.1',
@@ -136,6 +139,11 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
 
       // 非当前画手落笔应被拒绝（不增加 strokes）
       const initState = firstStates[0]!;
+      assert.equal(initState.mode, 'classic');
+      assert.notEqual(
+        initState.turnOrder[0],
+        joinedList[firstStates.findIndex((s) => s.myRole === 'fake')]!.playerId
+      );
       const wrongDrawerId = initState.turnOrder.find((id) => id !== initState.currentDrawerId)!;
       const wrongDrawerSock = playerSocketMap.get(wrongDrawerId)!;
       await emitAck((ack) =>
@@ -188,7 +196,15 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
       await waitFor(() => (getSnaps[0]?.()?.gameState as FakeArtistClientState).stage === 'voting');
       assert.equal((getSnaps[0]?.()?.gameState as FakeArtistClientState).strokes.length, 4);
 
-      // 测试断线重连后画布完整恢复
+      assert.equal(
+        (await emitAck((ack) => p2.emit('room:toggle-lock', { locked: true }, ack))).ok,
+        false
+      );
+      assert.equal(
+        (await emitAck((ack) => host.emit('room:toggle-lock', { locked: true }, ack))).ok,
+        true
+      );
+      // 锁房后凭原座位重连，词卡与顺位不变
       const p2Join = joinedList[1]!;
       p2.disconnect();
       const p2Reconnected = await pool.connect(baseUrl);
@@ -206,6 +222,9 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
       if (rejoinRes.ok) {
         const reconnectedState = rejoinRes.data.snapshot.gameState as FakeArtistClientState;
         assert.equal(reconnectedState.strokes.length, 4);
+        assert.equal(reconnectedState.myRole, firstStates[1]!.myRole);
+        assert.equal(reconnectedState.myWord, firstStates[1]!.myWord);
+        assert.deepEqual(reconnectedState.turnOrder, initState.turnOrder);
       }
       playerSocketMap.set(p2Join.playerId, p2Reconnected);
 
@@ -263,6 +282,9 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
 
   it('支持相近词卧底模式、自定义出题与未精确反猜后的房主人工裁定', async () => {
     const app = await createApp({
+      aiFetcher: async () => {
+        throw new Error('测试禁止外部 AI 请求');
+      },
       envOverrides: {
         NODE_ENV: 'test',
         HOST: '127.0.0.1',
@@ -297,6 +319,7 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
           gameId: 'fake-artist',
           config: {
             mode: 'similar-word',
+            avoidFirstFake: 'auto',
             rounds: 1,
             turnSeconds: 0,
             allowFakeGuess: true,
@@ -366,6 +389,14 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
       assert.equal(initStates.filter((s) => s.myWord === '埃菲尔铁塔').length, 3);
       assert.equal(initStates.filter((s) => s.myWord === '信号塔').length, 1);
 
+      for (const state of initStates) {
+        assert.equal(state.mode, 'similar-word');
+        assert.deepEqual(state.roundTurnOrder, initStates[0]!.turnOrder);
+        assert.equal(state.currentDrawerId, state.turnOrder[0]);
+        assert.equal(state.caughtFakePlayerId, null);
+        assert.equal(state.revealedSummary, undefined);
+        assert.ok(!('fakePlayerId' in state) && !('fakeWord' in state) && !('secretWord' in state));
+      }
       // 禁止客户端伪造内部 apply-fake-guess-result
       const forbidden = await emitAck((ack) =>
         host.emit('game:action', { type: 'apply-fake-guess-result', payload: { guess: 'x' } }, ack)
@@ -439,6 +470,50 @@ describe('《卧底画画》端到端联机对局与安全防窥流程', () => {
       assert.equal(endState.revealedSummary?.winner, 'fake');
       assert.equal(endState.revealedSummary?.fakeWord, '信号塔');
       assert.equal(endState.revealedSummary?.fakeGuess?.judgedBy, 'manual');
+      const duplicate = await emitAck((ack) =>
+        host.emit('game:action', { type: 'judge-fake-guess', payload: { accepted: true } }, ack)
+      );
+      assert.equal(duplicate.ok, false);
+      const records = await fetch(`${baseUrl}/api/records`, { headers: { cookie } });
+      assert.equal(((await records.json()) as { total: number }).total, 1);
+
+      // 原房重开后不沿用上一局的揭晓信息
+      assert.equal((await emitAck((ack) => host.emit('room:restart', ack))).ok, true);
+      await waitFor(() => getSnaps.every((g) => g()?.phase === 'playing'));
+      for (const getSnap of getSnaps) {
+        const fresh = getSnap()!.gameState as FakeArtistClientState;
+        assert.equal(fresh.myRole, 'unknown');
+        assert.equal(fresh.revealedSummary, undefined);
+      }
+      assert.equal((await emitAck((ack) => host.emit('room:return-lobby', ack))).ok, true);
+      const config = {
+        mode: 'similar-word',
+        customWord: '灯塔',
+        customFakeWord: '灯 塔！',
+        avoidFirstFake: 'auto'
+      };
+      assert.equal(
+        (await emitAck((ack) => p2.emit('room:update-config', { config }, ack))).ok,
+        false
+      );
+      assert.equal(
+        (await emitAck((ack) => host.emit('room:update-config', { config }, ack))).ok,
+        true
+      );
+      for (const socket of [p2, p3, p4])
+        assert.equal(
+          (await emitAck((ack) => socket.emit('room:toggle-ready', { ready: true }, ack))).ok,
+          true
+        );
+      assert.equal((await emitAck((ack) => host.emit('room:start', ack))).ok, true);
+      await waitFor(() =>
+        getSnaps.every((g) => (g()?.gameState as FakeArtistClientState | null)?.mode === 'classic')
+      );
+      const fallback = getSnaps.map((g) => g()!.gameState as FakeArtistClientState);
+      const first = joinedList.findIndex((j) => j.playerId === fallback[0]!.turnOrder[0]);
+      assert.equal(fallback[first]!.myRole, 'artist');
+      assert.equal(fallback[first]!.myWord, '灯塔');
+      assert.equal(fallback.filter((s) => s.myRole === 'fake' && s.myWord === null).length, 1);
     } finally {
       pool.disconnectAll();
       await app.close();
