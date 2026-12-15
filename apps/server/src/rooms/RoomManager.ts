@@ -1060,10 +1060,15 @@ export class RoomManager {
 
     const mod = getGameModule(ctx.room.gameId);
     const activePlayers = ctx.room.players;
-    if (activePlayers.length < mod.meta.minPlayers) {
+    const minPlayers =
+      ctx.room.gameId === 'wavelength' &&
+      (ctx.room.gameConfig.targetMode === 'know_me' || ctx.room.gameConfig.targetMode === 'table')
+        ? 3
+        : mod.meta.minPlayers;
+    if (activePlayers.length < minPlayers) {
       return {
         ok: false,
-        error: `《${mod.meta.name}》至少需要 ${mod.meta.minPlayers} 名玩家`,
+        error: `《${mod.meta.name}》至少需要 ${minPlayers} 名玩家`,
         code: 'NOT_ENOUGH_PLAYERS'
       };
     }
@@ -1314,14 +1319,20 @@ export class RoomManager {
 
     if (ctx.room.gameId === 'wavelength' && action.type === 'skip-clue') {
       const state = ctx.room.gameState as WavelengthServerState;
-      if (!ctx.player.isAdmin || !hasOwnerSession) {
-        return { ok: false, error: '仅房主可跳过出题', code: 'FORBIDDEN' };
-      }
-      if (
-        state.stage !== 'clue' ||
-        ctx.room.players.some((p) => p.id === state.psychicId && p.online)
-      ) {
-        return { ok: false, error: '仅在当前出题人离线时可跳过', code: 'INVALID_STAGE' };
+      if (state.targetMode === 'know_me') {
+        if (ctx.player.id !== state.psychicId && !(ctx.player.isAdmin && hasOwnerSession)) {
+          return { ok: false, error: '仅主角或房主可跳过', code: 'FORBIDDEN' };
+        }
+      } else {
+        if (!ctx.player.isAdmin || !hasOwnerSession) {
+          return { ok: false, error: '仅房主可跳过出题', code: 'FORBIDDEN' };
+        }
+        if (
+          state.stage !== 'clue' ||
+          ctx.room.players.some((p) => p.id === state.psychicId && p.online)
+        ) {
+          return { ok: false, error: '仅在当前出题人离线时可跳过', code: 'INVALID_STAGE' };
+        }
       }
     }
 

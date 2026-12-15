@@ -477,6 +477,9 @@ export function RoomPage() {
     );
   }
 
+  const localWavelength =
+    snapshot?.gameId === 'wavelength' &&
+    (config.value.targetMode === 'know_me' || config.value.targetMode === 'table');
   if (!snapshot) {
     return (
       <div
@@ -1159,7 +1162,13 @@ export function RoomPage() {
                     )}
                     <button
                       type="button"
-                      disabled={!connected || config.starting || switching}
+                      disabled={
+                        !connected ||
+                        config.starting ||
+                        switching ||
+                        (localWavelength &&
+                          (snapshot.players.length < 3 || snapshot.players.length > 12))
+                      }
                       onClick={() => void config.submit(true)}
                       className="flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3.5 short-landscape:py-2.5 text-base transition active:scale-98"
                       style={{
@@ -1171,7 +1180,7 @@ export function RoomPage() {
                       <span>
                         {config.starting
                           ? '正在准备对局…'
-                          : `${config.dirty ? '保存并开始游戏' : '开始游戏'}（需至少 ${currentGameCatalog.meta.minPlayers} 人）`}
+                          : `${config.dirty ? '保存并开始游戏' : '开始游戏'}（${localWavelength ? '需 3～12 人' : `需至少 ${currentGameCatalog.meta.minPlayers} 人`}）`}
                       </span>
                     </button>
                   </div>

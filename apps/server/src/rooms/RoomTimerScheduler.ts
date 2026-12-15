@@ -143,8 +143,17 @@ export class RoomTimerScheduler {
     if (room.gameId === 'wavelength') {
       const wl = room.gameState as WavelengthServerState;
       if (wl.stage === 'guessing' && typeof wl.phaseEndsAt === 'number') {
-        const expectedRound = wl.currentRound;
-        const delayMs = Math.max(20, wl.phaseEndsAt - Date.now());
+        const {
+          currentRound: expectedRound,
+          matchId,
+          rerollUsedInRound: expectedReroll,
+          phaseEndsAt: expectedDeadline
+        } = wl;
+        const payload =
+          wl.targetMode === 'know_me' || wl.targetMode === 'table'
+            ? { expectedRound, matchId, expectedReroll, expectedDeadline }
+            : { expectedRound };
+        const delayMs = Math.max(20, expectedDeadline - Date.now());
         const timer = setTimeout(() => {
           if (this.roomTimers.get(roomId) !== timer) return;
           this.roomTimers.delete(roomId);
@@ -171,7 +180,7 @@ export class RoomTimerScheduler {
           const applied = this.deps.roomManager.applyInternalGameAction(
             roomId,
             actorId,
-            { type: 'timeout-guess', payload: { expectedRound } },
+            { type: 'timeout-guess', payload },
             { expectedEpoch }
           );
           this.handleApplied(applied);

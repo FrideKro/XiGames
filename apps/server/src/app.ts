@@ -2177,7 +2177,9 @@ export async function createApp(options?: {
           const cfg = check.room.gameConfig as Partial<WavelengthConfig>;
           const { spectrumCount } = resolveWavelengthRounds(cfg, expectedSeats.length);
           seed =
-            cfg.targetMode === 'couple_meter'
+            cfg.targetMode === 'couple_meter' ||
+            cfg.targetMode === 'know_me' ||
+            cfg.targetMode === 'table'
               ? { used: check.room.usedWavelengthSpectrums }
               : await aiService.resolveWavelengthSpectrums({
                   roomId,

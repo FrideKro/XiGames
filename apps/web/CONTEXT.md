@@ -75,7 +75,7 @@ apps/web/src/
 | `taboo-head` | [src/games/TabooHeadView.tsx](src/games/TabooHeadView.tsx)（经典生命值、积分畅玩与倒计时） | `packages/games/src/taboo-head/index.ts` |
 | `codenames` | [src/games/CodenamesView.tsx](src/games/CodenamesView.tsx) | `packages/games/src/codenames/index.ts` |
 | `fake-artist` | [src/games/FakeArtistView.tsx](src/games/FakeArtistView.tsx)（实际词牌与首位保护） | `packages/games/src/fake-artist/index.ts` |
-| `wavelength` | [src/games/WavelengthView.tsx](src/games/WavelengthView.tsx)（大厅预览见 [WavelengthPreview](src/games/wavelength/WavelengthPreview.tsx)） | `packages/games/src/wavelength/index.ts` |
+| `wavelength` | [src/games/WavelengthView.tsx](src/games/WavelengthView.tsx)、[你真的了解我吗](src/games/wavelength/KnowMeRound.tsx)、[全桌三观](src/games/wavelength/TableView.tsx)、[默契关系榜](src/games/wavelength/Relationships.tsx)（大厅预览见 [WavelengthPreview](src/games/wavelength/WavelengthPreview.tsx)） | `packages/games/src/wavelength/index.ts` |
 
 ## 基础封装与样式入口
 

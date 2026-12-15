@@ -38,9 +38,9 @@
 
 | 编号 | 本次交付 | 前置 | 状态 |
 |---|---|---|---|
-| [B01](gameplay/01-core.md#b01) | 波长 · 你真的了解我吗 | A02 | 待做 |
-| [B02](gameplay/01-core.md#b02) | 波长 · 全桌三观、匿名分布与猜人 | A02 | 待做 |
-| [B03](gameplay/01-core.md#b03) | 波长 · 默契关系榜、分歧点评 | B01、B02 | 待做 |
+| [B01](gameplay/01-core.md#b01) | 波长 · 你真的了解我吗 | A02 | 完成 |
+| [B02](gameplay/01-core.md#b02) | 波长 · 全桌三观、匿名分布与猜人 | A02 | 完成 |
+| [B03](gameplay/01-core.md#b03) | 波长 · 默契关系榜、分歧点评 | B01、B02 | 完成 |
 | [B04](gameplay/01-core.md#b04) | 真心话大冒险 · 全员竞猜与结构化题目 | A01 | 待做 |
 | [B05](gameplay/01-core.md#b05) | 真心话大冒险 · 熟人补刀、真假回答 | B04 | 待做 |
 | [B06](gameplay/01-core.md#b06) | 害你在心口难开 · 秘密狩猎与悬赏 | A06 | 待做 |
@@ -145,3 +145,6 @@ pnpm build
 | 2026-12-15 | A04 完成 | 增加全桌共享挑战卡、最近 6 张防重和首轮一次延后；`speakerTurn` 阻止旧顺序请求，全员延后后也不因队首与下标复原而误判。首轮发生延后后拒绝无标识的旧客户端推进并提示房主刷新。`undercover/index.test.ts` 12 项、`UndercoverView.test.tsx` 5 项、`undercover-flow.test.ts` 覆盖延后交错、旧载荷、锁房重连与逐人裁剪 | 窄屏浏览器实测与真人试玩未做，留待 F05；兼容边界已封闭 |
 | 2026-12-15 | A05 完成 | 新房转盘按圈抽完再洗，旧配置维持随机；成员席位与自定义位置独立防重，重置不影响积分/历史/撤销。旧快照回退普通随机；选项编辑版本与成员同步解耦，冲突保留草稿。`party-toolbox/index.test.ts` 7 项、`PartyToolboxView.test.tsx` 7 项、`warmup-tools-flow.test.ts` 覆盖最后一项、重置、连点、旧快照与编辑冲突 | 窄屏浏览器实测与真人试玩未做，留待 F05；无阶段 A 遗留 |
 | 2026-12-15 | A06 完成 | 保留经典模式并新增不淘汰积分畅玩和 15/30/60 分钟结算；积分动作绑定 `matchId`、卡片版本/指认 ID，旧历史不泄漏新卡。到期先于最后一票，重置前补结算并以 `endedAt` 记录战报时长。`taboo-head/index.test.ts` 13 项、`TabooHeadView.test.tsx` 5 项、`taboo-head-flow.test.ts` 覆盖跨局旧动作、计时竞争、卡面防窥与战报落库 | 阶段 A 全部完成。最终全仓检查：format、lint、typecheck、build、diff-check、agents lint 均通过；games 79 项、web 75 项、server 105 项测试通过。窄屏浏览器实测与真人试玩留待 F05；未提交、未推送。下一张可执行 B01 |
+| 2026-12-15 | B01 完成 | `know_me` 支持 3～12 人，8 类 56 道本地题。先展示匿名预测分布，主角或房主再揭晓真实刻度、误差与并列最懂，主角无奖励，跳过无样本，战报不写逐题回答。`knowMe.test.ts`、`GameInteractions.test.tsx`、`WavelengthPreview.test.tsx`、`wavelength-flow.test.ts` 覆盖计分、大厅预览、超时、锁房重连、结算去重与重开防重。games 84、web 80、server 106 项通过，类型、构建、lint、格式及导航检查通过 | 窄屏浏览器实测（缺少浏览器技能所需工具）与真人试玩留待 F05。未提交、未推送。下一张可执行 B02 |
+| 2026-12-15 | B02 完成并复审 | `table` 默认匿名，猜人默认关闭。`table.test.ts`、`GameInteractions.test.tsx`、`wavelength-flow.test.ts` 验证分布、极值授权、锁房重连与公开分享。复审修正换题说明和本人独占极值仍可猜别人的问题，并列未公开作者仍可猜 | 匿名局即使自愿公开也不进入 B03。全桌战报仅汇总有效轮数与回答总数 |
+| 2026-12-15 | B03 完成并复审 | `relationships.test.ts`、`Relationships.test.tsx` 验证方向、互猜、同题差距、并列和互选。看不透的人需两轮主角有效回答，匿名样本及跳过排除。全仓 games 96、web 103、server 108 项通过，类型、lint、构建通过 | 浏览器窄屏与真人试玩留待 F05。未提交、未推送。下一张可执行 B04 |

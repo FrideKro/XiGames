@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import { reduceTable, type TableState, type TableView } from './table.js';
+import { buildRelationships, type RelationshipReport } from './relationships.js';
+export { guessableExtremes } from './table.js';
+export type { TableRound, TableView } from './table.js';
+export type { RelationshipReport } from './relationships.js';
+import { KNOW_ME_SPECTRUMS } from './knowMe.js';
 import type {
   GameConfigField,
   GameMeta,
@@ -31,12 +37,14 @@ export function parseWavelengthThemes(raw: string): string[] {
   ).slice(0, 6);
 }
 
-export const wavelengthTargetModeSchema = z.enum(['classic', 'couple_meter']);
+export const wavelengthTargetModeSchema = z.enum(['classic', 'couple_meter', 'know_me', 'table']);
 export type WavelengthTargetMode = z.infer<typeof wavelengthTargetModeSchema>;
 
 export const wavelengthConfigSchema = z.object({
   roundMode: z.enum(['standard', 'quick', 'extended', 'manual']).optional(),
   rounds: z.number().int().min(1).max(24).optional(),
+  tableVisibility: z.enum(['anonymous', 'named']).optional(),
+  guessAuthors: z.boolean().optional(),
   targetMode: wavelengthTargetModeSchema.default('classic'),
   theme: z.string().trim().max(60).default(''),
   guessSeconds: z.number().int().min(30).max(180).default(60),
@@ -56,12 +64,13 @@ export function resolveWavelengthRounds(config: Partial<WavelengthConfig>, seats
 }
 
 export type WavelengthOrigin = 'ai' | 'builtin' | 'ai-fallback';
-export type WavelengthStage = 'clue' | 'guessing' | 'reveal' | 'finished';
+export type WavelengthStage = 'clue' | 'guessing' | 'distribution' | 'reveal' | 'finished';
 
 export interface WavelengthSpectrumItem {
   left: string;
   right: string;
   category?: string;
+  topic?: string;
 }
 
 export interface WavelengthInitSeed {
@@ -99,7 +108,10 @@ export interface WavelengthLeaderboardItem {
 }
 
 export interface WavelengthServerState {
+  table?: TableState;
+  partnerChoices?: Record<string, string>;
   stage: WavelengthStage;
+  matchId?: string;
   origin: WavelengthOrigin;
   targetMode: WavelengthTargetMode;
   themeLabel: string;
@@ -114,7 +126,7 @@ export interface WavelengthServerState {
   aiSpectrumCount: number;
   nextSpectrumCursor: number;
   currentSpectrum: WavelengthSpectrumItem;
-  targetValue: number;
+  targetValue: number | null;
   rerollUsedInRound: number;
   clue: string;
   guesses: Record<string, number>;
@@ -127,8 +139,14 @@ export interface WavelengthServerState {
 }
 
 export interface WavelengthClientState {
+  table?: TableView;
+  myPartnerChoice?: string | null;
+  partnerConfirmed?: boolean;
+  relationships?: RelationshipReport;
   kind: 'wavelength';
+  distribution?: number[];
   stage: WavelengthStage;
+  matchId?: string;
   origin: WavelengthOrigin;
   targetMode: WavelengthTargetMode;
   themeLabel: string;
@@ -151,14 +169,26 @@ export interface WavelengthClientState {
   leaderboard?: WavelengthLeaderboardItem[];
 }
 
+interface RoundRef {
+  matchId?: string;
+  expectedRound?: number;
+  expectedReroll?: number;
+}
+
 export type WavelengthAction =
-  | { type: 'skip-clue'; payload?: unknown }
-  | { type: 'reroll-spectrum'; payload?: unknown }
-  | { type: 'submit-clue'; payload?: { clue?: unknown; targetValue?: unknown } }
-  | { type: 'submit-guess'; payload?: { value?: unknown } }
-  | { type: 'reveal-now'; payload?: unknown }
-  | { type: 'timeout-guess'; payload?: { expectedRound?: unknown } }
-  | { type: 'next-round'; payload?: unknown };
+  | { type: 'skip-answer'; payload?: RoundRef }
+  | { type: 'reveal-author'; payload?: RoundRef }
+  | {
+      type: 'guess-author' | 'set-partner';
+      payload?: RoundRef & { value?: unknown; playerId?: unknown };
+    }
+  | {
+      type: 'skip-clue' | 'reroll-spectrum' | 'reveal-now' | 'reveal-answer' | 'next-round';
+      payload?: RoundRef;
+    }
+  | { type: 'submit-clue'; payload?: RoundRef & { clue?: unknown; targetValue?: unknown } }
+  | { type: 'submit-guess'; payload?: RoundRef & { value?: unknown } }
+  | { type: 'timeout-guess'; payload?: RoundRef & { expectedDeadline?: number } };
 
 const FALLBACK_SPECTRUMS: WavelengthSpectrumItem[] = [
   { left: '冷', right: '热', category: '经典生活' },
@@ -315,7 +345,7 @@ export function fillWavelengthSpectrums(
   themes: string[],
   initial: WavelengthSpectrumItem[] = [],
   used = new Set<string>(),
-  couple = false
+  mode: boolean | WavelengthTargetMode = false
 ): WavelengthSpectrumItem[] {
   const pool: WavelengthSpectrumItem[] = [];
   const seen = new Set<string>();
@@ -325,7 +355,7 @@ export function fillWavelengthSpectrums(
     seen.add(key);
     pool.push(item);
   };
-  if (!couple)
+  if (!mode || mode === 'classic')
     for (const item of initial) {
       if (
         typeof item?.left !== 'string' ||
@@ -339,12 +369,18 @@ export function fillWavelengthSpectrums(
       add(item);
       if (pool.length >= needed) return pool;
     }
-  const bank = couple ? COUPLE_METER_SPECTRUMS : FALLBACK_SPECTRUMS;
+  const bank: WavelengthSpectrumItem[] =
+    mode === 'know_me' || mode === 'table'
+      ? KNOW_ME_SPECTRUMS
+      : mode === true || mode === 'couple_meter'
+        ? COUPLE_METER_SPECTRUMS
+        : FALLBACK_SPECTRUMS;
   const order = new Map(Array.from(used, (key, index) => [key, index] as const));
   const candidates = bank
     .map((item) => {
       const preferred = themes.some(
         (t) =>
+          item.topic === t ||
           item.category?.includes(t) ||
           (item.category && t.includes(item.category)) ||
           item.left.includes(t) ||
@@ -372,13 +408,13 @@ function parseSeed(
 ): WavelengthInitSeed & { aiSpectrumCount: number } {
   const s = seed as Partial<WavelengthInitSeed> | undefined;
   const themes = parseWavelengthThemes(themeRaw);
-  const couple = targetMode === 'couple_meter';
+  const classic = targetMode === 'classic';
   const used = s?.used instanceof Set ? s.used : undefined;
   const initial = Array.isArray(s?.spectrums) ? s.spectrums : [];
-  const spectrums = fillWavelengthSpectrums(needed, themes, initial, used, couple);
+  const spectrums = fillWavelengthSpectrums(needed, themes, initial, used, targetMode);
   // 去掉已展示、重复或无效的题后，按实际保留的 AI 题重新确定分界
   const aiItems =
-    !couple && s?.origin === 'ai' ? new Set(initial.slice(0, s.aiSpectrumCount)) : null;
+    classic && s?.origin === 'ai' ? new Set(initial.slice(0, s.aiSpectrumCount)) : null;
   const aiSpectrumCount = aiItems ? spectrums.filter((item) => aiItems.has(item)).length : 0;
   return {
     spectrums,
@@ -386,14 +422,19 @@ function parseSeed(
     origin:
       aiSpectrumCount > 0
         ? 'ai'
-        : !couple && s?.origin === 'ai-fallback'
+        : classic && s?.origin === 'ai-fallback'
           ? 'ai-fallback'
           : 'builtin',
-    themeLabel: couple
-      ? '猜我对你的刻度'
-      : (typeof s?.themeLabel === 'string' && s.themeLabel.trim()) ||
-        themes.join(' / ') ||
-        '综合脑洞'
+    themeLabel:
+      targetMode === 'table'
+        ? '全桌三观'
+        : targetMode === 'know_me'
+          ? '你真的了解我吗'
+          : targetMode === 'couple_meter'
+            ? '猜我对你的刻度'
+            : (typeof s?.themeLabel === 'string' && s.themeLabel.trim()) ||
+              themes.join(' / ') ||
+              '综合脑洞'
   };
 }
 
@@ -429,7 +470,19 @@ function buildLeaderboard(
     });
 }
 
+function closeGuesses(state: WavelengthServerState): WavelengthServerState {
+  // 分布阶段暂不结算，避免通过分数或历史反推出真实刻度
+  return state.targetMode === 'know_me'
+    ? { ...state, stage: 'distribution', phaseEndsAt: null }
+    : finalizeGuessingPhase(state);
+}
+
+function validScale(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
+}
+
 function finalizeGuessingPhase(state: WavelengthServerState): WavelengthServerState {
+  if (state.targetValue === null) return state;
   const guessRecords: WavelengthGuessRecord[] = [];
   const nextScores = { ...state.scores };
   const nextBullseyes = { ...state.bullseyeCounts };
@@ -462,7 +515,7 @@ function finalizeGuessingPhase(state: WavelengthServerState): WavelengthServerSt
     }
   }
 
-  const psychicScore = computePsychicBonus(maxGuessScore);
+  const psychicScore = state.targetMode === 'know_me' ? 0 : computePsychicBonus(maxGuessScore);
   nextScores[state.psychicId] = (nextScores[state.psychicId] ?? 0) + psychicScore;
   scoreDeltas[state.psychicId] = psychicScore;
 
@@ -509,17 +562,35 @@ export const wavelengthConfigFields: GameConfigField[] = [
   {
     key: 'targetMode',
     label: '玩法模式',
-    description: '经典对波由系统随机定靶心；双人专属刻度由出题人暗定真实心动值，对方拨表盘猜你',
+    description: '经典对波由系统定靶心，全桌三观同时作答，熟人局轮流猜主角，双人局可猜心动值',
     type: 'select',
     options: [
       { label: '经典光谱对波（多人/双人）', value: 'classic' },
+      { label: '全桌三观（3～12 人）', value: 'table' },
+      { label: '你真的了解我吗（3～12 人）', value: 'know_me' },
       { label: '猜我对你的刻度（双人暧昧专属）', value: 'couple_meter' }
     ]
   },
   {
+    key: 'tableVisibility',
+    label: '全桌揭晓方式',
+    description: '匿名局只展示分布和本人同意公开的归属，实名局展示每人的刻度并统计默契关系',
+    type: 'select',
+    options: [
+      { label: '匿名分布', value: 'anonymous' },
+      { label: '实名揭晓', value: 'named' }
+    ]
+  },
+  {
+    key: 'guessAuthors',
+    label: '猜极端刻度的作者',
+    type: 'boolean',
+    description: '匿名局中，只有本人同意才揭晓归属'
+  },
+  {
     key: 'roundMode',
     label: '轮数模式',
-    description: '按开局席位依次出题，中途离线不改变轮数',
+    description: '标准和尽兴按开局人数定轮数，中途离线不改变轮数',
     type: 'select',
     options: [
       { label: '标准 · 每人 1 轮（推荐）', value: 'standard' },
@@ -531,7 +602,7 @@ export const wavelengthConfigFields: GameConfigField[] = [
   {
     key: 'rounds',
     label: '总轮数',
-    description: '每轮轮换一名心灵感应者，建议设为玩家数的整数倍',
+    description: '轮流出题时建议设为玩家数的整数倍',
     type: 'number',
     min: 1,
     max: 24,
@@ -548,8 +619,8 @@ export const wavelengthConfigFields: GameConfigField[] = [
   },
   {
     key: 'allowReroll',
-    label: '允许出题人换光谱',
-    description: '每轮心灵感应者可免费更换 1 次不顺手的光谱卡',
+    label: '允许换题',
+    description: '每轮可换 1 次，全桌三观仅房主可在首人锁定或跳过前换题',
     type: 'boolean'
   },
   {
@@ -574,6 +645,8 @@ export const wavelengthModule: GameModule<
     roundMode: 'standard',
     rounds: 4,
     targetMode: 'classic',
+    tableVisibility: 'anonymous',
+    guessAuthors: false,
     theme: '',
     guessSeconds: 60,
     allowReroll: true
@@ -582,7 +655,14 @@ export const wavelengthModule: GameModule<
 
   createInitialState({ players, config, now, seed }) {
     const parsedConfig = wavelengthConfigSchema.parse(config);
+    const isTable = parsedConfig.targetMode === 'table';
     const playerOrder = players.map((p) => p.id);
+    if (
+      (isTable || parsedConfig.targetMode === 'know_me') &&
+      (players.length < 3 || players.length > wavelengthMeta.maxPlayers)
+    ) {
+      throw new Error(isTable ? '全桌三观需要 3～12 人' : '你真的了解我吗需要 3～12 人');
+    }
     const { rounds, spectrumCount: needed } = resolveWavelengthRounds(
       parsedConfig,
       playerOrder.length
@@ -600,7 +680,21 @@ export const wavelengthModule: GameModule<
     const firstPsychic = playerOrder[0] ?? '';
 
     return {
-      stage: 'clue',
+      stage: isTable ? 'guessing' : 'clue',
+      table: isTable
+        ? {
+            visibility: parsedConfig.tableVisibility ?? 'anonymous',
+            guessAuthors:
+              parsedConfig.tableVisibility !== 'named' && parsedConfig.guessAuthors === true,
+            history: [],
+            skipped: [],
+            authorGuesses: {}
+          }
+        : undefined,
+      matchId:
+        isTable || parsedConfig.targetMode === 'know_me'
+          ? `${now}-${Math.random().toString(36).slice(2)}`
+          : undefined,
       origin: parsedSeed.origin,
       targetMode: parsedConfig.targetMode,
       themeLabel: parsedSeed.themeLabel ?? '综合脑洞',
@@ -608,14 +702,14 @@ export const wavelengthModule: GameModule<
       totalRounds: rounds,
       guessSeconds: parsedConfig.guessSeconds,
       allowReroll: parsedConfig.allowReroll,
-      phaseEndsAt: null,
+      phaseEndsAt: isTable ? now + parsedConfig.guessSeconds * 1000 : null,
       playerOrder,
       psychicId: firstPsychic,
       spectrumPool: parsedSeed.spectrums,
       aiSpectrumCount: parsedSeed.aiSpectrumCount,
       nextSpectrumCursor: 1,
       currentSpectrum: firstSpectrum,
-      targetValue: randomTargetValue(),
+      targetValue: isTable || parsedConfig.targetMode === 'know_me' ? null : randomTargetValue(),
       rerollUsedInRound: 0,
       clue: '',
       guesses: {},
@@ -631,6 +725,41 @@ export const wavelengthModule: GameModule<
   reduce(state, action, context) {
     if (state.stage === 'finished') {
       return { state };
+    }
+
+    const knowMe = state.targetMode === 'know_me';
+    if (
+      (knowMe || state.table) &&
+      (action.payload?.matchId !== state.matchId ||
+        action.payload?.expectedRound !== state.currentRound ||
+        action.payload?.expectedReroll !== state.rerollUsedInRound)
+    )
+      return { state };
+
+    if ((knowMe || state.table) && !state.playerOrder.includes(context.playerId)) return { state };
+    if (action.type === 'set-partner') {
+      if (!knowMe && state.table?.visibility !== 'named') return { state };
+      const target = action.payload?.playerId;
+      const choices = { ...state.partnerChoices };
+      if (target === null) delete choices[context.playerId];
+      else if (
+        typeof target === 'string' &&
+        target !== context.playerId &&
+        state.playerOrder.includes(target)
+      )
+        choices[context.playerId] = target;
+      else return { state };
+      return { state: { ...state, partnerChoices: choices } };
+    }
+    if (state.table) return reduceTable(state, state.table, action, context, drawNextSpectrum);
+    if (action.type === 'reveal-answer') {
+      if (
+        !knowMe ||
+        state.stage !== 'distribution' ||
+        (context.playerId !== state.psychicId && !context.isAdmin)
+      )
+        return { state };
+      return { state: finalizeGuessingPhase(state) };
     }
 
     if (action.type === 'reroll-spectrum') {
@@ -651,10 +780,10 @@ export const wavelengthModule: GameModule<
         state: {
           ...state,
           ...drawNextSpectrum(state),
-          targetValue: randomTargetValue(),
+          targetValue: knowMe ? null : randomTargetValue(),
           rerollUsedInRound: state.rerollUsedInRound + 1
         },
-        toast: { level: 'info', message: '已更换本轮光谱与目标刻度' }
+        toast: { level: 'info', message: knowMe ? '已更换本轮问题' : '已更换本轮光谱与目标刻度' }
       };
     }
 
@@ -664,6 +793,19 @@ export const wavelengthModule: GameModule<
       }
       if (context.playerId !== state.psychicId) {
         return { state, toast: { level: 'warn', message: '等待心灵感应者给出线索' } };
+      }
+      if (knowMe) {
+        const targetValue = action.payload?.targetValue;
+        if (!validScale(targetValue))
+          return { state, toast: { level: 'warn', message: '请选择 0～100 的整数刻度' } };
+        return {
+          state: {
+            ...state,
+            stage: 'guessing',
+            targetValue,
+            phaseEndsAt: context.now + state.guessSeconds * 1000
+          }
+        };
       }
       const rawClue = typeof action.payload?.clue === 'string' ? action.payload.clue.trim() : '';
       const resolvedClue =
@@ -709,6 +851,12 @@ export const wavelengthModule: GameModule<
         return { state, toast: { level: 'warn', message: '本局观战中，下局可参与猜刻度' } };
       }
       const rawValue = action.payload?.value;
+      if (knowMe) {
+        if (state.phaseEndsAt !== null && context.now >= state.phaseEndsAt)
+          return { state: closeGuesses(state) };
+        if (!validScale(rawValue) || state.guesses[context.playerId] !== undefined)
+          return { state };
+      }
       if (typeof rawValue !== 'number' || !Number.isFinite(rawValue)) {
         return { state, toast: { level: 'warn', message: '请选择有效的刻度数值' } };
       }
@@ -729,8 +877,11 @@ export const wavelengthModule: GameModule<
 
       if (allLocked) {
         return {
-          state: finalizeGuessingPhase(updatedState),
-          toast: { level: 'success', message: '全员已锁定猜测，揭晓靶心！' }
+          state: closeGuesses(updatedState),
+          toast: {
+            level: 'success',
+            message: knowMe ? '预测结束，先看分布' : '全员已锁定猜测，揭晓靶心！'
+          }
         };
       }
 
@@ -745,8 +896,8 @@ export const wavelengthModule: GameModule<
         return { state, toast: { level: 'warn', message: '仅心灵感应者或房主可提前揭晓' } };
       }
       return {
-        state: finalizeGuessingPhase(state),
-        toast: { level: 'info', message: '已提前揭晓本轮靶心' }
+        state: closeGuesses(state),
+        toast: { level: 'info', message: knowMe ? '预测结束，先看分布' : '已提前揭晓本轮靶心' }
       };
     }
 
@@ -757,14 +908,18 @@ export const wavelengthModule: GameModule<
       const expectedRound = action.payload?.expectedRound;
       if (
         expectedRound !== state.currentRound ||
+        (knowMe && action.payload?.expectedDeadline !== state.phaseEndsAt) ||
         state.phaseEndsAt === null ||
         context.now < state.phaseEndsAt
       ) {
         return { state };
       }
       return {
-        state: finalizeGuessingPhase(state),
-        toast: { level: 'info', message: '猜刻度倒计时结束，自动揭晓结果' }
+        state: closeGuesses(state),
+        toast: {
+          level: 'info',
+          message: knowMe ? '预测结束，先看分布' : '猜刻度倒计时结束，自动揭晓结果'
+        }
       };
     }
 
@@ -773,7 +928,7 @@ export const wavelengthModule: GameModule<
       if (state.stage !== (skipping ? 'clue' : 'reveal')) {
         return { state };
       }
-      if (skipping && !context.isAdmin) {
+      if (skipping && !knowMe && !context.isAdmin) {
         return { state, toast: { level: 'warn', message: '仅房主可跳过本轮出题' } };
       }
       if (context.playerId !== state.psychicId && !context.isAdmin) {
@@ -810,7 +965,7 @@ export const wavelengthModule: GameModule<
           currentRound: nextRound,
           psychicId: nextPsychic,
           ...drawNextSpectrum(state),
-          targetValue: randomTargetValue(),
+          targetValue: knowMe ? null : randomTargetValue(),
           rerollUsedInRound: 0,
           clue: '',
           guesses: {},
@@ -829,8 +984,40 @@ export const wavelengthModule: GameModule<
         ? state.lastRoundSummary?.round === state.currentRound
         : state.stage === 'reveal' || playerId === state.psychicId;
 
+    const table = state.table;
+    const supportsRelations = state.targetMode === 'know_me' || table?.visibility === 'named';
+    const choice = state.partnerChoices?.[playerId];
     return {
       kind: 'wavelength',
+      table: table
+        ? {
+            visibility: table.visibility,
+            guessAuthors: table.guessAuthors,
+            history: table.history,
+            submittedCount: Object.keys(state.guesses).length + table.skipped.length,
+            mySkipped: table.skipped.includes(playerId),
+            myAuthorGuess: table.authorGuesses[playerId]
+          }
+        : undefined,
+      ...(supportsRelations
+        ? {
+            myPartnerChoice: choice ?? null,
+            partnerConfirmed: !!choice && state.partnerChoices?.[choice] === playerId,
+            relationships:
+              state.stage === 'finished'
+                ? buildRelationships(
+                    state.history,
+                    table?.history ?? [],
+                    state.partnerChoices ?? {}
+                  )
+                : undefined
+          }
+        : {}),
+      matchId: state.matchId,
+      distribution:
+        state.stage === 'distribution'
+          ? Object.values(state.guesses).sort((a, b) => a - b)
+          : undefined,
       stage: state.stage,
       origin: state.origin,
       targetMode: state.targetMode,
@@ -846,12 +1033,12 @@ export const wavelengthModule: GameModule<
       currentSpectrum: state.currentSpectrum,
       targetValue: canSeeTarget ? state.targetValue : null,
       clue: state.clue,
-      lockedPlayerIds: Object.keys(state.guesses),
+      lockedPlayerIds: table ? [] : Object.keys(state.guesses),
       myGuess: typeof state.guesses[playerId] === 'number' ? state.guesses[playerId] : null,
       scores: state.scores,
       lastRoundSummary: state.lastRoundSummary,
       history: state.history,
-      leaderboard: state.stage === 'finished' ? state.leaderboard : undefined
+      leaderboard: !table && state.stage === 'finished' ? state.leaderboard : undefined
     };
   },
 
@@ -863,6 +1050,22 @@ export const wavelengthModule: GameModule<
       return null;
     }
 
+    if (state.table) {
+      const roundsPlayed = state.table.history.filter((h) => h.values.length > 0).length;
+      return {
+        winnerSummary: '全桌讨论结束',
+        topicSummary: `波长 · 全桌三观 · ${roundsPlayed} 轮有效讨论`,
+        result: {
+          roundsPlayed,
+          answerCount: state.table.history.reduce((n, h) => n + h.values.length, 0)
+        },
+        players: state.playerOrder.map((playerSeatId) => ({
+          playerSeatId,
+          roleLabel: '参与者',
+          isWinner: null
+        }))
+      };
+    }
     const nameMap = new Map(players.map((p) => [p.id, p.name]));
     const leaderboard = state.leaderboard.map((item) => ({
       playerId: item.playerId,
@@ -884,15 +1087,18 @@ export const wavelengthModule: GameModule<
         topScore,
         roundsPlayed: state.history.length,
         leaderboard,
-        roundHighlights: state.history.map((h) => ({
-          round: h.round,
-          psychicName: nameMap.get(h.psychicId) ?? h.psychicId,
-          left: h.spectrum.left,
-          right: h.spectrum.right,
-          clue: '线索仅在局内可见',
-          ...(state.targetMode === 'classic' ? { targetValue: h.targetValue } : {}),
-          maxGuessScore: h.maxGuessScore
-        }))
+        roundHighlights:
+          state.targetMode === 'know_me'
+            ? []
+            : state.history.map((h) => ({
+                round: h.round,
+                psychicName: nameMap.get(h.psychicId) ?? h.psychicId,
+                left: h.spectrum.left,
+                right: h.spectrum.right,
+                clue: '线索仅在局内可见',
+                ...(state.targetMode === 'classic' ? { targetValue: h.targetValue } : {}),
+                maxGuessScore: h.maxGuessScore
+              }))
       },
       players: leaderboard.map((item) => ({
         playerSeatId: item.playerId,

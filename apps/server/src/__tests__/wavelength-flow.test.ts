@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import type { JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/shared';
+import { describe, it, type TestContext } from 'node:test';
+import type { GameRecordDetail, JoinRoomSuccess, RoomPublicSnapshot } from '@xigames/shared';
 import {
   wavelengthSpectrumKey,
   type WavelengthClientState,
@@ -124,6 +124,382 @@ describe('《波长》端到端联机对局与防泄密流程', () => {
     }
     assert.equal(prompts.length, 4);
     for (const prompt of prompts) assert.match(prompt, /请生成 28 组/);
+  });
+
+  async function startMultiplayer(t: TestContext, config: Record<string, unknown>, count: number) {
+    const app = await createApp({
+      envOverrides,
+      aiFetcher: async () => {
+        throw new Error('禁止外部 AI 请求');
+      }
+    });
+    const pool = createSocketPool();
+    t.after(async () => {
+      pool.disconnectAll();
+      await app.close();
+    });
+    const ai = t.mock.method(app.aiService, 'resolveWavelengthSpectrums');
+    const baseUrl = await app.fastify.listen({ port: 0, host: '127.0.0.1' });
+    const login = await app.fastify.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { username: 'admin', password: envOverrides.ADMIN_PASSWORD }
+    });
+    const cookie = login.cookies.map(({ name, value }) => `${name}=${value}`).join('; ');
+    const created = await app.fastify.inject({
+      method: 'POST',
+      url: '/api/rooms',
+      headers: { cookie },
+      payload: {
+        title: '认识我吗',
+        gameId: 'wavelength',
+        config,
+        entryPolicy: 'guest',
+        password: '123456'
+      }
+    });
+    assert.equal(created.statusCode, 201);
+    const { roomId, inviteCode } = created.json<{ room: { roomId: string; inviteCode: string } }>()
+      .room;
+    const room = app.roomManager.getRoom(roomId)!;
+    const state = () => room.gameState as WavelengthServerState;
+    const host = await pool.connect(baseUrl, cookie);
+    const sockets = [host];
+    const snaps = [trackLatestSnapshot(host)];
+    const view = (i: number) => snaps[i]!()?.gameState as WavelengthClientState | null;
+    const seats: JoinRoomSuccess[] = [];
+    for (let i = 0; i < count; i++) {
+      if (i) {
+        const guest = await pool.connect(baseUrl);
+        sockets.push(guest);
+        snaps.push(trackLatestSnapshot(guest));
+      }
+      const socket = sockets[i]!;
+      const joined = await emitAck<JoinRoomSuccess>((ack) =>
+        socket.emit(
+          'room:join',
+          { inviteCode, roomPassword: '123456', name: `玩家${i + 1}`, avatar: '🦊' },
+          ack
+        )
+      );
+      assert.ok(joined.ok);
+      seats.push(joined.data);
+      if (i)
+        assert.ok(
+          (await emitAck((ack) => socket.emit('room:toggle-ready', { ready: true }, ack))).ok
+        );
+      if (i === 1) assert.equal((await emitAck((ack) => host.emit('room:start', ack))).ok, false);
+    }
+    assert.ok((await emitAck((ack) => host.emit('room:start', ack))).ok);
+    await waitFor(() => view(0)?.stage === (config.targetMode === 'table' ? 'guessing' : 'clue'));
+    const ref = () => ({
+      matchId: state().matchId,
+      expectedRound: state().currentRound,
+      expectedReroll: state().rerollUsedInRound
+    });
+    const act = (i: number, type: string, extra: Record<string, unknown> = {}) =>
+      emitAck((ack) =>
+        sockets[i]!.emit('game:action', { type, payload: { ...ref(), ...extra } }, ack)
+      );
+    const reconnectGuest = async (i: number) => {
+      sockets[i]!.disconnect();
+      await waitFor(() => !room.players[i]!.online);
+      const socket = await pool.connect(baseUrl);
+      sockets[i] = socket;
+      snaps[i] = trackLatestSnapshot(socket);
+      const joined = await emitAck<JoinRoomSuccess>((ack) =>
+        socket.emit('room:join', { roomId, reconnectToken: seats[i]!.reconnectToken }, ack)
+      );
+      assert.ok(joined.ok);
+      assert.equal(joined.data.playerId, seats[i]!.playerId);
+      return waitFor(() => view(i));
+    };
+    const checkRecord = async () => {
+      const recordId = room.currentMatchId;
+      const detail = await app.fastify.inject({
+        method: 'GET',
+        url: `/api/records/${recordId}`,
+        headers: { cookie }
+      });
+      assert.equal(detail.statusCode, 200);
+      const { record } = detail.json<{ record: GameRecordDetail }>();
+      const share = await app.fastify.inject({
+        method: 'POST',
+        url: '/api/shares',
+        headers: { cookie },
+        payload: { recordId }
+      });
+      assert.equal(share.statusCode, 201);
+      const { code } = share.json<{ share: { code: string } }>().share;
+      const published = await app.fastify.inject({ method: 'GET', url: `/api/s/${code}` });
+      assert.equal(published.statusCode, 200);
+      for (const body of [detail.body, published.body]) {
+        assert.doesNotMatch(
+          body,
+          /"(?:authors|guesses|targetValue|myGuess|myAuthorGuess|partnerChoices|myPartnerChoice|history|relationships|values)":/
+        );
+      }
+      return record;
+    };
+    return {
+      app,
+      cookie,
+      host,
+      room,
+      state,
+      view,
+      ref,
+      act,
+      ai,
+      seats,
+      reconnectGuest,
+      checkRecord
+    };
+  }
+
+  it('know_me 五人局保护秘密刻度与锁定预测，分布后揭晓，提前或超时只结算已锁定值', async (t) => {
+    const {
+      app,
+      cookie,
+      host,
+      room,
+      state,
+      view,
+      ref,
+      act,
+      ai,
+      seats,
+      reconnectGuest,
+      checkRecord
+    } = await startMultiplayer(
+      t,
+      { targetMode: 'know_me', roundMode: 'standard', allowReroll: true },
+      5
+    );
+    const first = ref();
+    assert.ok(first.matchId);
+    assert.equal(view(0)!.matchId, first.matchId);
+    assert.ok(view(0)!.currentSpectrum.category);
+    assert.equal(view(0)!.targetValue, null);
+    assert.equal((await act(2, 'skip-clue')).ok, false);
+    await act(2, 'reroll-spectrum');
+    assert.equal(state().rerollUsedInRound, 0);
+    await act(0, 'reroll-spectrum');
+    assert.equal(room.usedWavelengthSpectrums.size, 2);
+    await act(0, 'submit-clue', { ...first, targetValue: 68 });
+    await act(0, 'submit-clue', { targetValue: 68.5 });
+    await act(1, 'submit-clue', { targetValue: 68 });
+    assert.equal(state().stage, 'clue');
+    await act(0, 'submit-clue', { targetValue: 68 });
+    assert.equal(
+      (await act(1, 'timeout-guess', { expectedDeadline: state().phaseEndsAt })).ok,
+      false
+    );
+    await act(1, 'reveal-now');
+    await act(1, 'submit-guess', { value: 10 });
+    await act(1, 'submit-guess', { value: 66 });
+    await waitFor(() => view(2)?.lockedPlayerIds.length === 1);
+    assert.equal(view(2)!.myGuess, null);
+    assert.equal(view(2)!.distribution, undefined);
+    assert.equal(view(2)!.targetValue, null);
+    assert.ok((await emitAck((ack) => host.emit('room:toggle-lock', { locked: true }, ack))).ok);
+    await act(1, 'set-partner', { playerId: seats[0]!.playerId });
+    const reconnect = async (i: number) => {
+      const snapshot = await reconnectGuest(i);
+      assert.equal(snapshot.matchId, first.matchId);
+      assert.equal(snapshot.targetValue, null);
+      assert.equal(snapshot.lastRoundSummary, null);
+      assert.deepEqual(snapshot.history, []);
+      assert.ok(!('guesses' in snapshot));
+      return snapshot;
+    };
+    const recovered = await reconnect(1);
+    assert.equal(recovered.myGuess, 10);
+    assert.equal(recovered.myPartnerChoice, seats[0]!.playerId);
+    assert.ok(!view(0)!.myPartnerChoice);
+    assert.ok(!('partnerChoices' in view(0)!));
+    await act(0, 'set-partner', { playerId: seats[1]!.playerId });
+    await act(2, 'submit-guess', { value: 75 });
+    await act(3, 'submit-guess', { value: 50 });
+    await act(4, 'submit-guess', { value: 90 });
+    const distribution = await reconnect(2);
+    assert.equal(distribution.stage, 'distribution');
+    assert.deepEqual(distribution.distribution, [10, 50, 75, 90]);
+    await act(1, 'reveal-answer');
+    assert.equal(state().stage, 'distribution');
+    await act(0, 'reveal-answer');
+    await act(0, 'reveal-answer');
+    await waitFor(() => view(2)?.stage === 'reveal');
+    const revealed = view(2)!;
+    assert.equal(revealed.targetValue, 68);
+    assert.equal(revealed.history.length, 1);
+    assert.equal(revealed.scores[revealed.psychicId], 0);
+    assert.deepEqual(
+      revealed.lastRoundSummary!.guesses.map((g) => g.diff),
+      [58, 7, 18, 22]
+    );
+    await act(0, 'next-round');
+    await act(1, 'submit-clue', { targetValue: 0 });
+    await act(0, 'submit-guess', { value: 0 });
+    await act(1, 'reveal-now');
+    await waitFor(() => view(0)?.stage === 'distribution');
+    assert.deepEqual(view(0)!.distribution, [0]);
+    assert.equal(view(0)!.targetValue, null);
+    await act(0, 'reveal-answer');
+    assert.equal(state().lastRoundSummary!.guesses.length, 1);
+    await act(0, 'next-round');
+    // 缩短本轮等待，仍由真实调度器触发内部 timeout-guess
+    state().guessSeconds = 0.5;
+    await act(0, 'reroll-spectrum');
+    await act(2, 'submit-clue', { targetValue: 100 });
+    await act(1, 'submit-guess', { value: 94 });
+    await waitFor(() => view(0)?.currentRound === 3 && view(0)?.stage === 'distribution');
+    assert.deepEqual(view(0)!.distribution, [94]);
+    await act(2, 'reveal-answer');
+    assert.equal(state().lastRoundSummary!.guesses.length, 1);
+    await act(0, 'next-round');
+    await act(3, 'skip-clue');
+    assert.equal(state().currentRound, 5);
+    const last = ref();
+    await act(0, 'skip-clue');
+    assert.equal((await act(0, 'skip-clue', last)).ok, false);
+    await waitFor(() => view(1)?.stage === 'finished');
+    assert.equal(view(1)!.targetValue, null);
+    assert.equal(view(1)!.history.length, 3);
+    const pairs = view(1)!.relationships!.pairs;
+    assert.equal(pairs.length, 1);
+    assert.equal(pairs[0]!.partner, true);
+    assert.equal(pairs[0]!.mean, 29);
+    await checkRecord();
+    const records = await app.fastify.inject({
+      method: 'GET',
+      url: '/api/records',
+      headers: { cookie }
+    });
+    assert.equal(records.json<{ total: number }>().total, 1);
+    const used = new Set(room.usedWavelengthSpectrums);
+    assert.ok((await emitAck((ack) => host.emit('room:restart', ack))).ok);
+    assert.notEqual(state().matchId, first.matchId);
+    assert.ok(!used.has(wavelengthSpectrumKey(state().currentSpectrum)));
+    await act(0, 'submit-clue', { ...first, targetValue: 68 });
+    assert.equal(state().stage, 'clue');
+    assert.equal(ai.mock.callCount(), 0);
+  });
+
+  it('匿名全桌只展示排序分布，重连保留本人答案与竞猜，极端值归属须本人同意', async (t) => {
+    const { host, room, state, view, ref, act, ai, seats, reconnectGuest, checkRecord } =
+      await startMultiplayer(
+        t,
+        { targetMode: 'table', roundMode: 'manual', rounds: 2, guessAuthors: true },
+        6
+      );
+    const first = ref();
+    assert.equal(view(0)!.table!.visibility, 'anonymous');
+    assert.equal(ai.mock.callCount(), 0);
+    await act(2, 'reroll-spectrum');
+    await act(2, 'reveal-now');
+    assert.equal(state().rerollUsedInRound, 0);
+    assert.equal(state().stage, 'guessing');
+    assert.equal(
+      (await act(1, 'timeout-guess', { expectedDeadline: state().phaseEndsAt })).ok,
+      false
+    );
+    await act(0, 'reroll-spectrum');
+    assert.equal(room.usedWavelengthSpectrums.size, 2);
+    await act(0, 'submit-guess', { ...first, value: 55 });
+    await act(1, 'submit-guess', { value: 8 });
+    await act(1, 'skip-answer');
+    await waitFor(() => view(0)?.table?.submittedCount === 1);
+    assert.ok((await emitAck((ack) => host.emit('room:toggle-lock', { locked: true }, ack))).ok);
+    assert.equal((await reconnectGuest(1)).myGuess, 8);
+    const other = await reconnectGuest(2);
+    assert.deepEqual(other.lockedPlayerIds, []);
+    assert.equal(other.myGuess, null);
+    assert.deepEqual(other.table!.history, []);
+    assert.ok(!('guesses' in other));
+    for (const [i, value] of [
+      [0, 72],
+      [2, 95],
+      [3, 15],
+      [4, 80],
+      [5, 22]
+    ] as const)
+      await act(i, 'submit-guess', { value });
+    await waitFor(() => view(3)?.stage === 'reveal');
+    const round = view(3)!.table!.history[0]!;
+    assert.deepEqual(round.values, [8, 15, 22, 72, 80, 95]);
+    assert.equal(round.median, 47);
+    assert.deepEqual(round.splits, [{ left: 22, right: 72, gap: 50 }]);
+    assert.deepEqual(round.authors, []);
+    assert.deepEqual(view(3)!.history, []);
+    const guess = { value: 8, playerId: seats[1]!.playerId };
+    await act(3, 'next-round');
+    assert.equal(state().stage, 'reveal');
+    await act(3, 'guess-author', { ...guess, value: 22 });
+    await act(3, 'guess-author', { value: 8, playerId: seats[3]!.playerId });
+    await act(3, 'reveal-author');
+    const invalid = await reconnectGuest(3);
+    assert.equal(invalid.table!.myAuthorGuess, undefined);
+    assert.deepEqual(invalid.table!.history[0]!.authors, []);
+    await act(3, 'guess-author', guess);
+    const recoveredGuess = await reconnectGuest(3);
+    assert.deepEqual(recoveredGuess.table!.myAuthorGuess, guess);
+    assert.deepEqual(recoveredGuess.table!.history[0]!.authors, []);
+    assert.ok(!('authorGuesses' in recoveredGuess.table!));
+    assert.equal(view(0)!.table!.myAuthorGuess, undefined);
+    await act(1, 'reveal-author');
+    await waitFor(() => view(0)?.table?.history[0]?.authors.length === 1);
+    assert.deepEqual(view(0)!.table!.history[0]!.authors, [guess]);
+    // 使用真实定时回调，跳过及未提交者均不生成刻度
+    state().guessSeconds = 0.5;
+    await act(0, 'next-round');
+    await act(2, 'skip-answer');
+    await act(0, 'reroll-spectrum');
+    assert.equal(state().rerollUsedInRound, 0);
+    await act(1, 'submit-guess', { value: 0 });
+    await waitFor(() => view(2)?.table?.history.length === 2);
+    assert.deepEqual(view(2)!.table!.history[1]!.values, [0]);
+    assert.deepEqual(view(2)!.table!.history[0]!.authors, [guess]);
+    await act(0, 'next-round');
+    await waitFor(() => view(0)?.stage === 'finished');
+    assert.equal(view(0)!.relationships, undefined);
+    const record = await checkRecord();
+    assert.ok(record.players.every((p) => !p.isWinner));
+    assert.doesNotMatch(record.winnerSummary, /夺冠/);
+  });
+
+  it('实名全桌在揭晓后显示作者，双向选择才标记伴侣，重开重置', async (t) => {
+    const { host, view, act, seats, ref, checkRecord } = await startMultiplayer(
+      t,
+      { targetMode: 'table', tableVisibility: 'named', roundMode: 'manual', rounds: 2 },
+      3
+    );
+    const first = ref();
+    assert.equal(view(0)!.table!.guessAuthors, false);
+    await act(1, 'set-partner', { playerId: seats[0]!.playerId });
+    await act(0, 'set-partner', { playerId: seats[1]!.playerId });
+    await act(2, 'set-partner', { playerId: seats[1]!.playerId });
+    for (const value of [10, 30]) {
+      await act(0, 'submit-guess', { value });
+      await act(1, 'submit-guess', { value: 20 });
+      await act(0, 'reveal-now');
+      await waitFor(() => view(0)?.stage === 'reveal');
+      assert.equal(view(0)!.relationships, undefined);
+      assert.equal(view(0)!.table!.history.at(-1)!.authors.length, 2);
+      await act(0, 'next-round');
+    }
+    await waitFor(() => view(2)?.stage === 'finished');
+    const pairs = view(2)!.relationships!.pairs;
+    assert.equal(pairs.length, 1);
+    assert.equal(pairs[0]!.partner, true);
+    assert.equal(pairs[0]!.count, 2);
+    assert.equal(pairs[0]!.mean, 10);
+    await checkRecord();
+    assert.ok((await emitAck((ack) => host.emit('room:restart', ack))).ok);
+    await act(1, 'set-partner', { ...first, playerId: seats[0]!.playerId });
+    await waitFor(() => view(1)?.stage === 'guessing');
+    assert.ok(!view(1)!.myPartnerChoice);
+    assert.deepEqual(view(1)!.table!.history, []);
   });
 
   it('覆盖建房、视角防泄密、换光谱、猜刻度自动揭晓、内部动作拦截、锁房断线重连与终局结算', async () => {

@@ -17,6 +17,9 @@ import {
 } from 'lucide-react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import type { WavelengthClientState } from '@xigames/games';
+import { Relationships } from './wavelength/Relationships';
+import { TableView } from './wavelength/TableView';
+import { KnowMeRound } from './wavelength/KnowMeRound';
 import { WavelengthDial, type WavelengthDialMarker } from './wavelength/WavelengthDial';
 
 interface WavelengthViewProps {
@@ -44,6 +47,8 @@ export function WavelengthView({
   const [showHistory, setShowHistory] = useState(false);
   const [targetMasked, setTargetMasked] = useState(false);
 
+  const knowMe = state.targetMode === 'know_me';
+  const table = state.targetMode === 'table';
   const playerMap = new Map(players.map((p) => [p.id, p]));
   const psychic = playerMap.get(state.psychicId);
   const isParticipant = state.playerOrder.includes(selfPlayerId);
@@ -188,11 +193,15 @@ export function WavelengthView({
             }}
           >
             <Sparkles className="h-3 w-3" />
-            {state.targetMode === 'couple_meter'
-              ? '猜我对你的刻度'
-              : state.origin === 'ai'
-                ? 'AI 光谱'
-                : '经典光谱'}
+            {table
+              ? '全桌三观'
+              : knowMe
+                ? '你真的了解我吗'
+                : state.targetMode === 'couple_meter'
+                  ? '猜我对你的刻度'
+                  : state.origin === 'ai'
+                    ? 'AI 光谱'
+                    : '经典光谱'}
           </span>
         </div>
 
@@ -209,15 +218,19 @@ export function WavelengthView({
               {secondsLeft}s
             </span>
           )}
-          <span style={{ color: 'var(--text-muted)' }}>
-            我的得分：
-            <span style={{ color: 'var(--text-primary)' }}>{state.scores[selfPlayerId] ?? 0}</span>
-          </span>
+          {!table && (
+            <span style={{ color: 'var(--text-muted)' }}>
+              我的得分：
+              <span style={{ color: 'var(--text-primary)' }}>
+                {state.scores[selfPlayerId] ?? 0}
+              </span>
+            </span>
+          )}
         </div>
       </div>
 
       {/* 心灵感应者横幅 */}
-      {state.stage !== 'finished' && (
+      {!table && state.stage !== 'finished' && (
         <div
           className="flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-sm"
           style={{
@@ -227,7 +240,9 @@ export function WavelengthView({
         >
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Radio className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
-            <span style={{ color: 'var(--text-muted)' }}>本轮心灵感应者</span>
+            <span style={{ color: 'var(--text-muted)' }}>
+              {knowMe ? '本轮主角' : '本轮心灵感应者'}
+            </span>
             <span style={{ color: 'var(--text-primary)' }}>
               {psychic?.avatar ?? '🎙️'} {psychic?.name ?? '出题人'}
             </span>
@@ -243,7 +258,7 @@ export function WavelengthView({
               </span>
             )}
           </div>
-          {state.currentSpectrum.category && (
+          {!knowMe && state.currentSpectrum.category && (
             <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
               #{state.currentSpectrum.category}
             </span>
@@ -252,7 +267,24 @@ export function WavelengthView({
       )}
 
       {/* 阶段 1：出题阶段 */}
-      {state.stage === 'clue' && (
+      {knowMe && state.stage !== 'finished' && (
+        <KnowMeRound
+          key={JSON.stringify([
+            state.matchId,
+            state.currentRound,
+            state.rerollUsedInRound,
+            state.stage,
+            selfPlayerId,
+            state.myGuess !== null
+          ])}
+          state={state}
+          players={players}
+          selfPlayerId={selfPlayerId}
+          isAdmin={isAdmin}
+          onAction={onAction}
+        />
+      )}
+      {!table && !knowMe && state.stage === 'clue' && (
         <div className="cyber-card space-y-4 rounded-2xl p-4 sm:p-5">
           <WavelengthDial
             spectrum={state.currentSpectrum}
@@ -390,7 +422,7 @@ export function WavelengthView({
       )}
 
       {/* 阶段 2：猜刻度阶段 */}
-      {state.stage === 'guessing' && (
+      {!table && !knowMe && state.stage === 'guessing' && (
         <div className="cyber-card space-y-4 rounded-2xl p-4 sm:p-5">
           {/* 线索展示 */}
           <div
@@ -569,7 +601,7 @@ export function WavelengthView({
       )}
 
       {/* 阶段 3：揭晓结果 */}
-      {state.stage === 'reveal' && state.lastRoundSummary && (
+      {!table && !knowMe && state.stage === 'reveal' && state.lastRoundSummary && (
         <div className="cyber-card space-y-4 rounded-2xl p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -664,7 +696,7 @@ export function WavelengthView({
       )}
 
       {/* 阶段 4：最终结算 */}
-      {state.stage === 'finished' && state.leaderboard && (
+      {!table && state.stage === 'finished' && state.leaderboard && (
         <div className="cyber-card space-y-4 rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between">
             <div
@@ -737,7 +769,37 @@ export function WavelengthView({
       )}
 
       {/* 历史轮次回顾折叠面板 */}
-      {state.history.length > 0 && (
+      {table && state.table && (
+        <TableView
+          key={JSON.stringify([
+            state.matchId,
+            state.currentRound,
+            state.rerollUsedInRound,
+            state.stage,
+            selfPlayerId,
+            state.myGuess != null,
+            state.table.mySkipped,
+            state.table.myAuthorGuess,
+            state.table.history.at(-1)?.authors.some((a) => a.playerId === selfPlayerId)
+          ])}
+          state={state}
+          table={state.table}
+          players={players}
+          selfPlayerId={selfPlayerId}
+          isAdmin={isAdmin}
+          onAction={onAction}
+          onRestart={onRestart}
+        />
+      )}
+      {(knowMe || table) && (
+        <Relationships
+          state={state}
+          players={players}
+          selfPlayerId={selfPlayerId}
+          onAction={onAction}
+        />
+      )}
+      {!table && state.history.length > 0 && (
         <div className="cyber-card rounded-2xl px-4 py-3">
           <button
             type="button"
@@ -766,10 +828,14 @@ export function WavelengthView({
                       <span style={{ color: 'var(--text-primary)' }}>
                         第 {h.round} 轮 · {h.spectrum.left} ↔ {h.spectrum.right}
                       </span>
-                      <span style={{ color: 'var(--accent-primary)' }}>靶心 {h.targetValue}</span>
+                      <span style={{ color: 'var(--accent-primary)' }}>
+                        {knowMe ? '真实刻度' : '靶心'} {h.targetValue}
+                      </span>
                     </div>
                     <div className="mt-1" style={{ color: 'var(--text-muted)' }}>
-                      {psy?.name ?? '出题人'}线索：「{h.clue}」 · 最高命中 +{h.maxGuessScore} 分
+                      {psy?.name ?? '出题人'}
+                      {knowMe ? '' : '线索'}：「{knowMe ? h.spectrum.category : h.clue}」 · 最高命中
+                      +{h.maxGuessScore} 分
                     </div>
                   </div>
                 );

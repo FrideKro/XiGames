@@ -20,6 +20,20 @@ interface TextPresetConfig {
   parse: (raw: string) => string[];
 }
 
+const knowMeThemes: TextPresetConfig = {
+  anyLabel: '不限主题',
+  options: [
+    '酒桌人性',
+    '夫妻认知',
+    '前任边界',
+    '私房钱',
+    '家庭关系',
+    '亲密关系',
+    '老友往事',
+    '深夜话题'
+  ],
+  parse: parseWavelengthThemes
+};
 const TEXT_FIELD_PRESETS: Partial<Record<GameId, Record<string, TextPresetConfig>>> = {
   undercover: {
     theme: {
@@ -88,11 +102,22 @@ export function DynamicConfigForm({
   twoColumnAt = 'none'
 }: DynamicConfigFormProps) {
   const wavelength = gameId === 'wavelength' ? resolveWavelengthRounds(value, 0) : null;
+  const isLocalMode = (mode: unknown) => mode === 'know_me' || mode === 'table';
   const updateKey = (key: string, nextVal: unknown) => {
     onChange({
       ...value,
+      ...(wavelength &&
+      key === 'targetMode' &&
+      isLocalMode(nextVal) !== isLocalMode(value.targetMode)
+        ? { theme: '' }
+        : {}),
       ...(wavelength && key === 'roundMode' && nextVal === 'manual' && value.rounds === undefined
         ? { rounds: 4 }
+        : {}),
+      ...(wavelength &&
+      ((key === 'tableVisibility' && nextVal === 'named') ||
+        (key === 'targetMode' && nextVal !== 'table' && value.targetMode === 'table'))
+        ? { guessAuthors: false }
         : {}),
       [key]: nextVal
     });
@@ -102,6 +127,13 @@ export function DynamicConfigForm({
     <div className={GRID_CLASS_MAP[twoColumnAt]}>
       {fields.map((field) => {
         if (wavelength && field.key === 'rounds' && wavelength.mode !== 'manual') return null;
+        if (wavelength && (field.key === 'tableVisibility' || field.key === 'guessAuthors')) {
+          if (
+            value.targetMode !== 'table' ||
+            (field.key === 'guessAuthors' && value.tableVisibility === 'named')
+          )
+            return null;
+        }
         const raw = wavelength && field.key === 'roundMode' ? wavelength.mode : value[field.key];
 
         if (field.type === 'number') {
@@ -246,7 +278,12 @@ export function DynamicConfigForm({
 
         const textVal = typeof raw === 'string' ? raw : '';
         const maxLength = field.maxLength ?? 40;
-        const presetConfig = gameId ? TEXT_FIELD_PRESETS[gameId]?.[field.key] : undefined;
+        const localTheme = wavelength && isLocalMode(value.targetMode) && field.key === 'theme';
+        const presetConfig = localTheme
+          ? knowMeThemes
+          : gameId
+            ? TEXT_FIELD_PRESETS[gameId]?.[field.key]
+            : undefined;
         const selectedTokens = presetConfig ? presetConfig.parse(textVal) : [];
         const isAnySelected = selectedTokens.length === 0;
 
@@ -274,7 +311,7 @@ export function DynamicConfigForm({
                   className="mt-0.5 text-xs leading-relaxed"
                   style={{ color: 'var(--text-muted)' }}
                 >
-                  {field.description}
+                  {localTheme ? '仅从本地专属题库抽题，可多选偏好' : field.description}
                 </div>
               )}
             </div>
@@ -322,15 +359,17 @@ export function DynamicConfigForm({
                 })}
               </div>
             )}
-            <input
-              type="text"
-              disabled={disabled}
-              value={textVal}
-              maxLength={maxLength}
-              placeholder={field.placeholder}
-              onChange={(e) => updateKey(field.key, e.target.value)}
-              className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
-            />
+            {!localTheme && (
+              <input
+                type="text"
+                disabled={disabled}
+                value={textVal}
+                maxLength={maxLength}
+                placeholder={field.placeholder}
+                onChange={(e) => updateKey(field.key, e.target.value)}
+                className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3 py-2 text-sm"
+              />
+            )}
           </div>
         );
       })}
