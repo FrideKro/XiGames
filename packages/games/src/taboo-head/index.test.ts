@@ -79,6 +79,186 @@ const confess = (state: TabooHeadServerState) =>
 const end = (state: TabooHeadServerState) =>
   ({ type: 'end-game', payload: { matchId: state.matchId } }) as const;
 
+describe('秘密狩猎与悬赏', () => {
+  function hunterOfP2(state: TabooHeadServerState) {
+    return state.playerOrder.find((id) => state.huntTargets[id] === 'p2')!;
+  }
+
+  function expectPrivateRing(state: TabooHeadServerState) {
+    const alive = state.playerOrder.filter((id) => !state.players[id]!.eliminated);
+    const visited = new Set<string>();
+    let cursor = alive[0]!;
+    for (const id of alive) {
+      visited.add(cursor);
+      cursor = state.huntTargets[cursor]!;
+      const target = state.huntTargets[id]!;
+      const view = tabooHeadModule.projectState(state, id);
+      expect(view.myTargetId).toBe(target);
+      expect(view.players[target]!.currentCard).toEqual(state.players[target]!.currentCard);
+      expect(view.mySlot.currentCard).toBeNull();
+      const serialized = JSON.stringify(view);
+      expect(serialized).not.toContain(state.players[id]!.currentCard!.content);
+      expect(serialized).not.toContain('huntTargets');
+      expect(JSON.stringify(view.players)).not.toContain('TargetId');
+    }
+    expect(visited).toEqual(new Set(alive));
+    expect(cursor).toBe(alive[0]);
+    const outsider = tabooHeadModule.projectState(state, 'outsider');
+    expect(outsider.myTargetId).toBeNull();
+    expect(outsider).not.toHaveProperty('huntTargets');
+  }
+
+  it('旧配置默认关闭，开启后多人只看到自己的任务，所有席位构成单环', () => {
+    expect(tabooHeadModule.defaultConfig.hunting).toBe(false);
+    expect(tabooHeadModule.configSchema.parse({}).hunting).toBe(false);
+    expect(tabooHeadModule.configSchema.safeParse({ hunting: 'true' }).success).toBe(false);
+    expect(tabooHeadModule.projectState(start(), 'p1').myTargetId).toBeNull();
+    const players = Array.from({ length: 8 }, (_, i) => ({ ...PLAYERS[1]!, id: `p${i + 1}` }));
+    const config = tabooHeadModule.configSchema.parse({ hunting: true });
+    expectPrivateRing(tabooHeadModule.createInitialState({ players, config, now: 1000 }));
+  });
+
+  it('经典指认中目标自首仅给基础抓人分，未决投影不暴露悬赏', () => {
+    const initial = start({ mode: 'classic', hunting: true, lives: 2 });
+    const hunter = hunterOfP2(initial);
+    const pending = act(initial, hunter, accuse(initial));
+    const view = tabooHeadModule.projectState(pending, 'p2');
+    expect(view.activeAccusation).not.toHaveProperty('bounty');
+    const hit = act(pending, 'p2', confess(pending));
+    expect(hit.players[hunter]!.score).toBe(2);
+    expect(hunterOfP2(hit)).not.toBe(hunter);
+  });
+
+  it('经典狩猎也强制校验局、卡片和指认版本', () => {
+    const initial = start({ mode: 'classic', hunting: true });
+    const { matchId } = initial;
+    const targetPlayerId = 'p2';
+    const { cardVersion } = accuse(initial).payload;
+    for (const type of ['accuse', 'replace-card'] as const) {
+      for (const payload of [
+        { matchId, targetPlayerId },
+        { cardVersion, targetPlayerId }
+      ]) {
+        expect(act(initial, 'p1', { type, payload })).toBe(initial);
+      }
+    }
+    for (const payload of [{ matchId }, { cardVersion }]) {
+      expect(act(initial, 'p2', { type: 'self-confess', payload })).toBe(initial);
+    }
+    expect(act(initial, 'p1', { type: 'end-game' })).toBe(initial);
+    const pending = act(initial, 'p1', accuse(initial));
+    expect(pending.activeAccusation).not.toBeNull();
+    for (const action of [
+      { type: 'vote-accusation', payload: { matchId, vote: 'approve' } },
+      { type: 'cancel-accusation', payload: { matchId } },
+      { type: 'host-resolve-accusation', payload: { matchId, approve: true } }
+    ] satisfies TabooHeadAction[]) {
+      expect(act(pending, action.type === 'vote-accusation' ? 'p3' : 'p1', action)).toBe(pending);
+    }
+  });
+
+  it('双人确认后刷新任务，连续抓同一人只按当次任务发赏，猎人跟票无赏', () => {
+    const initial = start({ hunting: true, confirmRule: 'two' });
+    const hunter = hunterOfP2(initial);
+    const voter = hunter === 'p1' ? 'p3' : 'p1';
+    const first = act(initial, hunter, accuse(initial));
+    expect(first.players[hunter]!.score).toBe(0);
+    const hit = act(first, voter, approve(first));
+    expect(hit.players[hunter]).toMatchObject({ score: 4, catchesCount: 1 });
+    expect(hit.players[voter]!.score).toBe(0);
+    expectPrivateRing(hit);
+    expect(hunterOfP2(hit)).toBe(voter);
+    expect(act(hit, hunter, accuse(initial))).toBe(hit);
+    const second = act(hit, hunter, accuse(hit));
+    expect(act(second, voter, approve(first))).toBe(second);
+    const next = act(second, voter, approve(second));
+    expect(next.players[hunter]).toMatchObject({ score: 6, catchesCount: 2 });
+    expect(next.players[voter]!.score).toBe(0);
+    expect(next.players.p2!.score).toBe(-2);
+    expect(hunterOfP2(next)).toBe(hunter);
+    expect(act(next, voter, approve(second))).toBe(next);
+  });
+
+  it('房主换其他人的卡后仍按指认时的任务裁定，换目标卡则旧裁定失效', () => {
+    const initial = start({ hunting: true, confirmRule: 'host' });
+    const hunter = hunterOfP2(initial);
+    const pending = act(initial, hunter, accuse(initial));
+    const resolve = {
+      type: 'host-resolve-accusation',
+      payload: { ...approve(pending).payload, approve: true }
+    } as const;
+    const replaced = act(pending, 'p1', { type: 'replace-card', payload: accuse(pending).payload });
+    expect(replaced.activeAccusation).toBeNull();
+    expect(hunterOfP2(replaced)).not.toBe(hunter);
+    expect(act(replaced, 'p1', resolve)).toBe(replaced);
+    expect(replaced.players[hunter]!.score).toBe(0);
+    const refreshed = act(pending, 'p1', {
+      type: 'replace-card',
+      payload: {
+        matchId: pending.matchId,
+        targetPlayerId: 'p3',
+        cardVersion: pending.players.p3!.cardVersion
+      }
+    });
+    expectPrivateRing(refreshed);
+    expect(hunterOfP2(refreshed)).not.toBe(hunter);
+    const hit = act(refreshed, 'p1', resolve);
+    expect(hit.players[hunter]!.score).toBe(4);
+    expect(act(hit, 'p1', resolve)).toBe(hit);
+  });
+
+  it('房主驳回不发赏，畅玩连续自首换卡每次重排且不泄露回流的本人卡面', () => {
+    const initial = start({ hunting: true, confirmRule: 'host' });
+    const hunter = hunterOfP2(initial);
+    const pending = act(initial, hunter, accuse(initial));
+    let state = act(pending, 'p1', {
+      type: 'host-resolve-accusation',
+      payload: {
+        matchId: pending.matchId,
+        accusationId: pending.activeAccusation!.id,
+        approve: false
+      }
+    });
+    expect(state.activeAccusation).toBeNull();
+    expect(state.players[hunter]!.score).toBe(0);
+    for (let i = 0; i < 10; i++) {
+      const current = hunterOfP2(state);
+      const accusation = act(state, current, accuse(state));
+      state = act(accusation, 'p2', confess(accusation));
+      expect(state.activeAccusation).toBeNull();
+      expect(state.players[current]!.score).toBe(0);
+      expect(state.players.p2!.score).toBe(-i - 1);
+      expect(hunterOfP2(state)).not.toBe(current);
+      expectPrivateRing(state);
+    }
+  });
+
+  it('三人淘汰后仅存活者互猎，经典自然结束由最后幸存者击败高分出局者', () => {
+    let state = start({ mode: 'classic', hunting: true, lives: 2 });
+    const hunter = hunterOfP2(state);
+    const survivor = hunter === 'p1' ? 'p3' : 'p1';
+    for (let i = 0; i < 2; i++) {
+      const pending = act(state, hunter, accuse(state));
+      state = act(pending, survivor, approve(pending));
+    }
+    expect(state.players.p2!.eliminated).toBe(true);
+    expect(tabooHeadModule.projectState(state, 'p2').myTargetId).toBeNull();
+    expectPrivateRing(state);
+    const payload = { matchId: state.matchId, cardVersion: state.players[hunter]!.cardVersion };
+    expect(
+      act(state, 'p2', { type: 'accuse', payload: { ...payload, targetPlayerId: hunter } })
+    ).toBe(state);
+    const lastLife = act(state, hunter, { type: 'self-confess', payload });
+    const ended = act(lastLife, hunter, {
+      type: 'self-confess',
+      payload: { ...payload, cardVersion: lastLife.players[hunter]!.cardVersion }
+    });
+    expect(ended.stage).toBe('finished');
+    expect(ended.players[hunter]!.score).toBeGreaterThan(ended.players[survivor]!.score);
+    expect(ended.winnerIds).toEqual([survivor]);
+  });
+});
+
 describe('积分畅玩', () => {
   it('旧配置保持经典，抓中、存活和结算奖励不变', () => {
     const config = tabooHeadModule.configSchema.parse({ lives: 1 });
@@ -271,4 +451,107 @@ describe('积分畅玩', () => {
       }
     }
   );
+});
+
+describe('反猜自救', () => {
+  function confirm(state = start({ rescue: true, hunting: true })) {
+    const hunter = state.playerOrder.find((id) => state.huntTargets[id] === 'p2')!;
+    const accused = act(state, hunter, accuse(state));
+    const pending = act(accused, hunter === 'p1' ? 'p3' : 'p1', approve(accused));
+    const { id, deadline } = pending.pendingRescue!;
+    const payload = { matchId: state.matchId, accusationId: id, deadline };
+    return { pending, hunter, payload };
+  }
+  it('经典狩猎局反猜成功后回收旧卡，事件行数与提示不泄露当前卡面', () => {
+    let state = start({ mode: 'classic', rescue: true, hunting: true, lives: 3 });
+    const first = state.players.p2!.currentCard;
+    for (let round = 0; round < 3; round++) {
+      const { pending, payload } = confirm(state);
+      const submitted = act(pending, 'p2', { type: 'rescue-guess', payload });
+      const result = tabooHeadModule.reduce(
+        submitted,
+        { type: 'rescue-judge', payload: { ...payload, correct: round === 2 } },
+        { players: PLAYERS, playerId: 'p1', isAdmin: true, now: 2100 }
+      );
+      expect(result.toast?.message).not.toContain('卡面');
+      state = result.state;
+    }
+    expect(state.players.p2!.currentCard).toBe(first);
+    const { pending } = confirm(state);
+    for (const viewer of PLAYERS) {
+      const view = tabooHeadModule.projectState(pending, viewer.id);
+      expect(view.events).toHaveLength(3);
+      expect(JSON.stringify(view.events)).not.toContain('卡面');
+      expect(view.players.p2!.triggeredCards).toEqual([]);
+    }
+    expect(JSON.stringify(tabooHeadModule.projectState(pending, 'p2'))).not.toContain('卡面2');
+  });
+  it('反猜期间保密，口述仅能提交一次，裁定正确只给基础分', () => {
+    const { pending, hunter, payload } = confirm();
+    expect(payload.deadline).toBe(32000);
+    expect(pending.eventCount).toBe(0);
+    expect(JSON.stringify(tabooHeadModule.projectState(pending, 'p2'))).not.toContain('卡面2');
+    const guess = { type: 'rescue-guess', payload } as const;
+    const judge = { type: 'rescue-judge', payload: { ...payload, correct: true } } as const;
+    expect(act(pending, 'p1', judge)).toBe(pending);
+    const submitted = act(pending, 'p2', guess);
+    expect(act(submitted, 'p2', guess)).toBe(submitted);
+    expect(act(submitted, 'p3', judge)).toBe(submitted);
+    expect(act(submitted, 'p2', { type: 'rescue-pass', payload })).toBe(submitted);
+    const saved = act(submitted, 'p1', judge);
+    expect(saved.players[hunter]!.score).toBe(2);
+    expect(saved.players.p2).toMatchObject({ score: 0, cardVersion: 1 });
+    expect(act(saved, 'p1', judge)).toBe(saved);
+  });
+  it('定时器绑定对局、指认与截止时间，提前或迟到的旧回调无效', () => {
+    const { pending, hunter, payload } = confirm();
+    const timer = { type: 'timeout-rescue', payload } as const;
+    expect(act(pending, 'p1', timer, payload.deadline - 1)).toBe(pending);
+    for (const invalid of [{ matchId: 'old' }, { accusationId: 'old' }, { deadline: 123 }])
+      expect(
+        act(pending, 'p1', { ...timer, payload: { ...payload, ...invalid } }, payload.deadline)
+      ).toBe(pending);
+    const expired = act(pending, 'p1', timer, payload.deadline);
+    expect(expired.players[hunter]!.score).toBe(4);
+    expect(expired.players.p2).toMatchObject({ score: -1, cardVersion: 1 });
+    for (const state of [
+      expired,
+      confirm(expired).pending,
+      confirm().pending,
+      act(pending, 'p1', end(pending))
+    ])
+      expect(act(state, 'p1', timer, payload.deadline)).toBe(state);
+  });
+  it('总限时与反猜同时结束时取消未决流程，不换卡、不发赏', () => {
+    const { pending, payload } = confirm();
+    const finished = act(
+      { ...pending, endsAt: payload.deadline },
+      'p2',
+      { type: 'rescue-pass', payload },
+      payload.deadline
+    );
+    expect(finished.stage).toBe('finished');
+    expect(finished.pendingRescue).toBeNull();
+    expect(finished.eventCount).toBe(0);
+    expect(finished.winnerIds).toHaveLength(3);
+  });
+  it('指定对象被淘汰后恢复普通卡，原陷阱的指认版本失效', () => {
+    const state = start({ mode: 'classic', traps: true });
+    const slot = state.players.p3!;
+    slot.currentCard = {
+      ...slot.baseCard!,
+      trap: '指定对象',
+      subjectId: 'p2',
+      content: '向乙提问'
+    };
+    const next = act(state, 'p2', confess(state));
+    expect(next.players.p3!.currentCard).toEqual(slot.baseCard);
+    expect(next.players.p3!.cardVersion).toBe(1);
+    expect(
+      act(next, 'p1', {
+        type: 'accuse',
+        payload: { targetPlayerId: 'p3', matchId: state.matchId, cardVersion: 0 }
+      })
+    ).toBe(next);
+  });
 });

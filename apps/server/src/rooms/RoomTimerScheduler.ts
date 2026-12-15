@@ -97,8 +97,11 @@ export class RoomTimerScheduler {
     }
 
     if (room.gameId === 'taboo-head') {
-      const { endsAt, stage } = room.gameState as TabooHeadServerState;
-      if (stage !== 'playing' || endsAt == null) return;
+      const { endsAt, stage, pendingRescue, matchId } = room.gameState as TabooHeadServerState;
+      const rescue =
+        pendingRescue && (endsAt == null || pendingRescue.deadline < endsAt) ? pendingRescue : null;
+      const deadline = rescue?.deadline ?? endsAt;
+      if (stage !== 'playing' || deadline == null) return;
       const timer = setTimeout(
         () => {
           if (this.roomTimers.get(roomId) !== timer) return;
@@ -111,17 +114,29 @@ export class RoomTimerScheduler {
           )
             return;
           const state = latest.gameState as TabooHeadServerState | null;
-          if (state?.stage !== 'playing' || state.endsAt !== endsAt) return;
+          if (
+            state?.stage !== 'playing' ||
+            state.matchId !== matchId ||
+            state.endsAt !== endsAt ||
+            (rescue &&
+              (state.pendingRescue?.id !== rescue.id || state.pendingRescue.deadline !== deadline))
+          )
+            return;
           this.handleApplied(
             this.deps.roomManager.applyInternalGameAction(
               roomId,
               state.playerOrder[0]!,
-              { type: 'timeout-taboo', payload: { expectedEndsAt: endsAt } },
+              rescue
+                ? {
+                    type: 'timeout-rescue',
+                    payload: { matchId, accusationId: rescue.id, deadline }
+                  }
+                : { type: 'timeout-taboo', payload: { expectedEndsAt: endsAt } },
               { expectedEpoch }
             )
           );
         },
-        Math.max(1, endsAt - Date.now())
+        Math.max(1, deadline - Date.now())
       );
       timer.unref();
       this.roomTimers.set(roomId, timer);

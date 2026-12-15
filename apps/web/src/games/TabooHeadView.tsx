@@ -15,8 +15,9 @@ import {
   Trophy,
   XCircle
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CountdownBadge } from '../components/CountdownBadge';
+import { SecretCard } from '../components/SecretCard';
 
 interface TabooHeadViewProps {
   state: TabooHeadClientState;
@@ -32,6 +33,84 @@ const CONFIRM_RULE_LABELS: Record<TabooHeadClientState['config']['confirmRule'],
   two: '双人确认',
   host: '仅房主裁定'
 };
+
+function cardLabel(card: { trap?: string; kind: string }) {
+  if (card.trap) return '连环陷阱';
+  return card.kind === 'action' ? '禁忌动作' : '禁忌词';
+}
+
+function RescuePanel({
+  rescue,
+  isTarget,
+  targetName,
+  judgeName,
+  condition,
+  onAction
+}: {
+  rescue: NonNullable<TabooHeadClientState['pendingRescue']>;
+  isTarget: boolean;
+  targetName: string;
+  judgeName: string;
+  condition?: string;
+  onAction: (type: string, payload: Record<string, unknown>) => void;
+}) {
+  const { deadline, submitted, canJudge, id } = rescue;
+  const [expired, setExpired] = useState(() => Date.now() >= deadline);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, deadline - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [deadline]);
+  const guessing = isTarget && !submitted;
+  const judging = !isTarget && submitted && canJudge;
+  const respond = (positive: boolean) => {
+    if (Date.now() >= deadline) return;
+    if (judging) onAction('rescue-judge', { accusationId: id, correct: positive });
+    else if (guessing) onAction(positive ? 'rescue-guess' : 'rescue-pass', { accusationId: id });
+  };
+
+  return (
+    <section className="cyber-card-glow space-y-3 rounded-3xl p-4 text-sm xs:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base">反猜自救 · {isTarget ? '你' : targetName}已踩雷</h2>
+        <CountdownBadge endsAt={deadline} />
+      </div>
+      <p>口述和裁定共用 30 秒，超时算未猜中</p>
+      {expired ? (
+        <p>时间到，等待结算</p>
+      ) : (
+        <>
+          {guessing ? (
+            <p>先说出你猜的完整禁忌，再提交。只有一次机会，猜中免罚并换卡</p>
+          ) : judging ? (
+            <p>请核对口述答案，意思相同就算猜中{condition && `。禁忌：${condition}`}</p>
+          ) : (
+            <p>{submitted ? `已提交，等待${judgeName}裁定` : `等待${targetName}口述并提交`}</p>
+          )}
+          {(guessing || judging) && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="min-h-11 flex-1 rounded-xl px-3"
+                style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+                onClick={() => respond(true)}
+              >
+                {guessing ? '已口述，提交反猜' : '判定猜中'}
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-xl border px-4"
+                style={{ borderColor: 'var(--border-subtle)' }}
+                onClick={() => respond(false)}
+              >
+                {guessing ? '放弃自救' : '判定未猜中'}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 
 export function TabooHeadView({
   state,
@@ -56,7 +135,8 @@ export function TabooHeadView({
   const mySlot = state.mySlot;
   const otherPlayerIds = state.playerOrder.filter((id) => id !== selfPlayerId);
   const aliveCount = state.playerOrder.filter((id) => !state.players[id]?.eliminated).length;
-  const activeAcc = state.activeAccusation;
+  const rescue = state.pendingRescue;
+  const activeAcc = rescue ? null : state.activeAccusation;
   const points = state.config.mode === 'points';
   const currentKey = `${matchKey}-${mySlot.cardVersion}-${activeAcc?.id ?? ''}`;
   const confirmSelfConfess = confessKey === currentKey;
@@ -231,7 +311,7 @@ export function TabooHeadView({
                                 : 'var(--accent-primary)'
                           }}
                         >
-                          [{entry.card.kind === 'action' ? '动作' : '词'}]
+                          [{cardLabel(entry.card)}]
                         </span>
                         <span>{entry.card.content}</span>
                         {entry.triggered && (
@@ -266,8 +346,36 @@ export function TabooHeadView({
     );
   }
 
+  const targetId = state.myTargetId;
+  const target =
+    state.config.hunting && !mySlot.eliminated && targetId && otherPlayerIds.includes(targetId)
+      ? state.players[targetId]
+      : null;
+  // 全员刷新时即使目标没变，也要收起正在长按的任务卡
+  const taskKey = target
+    ? [matchKey, targetId, ...state.playerOrder.map((id) => state.players[id]?.cardVersion)].join(
+        ':'
+      )
+    : null;
+
   return (
     <div className="space-y-4 [overflow-wrap:anywhere]">
+      {rescue && (
+        <RescuePanel
+          key={`${matchKey}-${rescue.id}-${rescue.deadline}`}
+          rescue={rescue}
+          isTarget={rescue.targetPlayerId === selfPlayerId}
+          targetName={getName(rescue.targetPlayerId)}
+          judgeName={playerMap.get(rescue.targetPlayerId)?.isAdmin ? '其他玩家' : '房主'}
+          condition={
+            !privacyShield && rescue.targetPlayerId !== selfPlayerId
+              ? state.players[rescue.targetPlayerId]?.currentCard?.content
+              : undefined
+          }
+          onAction={onAction}
+        />
+      )}
+
       {/* 顶部：我的额头密封卡 + 防偷看控制 */}
       <section className="cyber-card-glow rounded-3xl p-4 xs:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -301,13 +409,17 @@ export function TabooHeadView({
           </div>
         </div>
 
+        {state.config.traps && <p className="mt-3 text-sm">连环陷阱须满足卡面完整条件才能抓现行</p>}
+        {state.config.rescue && !rescue && (
+          <p className="mt-3 text-sm">被抓后可反猜一次，猜中免罚换卡。自首不能反猜</p>
+        )}
         {points && (
           <div className="mt-3 space-y-1 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               {state.endsAt != null ? (
                 <>
                   <CountdownBadge endsAt={state.endsAt} />
-                  到时结算，未决指认取消
+                  到时结算，未决指认{state.config.rescue && '和反猜'}取消
                 </>
               ) : (
                 '不限时，房主可随时结算'
@@ -362,7 +474,7 @@ export function TabooHeadView({
             </div>
           </div>
 
-          {!mySlot.eliminated && !activeAcc && (
+          {!mySlot.eliminated && !activeAcc && !rescue && (
             <button
               type="button"
               onClick={confess}
@@ -398,6 +510,16 @@ export function TabooHeadView({
           </div>
         )}
       </section>
+
+      {!privacyShield && targetId && target?.currentCard && !target.eliminated && (
+        <SecretCard
+          key={taskKey}
+          title="我的秘密狩猎任务"
+          secretText={`目标：${getName(targetId)}`}
+          secretSubtitle={`${cardLabel(target.currentCard)}：${target.currentCard.content} · 亲自抓中${state.config.rescue ? '且对方未自救成功' : ''}额外 +2 分`}
+          subtitle="长按查看目标，也可抓其他人。有人踩雷或换卡后，全员任务刷新"
+        />
+      )}
 
       {/* 实时抓现行判定横幅 */}
       {activeAcc && (
@@ -563,7 +685,7 @@ export function TabooHeadView({
       <section className="space-y-2.5">
         <div className="flex items-center justify-between px-1">
           <h3 className="text-base">其他玩家的禁忌（快去套路他们）</h3>
-          {isAdmin && (
+          {isAdmin && !rescue && (
             <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
               房主可悄悄换词（余 {state.hostReplaceRemaining} 次）
             </span>
@@ -674,7 +796,7 @@ export function TabooHeadView({
                                 : 'var(--accent-primary)'
                           }}
                         >
-                          {card.kind === 'action' ? '禁忌动作' : '禁忌词'}
+                          {cardLabel(card)}
                         </span>
                         <div
                           className="mt-2 text-lg leading-snug"
@@ -703,14 +825,17 @@ export function TabooHeadView({
                     )}
                   </div>
 
-                  {!slot.eliminated && (
+                  {!rescue && !slot.eliminated && (
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        disabled={Boolean(
-                          activeAcc &&
-                          (!isBeingAccused || !activeAcc.canVote || activeAcc.myVote === 'approve')
-                        )}
+                        disabled={
+                          activeAcc
+                            ? !isBeingAccused ||
+                              !activeAcc.canVote ||
+                              activeAcc.myVote === 'approve'
+                            : state.config.hunting && mySlot.eliminated
+                        }
                         onClick={() =>
                           isBeingAccused
                             ? onAction('vote-accusation', {

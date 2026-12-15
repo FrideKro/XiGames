@@ -118,7 +118,7 @@ export function addToBoundedSet<T>(set: Set<T>, value: T, maxSize = 500): void {
 export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>> = {
   'truth-or-dare': new Set(['set-prompt', 'truth-timeout']),
   'one-night-werewolf': new Set(['advance-night-step', 'set-ai-recap', 'auto-start-voting']),
-  'taboo-head': new Set(['timeout-taboo']),
+  'taboo-head': new Set(['timeout-taboo', 'timeout-rescue']),
   codenames: new Set(['commit-clue', 'timeout-turn']),
   'fake-artist': new Set(['timeout-turn', 'apply-fake-guess-result']),
   wavelength: new Set(['timeout-guess'])
