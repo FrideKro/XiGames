@@ -85,6 +85,54 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     accentHex: '#b45309',
     glowHex: '#0f766e',
     fallbackGradient: 'linear-gradient(135deg, #2b231e 0%, #0f766e 48%, #d97706 100%)'
+  },
+  'most-likely': {
+    coverImage: '/images/games/party-toolbox.webp',
+    mood: 'party',
+    sceneTag: '熟人票选',
+    accentHex: '#c2410c',
+    glowHex: '#d97706',
+    fallbackGradient: 'linear-gradient(135deg, #4b2317 0%, #b45309 50%, #c2410c 100%)'
+  },
+  'tall-tales': {
+    coverImage: '/images/games/truth-or-dare.webp',
+    mood: 'night',
+    sceneTag: '真假难辨',
+    accentHex: '#b45309',
+    glowHex: '#be123c',
+    fallbackGradient: 'linear-gradient(135deg, #3c1b22 0%, #7c2d12 50%, #b45309 100%)'
+  },
+  'duo-sync': {
+    coverImage: '/images/games/wavelength.webp',
+    mood: 'creative',
+    sceneTag: '默契撞车',
+    accentHex: '#0f766e',
+    glowHex: '#d97706',
+    fallbackGradient: 'linear-gradient(135deg, #1b3130 0%, #0f766e 48%, #b45309 100%)'
+  },
+  'secret-missions': {
+    coverImage: '/images/games/taboo-head.webp',
+    mood: 'mystery',
+    sceneTag: '潜行任务',
+    accentHex: '#b45309',
+    glowHex: '#0f766e',
+    fallbackGradient: 'linear-gradient(135deg, #2a2118 0%, #7c2d12 48%, #0f766e 100%)'
+  },
+  'minority-night': {
+    coverImage: '/images/games/one-night-werewolf.webp',
+    mood: 'night',
+    sceneTag: '小众博弈',
+    accentHex: '#0f766e',
+    glowHex: '#be123c',
+    fallbackGradient: 'linear-gradient(135deg, #1b2832 0%, #0f766e 48%, #881337 100%)'
+  },
+  'who-said-it': {
+    coverImage: '/images/games/fake-artist.webp',
+    mood: 'creative',
+    sceneTag: '匿名语癖',
+    accentHex: '#c2410c',
+    glowHex: '#0f766e',
+    fallbackGradient: 'linear-gradient(135deg, #3b2416 0%, #c2410c 48%, #0f766e 100%)'
   }
 };
 

@@ -11,7 +11,7 @@ apps/web/src/
 ├── main.tsx          # React 19 挂载入口
 ├── App.tsx           # BrowserRouter 路由表（含 /admin 嵌套路由）
 ├── pages/            # 首页、邀请入房、对局房与 admin/ 控制台页面
-├── games/            # 9 款内置游戏交互视图（*View.tsx）
+├── games/            # 15 款内置游戏交互视图（*View.tsx）
 ├── components/       # 跨页面/跨游戏复用的 UI 与防窥组件
 ├── lib/              # HTTP 客户端、Socket.IO 封装、localStorage 读写
 ├── stores/           # Zustand 全局状态（siteStore.ts / audioStore.ts / sceneStore.ts）
@@ -77,6 +77,12 @@ apps/web/src/
 | `codenames` | [src/games/CodenamesView.tsx](src/games/CodenamesView.tsx) | `packages/games/src/codenames/index.ts` |
 | `fake-artist` | [src/games/FakeArtistView.tsx](src/games/FakeArtistView.tsx)（实际词牌与首位保护） | `packages/games/src/fake-artist/index.ts` |
 | `wavelength` | [src/games/WavelengthView.tsx](src/games/WavelengthView.tsx)、[你真的了解我吗](src/games/wavelength/KnowMeRound.tsx)、[全桌三观](src/games/wavelength/TableView.tsx)、[默契关系榜](src/games/wavelength/Relationships.tsx)（大厅预览见 [WavelengthPreview](src/games/wavelength/WavelengthPreview.tsx)） | `packages/games/src/wavelength/index.ts` |
+| `most-likely` | [src/games/MostLikelyView.tsx](src/games/MostLikelyView.tsx)（匿名投人、票王预测与终局称号榜） | `packages/games/src/most-likely/index.ts` |
+| `tall-tales` | [src/games/TallTalesView.tsx](src/games/TallTalesView.tsx)（防窥锁定真假、轮流追问与识破复盘） | `packages/games/src/tall-tales/index.ts` |
+| `duo-sync` | [src/games/DuoSyncView.tsx](src/games/DuoSyncView.tsx)（双人盲选、旁观押注与分步揭晓） | `packages/games/src/duo-sync/index.ts` |
+| `secret-missions` | [src/games/SecretMissionsView.tsx](src/games/SecretMissionsView.tsx)（防窥秘密任务、过半裁定与定时结算） | `packages/games/src/secret-missions/index.ts` |
+| `minority-night` | [src/games/MinorityNightView.tsx](src/games/MinorityNightView.tsx)（二选一表态、少数派预测与双倍计分） | `packages/games/src/minority-night/index.ts` |
+| `who-said-it` | [src/games/WhoSaidItView.tsx](src/games/WhoSaidItView.tsx)（匿名短答、服务端打乱与逐条猜作者） | `packages/games/src/who-said-it/index.ts` |
 
 ## 基础封装与样式入口
 
@@ -86,7 +92,7 @@ apps/web/src/
 - 本地缓存：[src/lib/storage.ts](src/lib/storage.ts)（昵称头像、按房间存储的 `reconnectToken`、最近游戏 ID、音频偏好、选游戏排序与视图偏好）
 - 音频与语音引擎：[src/lib/audioEngine.ts](src/lib/audioEngine.ts)（Web Audio 合成音效 + 低音量环境白噪音与语音 Ducking + 预生成 MP3 / Web Speech 混合语音队列）、[src/stores/audioStore.ts](src/stores/audioStore.ts)（本机公放状态管理，会话默认静音）
 - 头像与交互工具：[src/lib/avatarImage.ts](src/lib/avatarImage.ts)、[src/lib/avatarCache.ts](src/lib/avatarCache.ts)、[src/lib/clipboard.ts](src/lib/clipboard.ts)、[src/lib/shareReport.ts](src/lib/shareReport.ts)、[src/lib/gameGuides.ts](src/lib/gameGuides.ts)、[src/lib/pwa.ts](src/lib/pwa.ts)、[src/lib/useBodyScrollLock.ts](src/lib/useBodyScrollLock.ts)、[src/lib/useFocusTrap.ts](src/lib/useFocusTrap.ts)
-- 站点与场景 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态与 `hideSite` 状态）、[src/stores/sceneStore.ts](src/stores/sceneStore.ts)（维护场景氛围模式与结算粒子触发）、[src/lib/gameVisuals.ts](src/lib/gameVisuals.ts)（9 款游戏封面与氛围映射）
+- 站点与场景 Store：[src/stores/siteStore.ts](src/stores/siteStore.ts)（维护登录态与 `hideSite` 状态）、[src/stores/sceneStore.ts](src/stores/sceneStore.ts)（维护场景氛围模式与结算粒子触发）、[src/lib/gameVisuals.ts](src/lib/gameVisuals.ts)（15 款游戏封面与氛围映射）
 - 样式与构建：[src/styles/themes.css](src/styles/themes.css)、[src/styles/index.css](src/styles/index.css)、[vite.config.ts](vite.config.ts)、[public/manifest.webmanifest](public/manifest.webmanifest)
 
 ## 常见开发任务

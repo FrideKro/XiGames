@@ -72,12 +72,12 @@
 
 | 编号 | 本次交付 | 前置 | 状态 |
 |---|---|---|---|
-| [E01](gameplay/03-expansion.md#e01) | 今晚谁最像 · 4～16 人 | D01 | 待做 |
-| [E02](gameplay/03-expansion.md#e02) | 全桌撒谎局 · 3～12 人 | B05 | 待做 |
-| [E03](gameplay/03-expansion.md#e03) | 默契拷问 · 4～12 人 | B04、D04 | 待做 |
-| [E04](gameplay/03-expansion.md#e04) | 秘密任务 · 4～16 人 | B06 | 待做 |
-| [E05](gameplay/03-expansion.md#e05) | 少数派之夜 · 4～16 人 | — | 待做 |
-| [E06](gameplay/03-expansion.md#e06) | 谁说的 · 4～12 人 | — | 待做 |
+| [E01](gameplay/03-expansion.md#e01) | 今晚谁最像 · 4～16 人 | D01 | 完成 |
+| [E02](gameplay/03-expansion.md#e02) | 全桌撒谎局 · 3～12 人 | B05 | 完成 |
+| [E03](gameplay/03-expansion.md#e03) | 默契拷问 · 4～12 人 | B04、D04 | 完成 |
+| [E04](gameplay/03-expansion.md#e04) | 秘密任务 · 4～16 人 | B06 | 完成 |
+| [E05](gameplay/03-expansion.md#e05) | 少数派之夜 · 4～16 人 | — | 完成 |
+| [E06](gameplay/03-expansion.md#e06) | 谁说的 · 4～12 人 | — | 完成 |
 
 ### 阶段 F · 聚会编排、同场战报与整体验收
 
@@ -166,3 +166,11 @@ pnpm build
 | 2026-12-16 | D03 完成 | 聚会工具箱新增两段式双重转盘（`DualWheelPanel`，先锁人防连点重选、再从 D02 抽任务、换任务保留被抽人、目标离场独立标记、成员与惩罚池防重独立）及跨页签常驻饭局定时事件（`DinnerEventBanner` 与 `dinnerEvents.ts`，不叠加、暂停恢复精准保留剩余时间、空房不自发卡、`RoomTimerScheduler` 统一取最早截止并拦截客户端伪造 `trigger-event`/`timeout-event`）。`party-toolbox/index.test.ts`（11 项）、`warmup-tools-flow.test.ts`（8 项）、`PartyToolboxView.test.tsx`（10 项）及三包类型检查通过 | 无受限改动。窄屏实测与真人试玩待 F05。下一张 D04 |
 | 2026-12-16 | D04 完成 | 新增共享快速分组求解器（`packages/games/src/shared/teamGrouping.ts`，供 E03 复用）与 `TeamGroupingPanel`，支持两队/三队/随机配对（奇数轮空下轮优先）、自愿同队与分开约束的直接/传递/超容量冲突精准提示、预览重抽与人数变更拦截、确认后清空临时约束并可选同步到队伍积分板（未确认不覆盖旧队伍与积分余额）。`teamGrouping.test.ts`（3 项）、`warmup-tools-flow.test.ts`（9 项）、`PartyToolboxView.test.tsx`（11 项）及三包类型检查通过 | 无受限改动。即将进行阶段 D 审查整改、文档同步与全仓验证 |
 | 2026-12-16 | D01～D04 复审整改完成 | 审查修复 3 项细节：1）`party-toolbox` 切换非饮酒模式时同步刷新 `dualWheel.task` 替代文案；2）修复 `warmup-tools-flow.test.ts` D01 快照竞态等待条件；3）修复 `penaltyPool.test.ts` `prefer-const` 与同步更新 `apps/server/CONTEXT.md`、`apps/web/CONTEXT.md`。全仓 `format:check`、`lint`、`typecheck`、`build` 与 `test`（games 153 项、web 全量 Vitest、server 134 项）全部零错通过 | 无受限改动，未改共享协议、Socket 事件名与 SQLite 表结构。窄屏浏览器实测与真人试玩待 F05；未提交、未推送。下一阶段可进入 E01（前置 D01 已满足，需确认 `GameId` 扩展授权） |
+| 2026-12-16 | E01～E06 阻塞 | 已核对阶段 E 全部 6 张卡前置依赖均已满足（D01、B05、B04、D04、B06 均已完成），且不涉及 SQLite 表结构、Socket 事件名及其他共享协议结构改动，仅需按卡增量扩展 `packages/shared/src/game-types.ts` 的 `GameId` 联合类型 | 受根目录 `AGENTS.md` 禁止修改 `packages/shared` 公共协议限制且计划入表不等于授权，E01～E06 均依赖 `GameId` 扩展，无绕开该限制的独立任务。待用户确认授权增量扩展 `GameId`（`most-likely`、`tall-tales`、`duo-sync`、`secret-missions`、`minority-night`、`who-said-it`）后立即按顺序实施 |
+| 2026-12-16 | E01 完成 | 已获用户明确授权按卡增量扩展 `GameId`。新增《今晚谁最像》（`most-likely`，4～16 人），复用 `shared/anonymousVote.ts`，支持 4 主题 48 题防重与换题、投人→独立预测票王→匿名分布揭晓、超时推进（`timeout-stage` 内部动作校验）与终局称号榜。`most-likely/index.test.ts`（3 项）、`expansion-games-flow.test.ts`（E01 端到端）、`ExpansionViews.test.tsx` 及三包类型检查通过 | 无受限外改动，票向不进投影与战报。窄屏实测和真人试玩待 F05。下一张 E02 |
+| 2026-12-16 | E02 完成 | 新增《全桌撒谎局》（`tall-tales`，3～12 人），支持开讲前私下锁定真假、防窥卡复看、追问禁改口、轮流追问指示、讲述者禁自投、限时自动开票（`timeout-vote`）与离线跳过不计分。`tall-tales/index.test.ts`（2 项）、`expansion-games-flow.test.ts`（E02 端到端）、`ExpansionViews.test.tsx` 及类型检查通过 | 复盘仅记录标签、骗过人数与识破率，不存故事原文。窄屏实测和真人试玩待 F05。下一张 E03 |
+| 2026-12-16 | E03 完成 | 新增《默契拷问》（`duo-sync`，4～12 人），支持公平轮转配对（奇数桌优先照顾落单者并避免重复搭档）、24 道结构化多选题、主角与旁观权限互斥、先看旁观预测分布再同步揭晓两份答案、缺答/跳过/重配不误发默契分及超时推进（`timeout-round`）。`duo-sync/index.test.ts`（2 项）、`expansion-games-flow.test.ts`（E03 端到端）、`ExpansionViews.test.tsx` 及三包类型检查通过 | 窄屏实测和真人试玩待 F05。下一张 E04 |
+| 2026-12-16 | E04 完成 | 新增《秘密任务》（`secret-missions`，4～16 人），支持长时饭局定时/手动结算（`timeout-game`）、按人数筛选 25 项私密任务、防窥卡与限量换卡、申请完成与先写猜测再识破、无利害关系过半裁定与自动换新、同任务版本防重、房主涉案不可自撤与结束丢弃未决争议。`secret-missions/index.test.ts`（2 项）、`expansion-games-flow.test.ts`（E04 端到端）、`ExpansionViews.test.tsx` 通过 | 未揭晓隐藏任务不入房主视角与战报。窄屏实测和真人试玩待 F05。下一张 E05 |
+| 2026-12-16 | E05 完成 | 新增《少数派之夜》（`minority-night`，4～16 人），支持 24 道四主题二选一题库、表态锁定后预测期禁改、3:1 双倍计分、2:2 与 4:0 无少数派判定、有效选择不足 2 人自动作废及超时推进（`timeout-stage`）。`minority-night/index.test.ts`（2 项）、`expansion-games-flow.test.ts`（E05 端到端）、`ExpansionViews.test.tsx` 通过 | 仅公开聚合分布与个人结算明细。窄屏实测和真人试玩待 F05。下一张 E06 |
+| 2026-12-16 | E06 完成 | 新增《谁说的》（`who-said-it`，4～12 人），支持 24 道四主题匿名短答题、空白/超长拦截与表情支持、少于 2 份有效答案自动重出题、服务端洗牌匿名编号（`anon-N` 跨设备一致且剥离作者/顺序/时间）、锁定后禁改文本、重复文本保留独立编号并合并判对同文作者、超时推进（`timeout-stage`）。`who-said-it/index.test.ts`（2 项）、`expansion-games-flow.test.ts`（E06 端到端）、`ExpansionViews.test.tsx` 通过 | 公开战报不写入原始自由文本。即将进行阶段 E 审查整改、文档同步与全仓验收 |
+| 2026-12-16 | E01～E06 复审整改完成 | 审查整改：1）`secret-missions` 撤销争议时同步记录 `resolvedTaskKeys` 防止旧版本重放；2）清理 5 处未使用的主题类型导入；3）核对 6 款新视图零加粗字重、零 `<12px` 字号、零生硬「管理员」文案；4）同步 `AGENTS.md`、`README.md`、`docs/architecture.md`、`apps/server/CONTEXT.md` 与 `apps/web/CONTEXT.md`。全仓 `format:check`、`lint`、`typecheck`、`build` 与 `test`（games 166 项、web 138 项、server 140 项，共 444 项）全部零错通过 | 受限改动仅限于获批的 `packages/shared/src/game-types.ts` `GameId` 联合类型扩展，未改 SQLite 表结构、Socket 事件名及其他共享协议。窄屏浏览器实测与真人试玩待 F05。下一阶段可执行 F01（需先确认聚会模式协议与存储边界） |

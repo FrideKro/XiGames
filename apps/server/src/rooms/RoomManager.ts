@@ -127,7 +127,13 @@ export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>>
   wavelength: new Set(['timeout-guess']),
   undercover: new Set(['timeout-elimination-window']),
   'number-bomb': new Set(['timeout-turn']),
-  'party-toolbox': new Set(['timeout-vote', 'trigger-event', 'timeout-event'])
+  'party-toolbox': new Set(['timeout-vote', 'trigger-event', 'timeout-event']),
+  'most-likely': new Set(['timeout-stage']),
+  'tall-tales': new Set(['timeout-vote']),
+  'duo-sync': new Set(['timeout-round']),
+  'secret-missions': new Set(['timeout-game']),
+  'minority-night': new Set(['timeout-stage']),
+  'who-said-it': new Set(['timeout-stage'])
 };
 
 export function isInternalOnlyAction(gameId: GameId, actionType: string): boolean {

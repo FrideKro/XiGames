@@ -10,7 +10,13 @@ export type GameId =
   | 'taboo-head'
   | 'codenames'
   | 'fake-artist'
-  | 'wavelength';
+  | 'wavelength'
+  | 'most-likely'
+  | 'tall-tales'
+  | 'duo-sync'
+  | 'secret-missions'
+  | 'minority-night'
+  | 'who-said-it';
 
 export interface GameConfigOption {
   label: string;

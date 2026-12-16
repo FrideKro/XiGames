@@ -1,14 +1,20 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import type {
   CodenamesClientState,
+  DuoSyncClientState,
   FakeArtistClientState,
+  MinorityNightClientState,
+  MostLikelyClientState,
   NumberBombClientState,
   OneNightWerewolfClientState,
   PartyToolboxClientState,
+  SecretMissionsClientState,
   TabooHeadClientState,
+  TallTalesClientState,
   TruthOrDareClientState,
   UndercoverClientState,
-  WavelengthClientState
+  WavelengthClientState,
+  WhoSaidItClientState
 } from '@xigames/games';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
@@ -42,6 +48,24 @@ const FakeArtistView = lazy(() =>
 );
 const WavelengthView = lazy(() =>
   import('../../games/WavelengthView').then((m) => ({ default: m.WavelengthView }))
+);
+const MostLikelyView = lazy(() =>
+  import('../../games/MostLikelyView').then((m) => ({ default: m.MostLikelyView }))
+);
+const TallTalesView = lazy(() =>
+  import('../../games/TallTalesView').then((m) => ({ default: m.TallTalesView }))
+);
+const DuoSyncView = lazy(() =>
+  import('../../games/DuoSyncView').then((m) => ({ default: m.DuoSyncView }))
+);
+const SecretMissionsView = lazy(() =>
+  import('../../games/SecretMissionsView').then((m) => ({ default: m.SecretMissionsView }))
+);
+const MinorityNightView = lazy(() =>
+  import('../../games/MinorityNightView').then((m) => ({ default: m.MinorityNightView }))
+);
+const WhoSaidItView = lazy(() =>
+  import('../../games/WhoSaidItView').then((m) => ({ default: m.WhoSaidItView }))
 );
 
 interface RoomGameStageProps {
@@ -213,6 +237,72 @@ export function RoomGameStage({
         {Boolean(snapshot.gameState) && kind === 'wavelength' && (
           <WavelengthView
             state={snapshot.gameState as WavelengthClientState}
+            players={snapshot.players}
+            selfPlayerId={snapshot.selfPlayerId}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'most-likely' && (
+          <MostLikelyView
+            state={snapshot.gameState as MostLikelyClientState}
+            players={snapshot.players}
+            selfPlayerId={snapshot.selfPlayerId}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'tall-tales' && (
+          <TallTalesView
+            state={snapshot.gameState as TallTalesClientState}
+            players={snapshot.players}
+            selfPlayerId={snapshot.selfPlayerId}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'duo-sync' && (
+          <DuoSyncView
+            state={snapshot.gameState as DuoSyncClientState}
+            players={snapshot.players}
+            selfPlayerId={snapshot.selfPlayerId}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'secret-missions' && (
+          <SecretMissionsView
+            state={snapshot.gameState as SecretMissionsClientState}
+            players={snapshot.players}
+            selfPlayerId={snapshot.selfPlayerId}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'minority-night' && (
+          <MinorityNightView
+            state={snapshot.gameState as MinorityNightClientState}
+            players={snapshot.players}
+            selfPlayerId={snapshot.selfPlayerId}
+            isAdmin={isAdmin}
+            onAction={onAction}
+            onRestart={onRestart}
+          />
+        )}
+
+        {Boolean(snapshot.gameState) && kind === 'who-said-it' && (
+          <WhoSaidItView
+            state={snapshot.gameState as WhoSaidItClientState}
             players={snapshot.players}
             selfPlayerId={snapshot.selfPlayerId}
             isAdmin={isAdmin}

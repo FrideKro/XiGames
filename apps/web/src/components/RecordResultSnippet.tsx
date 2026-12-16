@@ -467,6 +467,84 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
     );
   }
 
+  if (detail.gameId === 'most-likely') {
+    const awards = objectItems(r.awards);
+    const highlights = objectItems(r.roundHighlights);
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>共完成 {String(r.completedRounds ?? highlights.length)} 轮匿名投票</div>
+        {awards.slice(0, 3).map((a, idx) => (
+          <div key={idx} className="truncate">
+            {String(a.title ?? '')}：{Array.isArray(a.names) ? a.names.join('、') : ''}（
+            {String(a.metricLabel ?? '')}）
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'tall-tales') {
+    const rounds = objectItems(r.roundSummaries);
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          有效讲述 {String(r.completedRounds ?? 0)} 轮
+          {Number(r.skippedRounds ?? 0) > 0 ? ` · 跳过 ${String(r.skippedRounds)} 轮` : ''}
+        </div>
+        {rounds.slice(0, 4).map((item, idx) => (
+          <div key={idx} className="truncate">
+            第 {String(item.round ?? idx + 1)} 轮 {String(item.speakerName ?? '')}：
+            {item.skipped
+              ? '已跳过'
+              : `${item.claim === 'truth' ? '真话' : '瞎编'}（骗过 ${String(item.fooledCount ?? 0)} 人 · 识破 ${String(item.correctCount ?? 0)} 人）`}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'duo-sync') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          有效对局 {String(r.validRounds ?? 0)} 轮 · 默契同选 {String(r.syncedRounds ?? 0)} 次
+        </div>
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'secret-missions') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          成功结算 {String(r.approvedCount ?? 0)} 次 · 累计发起裁定 {String(r.totalClaims ?? 0)} 次
+        </div>
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'minority-night') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          有效对局 {String(r.validRounds ?? 0)} 轮
+          {Number(r.voidedRounds ?? 0) > 0 ? ` · 作废 ${String(r.voidedRounds)} 轮` : ''}
+        </div>
+      </div>
+    );
+  }
+
+  if (detail.gameId === 'who-said-it') {
+    return (
+      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div>
+          完成 {String(r.completedRounds ?? 0)} 轮 · 收集 {String(r.totalAnswers ?? 0)} 条匿名回答 ·
+          总命中 {String(r.totalHits ?? 0)} 次
+        </div>
+      </div>
+    );
+  }
+
   // 下线玩法没有当前游戏插件，仍可按历史字段展示留存内容
   const lines = historicalSummary(detail.gameId, r);
   return lines.length > 0 ? (

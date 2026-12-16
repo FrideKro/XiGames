@@ -1,13 +1,19 @@
 import type {
   CodenamesServerState,
+  DuoSyncServerState,
   FakeArtistServerState,
+  MinorityNightServerState,
+  MostLikelyServerState,
   NumberBombServerState,
   OneNightWerewolfServerState,
   PartyToolboxServerState,
+  SecretMissionsServerState,
   TabooHeadServerState,
+  TallTalesServerState,
   TruthOrDareServerState,
   UndercoverServerState,
-  WavelengthServerState
+  WavelengthServerState,
+  WhoSaidItServerState
 } from '@xigames/games';
 import type { RoomManager, RoomRecord } from './RoomManager.js';
 
@@ -65,6 +71,290 @@ export class RoomTimerScheduler {
 
     const expectedEpoch = room.sessionEpoch;
     const roomId = room.roomId;
+
+    if (room.gameId === 'who-said-it') {
+      const wsi = room.gameState as WhoSaidItServerState;
+      if (
+        (wsi.stage === 'writing' || wsi.stage === 'guessing') &&
+        typeof wsi.stageEndsAt === 'number'
+      ) {
+        const expectedRound = wsi.round;
+        const expectedStage = wsi.stage;
+        const expectedEntryIndex = wsi.activeEntryIndex;
+        const expectedEndsAt = wsi.stageEndsAt;
+        const delayMs = Math.max(20, expectedEndsAt - Date.now());
+        const timer = setTimeout(() => {
+          if (this.roomTimers.get(roomId) !== timer) return;
+          this.roomTimers.delete(roomId);
+
+          const latestRoom = this.deps.roomManager.getRoom(roomId);
+          if (
+            !latestRoom ||
+            latestRoom.phase !== 'playing' ||
+            latestRoom.gameId !== 'who-said-it' ||
+            latestRoom.sessionEpoch !== expectedEpoch
+          ) {
+            return;
+          }
+          const latestState = latestRoom.gameState as WhoSaidItServerState | null;
+          if (
+            !latestState ||
+            latestState.round !== expectedRound ||
+            latestState.stage !== expectedStage ||
+            latestState.stageEndsAt !== expectedEndsAt ||
+            (expectedStage === 'guessing' && latestState.activeEntryIndex !== expectedEntryIndex)
+          ) {
+            return;
+          }
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            {
+              type: 'timeout-stage',
+              payload: {
+                round: expectedRound,
+                stage: expectedStage,
+                entryIndex: expectedEntryIndex,
+                endsAt: expectedEndsAt
+              }
+            },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+        }, delayMs);
+        timer.unref();
+        this.roomTimers.set(roomId, timer);
+      }
+      return;
+    }
+
+    if (room.gameId === 'minority-night') {
+      const mn = room.gameState as MinorityNightServerState;
+      if (
+        (mn.stage === 'choosing' || mn.stage === 'predicting') &&
+        typeof mn.stageEndsAt === 'number'
+      ) {
+        const expectedRound = mn.round;
+        const expectedStage = mn.stage;
+        const expectedEndsAt = mn.stageEndsAt;
+        const delayMs = Math.max(20, expectedEndsAt - Date.now());
+        const timer = setTimeout(() => {
+          if (this.roomTimers.get(roomId) !== timer) return;
+          this.roomTimers.delete(roomId);
+
+          const latestRoom = this.deps.roomManager.getRoom(roomId);
+          if (
+            !latestRoom ||
+            latestRoom.phase !== 'playing' ||
+            latestRoom.gameId !== 'minority-night' ||
+            latestRoom.sessionEpoch !== expectedEpoch
+          ) {
+            return;
+          }
+          const latestState = latestRoom.gameState as MinorityNightServerState | null;
+          if (
+            !latestState ||
+            latestState.round !== expectedRound ||
+            latestState.stage !== expectedStage ||
+            latestState.stageEndsAt !== expectedEndsAt
+          ) {
+            return;
+          }
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            {
+              type: 'timeout-stage',
+              payload: { round: expectedRound, stage: expectedStage, endsAt: expectedEndsAt }
+            },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+        }, delayMs);
+        timer.unref();
+        this.roomTimers.set(roomId, timer);
+      }
+      return;
+    }
+
+    if (room.gameId === 'secret-missions') {
+      const sm = room.gameState as SecretMissionsServerState;
+      if (sm.stage === 'playing' && typeof sm.endsAt === 'number') {
+        const expectedEndsAt = sm.endsAt;
+        const delayMs = Math.max(20, expectedEndsAt - Date.now());
+        const timer = setTimeout(() => {
+          if (this.roomTimers.get(roomId) !== timer) return;
+          this.roomTimers.delete(roomId);
+
+          const latestRoom = this.deps.roomManager.getRoom(roomId);
+          if (
+            !latestRoom ||
+            latestRoom.phase !== 'playing' ||
+            latestRoom.gameId !== 'secret-missions' ||
+            latestRoom.sessionEpoch !== expectedEpoch
+          ) {
+            return;
+          }
+          const latestState = latestRoom.gameState as SecretMissionsServerState | null;
+          if (
+            !latestState ||
+            latestState.stage !== 'playing' ||
+            latestState.endsAt !== expectedEndsAt
+          ) {
+            return;
+          }
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            { type: 'timeout-game', payload: { endsAt: expectedEndsAt } },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+        }, delayMs);
+        timer.unref();
+        this.roomTimers.set(roomId, timer);
+      }
+      return;
+    }
+
+    if (room.gameId === 'duo-sync') {
+      const ds = room.gameState as DuoSyncServerState;
+      if (ds.stage === 'answering' && typeof ds.roundEndsAt === 'number') {
+        const expectedRound = ds.round;
+        const expectedEndsAt = ds.roundEndsAt;
+        const delayMs = Math.max(20, expectedEndsAt - Date.now());
+        const timer = setTimeout(() => {
+          if (this.roomTimers.get(roomId) !== timer) return;
+          this.roomTimers.delete(roomId);
+
+          const latestRoom = this.deps.roomManager.getRoom(roomId);
+          if (
+            !latestRoom ||
+            latestRoom.phase !== 'playing' ||
+            latestRoom.gameId !== 'duo-sync' ||
+            latestRoom.sessionEpoch !== expectedEpoch
+          ) {
+            return;
+          }
+          const latestState = latestRoom.gameState as DuoSyncServerState | null;
+          if (
+            !latestState ||
+            latestState.stage !== 'answering' ||
+            latestState.round !== expectedRound ||
+            latestState.roundEndsAt !== expectedEndsAt
+          ) {
+            return;
+          }
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            { type: 'timeout-round', payload: { round: expectedRound, endsAt: expectedEndsAt } },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+        }, delayMs);
+        timer.unref();
+        this.roomTimers.set(roomId, timer);
+      }
+      return;
+    }
+
+    if (room.gameId === 'tall-tales') {
+      const tt = room.gameState as TallTalesServerState;
+      if (tt.stage === 'voting' && typeof tt.voteEndsAt === 'number') {
+        const expectedRound = tt.turnIndex + 1;
+        const expectedEndsAt = tt.voteEndsAt;
+        const delayMs = Math.max(20, expectedEndsAt - Date.now());
+        const timer = setTimeout(() => {
+          if (this.roomTimers.get(roomId) !== timer) return;
+          this.roomTimers.delete(roomId);
+
+          const latestRoom = this.deps.roomManager.getRoom(roomId);
+          if (
+            !latestRoom ||
+            latestRoom.phase !== 'playing' ||
+            latestRoom.gameId !== 'tall-tales' ||
+            latestRoom.sessionEpoch !== expectedEpoch
+          ) {
+            return;
+          }
+          const latestState = latestRoom.gameState as TallTalesServerState | null;
+          if (
+            !latestState ||
+            latestState.stage !== 'voting' ||
+            latestState.turnIndex + 1 !== expectedRound ||
+            latestState.voteEndsAt !== expectedEndsAt
+          ) {
+            return;
+          }
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            { type: 'timeout-vote', payload: { round: expectedRound, endsAt: expectedEndsAt } },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+        }, delayMs);
+        timer.unref();
+        this.roomTimers.set(roomId, timer);
+      }
+      return;
+    }
+
+    if (room.gameId === 'most-likely') {
+      const ml = room.gameState as MostLikelyServerState;
+      if (
+        (ml.stage === 'voting' || ml.stage === 'predicting') &&
+        typeof ml.stageEndsAt === 'number'
+      ) {
+        const expectedRound = ml.round;
+        const expectedStage = ml.stage;
+        const expectedEndsAt = ml.stageEndsAt;
+        const delayMs = Math.max(20, expectedEndsAt - Date.now());
+        const timer = setTimeout(() => {
+          if (this.roomTimers.get(roomId) !== timer) return;
+          this.roomTimers.delete(roomId);
+
+          const latestRoom = this.deps.roomManager.getRoom(roomId);
+          if (
+            !latestRoom ||
+            latestRoom.phase !== 'playing' ||
+            latestRoom.gameId !== 'most-likely' ||
+            latestRoom.sessionEpoch !== expectedEpoch
+          ) {
+            return;
+          }
+          const latestState = latestRoom.gameState as MostLikelyServerState | null;
+          if (
+            !latestState ||
+            latestState.round !== expectedRound ||
+            latestState.stage !== expectedStage ||
+            latestState.stageEndsAt !== expectedEndsAt
+          ) {
+            return;
+          }
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            {
+              type: 'timeout-stage',
+              payload: { round: expectedRound, stage: expectedStage, endsAt: expectedEndsAt }
+            },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+        }, delayMs);
+        timer.unref();
+        this.roomTimers.set(roomId, timer);
+      }
+      return;
+    }
 
     if (room.gameId === 'party-toolbox') {
       const tb = room.gameState as PartyToolboxServerState;
