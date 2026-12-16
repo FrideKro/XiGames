@@ -73,7 +73,23 @@ export interface FakeArtistPosterOptions {
   category: string;
   fakePlayerName: string;
   winnerText: string;
+  suspectStrokeNote?: string;
   legend: Array<{ name: string; color: string; isFake: boolean }>;
+}
+
+export interface BlindGalleryPosterOptions {
+  artworks: Array<{
+    code: string;
+    authorName?: string;
+    isFake?: boolean;
+    strokes: Array<{ color: string; width: number; points: Array<[number, number]> }>;
+  }>;
+  secretWord: string;
+  fakeWord?: string | null;
+  category: string;
+  winnerText: string;
+  awards: Array<{ title: string; detail: string; winnerName?: string }>;
+  showAuthors: boolean;
 }
 
 function traceRoundedRect(
@@ -102,7 +118,25 @@ function traceRoundedRect(
 export function downloadFakeArtistPoster(options: FakeArtistPosterOptions): boolean {
   if (typeof document === 'undefined') return false;
   const width = 1080;
-  const height = 1360;
+  const fontFamily = '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif';
+  const measureCanvas = document.createElement('canvas');
+  const measureCtx = measureCanvas.getContext('2d');
+  let legendRows = 1;
+  if (measureCtx) {
+    measureCtx.font = `24px ${fontFamily}`;
+    let probeX = 84;
+    for (const item of options.legend) {
+      const label = item.isFake ? `${item.name}[卧底]` : item.name;
+      const itemWidth = 28 + measureCtx.measureText(label).width + 24;
+      if (probeX > 84 && probeX + itemWidth > width - 84) {
+        probeX = 84;
+        legendRows += 1;
+      }
+      probeX += itemWidth;
+    }
+  }
+  const extraFooterH = Math.max(0, legendRows - 1) * 38 + (options.suspectStrokeNote ? 42 : 0);
+  const height = 1360 + extraFooterH;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -120,8 +154,6 @@ export function downloadFakeArtistPoster(options: FakeArtistPosterOptions): bool
   traceRoundedRect(ctx, 40, 40, width - 80, height - 80, 32);
   ctx.fill();
   ctx.stroke();
-
-  const fontFamily = '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif';
 
   // 顶部标题与结果
   ctx.fillStyle = '#8C6239';
@@ -229,7 +261,7 @@ export function downloadFakeArtistPoster(options: FakeArtistPosterOptions): bool
     const label = item.isFake ? `${item.name}[卧底]` : item.name;
     const textWidth = ctx.measureText(label).width;
     const itemWidth = 28 + textWidth + 24;
-    if (cursorX + itemWidth > width - 84) {
+    if (cursorX > 84 && cursorX + itemWidth > width - 84) {
       cursorX = 84;
       cursorY += 38;
     }
@@ -239,8 +271,15 @@ export function downloadFakeArtistPoster(options: FakeArtistPosterOptions): bool
     ctx.fill();
 
     ctx.fillStyle = item.isFake ? '#C84B31' : '#3E3125';
-    ctx.fillText(label, cursorX + 26, cursorY);
+    ctx.fillText(label, cursorX + 26, cursorY, width - 168);
     cursorX += itemWidth;
+  }
+
+  if (options.suspectStrokeNote) {
+    cursorY += 42;
+    ctx.fillStyle = '#B45309';
+    ctx.font = `22px ${fontFamily}`;
+    ctx.fillText(`关键笔：${options.suspectStrokeNote}`, 84, cursorY, width - 168);
   }
 
   // 右下角水印刷新标识
@@ -252,6 +291,135 @@ export function downloadFakeArtistPoster(options: FakeArtistPosterOptions): bool
 
   const link = document.createElement('a');
   link.download = `卧底画画-${options.secretWord}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+  return true;
+}
+
+export function downloadBlindGalleryPoster(options: BlindGalleryPosterOptions): boolean {
+  if (typeof document === 'undefined' || options.artworks.length === 0) return false;
+  const cols = options.artworks.length <= 4 ? 2 : 3;
+  const rows = Math.ceil(options.artworks.length / cols);
+  const cellSize = 300;
+  const gap = 28;
+  const padX = 64;
+  const headerH = 220;
+  const awardsH = options.awards.length > 0 ? 72 + options.awards.length * 36 : 40;
+  const width = padX * 2 + cols * cellSize + (cols - 1) * gap;
+  const height = headerH + rows * (cellSize + 44) + (rows - 1) * gap + awardsH + 72;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+
+  const fontFamily =
+    '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif';
+
+  ctx.fillStyle = '#F6F1E7';
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = '#2B2118';
+  ctx.font = `36px ${fontFamily}`;
+  ctx.fillText(`卧底画画 · 同时盲画展 · ${options.secretWord}`, padX, 86, width - padX * 2);
+
+  ctx.fillStyle = '#7A6754';
+  ctx.font = `24px ${fontFamily}`;
+  const sub = options.fakeWord
+    ? `大类：${options.category} · 卧底词：${options.fakeWord} · ${options.winnerText}`
+    : `大类：${options.category} · ${options.winnerText}`;
+  ctx.fillText(sub, padX, 136, width - padX * 2);
+
+  options.artworks.forEach((art, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const x = padX + col * (cellSize + gap);
+    const y = headerH + row * (cellSize + 44 + gap);
+
+    ctx.fillStyle = '#FFFFFF';
+    traceRoundedRect(ctx, x, y, cellSize, cellSize, 16);
+    ctx.fill();
+    ctx.strokeStyle = '#DDD2C3';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const scale = cellSize / 1000;
+    ctx.save();
+    traceRoundedRect(ctx, x, y, cellSize, cellSize, 16);
+    ctx.clip();
+    for (const stroke of art.strokes) {
+      if (stroke.points.length === 0) continue;
+      ctx.strokeStyle = stroke.color;
+      ctx.fillStyle = stroke.color;
+      ctx.lineWidth = Math.max(2, stroke.width * scale);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (stroke.points.length === 1) {
+        const [px, py] = stroke.points[0]!;
+        ctx.beginPath();
+        ctx.arc(
+          x + px * scale,
+          y + py * scale,
+          Math.max(2, (stroke.width * scale) / 2),
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        continue;
+      }
+      ctx.beginPath();
+      const [x0, y0] = stroke.points[0]!;
+      ctx.moveTo(x + x0 * scale, y + y0 * scale);
+      if (stroke.points.length === 2) {
+        const [x1, y1] = stroke.points[1]!;
+        ctx.lineTo(x + x1 * scale, y + y1 * scale);
+      } else {
+        for (let i = 1; i < stroke.points.length - 1; i += 1) {
+          const [cx, cy] = stroke.points[i]!;
+          const [nx, ny] = stroke.points[i + 1]!;
+          const mx = (cx + nx) / 2;
+          const my = (cy + ny) / 2;
+          ctx.quadraticCurveTo(x + cx * scale, y + cy * scale, x + mx * scale, y + my * scale);
+        }
+        const last = stroke.points[stroke.points.length - 1]!;
+        ctx.lineTo(x + last[0] * scale, y + last[1] * scale);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = art.isFake && options.showAuthors ? '#C84B31' : '#3E3125';
+    ctx.font = `22px ${fontFamily}`;
+    const caption =
+      options.showAuthors && art.authorName
+        ? `${art.code} · ${art.authorName}${art.isFake ? ' [卧底]' : ''}`
+        : art.code;
+    ctx.fillText(caption, x + 6, y + cellSize + 30, cellSize - 12);
+  });
+
+  if (options.awards.length > 0) {
+    let ay = headerH + rows * (cellSize + 44 + gap) + 20;
+    ctx.fillStyle = '#8C5E2A';
+    ctx.font = `24px ${fontFamily}`;
+    ctx.fillText('本局趣味奖项', padX, ay, width - padX * 2);
+    ay += 34;
+    ctx.fillStyle = '#3E3125';
+    ctx.font = `20px ${fontFamily}`;
+    for (const award of options.awards) {
+      const winnerPrefix = options.showAuthors && award.winnerName ? `${award.winnerName} · ` : '';
+      ctx.fillText(`${award.title}：${winnerPrefix}${award.detail}`, padX, ay, width - padX * 2);
+      ay += 34;
+    }
+  }
+
+  ctx.fillStyle = '#9C8874';
+  ctx.font = `20px ${fontFamily}`;
+  const footer = 'XiGames · 聚会桌游';
+  ctx.fillText(footer, width - padX - ctx.measureText(footer).width, height - 32);
+
+  const link = document.createElement('a');
+  link.download = `卧底画画-盲画展-${options.secretWord}.png`;
   link.href = canvas.toDataURL('image/png');
   link.click();
   return true;

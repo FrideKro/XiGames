@@ -265,6 +265,163 @@ describe('《一夜终极狼人杀》纯函数规则与状态机边界', () => {
     });
     assert.deepEqual(minionDied.winningTeams, ['village']);
   });
+
+  it('C06：白天身份宣称与改口顺序、投票冻结、强盗+捣蛋鬼+酒鬼连续换牌后的逐步夜晚回放逐席一致', () => {
+    const players = makePlayers(5);
+    let state = oneNightWerewolfModule.createInitialState({
+      players,
+      config: { ...defaultCfg(), enableAiRecap: false },
+      now: 1000,
+      seed: {
+        playerRoles: {
+          p1: 'robber',
+          p2: 'troublemaker',
+          p3: 'drunk',
+          p4: 'insomniac',
+          p5: 'villager'
+        },
+        centerRoles: ['werewolf', 'seer', 'villager']
+      }
+    });
+
+    // 入夜并按序执行强盗换 p5、捣蛋鬼换 p1/p4、酒鬼换中央底牌 0、失眠者醒来
+    state = oneNightWerewolfModule.reduce(
+      state,
+      { type: 'start-night' },
+      { playerId: 'p1', isAdmin: true, players, now: 1100 }
+    ).state;
+
+    let stepGuard = 0;
+    while (state.stage === 'night' && stepGuard < 20) {
+      stepGuard += 1;
+      const stepRole = state.nightSteps[state.nightStepIndex];
+      if (stepRole === 'robber') {
+        state = oneNightWerewolfModule.reduce(
+          state,
+          { type: 'night-action', payload: { kind: 'robber-swap', targetPlayerId: 'p5' } },
+          { playerId: 'p1', isAdmin: true, players, now: 1200 + stepGuard * 100 }
+        ).state;
+      } else if (stepRole === 'troublemaker') {
+        state = oneNightWerewolfModule.reduce(
+          state,
+          {
+            type: 'night-action',
+            payload: { kind: 'troublemaker-swap', targetPlayerIds: ['p1', 'p4'] }
+          },
+          { playerId: 'p2', isAdmin: false, players, now: 1200 + stepGuard * 100 }
+        ).state;
+      } else if (stepRole === 'drunk') {
+        state = oneNightWerewolfModule.reduce(
+          state,
+          { type: 'night-action', payload: { kind: 'drunk-swap-center', centerIndex: 0 } },
+          { playerId: 'p3', isAdmin: false, players, now: 1200 + stepGuard * 100 }
+        ).state;
+      }
+      state = oneNightWerewolfModule.reduce(
+        state,
+        { type: 'advance-night-step', payload: { expectedStepIndex: state.nightStepIndex } },
+        { playerId: 'p1', isAdmin: true, players, now: 1250 + stepGuard * 100 }
+      ).state;
+    }
+
+    assert.equal(state.stage, 'discussion');
+    const discussionDeadline = state.discussionEndsAt;
+
+    // 两人宣称同一角色（seer）、一人先拒绝再改口为 villager；不改变身份、准备状态与倒计时
+    state = oneNightWerewolfModule.reduce(
+      state,
+      { type: 'submit-claim', payload: { claim: 'seer' } },
+      { playerId: 'p1', isAdmin: true, players, now: 5000 }
+    ).state;
+    state = oneNightWerewolfModule.reduce(
+      state,
+      { type: 'submit-claim', payload: { claim: 'seer' } },
+      { playerId: 'p2', isAdmin: false, players, now: 5100 }
+    ).state;
+    state = oneNightWerewolfModule.reduce(
+      state,
+      { type: 'submit-claim', payload: { claim: 'refuse' } },
+      { playerId: 'p5', isAdmin: false, players, now: 5200 }
+    ).state;
+    state = oneNightWerewolfModule.reduce(
+      state,
+      { type: 'submit-claim', payload: { claim: 'villager' } },
+      { playerId: 'p5', isAdmin: false, players, now: 5300 }
+    ).state;
+
+    assert.equal(state.discussionEndsAt, discussionDeadline);
+    assert.deepEqual(state.voteReadyPlayerIds, []);
+    assert.equal(state.claimHistory.length, 4);
+    assert.equal(state.claimsByPlayer.p5, 'villager');
+
+    // 单人宣称改口上限拦截（最多 10 次）
+    let capState = state;
+    const toggleClaims: Array<'seer' | 'villager'> = ['seer', 'villager'];
+    for (let i = 0; i < 12; i += 1) {
+      capState = oneNightWerewolfModule.reduce(
+        capState,
+        { type: 'submit-claim', payload: { claim: toggleClaims[i % 2] } },
+        { playerId: 'p1', isAdmin: true, players, now: 5350 + i }
+      ).state;
+    }
+    assert.equal(capState.claimHistory.filter((c) => c.playerId === 'p1').length, 10);
+
+    // 结算前无他人私密轨迹
+    const discProj = oneNightWerewolfModule.projectState(state, 'p5');
+    assert.equal(discProj.revealedSummary, undefined);
+
+    // 开投后冻结宣称
+    state = oneNightWerewolfModule.reduce(
+      state,
+      { type: 'start-voting' },
+      { playerId: 'p1', isAdmin: true, players, now: 5400 }
+    ).state;
+    const afterFreeze = oneNightWerewolfModule.reduce(
+      state,
+      { type: 'submit-claim', payload: { claim: 'werewolf' } },
+      { playerId: 'p1', isAdmin: true, players, now: 5500 }
+    ).state;
+    assert.equal(afterFreeze.claimsByPlayer.p1, 'seer');
+    assert.equal(afterFreeze.claimHistory.length, 4);
+
+    // 投票结算（禁用 AI 复盘，本地回放仍完整）
+    for (const p of players) {
+      const target = p.id === 'p3' ? 'p1' : 'p3';
+      state = oneNightWerewolfModule.reduce(
+        state,
+        { type: 'submit-vote', payload: { targetPlayerId: target } },
+        { playerId: p.id, isAdmin: p.isAdmin, players, now: 6000 }
+      ).state;
+    }
+
+    assert.equal(state.stage, 'finished');
+    const finalProj = oneNightWerewolfModule.projectState(state, 'p1');
+    const summary = finalProj.revealedSummary;
+    assert.ok(summary);
+    assert.ok(summary.nightReplay.length >= 4);
+    const firstStep = summary.nightReplay[0]!;
+    const lastStep = summary.nightReplay[summary.nightReplay.length - 1]!;
+    assert.deepEqual(firstStep.rolesAfter, summary.initialRoles);
+    assert.deepEqual(firstStep.centerRolesAfter, summary.initialCenterRoles);
+    // 核对中间强盗、捣蛋鬼与酒鬼换牌每一步的逐席状态与最终结算一致
+    const robberStep = summary.nightReplay.find((s) => s.stepRole === 'robber');
+    assert.ok(robberStep);
+    assert.equal(robberStep.rolesAfter.p1, 'villager');
+    assert.equal(robberStep.rolesAfter.p5, 'robber');
+    const tmStep = summary.nightReplay.find((s) => s.stepRole === 'troublemaker');
+    assert.ok(tmStep);
+    assert.equal(tmStep.rolesAfter.p1, 'insomniac');
+    assert.equal(tmStep.rolesAfter.p4, 'villager');
+    const drunkStep = summary.nightReplay.find((s) => s.stepRole === 'drunk');
+    assert.ok(drunkStep);
+    assert.equal(drunkStep.rolesAfter.p3, 'werewolf');
+    assert.equal(drunkStep.centerRolesAfter[0], 'drunk');
+    // 回放最终牌面和结算逐席、逐张中央底牌完全一致
+    assert.deepEqual(lastStep.rolesAfter, summary.currentRoles);
+    assert.deepEqual(lastStep.centerRolesAfter, summary.currentCenterRoles);
+    assert.equal(summary.currentRoles.p3, 'werewolf');
+    assert.equal(summary.currentCenterRoles[0], 'drunk');
+  });
 });
 
 describe('《一夜终极狼人杀》真实服务端定时编排、视角防泄密与 AI 复盘端到端流程', () => {

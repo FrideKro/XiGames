@@ -102,8 +102,16 @@ export function DynamicConfigForm({
   twoColumnAt = 'none'
 }: DynamicConfigFormProps) {
   const wavelength = gameId === 'wavelength' ? resolveWavelengthRounds(value, 0) : null;
+  const numberBombStrictLocked =
+    gameId === 'number-bomb' &&
+    (value.playMode === 'skills' ||
+      (typeof value.turnTimeLimitSec === 'string' && value.turnTimeLimitSec !== '0'));
   const isLocalMode = (mode: unknown) => mode === 'know_me' || mode === 'table';
   const updateKey = (key: string, nextVal: unknown) => {
+    const forceNumberBombStrict =
+      gameId === 'number-bomb' &&
+      ((key === 'playMode' && nextVal === 'skills') ||
+        (key === 'turnTimeLimitSec' && nextVal !== '0'));
     onChange({
       ...value,
       ...(wavelength &&
@@ -119,6 +127,7 @@ export function DynamicConfigForm({
         (key === 'targetMode' && nextVal !== 'table' && value.targetMode === 'table'))
         ? { guessAuthors: false }
         : {}),
+      ...(forceNumberBombStrict ? { strictTurnOrder: true } : {}),
       [key]: nextVal
     });
   };
@@ -126,6 +135,7 @@ export function DynamicConfigForm({
   return (
     <div className={GRID_CLASS_MAP[twoColumnAt]}>
       {fields.map((field) => {
+        if (numberBombStrictLocked && field.key === 'strictTurnOrder') return null;
         if (wavelength && field.key === 'rounds' && wavelength.mode !== 'manual') return null;
         if (wavelength && (field.key === 'tableVisibility' || field.key === 'guessAuthors')) {
           if (

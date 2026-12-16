@@ -518,3 +518,351 @@ describe('fakeArtistModule', () => {
     expect((summary?.result.strokes as unknown[]).length).toBe(4);
   });
 });
+
+describe('fakeArtistModule 匿名画笔与关键笔指认 (C04)', () => {
+  it('匿名接力在作画与指认阶段彻底脱敏快照（ID/颜色/作者/顺位），并支持并列关键笔揭晓与完整反猜', () => {
+    let state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: {
+        ...fakeArtistModule.defaultConfig,
+        canvasStyle: 'anonymous-relay',
+        rounds: 1,
+        turnSeconds: 30
+      },
+      now: 1000,
+      seed: { word: '火锅', category: '日常美食', wordOrigin: 'builtin' }
+    });
+
+    // 作画阶段：仅当前画手看到自己的 currentDrawerId，其他人看到 null；顺位与颜色全隐藏
+    for (let i = 0; i < 4; i += 1) {
+      const actualDrawer = state.turnOrder[i]!;
+      const other = PLAYERS.find((p) => p.id !== actualDrawer)!.id;
+      const drawerSnap = fakeArtistModule.projectState(state, actualDrawer);
+      const otherSnap = fakeArtistModule.projectState(state, other);
+
+      expect(drawerSnap.isAnonymousHidden).toBe(true);
+      expect(drawerSnap.isMyTurn).toBe(true);
+      expect(drawerSnap.currentDrawerId).toBe(actualDrawer);
+      expect(drawerSnap.turnOrder).toEqual([]);
+      expect(drawerSnap.roundTurnOrder).toEqual([]);
+      expect(drawerSnap.playerColors).toEqual({});
+
+      expect(otherSnap.isMyTurn).toBe(false);
+      expect(otherSnap.currentDrawerId).toBeNull();
+      expect(otherSnap.turnOrder).toEqual([]);
+
+      state = fakeArtistModule.reduce(
+        state,
+        {
+          type: 'submit-stroke',
+          payload: {
+            points: [
+              [100 + i * 50, 100],
+              [200 + i * 50, 200]
+            ],
+            width: 18, // 试图提交不同笔宽，服务端强制统一
+            expectedRound: state.currentRound,
+            expectedTurnIndex: state.currentTurnIndex
+          }
+        },
+        { playerId: actualDrawer, isAdmin: actualDrawer === 'p1', players: PLAYERS, now: 1200 + i }
+      ).state;
+    }
+
+    // 进入关键笔指认阶段，快照中的笔画 ID、作者、颜色、笔宽全部匿名统一
+    expect(state.stage).toBe('suspect-stroke');
+    const suspectSnap = fakeArtistModule.projectState(state, 'p1');
+    expect(suspectSnap.isAnonymousHidden).toBe(true);
+    expect(suspectSnap.strokes.map((s) => s.id)).toEqual(['anon-1', 'anon-2', 'anon-3', 'anon-4']);
+    expect(suspectSnap.strokes.every((s) => s.playerId === 'anonymous')).toBe(true);
+    expect(suspectSnap.strokes.every((s) => s.width === 8)).toBe(true);
+    expect(new Set(suspectSnap.strokes.map((s) => s.color)).size).toBe(1);
+
+    // 制造并列关键笔（anon-1 与 anon-2 各 2 票）
+    const picks = ['anon-1', 'anon-1', 'anon-2', 'anon-2'];
+    for (let i = 0; i < 4; i += 1) {
+      state = fakeArtistModule.reduce(
+        state,
+        { type: 'submit-suspect-stroke', payload: { strokeId: picks[i] } },
+        { playerId: PLAYERS[i]!.id, isAdmin: i === 0, players: PLAYERS, now: 2000 + i }
+      ).state;
+    }
+
+    // 全员锁定后自动进入 voting 并揭晓真实画手、颜色与并列关键笔
+    expect(state.stage).toBe('voting');
+    const votingSnap = fakeArtistModule.projectState(state, 'p1');
+    expect(votingSnap.isAnonymousHidden).toBe(false);
+    expect(votingSnap.turnOrder).toHaveLength(4);
+    expect(Object.keys(votingSnap.playerColors)).toHaveLength(4);
+    expect(votingSnap.suspectStrokeSummary?.topStrokeIds).toHaveLength(2);
+    expect(Object.keys(votingSnap.suspectStrokeSummary?.topAuthors ?? {})).toHaveLength(2);
+  });
+
+  it('匿名接力全员空笔超时跳过时，直接进入投票讨论跳过关键笔阶段', () => {
+    let state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: { ...fakeArtistModule.defaultConfig, canvasStyle: 'anonymous-relay', rounds: 1 },
+      now: 1000
+    });
+    for (let i = 0; i < 4; i += 1) {
+      state = fakeArtistModule.reduce(
+        state,
+        { type: 'timeout-turn' },
+        { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 2000 + i }
+      ).state;
+    }
+    expect(state.strokes).toHaveLength(0);
+    expect(state.stage).toBe('voting');
+  });
+});
+
+describe('fakeArtistModule 同时盲画、颁奖与战报区分 (C05)', () => {
+  const sampleCanvas = [
+    {
+      color: '#FF3B6B',
+      width: 8,
+      points: [
+        [100, 100],
+        [300, 300]
+      ]
+    }
+  ];
+
+  it('4 人与 8 人同时交稿：锁定前仅见本人画作，拒绝空画与过大画稿，匿名编号稳定且可票选最佳艺术品', () => {
+    const EIGHT = Array.from({ length: 8 }, (_, i) => ({
+      id: `p${i + 1}`,
+      name: `画手${i + 1}`,
+      avatar: '🎨',
+      isAdmin: i === 0
+    }));
+    let state = fakeArtistModule.createInitialState({
+      players: EIGHT,
+      config: {
+        ...fakeArtistModule.defaultConfig,
+        canvasStyle: 'simultaneous-blind',
+        turnSeconds: 60
+      },
+      now: 1000,
+      seed: { word: '火锅', category: '美食', wordOrigin: 'builtin' }
+    });
+
+    // 拒绝空画与超上限画稿
+    const emptyRes = fakeArtistModule.reduce(
+      state,
+      { type: 'submit-blind-canvas', payload: { strokes: [] } },
+      { playerId: 'p1', isAdmin: true, players: EIGHT, now: 1100 }
+    );
+    expect(emptyRes.toast?.level).toBe('error');
+
+    const tooMany = Array.from({ length: 20 }, () => sampleCanvas[0]);
+    const bigRes = fakeArtistModule.reduce(
+      state,
+      { type: 'submit-blind-canvas', payload: { strokes: tooMany } },
+      { playerId: 'p1', isAdmin: true, players: EIGHT, now: 1150 }
+    );
+    expect(bigRes.toast?.level).toBe('error');
+
+    // p1 提交后，只有 p1 自己看到 myBlindCanvas，p2 看不到 p1 的作品
+    state = fakeArtistModule.reduce(
+      state,
+      { type: 'submit-blind-canvas', payload: { strokes: sampleCanvas } },
+      { playerId: 'p1', isAdmin: true, players: EIGHT, now: 1200 }
+    ).state;
+    expect(fakeArtistModule.projectState(state, 'p1').myBlindCanvas).toHaveLength(1);
+    expect(fakeArtistModule.projectState(state, 'p2').myBlindCanvas).toBeNull();
+    expect(fakeArtistModule.projectState(state, 'p2').blindArtworks).toEqual([]);
+
+    // 其余 7 人提交完毕 -> 自动进入 voting 并打乱生成稳定匿名编号
+    for (let i = 1; i < 8; i += 1) {
+      state = fakeArtistModule.reduce(
+        state,
+        { type: 'submit-blind-canvas', payload: { strokes: sampleCanvas } },
+        { playerId: `p${i + 1}`, isAdmin: false, players: EIGHT, now: 1300 + i }
+      ).state;
+    }
+    expect(state.stage).toBe('voting');
+    expect(state.blindArtworks).toHaveLength(8);
+
+    // 投票期间隐藏真实作者，且不能投自己，编号重连一致
+    const v1 = fakeArtistModule.projectState(state, 'p1');
+    const v2 = fakeArtistModule.projectState(state, 'p1');
+    expect(v1.blindArtworks.map((a) => a.code)).toEqual(v2.blindArtworks.map((a) => a.code));
+    expect(v1.blindArtworks.every((a) => a.playerId === null)).toBe(true);
+
+    const myArt = v1.blindArtworks.find((a) => a.isMine)!;
+    const selfVote = fakeArtistModule.reduce(
+      state,
+      { type: 'submit-vote', payload: { targetArtworkId: myArt.id } },
+      { playerId: 'p1', isAdmin: true, players: EIGHT, now: 2000 }
+    );
+    expect(selfVote.toast?.level).toBe('warn');
+
+    // 玩家票选全场最佳艺术品（可选）
+    const fakeArt = state.blindArtworks.find((a) => a.playerId === state.fakePlayerId)!;
+    const civArt = state.blindArtworks.find((a) => a.playerId !== state.fakePlayerId)!;
+    state = fakeArtistModule.reduce(
+      state,
+      { type: 'pick-best-artwork', payload: { targetId: civArt.id } },
+      { playerId: 'p1', isAdmin: true, players: EIGHT, now: 2100 }
+    ).state;
+
+    // 全部投给非卧底作品 -> 卧底获胜，终局生成系统奖项 + 玩家票选最佳艺术品 + 多画布战报
+    for (const p of EIGHT) {
+      const targetArt = p.id === civArt.playerId ? fakeArt : civArt;
+      state = fakeArtistModule.reduce(
+        state,
+        { type: 'submit-vote', payload: { targetArtworkId: targetArt.id } },
+        { playerId: p.id, isAdmin: p.isAdmin, players: EIGHT, now: 2200 }
+      ).state;
+    }
+    expect(state.stage).toBe('finished');
+    expect(state.winner).toBe('fake');
+    const finalView = fakeArtistModule.projectState(state, 'p1');
+    const awardIds = finalView.revealedSummary?.awards.map((a) => a.id) ?? [];
+    expect(awardIds).toContain('best-disguise');
+    expect(awardIds).toContain('fake-like-civilian');
+    expect(awardIds).toContain('most-abstract');
+    expect(awardIds).toContain('best-artwork');
+
+    const record = fakeArtistModule.extractRecordSummary?.(state, EIGHT);
+    expect(record?.result.canvasStyle).toBe('simultaneous-blind');
+    expect(Array.isArray(record?.result.blindArtworks)).toBe(true);
+  });
+
+  it('缺稿统一补时与卧底缺稿判无效（不公开卧底身份），支持房主重画', () => {
+    let state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: {
+        ...fakeArtistModule.defaultConfig,
+        canvasStyle: 'simultaneous-blind',
+        turnSeconds: 30
+      },
+      now: 1000
+    });
+    // 只有两个平民交稿，卧底缺稿
+    const civilians = PLAYERS.filter((p) => p.id !== state.fakePlayerId).slice(0, 2);
+    for (const civ of civilians) {
+      state = fakeArtistModule.reduce(
+        state,
+        { type: 'submit-blind-canvas', payload: { strokes: sampleCanvas } },
+        { playerId: civ.id, isAdmin: civ.isAdmin, players: PLAYERS, now: 1200 }
+      ).state;
+    }
+
+    // 首次超时触发统一 30 秒补时
+    const ext = fakeArtistModule.reduce(
+      state,
+      {
+        type: 'timeout-turn',
+        payload: {
+          expectedStartedAt: state.startedAt,
+          expectedRound: state.currentRound,
+          expectedTurnIndex: state.currentTurnIndex,
+          expectedDeadline: state.turnEndsAt
+        }
+      },
+      { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 31_000 }
+    );
+    expect(ext.state.stage).toBe('drawing');
+    expect(ext.state.blindExtensionUsed).toBe(true);
+    expect(ext.state.turnEndsAt).toBe(61_000);
+
+    // 旧 deadline 晚到不会误推进
+    const staleTimeout = fakeArtistModule.reduce(
+      ext.state,
+      {
+        type: 'timeout-turn',
+        payload: { expectedStartedAt: state.startedAt, expectedDeadline: 31_000 }
+      },
+      { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 35_000 }
+    );
+    expect(staleTimeout.state).toBe(ext.state);
+
+    // 作画期间不暴露他人已交稿与缺席名单（仅公开计数）
+    const p1DrawingView = fakeArtistModule.projectState(ext.state, 'p1');
+    expect(p1DrawingView.blindSubmittedCount).toBe(2);
+    expect(p1DrawingView.blindAbsentPlayerIds).toEqual([]);
+    expect(p1DrawingView.blindSubmittedPlayerIds.every((id) => id === 'p1')).toBe(true);
+
+    // 盲画模式拦截接力动作 submit-stroke / skip-turn
+    const blockedStroke = fakeArtistModule.reduce(
+      ext.state,
+      {
+        type: 'submit-stroke',
+        payload: {
+          points: [
+            [10, 10],
+            [50, 50]
+          ]
+        }
+      },
+      { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 36_000 }
+    );
+    expect(blockedStroke.state).toBe(ext.state);
+    const blockedSkip = fakeArtistModule.reduce(
+      ext.state,
+      { type: 'skip-turn' },
+      { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 36_100 }
+    );
+    expect(blockedSkip.state).toBe(ext.state);
+
+    // 补时再次超时仍缺卧底 -> 统一宣布本轮无效，且不泄露卧底身份与缺席者名单
+    const invalid = fakeArtistModule.reduce(
+      ext.state,
+      {
+        type: 'timeout-turn',
+        payload: { expectedStartedAt: ext.state.startedAt, expectedDeadline: ext.state.turnEndsAt }
+      },
+      { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 61_000 }
+    );
+    expect(invalid.state.stage).toBe('drawing');
+    expect(invalid.state.blindRoundInvalidReason).toBeTruthy();
+    expect(invalid.state.blindRoundInvalidReason).not.toContain('关键');
+    expect(invalid.state.blindRoundInvalidReason).not.toContain(state.fakePlayerId);
+    expect(fakeArtistModule.projectState(invalid.state, 'p1').blindAbsentPlayerIds).toEqual([]);
+
+    // 房主重画会清空无效原因并重洗卧底，绝不带原卧底身份续画
+    const restarted = fakeArtistModule.reduce(
+      invalid.state,
+      { type: 'restart-blind-drawing' },
+      { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 62_000 }
+    ).state;
+    expect(restarted.blindRoundInvalidReason).toBeNull();
+    expect(restarted.blindSubmissions).toEqual({});
+    expect(restarted.fakePlayerId).not.toBe(state.fakePlayerId);
+  });
+
+  it('同时盲画投票禁止按 playerId 反查作者，且最佳艺术品禁止自投', () => {
+    let state = fakeArtistModule.createInitialState({
+      players: PLAYERS,
+      config: { ...fakeArtistModule.defaultConfig, canvasStyle: 'simultaneous-blind' },
+      now: 1000
+    });
+    for (const p of PLAYERS) {
+      state = fakeArtistModule.reduce(
+        state,
+        { type: 'submit-blind-canvas', payload: { strokes: sampleCanvas } },
+        { playerId: p.id, isAdmin: p.isAdmin, players: PLAYERS, now: 1200 }
+      ).state;
+    }
+    expect(state.stage).toBe('voting');
+
+    // 使用真实 playerId 探测匿名作品会被严格拒绝
+    const probe = fakeArtistModule.reduce(
+      state,
+      { type: 'submit-vote', payload: { targetPlayerId: 'p2', targetArtworkId: 'p2' } },
+      { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 1500 }
+    );
+    expect(probe.state).toBe(state);
+    expect(fakeArtistModule.projectState(probe.state, 'p1').myVoteTargetId).toBeNull();
+
+    // 最佳艺术品禁止投给自己
+    const myArt = state.blindArtworks.find((a) => a.playerId === 'p1')!;
+    const selfBest = fakeArtistModule.reduce(
+      state,
+      { type: 'pick-best-artwork', payload: { targetId: myArt.id } },
+      { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 1600 }
+    );
+    expect(selfBest.state).toBe(state);
+  });
+});

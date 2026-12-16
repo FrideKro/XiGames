@@ -1,9 +1,11 @@
 import type {
   CodenamesServerState,
   FakeArtistServerState,
+  NumberBombServerState,
   OneNightWerewolfServerState,
   TabooHeadServerState,
   TruthOrDareServerState,
+  UndercoverServerState,
   WavelengthServerState
 } from '@xigames/games';
 import type { RoomManager, RoomRecord } from './RoomManager.js';
@@ -62,6 +64,121 @@ export class RoomTimerScheduler {
 
     const expectedEpoch = room.sessionEpoch;
     const roomId = room.roomId;
+
+    if (room.gameId === 'number-bomb') {
+      const nb = room.gameState as NumberBombServerState;
+      if (nb.stage === 'playing' && typeof nb.turnEndsAt === 'number') {
+        const expectedStartedAt = nb.startedAt;
+        const expectedTurnSeq = nb.turnSeq ?? 0;
+        const expectedDeadline = nb.turnEndsAt;
+        const delayMs = Math.max(20, expectedDeadline - Date.now());
+        const timer = setTimeout(() => {
+          if (this.roomTimers.get(roomId) !== timer) return;
+          this.roomTimers.delete(roomId);
+
+          const latestRoom = this.deps.roomManager.getRoom(roomId);
+          if (
+            !latestRoom ||
+            latestRoom.phase !== 'playing' ||
+            latestRoom.gameId !== 'number-bomb' ||
+            latestRoom.sessionEpoch !== expectedEpoch
+          ) {
+            return;
+          }
+          const latestState = latestRoom.gameState as NumberBombServerState | null;
+          if (
+            !latestState ||
+            latestState.stage !== 'playing' ||
+            latestState.startedAt !== expectedStartedAt ||
+            (latestState.turnSeq ?? 0) !== expectedTurnSeq ||
+            latestState.turnEndsAt !== expectedDeadline
+          ) {
+            return;
+          }
+
+          const onlinePlayerIds = latestRoom.players.filter((p) => p.online).map((p) => p.id);
+          if (onlinePlayerIds.length === 0) {
+            return;
+          }
+
+          const actorId = onlinePlayerIds[0] ?? latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            {
+              type: 'timeout-turn',
+              payload: {
+                startedAt: expectedStartedAt,
+                turnSeq: expectedTurnSeq,
+                deadline: expectedDeadline,
+                onlinePlayerIds
+              }
+            },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+        }, delayMs);
+        timer.unref();
+        this.roomTimers.set(roomId, timer);
+      }
+      return;
+    }
+
+    if (room.gameId === 'undercover') {
+      const uc = room.gameState as UndercoverServerState;
+      if (uc.stage === 'elimination-window' && typeof uc.eliminationWindowEndsAt === 'number') {
+        const expectedStartedAt = uc.startedAt;
+        const expectedRound = uc.round;
+        const expectedEliminatedCount = uc.eliminatedPlayerIds.length;
+        const expectedDeadline = uc.eliminationWindowEndsAt;
+        const delayMs = Math.max(20, expectedDeadline - Date.now());
+        const timer = setTimeout(() => {
+          if (this.roomTimers.get(roomId) !== timer) return;
+          this.roomTimers.delete(roomId);
+
+          const latestRoom = this.deps.roomManager.getRoom(roomId);
+          if (
+            !latestRoom ||
+            latestRoom.phase !== 'playing' ||
+            latestRoom.gameId !== 'undercover' ||
+            latestRoom.sessionEpoch !== expectedEpoch
+          ) {
+            return;
+          }
+          const latestState = latestRoom.gameState as UndercoverServerState | null;
+          if (
+            !latestState ||
+            latestState.stage !== 'elimination-window' ||
+            latestState.startedAt !== expectedStartedAt ||
+            latestState.round !== expectedRound ||
+            latestState.eliminatedPlayerIds.length !== expectedEliminatedCount ||
+            latestState.eliminationWindowEndsAt !== expectedDeadline
+          ) {
+            return;
+          }
+
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            {
+              type: 'timeout-elimination-window',
+              payload: {
+                startedAt: expectedStartedAt,
+                round: expectedRound,
+                eliminatedCount: expectedEliminatedCount,
+                deadline: expectedDeadline
+              }
+            },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+        }, delayMs);
+        timer.unref();
+        this.roomTimers.set(roomId, timer);
+      }
+      return;
+    }
 
     if (room.gameId === 'truth-or-dare') {
       const { version, interaction } = room.gameState as TruthOrDareServerState;
@@ -242,10 +359,16 @@ export class RoomTimerScheduler {
 
     if (room.gameId === 'fake-artist') {
       const fa = room.gameState as FakeArtistServerState;
-      if (fa.stage === 'drawing' && typeof fa.turnEndsAt === 'number') {
+      if (
+        fa.stage === 'drawing' &&
+        typeof fa.turnEndsAt === 'number' &&
+        !fa.blindRoundInvalidReason
+      ) {
+        const expectedStartedAt = fa.startedAt;
         const expectedRound = fa.currentRound;
         const expectedTurnIndex = fa.currentTurnIndex;
-        const delayMs = Math.max(20, fa.turnEndsAt - Date.now());
+        const expectedDeadline = fa.turnEndsAt;
+        const delayMs = Math.max(20, expectedDeadline - Date.now());
         const timer = setTimeout(() => {
           if (this.roomTimers.get(roomId) !== timer) return;
           this.roomTimers.delete(roomId);
@@ -263,8 +386,11 @@ export class RoomTimerScheduler {
           if (
             !latestState ||
             latestState.stage !== 'drawing' ||
+            latestState.startedAt !== expectedStartedAt ||
             latestState.currentRound !== expectedRound ||
-            latestState.currentTurnIndex !== expectedTurnIndex
+            latestState.currentTurnIndex !== expectedTurnIndex ||
+            latestState.turnEndsAt !== expectedDeadline ||
+            Boolean(latestState.blindRoundInvalidReason)
           ) {
             return;
           }
@@ -273,7 +399,15 @@ export class RoomTimerScheduler {
           const applied = this.deps.roomManager.applyInternalGameAction(
             roomId,
             actorId,
-            { type: 'timeout-turn' },
+            {
+              type: 'timeout-turn',
+              payload: {
+                expectedStartedAt,
+                expectedRound,
+                expectedTurnIndex,
+                expectedDeadline
+              }
+            },
             { expectedEpoch }
           );
           this.handleApplied(applied);

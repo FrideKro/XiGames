@@ -341,3 +341,356 @@ describe('首轮延后与发言挑战', () => {
     );
   });
 });
+
+describe('undercover 迷雾、全盲与出局竞猜 (C01)', () => {
+  const SIX_PLAYERS = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((id, i) => ({
+    id,
+    name: `玩家${i + 1}`,
+    avatar: '😀',
+    isAdmin: i === 0
+  }));
+  const host = { playerId: 'p1', isAdmin: true, players: SIX_PLAYERS, now: 1000 };
+
+  function makeSixPlayerGame(revealMode: 'classic' | 'fog' | 'blind') {
+    return undercoverModule.createInitialState({
+      players: SIX_PLAYERS,
+      config: undercoverModule.configSchema.parse({
+        undercoverCount: 1,
+        blankCount: 1,
+        allowBlankGuess: true,
+        revealMode,
+        eliminatedGuessing: true
+      }),
+      now: 1000,
+      seed: {
+        civilianWord: '火锅',
+        undercoverWord: '麻辣烫',
+        category: '日常美食',
+        wordOrigin: 'builtin',
+        eliminationWindowMs: 5000
+      }
+    });
+  }
+
+  function eliminateTarget(
+    initial: ReturnType<typeof makeSixPlayerGame>,
+    targetId: string,
+    now = 2000
+  ) {
+    let s = undercoverModule.reduce(initial, { type: 'start-voting' }, { ...host, now }).state;
+    const voter = s.alivePlayerIds.find((id) => id !== targetId)!;
+    s = undercoverModule.reduce(
+      s,
+      { type: 'submit-vote', payload: { targetPlayerId: targetId } },
+      { ...host, playerId: voter, isAdmin: voter === 'p1', now }
+    ).state;
+    return undercoverModule.reduce(s, { type: 'finalize-voting' }, { ...host, now });
+  }
+
+  it('全盲局中平民、卧底、白板三种出局的旁观快照结构与字段完全一致', () => {
+    const base = makeSixPlayerGame('blind');
+    const civilianId = SIX_PLAYERS.find((p) => base.rolesByPlayer[p.id]?.role === 'civilian')!.id;
+    const undercoverId = SIX_PLAYERS.find(
+      (p) => base.rolesByPlayer[p.id]?.role === 'undercover'
+    )!.id;
+    const blankId = SIX_PLAYERS.find((p) => base.rolesByPlayer[p.id]?.role === 'blank')!.id;
+    const observerId = SIX_PLAYERS.find(
+      (p) => p.id !== civilianId && p.id !== undercoverId && p.id !== blankId
+    )!.id;
+
+    const rCiv = eliminateTarget(base, civilianId);
+    const rUc = eliminateTarget(base, undercoverId);
+    const rBlk = eliminateTarget(base, blankId);
+
+    expect(rCiv.toast?.message).toBe(rUc.toast?.message);
+    expect(rCiv.toast?.message).toBe(rBlk.toast?.message);
+
+    const normalize = (snap: ReturnType<typeof undercoverModule.projectState>) => ({
+      keys: Object.keys(snap).sort(),
+      stage: snap.stage,
+      revealMode: snap.revealMode,
+      eliminationWindowEndsAt: snap.eliminationWindowEndsAt,
+      isSelfBlankGuessing: snap.isSelfBlankGuessing,
+      myBlankGuessSubmitted: snap.myBlankGuessSubmitted,
+      pendingBlankPlayerId: snap.pendingBlankPlayerId,
+      eliminatedRoles: snap.eliminatedRoles,
+      eliminatedDisplayValues: Object.values(snap.eliminatedDisplays),
+      lastRoundRole: snap.lastRoundResult?.eliminatedRole,
+      lastRoundDisplay: snap.lastRoundResult?.eliminatedDisplay,
+      lastRoundHasBlankGuess: 'blankGuess' in (snap.lastRoundResult ?? {}),
+      historyHasBlankGuess: snap.history.some((h) => 'blankGuess' in h)
+    });
+
+    const pCiv = normalize(undercoverModule.projectState(rCiv.state, observerId));
+    const pUc = normalize(undercoverModule.projectState(rUc.state, observerId));
+    const pBlk = normalize(undercoverModule.projectState(rBlk.state, observerId));
+
+    expect(pCiv).toEqual(pUc);
+    expect(pCiv).toEqual(pBlk);
+    expect(pCiv.stage).toBe('elimination-window');
+    expect(pCiv.eliminatedRoles).toEqual({});
+    expect(pCiv.eliminatedDisplayValues).toEqual(['unknown']);
+    expect(pCiv.lastRoundHasBlankGuess).toBe(false);
+
+    // 仅出局白板本人可反猜
+    expect(undercoverModule.projectState(rBlk.state, blankId).isSelfBlankGuessing).toBe(true);
+    expect(undercoverModule.projectState(rCiv.state, civilianId).isSelfBlankGuessing).toBe(false);
+    expect(undercoverModule.projectState(rUc.state, undercoverId).isSelfBlankGuessing).toBe(false);
+  });
+
+  it('迷雾局只公开平民或潜伏阵营，白板猜错不提前关闭窗口也不泄露结果，到期统一推进', () => {
+    const base = makeSixPlayerGame('fog');
+    const blankId = SIX_PLAYERS.find((p) => base.rolesByPlayer[p.id]?.role === 'blank')!.id;
+    const observerId = SIX_PLAYERS.find((p) => p.id !== blankId)!.id;
+
+    const afterElim = eliminateTarget(base, blankId, 2000).state;
+    expect(afterElim.stage).toBe('elimination-window');
+    expect(afterElim.eliminationWindowEndsAt).toBe(7000);
+
+    // 迷雾下白板出局显示为潜伏阵营，不区分卧底与白板
+    const obsView = undercoverModule.projectState(afterElim, observerId);
+    expect(obsView.eliminatedRoles).toEqual({});
+    expect(obsView.eliminatedDisplays[blankId]).toBe('lurker');
+    expect(obsView.lastRoundResult?.eliminatedDisplay).toBe('lurker');
+    expect(obsView.lastRoundResult?.eliminatedRole).toBeNull();
+
+    // 白板猜错：窗口不关闭、不广播 toast、旁观历史不出现 blankGuess
+    const wrongRes = undercoverModule.reduce(
+      afterElim,
+      { type: 'submit-blank-guess', payload: { guess: '烧烤' } },
+      { ...host, playerId: blankId, isAdmin: false, now: 3000 }
+    );
+    expect(wrongRes.toast).toBeUndefined();
+    expect(wrongRes.state.stage).toBe('elimination-window');
+    expect(undercoverModule.projectState(wrongRes.state, blankId).myBlankGuessSubmitted).toBe(true);
+    expect(undercoverModule.projectState(wrongRes.state, observerId).myBlankGuessSubmitted).toBe(
+      false
+    );
+    expect(
+      'blankGuess' in
+        (undercoverModule.projectState(wrongRes.state, observerId).lastRoundResult ?? {})
+    ).toBe(false);
+
+    // 过期/不匹配定时器被忽略
+    const stale = undercoverModule.reduce(
+      wrongRes.state,
+      {
+        type: 'timeout-elimination-window',
+        payload: { startedAt: 999, round: 1, eliminatedCount: 1, deadline: 7000 }
+      },
+      { ...host, now: 7000 }
+    );
+    expect(stale.state).toBe(wrongRes.state);
+
+    // 正常到期推进至 vote-result
+    const advanced = undercoverModule.reduce(
+      wrongRes.state,
+      {
+        type: 'timeout-elimination-window',
+        payload: { startedAt: 1000, round: 1, eliminatedCount: 1, deadline: 7000 }
+      },
+      { ...host, now: 7000 }
+    );
+    expect(advanced.state.stage).toBe('vote-result');
+    expect(advanced.ended).toBeUndefined();
+  });
+
+  it('隐藏模式下白板猜中平民词直接翻盘终局', () => {
+    const base = makeSixPlayerGame('blind');
+    const blankId = SIX_PLAYERS.find((p) => base.rolesByPlayer[p.id]?.role === 'blank')!.id;
+    const afterElim = eliminateTarget(base, blankId, 2000).state;
+
+    const winRes = undercoverModule.reduce(
+      afterElim,
+      { type: 'submit-blank-guess', payload: { guess: '火锅' } },
+      { ...host, playerId: blankId, isAdmin: false, now: 3000 }
+    );
+    expect(winRes.ended).toBe(true);
+    expect(winRes.state.stage).toBe('finished');
+    expect(winRes.state.winner).toBe('blank');
+    const finalView = undercoverModule.projectState(winRes.state, 'p1');
+    expect(finalView.lastRoundResult?.blankGuess?.correct).toBe(true);
+    expect(finalView.eliminatedRoles[blankId]).toBe('blank');
+  });
+
+  it('已出局玩家可私下竞猜且不能参与正式投票，终局单列趣味分', () => {
+    let state = makeSixPlayerGame('classic');
+    const civ1 = SIX_PLAYERS.find((p) => state.rolesByPlayer[p.id]?.role === 'civilian')!.id;
+    const ucId = SIX_PLAYERS.find((p) => state.rolesByPlayer[p.id]?.role === 'undercover')!.id;
+    const blankId = SIX_PLAYERS.find((p) => state.rolesByPlayer[p.id]?.role === 'blank')!.id;
+
+    // 第 1 轮投出平民 civ1
+    state = eliminateTarget(state, civ1, 2000).state;
+    expect(state.stage).toBe('vote-result');
+
+    // civ1 已出局，可在进入下轮投票前私下预测第 2 轮
+    const civ1View = undercoverModule.projectState(state, civ1);
+    expect(civ1View.canSubmitEliminatedGuess).toBe(true);
+    expect(civ1View.eliminatedGuessTargetRound).toBe(2);
+
+    const predRes = undercoverModule.reduce(
+      state,
+      {
+        type: 'submit-eliminated-prediction',
+        payload: {
+          remainingUndercoverId: ucId,
+          nextEliminatedId: ucId,
+          winnerFaction: 'civilian'
+        }
+      },
+      { ...host, playerId: civ1, isAdmin: false, now: 2500 }
+    );
+    expect(predRes.toast).toBeUndefined();
+    state = predRes.state;
+    expect(undercoverModule.projectState(state, civ1).myEliminatedPrediction).toEqual({
+      remainingUndercoverId: ucId,
+      nextEliminatedId: ucId,
+      winnerFaction: 'civilian'
+    });
+    // 其他人看不到 civ1 的预测
+    expect(undercoverModule.projectState(state, ucId).myEliminatedPrediction).toBeNull();
+
+    // 进入第 2 轮并发起投票
+    state = undercoverModule.reduce(state, { type: 'next-round' }, host).state;
+    state = undercoverModule.reduce(state, { type: 'start-voting' }, host).state;
+
+    // 投票阶段已出局者不可改竞猜也不可提交正式投票
+    expect(undercoverModule.projectState(state, civ1).canSubmitEliminatedGuess).toBe(false);
+    const illegalVote = undercoverModule.reduce(
+      state,
+      { type: 'submit-vote', payload: { targetPlayerId: ucId } },
+      { ...host, playerId: civ1, isAdmin: false }
+    );
+    expect(illegalVote.state).toBe(state);
+    expect(illegalVote.toast?.message).toContain('已出局');
+
+    // 第 2 轮投出卧底 ucId，再第 3 轮投出白板 blankId 且跳过猜词 -> 平民获胜
+    const aliveVoter = state.alivePlayerIds.find((id) => id !== ucId)!;
+    state = undercoverModule.reduce(
+      state,
+      { type: 'submit-vote', payload: { targetPlayerId: ucId } },
+      { ...host, playerId: aliveVoter, isAdmin: aliveVoter === 'p1' }
+    ).state;
+    state = undercoverModule.reduce(state, { type: 'finalize-voting' }, host).state;
+    state = undercoverModule.reduce(state, { type: 'next-round' }, host).state;
+    state = undercoverModule.reduce(state, { type: 'start-voting' }, host).state;
+    const voter3 = state.alivePlayerIds.find((id) => id !== blankId)!;
+    state = undercoverModule.reduce(
+      state,
+      { type: 'submit-vote', payload: { targetPlayerId: blankId } },
+      { ...host, playerId: voter3, isAdmin: voter3 === 'p1' }
+    ).state;
+    state = undercoverModule.reduce(state, { type: 'finalize-voting' }, host).state;
+    const finalRes = undercoverModule.reduce(state, { type: 'skip-blank-guess' }, host);
+    expect(finalRes.ended).toBe(true);
+    expect(finalRes.state.winner).toBe('civilian');
+
+    const finalSnap = undercoverModule.projectState(finalRes.state, 'p1');
+    const scores = finalSnap.revealedSummary?.eliminatedGuessScores ?? [];
+    expect(scores).toHaveLength(1);
+    expect(scores[0]).toMatchObject({
+      playerId: civ1,
+      totalScore: 6,
+      hits: {
+        remainingUndercover: true,
+        nextEliminatedCount: 1,
+        winnerFaction: true
+      }
+    });
+  });
+
+  it('多轮出局竞猜修改单一项保留跨轮预测且全空不上榜；0 白板迷雾局不空等窗口', () => {
+    // 0 白板全盲局投出玩家不进入 15 秒空等窗口，直接进入 vote-result
+    const noBlankState = undercoverModule.createInitialState({
+      players: SIX_PLAYERS,
+      config: {
+        ...undercoverModule.defaultConfig,
+        undercoverCount: 1,
+        blankCount: 0,
+        revealMode: 'blind',
+        allowBlankGuess: true
+      },
+      now: 1000,
+      seed: { civilianWord: '火锅', undercoverWord: '串串', category: '美食' }
+    });
+    const noBlankCiv = SIX_PLAYERS.find(
+      (p) => noBlankState.rolesByPlayer[p.id]?.role === 'civilian'
+    )!.id;
+    const noBlankElim = eliminateTarget(noBlankState, noBlankCiv, 2000);
+    expect(noBlankElim.state.stage).toBe('vote-result');
+
+    // 6 人局含白板：测试跨轮竞猜继承
+    let state = makeSixPlayerGame('classic');
+    const civs = SIX_PLAYERS.filter((p) => state.rolesByPlayer[p.id]?.role === 'civilian').map(
+      (p) => p.id
+    );
+    const ucId = SIX_PLAYERS.find((p) => state.rolesByPlayer[p.id]?.role === 'undercover')!.id;
+    const blankId = SIX_PLAYERS.find((p) => state.rolesByPlayer[p.id]?.role === 'blank')!.id;
+
+    // 第 1 轮投出 civs[0]
+    state = eliminateTarget(state, civs[0]!, 2000).state;
+    // civs[0] 在第 2 轮前选满 3 项（猜剩潜伏者为 blankId、下位出局 ucId、赢家 civilian）
+    state = undercoverModule.reduce(
+      state,
+      {
+        type: 'submit-eliminated-prediction',
+        payload: {
+          remainingUndercoverId: blankId,
+          nextEliminatedId: ucId,
+          winnerFaction: 'civilian'
+        }
+      },
+      { ...host, playerId: civs[0]!, isAdmin: false, now: 2100 }
+    ).state;
+
+    // 第 2 轮投出 ucId
+    state = undercoverModule.reduce(state, { type: 'next-round' }, host).state;
+    state = eliminateTarget(state, ucId, 3000).state;
+    expect(state.stage).toBe('vote-result');
+
+    // 第 3 轮前 civs[0] 仅更新 nextEliminatedId 为 blankId，应自动继承 remainingUndercoverId 与 winnerFaction
+    state = undercoverModule.reduce(
+      state,
+      {
+        type: 'submit-eliminated-prediction',
+        payload: { nextEliminatedId: blankId }
+      },
+      { ...host, playerId: civs[0]!, isAdmin: false, now: 3100 }
+    ).state;
+    expect(undercoverModule.projectState(state, civs[0]!).myEliminatedPrediction).toEqual({
+      remainingUndercoverId: blankId,
+      nextEliminatedId: blankId,
+      winnerFaction: 'civilian'
+    });
+
+    // ucId 先选一项再取消，全空不应上榜
+    state = undercoverModule.reduce(
+      state,
+      { type: 'submit-eliminated-prediction', payload: { winnerFaction: 'lurker' } },
+      { ...host, playerId: ucId, isAdmin: false, now: 3150 }
+    ).state;
+    state = undercoverModule.reduce(
+      state,
+      { type: 'submit-eliminated-prediction', payload: { winnerFaction: null } },
+      { ...host, playerId: ucId, isAdmin: false, now: 3160 }
+    ).state;
+
+    // 第 3 轮投出 blankId 并跳过猜词 -> 平民胜
+    state = undercoverModule.reduce(state, { type: 'next-round' }, host).state;
+    state = eliminateTarget(state, blankId, 4000).state;
+    const fin = undercoverModule.reduce(state, { type: 'skip-blank-guess' }, host);
+    expect(fin.ended).toBe(true);
+    const scores =
+      undercoverModule.projectState(fin.state, 'p1').revealedSummary?.eliminatedGuessScores ?? [];
+    expect(scores.map((s) => s.playerId)).toEqual([civs[0]!]);
+    expect(scores[0]).toMatchObject({
+      playerId: civs[0]!,
+      totalScore: 8,
+      hits: {
+        remainingUndercover: true,
+        nextEliminatedCount: 2,
+        winnerFaction: true
+      }
+    });
+  });
+});

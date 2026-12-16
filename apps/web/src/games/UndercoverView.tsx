@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Award,
   Check,
   ChevronDown,
   ChevronUp,
+  Clock,
   Cpu,
   Database,
+  EyeOff,
   Mic,
   Play,
   RotateCw,
@@ -16,7 +18,11 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
-import type { UndercoverClientState, UndercoverRole } from '@xigames/games';
+import type {
+  UndercoverClientState,
+  UndercoverRevealMode,
+  UndercoverRoleDisplay
+} from '@xigames/games';
 import { SecretCard } from '../components/SecretCard';
 
 interface UndercoverViewProps {
@@ -28,10 +34,18 @@ interface UndercoverViewProps {
   onRestart: () => void;
 }
 
-function roleLabel(role: UndercoverRole): string {
+function roleLabel(role: UndercoverRoleDisplay): string {
   if (role === 'undercover') return '卧底';
   if (role === 'blank') return '白板';
+  if (role === 'lurker') return '潜伏阵营';
+  if (role === 'unknown') return '身份隐藏';
   return '平民';
+}
+
+function revealModeBadge(mode: UndercoverRevealMode | undefined): string | null {
+  if (mode === 'fog') return '迷雾 · 仅公开阵营';
+  if (mode === 'blind') return '全盲 · 终局揭晓';
+  return null;
 }
 
 function wordOriginBadge(origin: UndercoverClientState['wordOrigin']) {
@@ -54,11 +68,23 @@ export function UndercoverView({
 }: UndercoverViewProps) {
   const [blankGuessInput, setBlankGuessInput] = useState('');
   const [showHistory, setShowHistory] = useState(false);
+  const [nowTs, setNowTs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (state.stage !== 'elimination-window' || !state.eliminationWindowEndsAt) return;
+    setNowTs(Date.now());
+    const id = window.setInterval(() => setNowTs(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [state.stage, state.eliminationWindowEndsAt]);
 
   const playerMap = new Map(players.map((p) => [p.id, p]));
   const originInfo = wordOriginBadge(state.wordOrigin);
   const OriginIcon = originInfo.icon;
+  const modeBadge = revealModeBadge(state.revealMode);
   const currentSpeaker = state.currentSpeakerId ? playerMap.get(state.currentSpeakerId) : undefined;
+  const windowRemainingSec = state.eliminationWindowEndsAt
+    ? Math.max(0, Math.ceil((state.eliminationWindowEndsAt - nowTs) / 1000))
+    : 0;
 
   const isPkRound = Boolean(state.pkCandidates && state.pkCandidates.length >= 2);
   const candidatePool = isPkRound ? state.pkCandidates! : state.alivePlayerIds;
@@ -79,7 +105,7 @@ export function UndercoverView({
     <div className="space-y-4 short-landscape:space-y-3">
       {/* 顶部状态栏 */}
       <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 short-landscape:py-2 text-sm">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             className="rounded-lg px-2 py-0.5 text-xs"
             style={{
@@ -90,6 +116,15 @@ export function UndercoverView({
             第 {state.round} 轮
           </span>
           <span>分类：{state.category}</span>
+          {modeBadge && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-gold)' }}
+            >
+              <EyeOff className="h-3 w-3" />
+              <span>{modeBadge}</span>
+            </span>
+          )}
         </div>
         <div
           className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs"
@@ -124,6 +159,126 @@ export function UndercoverView({
               title={state.isSelfAlive ? '你的机密词卡' : '你的底牌词（已出局）'}
               secretText={state.myWord}
             />
+
+            {!state.isSelfAlive && state.canSubmitEliminatedGuess && (
+              <div className="cyber-card rounded-2xl p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm" style={{ color: 'var(--accent-gold)' }}>
+                    观战私密竞猜 · 第 {state.eliminatedGuessTargetRound} 轮
+                  </span>
+                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    仅终局揭晓
+                  </span>
+                </div>
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  在下一次正式投票前可随时修改，单列趣味分不影响胜负
+                </p>
+
+                <div className="space-y-1.5">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    猜剩余潜伏者（卧底/白板）
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {state.alivePlayerIds.map((pid) => {
+                      const p = playerMap.get(pid);
+                      const picked = state.myEliminatedPrediction?.remainingUndercoverId === pid;
+                      return (
+                        <button
+                          key={`uc-${pid}`}
+                          type="button"
+                          aria-pressed={picked}
+                          onClick={() =>
+                            onAction('submit-eliminated-prediction', {
+                              remainingUndercoverId: picked ? null : pid
+                            })
+                          }
+                          className="min-h-10 max-w-full truncate rounded-xl border px-2.5 py-1 text-xs transition"
+                          style={{
+                            borderColor: picked
+                              ? 'var(--accent-secondary)'
+                              : 'var(--border-subtle)',
+                            background: picked
+                              ? 'color-mix(in srgb, var(--accent-secondary) 16%, var(--bg-elevated))'
+                              : 'var(--bg-elevated)'
+                          }}
+                        >
+                          {p?.avatar} {p?.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    猜下位出局者
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {state.alivePlayerIds.map((pid) => {
+                      const p = playerMap.get(pid);
+                      const picked = state.myEliminatedPrediction?.nextEliminatedId === pid;
+                      return (
+                        <button
+                          key={`next-${pid}`}
+                          type="button"
+                          aria-pressed={picked}
+                          onClick={() =>
+                            onAction('submit-eliminated-prediction', {
+                              nextEliminatedId: picked ? null : pid
+                            })
+                          }
+                          className="min-h-10 max-w-full truncate rounded-xl border px-2.5 py-1 text-xs transition"
+                          style={{
+                            borderColor: picked ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                            background: picked
+                              ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
+                              : 'var(--bg-elevated)'
+                          }}
+                        >
+                          {p?.avatar} {p?.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    猜最终赢家阵营
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { id: 'civilian', label: '平民阵营' },
+                        { id: 'lurker', label: '潜伏阵营' }
+                      ] as const
+                    ).map((opt) => {
+                      const picked = state.myEliminatedPrediction?.winnerFaction === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onAction('submit-eliminated-prediction', {
+                              winnerFaction: picked ? null : opt.id
+                            })
+                          }
+                          className="min-h-10 rounded-xl border px-3 py-1.5 text-xs transition"
+                          style={{
+                            borderColor: picked ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            background: picked
+                              ? 'color-mix(in srgb, var(--accent-gold) 16%, var(--bg-elevated))'
+                              : 'var(--bg-elevated)'
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="min-w-0 space-y-4">
@@ -311,7 +466,13 @@ export function UndercoverView({
                         <span className="text-2xl">{candidate?.avatar ?? '🎭'}</span>
                         <span className="mt-1 truncate text-sm">{candidate?.name}</span>
                         <span className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                          {isSelf ? '不能投自己' : isPicked ? '已投此人' : '点击投票'}
+                          {!state.isSelfAlive
+                            ? '仅观战'
+                            : isSelf
+                              ? '不能投自己'
+                              : isPicked
+                                ? '已投此人'
+                                : '点击投票'}
                         </span>
                       </button>
                     );
@@ -332,6 +493,66 @@ export function UndercoverView({
                   </button>
                 )}
               </div>
+            )}
+
+            {/* 阶段 3a：隐藏模式统一出局结算窗口 */}
+            {state.stage === 'elimination-window' && state.lastRoundResult && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3"
+              >
+                <RoundSummaryBlock result={state.lastRoundResult} playerMap={playerMap} />
+
+                <div
+                  className="flex items-center justify-between rounded-2xl border px-4 py-3 text-sm"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  <span
+                    className="inline-flex items-center gap-2"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <Clock className="h-4 w-4" style={{ color: 'var(--accent-gold)' }} />
+                    <span>正在统一确认本轮出局结果，到期后自动推进</span>
+                  </span>
+                  <span className="font-mono text-sm" style={{ color: 'var(--accent-gold)' }}>
+                    {windowRemainingSec}s
+                  </span>
+                </div>
+
+                {state.isSelfBlankGuessing && (
+                  <form onSubmit={handleBlankSubmit} className="space-y-3 pt-1">
+                    <div className="text-xs" style={{ color: 'var(--accent-gold)' }}>
+                      仅你可见 · 可在倒计时结束前私下猜一次平民词，猜中直接翻盘
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      maxLength={32}
+                      value={blankGuessInput}
+                      onChange={(e) => setBlankGuessInput(e.target.value)}
+                      placeholder="输入你猜的平民词（例如：火锅）"
+                      className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-4 py-3 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-11 short-landscape:min-h-10 w-full rounded-xl py-3 text-sm transition active:scale-98"
+                      style={{ background: 'var(--accent-gold)', color: 'var(--text-on-gold)' }}
+                    >
+                      私下提交反猜
+                    </button>
+                  </form>
+                )}
+
+                {state.myBlankGuessSubmitted && (
+                  <div
+                    className="rounded-xl border px-3.5 py-2.5 text-xs"
+                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                  >
+                    已提交反猜（未命中），等待本轮统一结算完成
+                  </div>
+                )}
+              </motion.div>
             )}
 
             {/* 阶段 3：单轮投票结算结果 */}
@@ -399,7 +620,7 @@ export function UndercoverView({
                     <input
                       type="text"
                       required
-                      maxLength={24}
+                      maxLength={32}
                       value={blankGuessInput}
                       onChange={(e) => setBlankGuessInput(e.target.value)}
                       placeholder="输入你猜的平民词（例如：火锅）"
@@ -524,6 +745,55 @@ export function UndercoverView({
             </div>
           </div>
 
+          {state.revealedSummary.eliminatedGuessScores &&
+            state.revealedSummary.eliminatedGuessScores.length > 0 && (
+              <div
+                className="space-y-2 border-t pt-3"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <div
+                  className="flex items-center justify-between text-xs"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <span>出局观战竞猜 · 趣味榜</span>
+                  <span>不影响正式胜负</span>
+                </div>
+                <div className="space-y-2">
+                  {state.revealedSummary.eliminatedGuessScores.map((item) => {
+                    const p = playerMap.get(item.playerId);
+                    return (
+                      <div
+                        key={item.playerId}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-elevated)'
+                        }}
+                      >
+                        <span className="truncate">
+                          {p?.avatar} {p?.name ?? item.playerId}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          {item.hits.remainingUndercover && (
+                            <span style={{ color: 'var(--accent-secondary)' }}>猜中潜伏者</span>
+                          )}
+                          {item.hits.nextEliminatedCount > 0 && (
+                            <span style={{ color: 'var(--accent-primary)' }}>
+                              猜中出局 ×{item.hits.nextEliminatedCount}
+                            </span>
+                          )}
+                          {item.hits.winnerFaction && (
+                            <span style={{ color: 'var(--accent-success)' }}>猜中赢家</span>
+                          )}
+                          <span style={{ color: 'var(--accent-gold)' }}>{item.totalScore} 分</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
           {state.history.length > 0 && (
             <div className="border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
               <button
@@ -586,6 +856,7 @@ function RoundSummaryBlock({
   const eliminated = result.eliminatedPlayerId
     ? playerMap.get(result.eliminatedPlayerId)
     : undefined;
+  const displayRole = result.eliminatedDisplay ?? result.eliminatedRole;
 
   return (
     <div className="space-y-2">
@@ -593,9 +864,13 @@ function RoundSummaryBlock({
         <span className="text-sm">
           第 {result.round} 轮{result.isPk ? ' · PK 投票' : ''}结果
         </span>
-        {result.eliminatedPlayerId && result.eliminatedRole ? (
+        {result.eliminatedPlayerId && displayRole ? (
           <span className="text-sm" style={{ color: 'var(--accent-secondary)' }}>
-            {eliminated?.avatar} {eliminated?.name} 出局（{roleLabel(result.eliminatedRole)}）
+            {eliminated?.avatar} {eliminated?.name} 出局（{roleLabel(displayRole)}）
+          </span>
+        ) : result.eliminatedPlayerId ? (
+          <span className="text-sm" style={{ color: 'var(--accent-secondary)' }}>
+            {eliminated?.avatar} {eliminated?.name} 出局
           </span>
         ) : result.tiedPlayerIds.length >= 2 ? (
           <span className="text-sm" style={{ color: 'var(--accent-gold)' }}>

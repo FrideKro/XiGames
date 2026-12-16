@@ -121,7 +121,9 @@ export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>>
   'taboo-head': new Set(['timeout-taboo', 'timeout-rescue']),
   codenames: new Set(['commit-clue', 'timeout-turn']),
   'fake-artist': new Set(['timeout-turn', 'apply-fake-guess-result']),
-  wavelength: new Set(['timeout-guess'])
+  wavelength: new Set(['timeout-guess']),
+  undercover: new Set(['timeout-elimination-window']),
+  'number-bomb': new Set(['timeout-turn'])
 };
 
 export function isInternalOnlyAction(gameId: GameId, actionType: string): boolean {
@@ -1338,6 +1340,23 @@ export class RoomManager {
 
     const mod = getGameModule(ctx.room.gameId);
     const now = Date.now();
+    if (ctx.room.gameId === 'number-bomb' && action.type === 'use-skill') {
+      const targetPlayerId =
+        action.payload && typeof action.payload === 'object'
+          ? (action.payload as { targetPlayerId?: unknown }).targetPlayerId
+          : undefined;
+      if (typeof targetPlayerId === 'string' && targetPlayerId.length > 0) {
+        const targetPlayer = ctx.room.players.find((p) => p.id === targetPlayerId);
+        if (targetPlayer && !targetPlayer.online) {
+          return {
+            ok: false,
+            error: '目标玩家当前离线，请选择在线成员',
+            code: 'ACTION_REJECTED'
+          };
+        }
+      }
+    }
+
     const res = mod.reduce(ctx.room.gameState, action, {
       playerId: ctx.player.id,
       isAdmin: ctx.player.isAdmin && hasOwnerSession,
@@ -1350,16 +1369,33 @@ export class RoomManager {
       now
     });
 
-    if (
-      ctx.room.gameId === 'fake-artist' &&
-      action.type === 'submit-stroke' &&
-      res.state === ctx.room.gameState
-    ) {
-      return {
-        ok: false,
-        error: res.toast?.message ?? '笔画未提交，请重试',
-        code: 'STROKE_REJECTED'
-      };
+    if (res.state === ctx.room.gameState) {
+      if (ctx.room.gameId === 'fake-artist' && action.type === 'submit-stroke') {
+        return {
+          ok: false,
+          error: res.toast?.message ?? '笔画未提交，请重试',
+          code: 'STROKE_REJECTED'
+        };
+      }
+      const privateReject =
+        (ctx.room.gameId === 'fake-artist' &&
+          (action.type === 'submit-blind-canvas' ||
+            action.type === 'submit-vote' ||
+            action.type === 'submit-suspect-stroke' ||
+            action.type === 'pick-best-artwork')) ||
+        (ctx.room.gameId === 'number-bomb' && action.type === 'use-skill') ||
+        (ctx.room.gameId === 'one-night-werewolf' && action.type === 'submit-claim');
+      if (
+        privateReject &&
+        res.toast &&
+        (res.toast.level === 'error' || res.toast.level === 'warn')
+      ) {
+        return {
+          ok: false,
+          error: res.toast.message,
+          code: 'ACTION_REJECTED'
+        };
+      }
     }
     if (ctx.room.gameId === 'wavelength') {
       const before = ctx.room.gameState as WavelengthServerState;
@@ -1374,11 +1410,20 @@ export class RoomManager {
     if (ctx.room.gameId === 'undercover') {
       ctx.room.usedUndercoverChallenges = (res.state as UndercoverServerState).challengeHistory;
     }
+    const isStealthPrivateAction =
+      !res.ended &&
+      ((ctx.room.gameId === 'one-night-werewolf' && action.type === 'night-action') ||
+        (ctx.room.gameId === 'undercover' &&
+          (action.type === 'submit-eliminated-prediction' ||
+            (action.type === 'submit-blank-guess' &&
+              (res.state as UndercoverServerState).stage === 'elimination-window'))));
     ctx.room.gameState = res.state;
     if (res.ended) {
       ctx.room.phase = 'ended';
     }
-    ctx.room.updatedAt = now;
+    if (!isStealthPrivateAction) {
+      ctx.room.updatedAt = now;
+    }
 
     return {
       ok: true,

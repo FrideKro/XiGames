@@ -50,12 +50,20 @@ export const UNDERCOVER_SPEAKING_CHALLENGES = [
   '容易想歪的描述'
 ] as const;
 
+export type UndercoverRevealMode = 'classic' | 'fog' | 'blind';
+
+export type UndercoverRoleDisplay = UndercoverRole | 'lurker' | 'unknown';
+
+export const HIDDEN_ELIMINATION_WINDOW_MS = 15_000;
+
 export const undercoverConfigSchema = z.object({
   undercoverCount: z.number().int().min(1).max(3).default(1),
   blankCount: z.number().int().min(0).max(2).default(0),
   theme: z.string().trim().max(80).default(''),
   allowBlankGuess: z.boolean().default(true),
-  speakingChallenge: z.boolean().default(true)
+  speakingChallenge: z.boolean().default(true),
+  revealMode: z.enum(['classic', 'fog', 'blind']).default('classic'),
+  eliminatedGuessing: z.boolean().default(true)
 });
 
 export type UndercoverConfig = z.infer<typeof undercoverConfigSchema>;
@@ -75,7 +83,8 @@ export function resolveUndercoverRoleCounts(
 
 export type UndercoverRole = 'civilian' | 'undercover' | 'blank';
 
-export type UndercoverStage = 'speaking' | 'voting' | 'vote-result' | 'blank-guess' | 'finished';
+export type UndercoverStage =
+  'speaking' | 'voting' | 'elimination-window' | 'vote-result' | 'blank-guess' | 'finished';
 
 export type UndercoverWinner = 'civilian' | 'undercover' | 'blank' | 'undercover_and_blank';
 
@@ -86,6 +95,24 @@ export interface UndercoverInitSeed {
   undercoverWord: string;
   category: string;
   wordOrigin: UndercoverWordOrigin;
+  eliminationWindowMs?: number;
+}
+
+export interface UndercoverEliminatedPrediction {
+  remainingUndercoverId: string | null;
+  nextEliminatedId: string | null;
+  winnerFaction: 'civilian' | 'lurker' | null;
+}
+
+export interface UndercoverEliminatedGuessScore {
+  playerId: string;
+  totalScore: number;
+  hits: {
+    remainingUndercover: boolean;
+    nextEliminatedCount: number;
+    winnerFaction: boolean;
+  };
+  latestPrediction: UndercoverEliminatedPrediction | null;
 }
 
 export interface UndercoverRoundRecord {
@@ -95,6 +122,7 @@ export interface UndercoverRoundRecord {
   tallies: Record<string, number>;
   eliminatedPlayerId: string | null;
   eliminatedRole: UndercoverRole | null;
+  eliminatedDisplay?: UndercoverRoleDisplay | null;
   tiedPlayerIds: string[];
   blankGuess?: {
     playerId: string;
@@ -111,6 +139,10 @@ export interface UndercoverServerState {
   civilianWord: string;
   undercoverWord: string;
   allowBlankGuess: boolean;
+  revealMode: UndercoverRevealMode;
+  eliminatedGuessing: boolean;
+  eliminationWindowMs: number;
+  eliminationWindowEndsAt: number | null;
   initialPlayerCount: number;
   rolesByPlayer: Record<string, { role: UndercoverRole; word: string | null }>;
   alivePlayerIds: string[];
@@ -120,6 +152,8 @@ export interface UndercoverServerState {
   pkCandidates: string[] | null;
   currentVotes: Record<string, string>;
   pendingBlankPlayerId: string | null;
+  pendingBlankSubmitted: boolean;
+  eliminatedPredictions: Record<string, Record<number, UndercoverEliminatedPrediction>>;
   lastRoundResult: UndercoverRoundRecord | null;
   history: UndercoverRoundRecord[];
   winner: UndercoverWinner | null;
@@ -137,12 +171,17 @@ export interface UndercoverClientState {
   category: string;
   wordOrigin: UndercoverWordOrigin;
   allowBlankGuess: boolean;
+  revealMode: UndercoverRevealMode;
+  eliminatedGuessing: boolean;
+  eliminationWindowEndsAt: number | null;
   myWord: string | null;
   isSelfAlive: boolean;
   isSelfBlankGuessing: boolean;
+  myBlankGuessSubmitted: boolean;
   alivePlayerIds: string[];
   eliminatedPlayerIds: string[];
   eliminatedRoles: Record<string, UndercoverRole>;
+  eliminatedDisplays: Record<string, UndercoverRoleDisplay>;
   speakerOrder: string[];
   currentSpeakerId: string | null;
   speakerTurn: string;
@@ -154,12 +193,16 @@ export interface UndercoverClientState {
   history: UndercoverRoundRecord[];
   currentChallenge: string | null;
   canDelaySpeaker: boolean;
+  canSubmitEliminatedGuess: boolean;
+  eliminatedGuessTargetRound: number | null;
+  myEliminatedPrediction: UndercoverEliminatedPrediction | null;
   revealedSummary?: {
     civilianWord: string;
     undercoverWord: string;
     rolesByPlayer: Record<string, { role: UndercoverRole; word: string | null }>;
     winner: UndercoverWinner;
     winReason: string;
+    eliminatedGuessScores: UndercoverEliminatedGuessScore[];
   };
 }
 
@@ -173,7 +216,24 @@ export type UndercoverAction =
   | { type: 'start-pk-voting'; payload?: unknown }
   | { type: 'next-round'; payload?: unknown }
   | { type: 'submit-blank-guess'; payload?: { guess?: unknown } }
-  | { type: 'skip-blank-guess'; payload?: unknown };
+  | { type: 'skip-blank-guess'; payload?: unknown }
+  | {
+      type: 'submit-eliminated-prediction';
+      payload?: {
+        remainingUndercoverId?: unknown;
+        nextEliminatedId?: unknown;
+        winnerFaction?: unknown;
+      };
+    }
+  | {
+      type: 'timeout-elimination-window';
+      payload?: {
+        startedAt?: unknown;
+        round?: unknown;
+        eliminatedCount?: unknown;
+        deadline?: unknown;
+      };
+    };
 
 const FALLBACK_WORD_PAIRS: UndercoverInitSeed[] = [
   { category: '婚恋夫妻', civilianWord: '私房钱', undercoverWord: '零花钱', wordOrigin: 'builtin' },
@@ -286,7 +346,161 @@ function evaluateWinner(
   return null;
 }
 
-function resolveVotingRound(state: UndercoverServerState): {
+function resolveRoleDisplay(
+  role: UndercoverRole | null,
+  revealMode: UndercoverRevealMode,
+  finished: boolean
+): UndercoverRoleDisplay | null {
+  if (!role) return null;
+  if (finished || revealMode === 'classic') return role;
+  if (revealMode === 'fog') return role === 'civilian' ? 'civilian' : 'lurker';
+  return 'unknown';
+}
+
+function sanitizeRoundRecord(
+  record: UndercoverRoundRecord,
+  revealMode: UndercoverRevealMode,
+  finished: boolean
+): UndercoverRoundRecord {
+  if (finished || revealMode === 'classic') {
+    return {
+      ...record,
+      eliminatedDisplay: record.eliminatedRole
+    };
+  }
+  return {
+    round: record.round,
+    isPk: record.isPk,
+    votes: record.votes,
+    tallies: record.tallies,
+    eliminatedPlayerId: record.eliminatedPlayerId,
+    eliminatedRole: null,
+    eliminatedDisplay: resolveRoleDisplay(record.eliminatedRole, revealMode, false),
+    tiedPlayerIds: record.tiedPlayerIds
+  };
+}
+
+function getEliminatedGuessTargetRound(
+  state: UndercoverServerState,
+  playerId: string
+): number | null {
+  if ((state.eliminatedGuessing ?? true) === false) return null;
+  if (!state.eliminatedPlayerIds.includes(playerId)) return null;
+  if (state.stage === 'speaking') return state.round;
+  if (state.stage === 'vote-result' && !(state.pkCandidates && state.pkCandidates.length >= 2)) {
+    return state.round + 1;
+  }
+  return null;
+}
+
+function getEffectiveEliminatedPrediction(
+  state: UndercoverServerState,
+  playerId: string,
+  targetRound: number
+): UndercoverEliminatedPrediction {
+  const byRound = state.eliminatedPredictions?.[playerId];
+  const current = byRound?.[targetRound];
+  if (current) {
+    return {
+      remainingUndercoverId:
+        current.remainingUndercoverId &&
+        state.alivePlayerIds.includes(current.remainingUndercoverId)
+          ? current.remainingUndercoverId
+          : null,
+      nextEliminatedId:
+        current.nextEliminatedId && state.alivePlayerIds.includes(current.nextEliminatedId)
+          ? current.nextEliminatedId
+          : null,
+      winnerFaction: current.winnerFaction
+    };
+  }
+  if (!byRound) {
+    return { remainingUndercoverId: null, nextEliminatedId: null, winnerFaction: null };
+  }
+  const prevRounds = Object.keys(byRound)
+    .map((r) => Number(r))
+    .filter((r) => Number.isFinite(r) && r < targetRound)
+    .sort((a, b) => b - a);
+  const latestPrev = prevRounds.length > 0 ? byRound[prevRounds[0]!] : undefined;
+  if (!latestPrev) {
+    return { remainingUndercoverId: null, nextEliminatedId: null, winnerFaction: null };
+  }
+  return {
+    remainingUndercoverId:
+      latestPrev.remainingUndercoverId &&
+      state.alivePlayerIds.includes(latestPrev.remainingUndercoverId)
+        ? latestPrev.remainingUndercoverId
+        : null,
+    nextEliminatedId: null,
+    winnerFaction: latestPrev.winnerFaction
+  };
+}
+
+function computeEliminatedGuessScores(
+  state: UndercoverServerState
+): UndercoverEliminatedGuessScore[] {
+  if (state.stage !== 'finished' || !state.winner) return [];
+  const actualWinnerFaction: 'civilian' | 'lurker' =
+    state.winner === 'civilian' ? 'civilian' : 'lurker';
+
+  const eliminatedByRound = new Map<number, string>();
+  for (const rec of state.history) {
+    if (rec.eliminatedPlayerId) {
+      eliminatedByRound.set(rec.round, rec.eliminatedPlayerId);
+    }
+  }
+
+  const scores: UndercoverEliminatedGuessScore[] = [];
+  for (const [playerId, byRound] of Object.entries(state.eliminatedPredictions ?? {})) {
+    const rounds = Object.keys(byRound)
+      .map((r) => Number(r))
+      .filter((r) => Number.isFinite(r))
+      .sort((a, b) => a - b);
+    if (rounds.length === 0) continue;
+
+    let hasAnySelection = false;
+    let nextEliminatedCount = 0;
+    for (const r of rounds) {
+      const pred = byRound[r];
+      if (!pred) continue;
+      if (pred.remainingUndercoverId || pred.nextEliminatedId || pred.winnerFaction) {
+        hasAnySelection = true;
+      }
+      if (pred.nextEliminatedId && eliminatedByRound.get(r) === pred.nextEliminatedId) {
+        nextEliminatedCount += 1;
+      }
+    }
+    if (!hasAnySelection) continue;
+
+    const latestPrediction = byRound[rounds[rounds.length - 1]!] ?? null;
+    const predictedRole = latestPrediction?.remainingUndercoverId
+      ? state.rolesByPlayer[latestPrediction.remainingUndercoverId]?.role
+      : undefined;
+    const remainingUndercover = predictedRole === 'undercover' || predictedRole === 'blank';
+    const winnerFaction = latestPrediction?.winnerFaction === actualWinnerFaction;
+
+    const totalScore =
+      nextEliminatedCount * 2 + (remainingUndercover ? 2 : 0) + (winnerFaction ? 2 : 0);
+
+    scores.push({
+      playerId,
+      totalScore,
+      hits: {
+        remainingUndercover,
+        nextEliminatedCount,
+        winnerFaction
+      },
+      latestPrediction
+    });
+  }
+
+  return scores.sort((a, b) => b.totalScore - a.totalScore);
+}
+
+function resolveVotingRound(
+  state: UndercoverServerState,
+  now: number
+): {
   nextState: UndercoverServerState;
   ended: boolean;
   toast: { level: 'info' | 'warn' | 'error' | 'success'; message: string };
@@ -388,11 +602,34 @@ function resolveVotingRound(state: UndercoverServerState): {
     history: [...state.history, record]
   };
 
+  const revealMode = state.revealMode ?? 'classic';
+  const windowMs = state.eliminationWindowMs ?? HIDDEN_ELIMINATION_WINDOW_MS;
+  const hasBlankInMatch = Object.values(state.rolesByPlayer).some((r) => r.role === 'blank');
+
+  if (revealMode !== 'classic' && state.allowBlankGuess && hasBlankInMatch) {
+    nextState = {
+      ...nextState,
+      stage: 'elimination-window',
+      eliminationWindowEndsAt: now + windowMs,
+      pendingBlankPlayerId: eliminatedRole === 'blank' ? eliminatedId : null,
+      pendingBlankSubmitted: false
+    };
+    return {
+      nextState,
+      ended: false,
+      toast: {
+        level: 'info',
+        message: '本轮投票已统计，正在确认出局结果'
+      }
+    };
+  }
+
   if (eliminatedRole === 'blank' && state.allowBlankGuess) {
     nextState = {
       ...nextState,
       stage: 'blank-guess',
-      pendingBlankPlayerId: eliminatedId
+      pendingBlankPlayerId: eliminatedId,
+      pendingBlankSubmitted: false
     };
     return {
       nextState,
@@ -476,6 +713,23 @@ export const undercoverConfigFields: GameConfigField[] = [
     type: 'boolean'
   },
   {
+    key: 'revealMode',
+    label: '出局身份公开方式',
+    description: '经典公开具体角色；迷雾仅公开平民或潜伏阵营；全盲不公开身份直到终局揭晓',
+    type: 'select',
+    options: [
+      { value: 'classic', label: '经典 · 公开角色' },
+      { value: 'fog', label: '迷雾 · 仅公开阵营' },
+      { value: 'blind', label: '全盲 · 终局统一揭晓' }
+    ]
+  },
+  {
+    key: 'eliminatedGuessing',
+    label: '出局观战竞猜',
+    description: '已出局玩家可在下轮投票前私下预测卧底、下位出局者和赢家，终局单列趣味榜',
+    type: 'boolean'
+  },
+  {
     key: 'theme',
     label: '词库主题偏好',
     description: '留空为任意类型随机出词；可点选多个内置主题或输入自定义主题（逗号/顿号/空格分隔）',
@@ -526,6 +780,12 @@ export const undercoverModule: GameModule<
 
     const alivePlayerIds = players.map((p) => p.id);
 
+    const rawWindowMs = (seed as { eliminationWindowMs?: unknown } | null)?.eliminationWindowMs;
+    const eliminationWindowMs =
+      typeof rawWindowMs === 'number' && Number.isFinite(rawWindowMs)
+        ? Math.min(60_000, Math.max(50, Math.floor(rawWindowMs)))
+        : HIDDEN_ELIMINATION_WINDOW_MS;
+
     return {
       stage: 'speaking',
       round: 1,
@@ -534,6 +794,10 @@ export const undercoverModule: GameModule<
       civilianWord: chosenSeed.civilianWord,
       undercoverWord: chosenSeed.undercoverWord,
       allowBlankGuess: config.allowBlankGuess,
+      revealMode: config.revealMode,
+      eliminatedGuessing: config.eliminatedGuessing,
+      eliminationWindowMs,
+      eliminationWindowEndsAt: null,
       initialPlayerCount: players.length,
       rolesByPlayer,
       alivePlayerIds,
@@ -543,6 +807,8 @@ export const undercoverModule: GameModule<
       pkCandidates: null,
       currentVotes: {},
       pendingBlankPlayerId: null,
+      pendingBlankSubmitted: false,
+      eliminatedPredictions: {},
       lastRoundResult: null,
       history: [],
       winner: null,
@@ -679,7 +945,7 @@ export const undercoverModule: GameModule<
 
         const allVoted = eligibleVoters.every((vid) => Boolean(nextVotes[vid]));
         if (allVoted) {
-          const resolved = resolveVotingRound(updatedState);
+          const resolved = resolveVotingRound(updatedState, context.now);
           return {
             state: resolved.nextState,
             ended: resolved.ended,
@@ -697,7 +963,7 @@ export const undercoverModule: GameModule<
         if (state.stage !== 'voting') {
           return { state };
         }
-        const resolved = resolveVotingRound(state);
+        const resolved = resolveVotingRound(state, context.now);
         return {
           state: resolved.nextState,
           ended: resolved.ended,
@@ -750,10 +1016,16 @@ export const undercoverModule: GameModule<
       }
 
       case 'submit-blank-guess': {
-        if (state.stage !== 'blank-guess' || !state.pendingBlankPlayerId) {
+        const inWindow = state.stage === 'elimination-window';
+        if (
+          (state.stage !== 'blank-guess' && !inWindow) ||
+          !state.pendingBlankPlayerId ||
+          state.pendingBlankSubmitted
+        ) {
           return { state };
         }
         if (context.playerId !== state.pendingBlankPlayerId) {
+          if (inWindow) return { state };
           return { state, toast: { level: 'warn', message: '仅当前出局的白板可提交猜词' } };
         }
         const rawGuess =
@@ -762,6 +1034,7 @@ export const undercoverModule: GameModule<
             : '';
 
         if (!rawGuess) {
+          if (inWindow) return { state };
           return { state, toast: { level: 'warn', message: '请输入你猜测的平民词' } };
         }
         const guess = rawGuess.slice(0, 32);
@@ -789,7 +1062,9 @@ export const undercoverModule: GameModule<
             state: {
               ...state,
               stage: 'finished',
+              eliminationWindowEndsAt: null,
               pendingBlankPlayerId: null,
+              pendingBlankSubmitted: false,
               lastRoundResult: updatedLast,
               history: updatedHistory,
               winner: 'blank',
@@ -803,9 +1078,21 @@ export const undercoverModule: GameModule<
           };
         }
 
+        if (inWindow) {
+          return {
+            state: {
+              ...state,
+              pendingBlankSubmitted: true,
+              lastRoundResult: updatedLast,
+              history: updatedHistory
+            }
+          };
+        }
+
         let nextState: UndercoverServerState = {
           ...state,
           pendingBlankPlayerId: null,
+          pendingBlankSubmitted: false,
           lastRoundResult: updatedLast,
           history: updatedHistory
         };
@@ -831,6 +1118,116 @@ export const undercoverModule: GameModule<
             stage: 'vote-result'
           },
           toast: { level: 'info', message: `白板猜「${guess}」未命中，游戏继续！` }
+        };
+      }
+
+      case 'timeout-elimination-window': {
+        if (state.stage !== 'elimination-window') {
+          return { state };
+        }
+        const payload =
+          action.payload && typeof action.payload === 'object' ? action.payload : undefined;
+        if (payload?.startedAt !== undefined && payload.startedAt !== state.startedAt) {
+          return { state };
+        }
+        if (payload?.round !== undefined && payload.round !== state.round) {
+          return { state };
+        }
+        if (
+          payload?.eliminatedCount !== undefined &&
+          payload.eliminatedCount !== state.eliminatedPlayerIds.length
+        ) {
+          return { state };
+        }
+        if (payload?.deadline !== undefined && payload.deadline !== state.eliminationWindowEndsAt) {
+          return { state };
+        }
+
+        let nextState: UndercoverServerState = {
+          ...state,
+          eliminationWindowEndsAt: null,
+          pendingBlankPlayerId: null,
+          pendingBlankSubmitted: false
+        };
+        const outcome = evaluateWinner(nextState);
+        if (outcome) {
+          nextState = {
+            ...nextState,
+            stage: 'finished',
+            winner: outcome.winner,
+            winReason: outcome.winReason
+          };
+          return {
+            state: nextState,
+            ended: true,
+            toast: { level: 'success', message: outcome.winReason }
+          };
+        }
+        return {
+          state: {
+            ...nextState,
+            stage: 'vote-result'
+          },
+          toast: { level: 'info', message: '出局结果已确认，可进入下一轮发言' }
+        };
+      }
+
+      case 'submit-eliminated-prediction': {
+        const targetRound = getEliminatedGuessTargetRound(state, context.playerId);
+        if (targetRound === null) {
+          return { state };
+        }
+        const payload =
+          action.payload && typeof action.payload === 'object' ? action.payload : undefined;
+        const prev = getEffectiveEliminatedPrediction(state, context.playerId, targetRound);
+
+        let remainingUndercoverId = prev.remainingUndercoverId;
+        if (payload && 'remainingUndercoverId' in payload) {
+          const raw = payload.remainingUndercoverId;
+          if (raw === null || raw === '') {
+            remainingUndercoverId = null;
+          } else if (typeof raw === 'string' && state.alivePlayerIds.includes(raw)) {
+            remainingUndercoverId = raw;
+          }
+        }
+
+        let nextEliminatedId = prev.nextEliminatedId;
+        if (payload && 'nextEliminatedId' in payload) {
+          const raw = payload.nextEliminatedId;
+          if (raw === null || raw === '') {
+            nextEliminatedId = null;
+          } else if (typeof raw === 'string' && state.alivePlayerIds.includes(raw)) {
+            nextEliminatedId = raw;
+          }
+        }
+
+        let winnerFaction = prev.winnerFaction;
+        if (payload && 'winnerFaction' in payload) {
+          const raw = payload.winnerFaction;
+          if (raw === null || raw === '') {
+            winnerFaction = null;
+          } else if (raw === 'civilian' || raw === 'lurker') {
+            winnerFaction = raw;
+          }
+        }
+
+        const nextPlayerPredictions = {
+          ...(state.eliminatedPredictions?.[context.playerId] ?? {}),
+          [targetRound]: {
+            remainingUndercoverId,
+            nextEliminatedId,
+            winnerFaction
+          }
+        };
+
+        return {
+          state: {
+            ...state,
+            eliminatedPredictions: {
+              ...(state.eliminatedPredictions ?? {}),
+              [context.playerId]: nextPlayerPredictions
+            }
+          }
         };
       }
 
@@ -871,14 +1268,44 @@ export const undercoverModule: GameModule<
   },
 
   projectState(state, playerId) {
+    const revealMode: UndercoverRevealMode = state.revealMode ?? 'classic';
+    const finished = state.stage === 'finished';
     const mine = state.rolesByPlayer[playerId];
     const eliminatedRoles: Record<string, UndercoverRole> = {};
+    const eliminatedDisplays: Record<string, UndercoverRoleDisplay> = {};
     for (const eid of state.eliminatedPlayerIds) {
-      const role = state.rolesByPlayer[eid]?.role;
+      const role = state.rolesByPlayer[eid]?.role ?? null;
       if (role) {
-        eliminatedRoles[eid] = role;
+        if (finished || revealMode === 'classic') {
+          eliminatedRoles[eid] = role;
+        }
+        const display = resolveRoleDisplay(role, revealMode, finished);
+        if (display) {
+          eliminatedDisplays[eid] = display;
+        }
       }
     }
+
+    const isBlankActive =
+      (state.stage === 'blank-guess' || state.stage === 'elimination-window') &&
+      state.pendingBlankPlayerId === playerId &&
+      !state.pendingBlankSubmitted;
+
+    const myBlankGuessSubmitted =
+      state.stage === 'elimination-window' &&
+      state.pendingBlankPlayerId === playerId &&
+      Boolean(state.pendingBlankSubmitted);
+
+    const targetRound = getEliminatedGuessTargetRound(state, playerId);
+    const effectivePrediction =
+      targetRound !== null ? getEffectiveEliminatedPrediction(state, playerId, targetRound) : null;
+    const myEliminatedPrediction =
+      effectivePrediction &&
+      (effectivePrediction.remainingUndercoverId ||
+        effectivePrediction.nextEliminatedId ||
+        effectivePrediction.winnerFaction)
+        ? effectivePrediction
+        : null;
 
     const clientState: UndercoverClientState = {
       kind: 'undercover',
@@ -887,32 +1314,45 @@ export const undercoverModule: GameModule<
       category: state.category,
       wordOrigin: state.wordOrigin,
       allowBlankGuess: state.allowBlankGuess,
+      revealMode,
+      eliminatedGuessing: state.eliminatedGuessing ?? true,
+      eliminationWindowEndsAt:
+        state.stage === 'elimination-window' ? (state.eliminationWindowEndsAt ?? null) : null,
       myWord: mine ? mine.word : null,
       isSelfAlive: state.alivePlayerIds.includes(playerId),
-      isSelfBlankGuessing: state.stage === 'blank-guess' && state.pendingBlankPlayerId === playerId,
+      isSelfBlankGuessing: isBlankActive,
+      myBlankGuessSubmitted,
       alivePlayerIds: state.alivePlayerIds,
       eliminatedPlayerIds: state.eliminatedPlayerIds,
       eliminatedRoles,
+      eliminatedDisplays,
       speakerOrder: state.speakerOrder,
       currentSpeakerId: state.speakerOrder[state.currentSpeakerIndex] ?? null,
       pkCandidates: state.pkCandidates,
       votedPlayerIds: Object.keys(state.currentVotes),
       myVoteTargetId: state.currentVotes[playerId] ?? null,
-      pendingBlankPlayerId: state.pendingBlankPlayerId,
-      lastRoundResult: state.lastRoundResult,
-      history: state.history,
+      pendingBlankPlayerId:
+        revealMode === 'classic' || finished ? state.pendingBlankPlayerId : null,
+      lastRoundResult: state.lastRoundResult
+        ? sanitizeRoundRecord(state.lastRoundResult, revealMode, finished)
+        : null,
+      history: state.history.map((rec) => sanitizeRoundRecord(rec, revealMode, finished)),
       currentChallenge: state.currentChallenge ?? null,
       speakerTurn: speakerTurn(state),
-      canDelaySpeaker: canDelay(state, playerId)
+      canDelaySpeaker: canDelay(state, playerId),
+      canSubmitEliminatedGuess: targetRound !== null,
+      eliminatedGuessTargetRound: targetRound,
+      myEliminatedPrediction
     };
 
-    if (state.stage === 'finished' && state.winner && state.winReason) {
+    if (finished && state.winner && state.winReason) {
       clientState.revealedSummary = {
         civilianWord: state.civilianWord,
         undercoverWord: state.undercoverWord,
         rolesByPlayer: state.rolesByPlayer,
         winner: state.winner,
-        winReason: state.winReason
+        winReason: state.winReason,
+        eliminatedGuessScores: computeEliminatedGuessScores(state)
       };
     }
 

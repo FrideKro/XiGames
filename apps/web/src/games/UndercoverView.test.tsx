@@ -82,3 +82,126 @@ it('房主换卡、关闭与末位开投', () => {
     ['start-voting']
   ]);
 });
+
+it('全盲出局结算窗仅白板本人可见私密反猜，旁观与房主无跳过提示', () => {
+  const blindGame = undercoverModule.createInitialState({
+    players,
+    config: {
+      ...undercoverModule.defaultConfig,
+      blankCount: 1,
+      revealMode: 'blind',
+      allowBlankGuess: true
+    },
+    now: 1000
+  });
+  const blankId = players.find((p) => blindGame.rolesByPlayer[p.id]?.role === 'blank')!.id;
+  const otherId = players.find((p) => p.id !== blankId)!.id;
+  const voting = undercoverModule.reduce(
+    blindGame,
+    { type: 'start-voting' },
+    {
+      playerId: '甲',
+      isAdmin: true,
+      players,
+      now: 1100
+    }
+  ).state;
+  const voted = undercoverModule.reduce(
+    voting,
+    { type: 'submit-vote', payload: { targetPlayerId: blankId } },
+    { playerId: otherId, isAdmin: otherId === '甲', players, now: 1200 }
+  ).state;
+  const windowed = undercoverModule.reduce(
+    voted,
+    { type: 'finalize-voting' },
+    {
+      playerId: '甲',
+      isAdmin: true,
+      players,
+      now: 1300
+    }
+  ).state;
+
+  const onAction = vi.fn();
+  const { unmount } = render(
+    <UndercoverView
+      players={players}
+      selfPlayerId={otherId}
+      state={undercoverModule.projectState(windowed, otherId)}
+      isAdmin
+      onAction={onAction}
+      onRestart={vi.fn()}
+    />
+  );
+  expect(screen.getByText(/全盲 · 终局揭晓/)).toBeInTheDocument();
+  expect(screen.getByText(/正在统一确认本轮出局结果/)).toBeInTheDocument();
+  expect(screen.queryByText(/私下提交反猜/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/跳过猜词/)).not.toBeInTheDocument();
+  unmount();
+
+  render(
+    <UndercoverView
+      players={players}
+      selfPlayerId={blankId}
+      state={undercoverModule.projectState(windowed, blankId)}
+      isAdmin={false}
+      onAction={onAction}
+      onRestart={vi.fn()}
+    />
+  );
+  fireEvent.change(screen.getByPlaceholderText(/输入你猜的平民词/), { target: { value: '火锅' } });
+  fireEvent.click(screen.getByText('私下提交反猜'));
+  expect(onAction).toHaveBeenCalledWith('submit-blank-guess', { guess: '火锅' });
+});
+
+it('已出局玩家可提交私密观战竞猜', () => {
+  const fourClassic = undercoverModule.createInitialState({
+    players,
+    config: { ...undercoverModule.defaultConfig, undercoverCount: 1, blankCount: 0 },
+    now: 0
+  });
+  const civId = players.find((p) => fourClassic.rolesByPlayer[p.id]?.role === 'civilian')!.id;
+  const aliveId = players.find((p) => p.id !== civId)!.id;
+  const voting = undercoverModule.reduce(
+    fourClassic,
+    { type: 'start-voting' },
+    {
+      playerId: '甲',
+      isAdmin: true,
+      players,
+      now: 100
+    }
+  ).state;
+  const voted = undercoverModule.reduce(
+    voting,
+    { type: 'submit-vote', payload: { targetPlayerId: civId } },
+    { playerId: aliveId, isAdmin: aliveId === '甲', players, now: 200 }
+  ).state;
+  const after = undercoverModule.reduce(
+    voted,
+    { type: 'finalize-voting' },
+    {
+      playerId: '甲',
+      isAdmin: true,
+      players,
+      now: 300
+    }
+  ).state;
+
+  const onAction = vi.fn();
+  render(
+    <UndercoverView
+      players={players}
+      selfPlayerId={civId}
+      state={undercoverModule.projectState(after, civId)}
+      isAdmin={false}
+      onAction={onAction}
+      onRestart={vi.fn()}
+    />
+  );
+  expect(screen.getByText(/观战私密竞猜/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText('平民阵营'));
+  expect(onAction).toHaveBeenCalledWith('submit-eliminated-prediction', {
+    winnerFaction: 'civilian'
+  });
+});

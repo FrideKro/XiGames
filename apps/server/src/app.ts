@@ -41,7 +41,8 @@ import {
   type TruthOrDareServerState,
   type WavelengthConfig,
   resolveWavelengthRounds,
-  type UndercoverConfig
+  type UndercoverConfig,
+  type UndercoverServerState
 } from '@xigames/games';
 import { AiService, AiServiceError, type WordBankKey } from './ai/aiService.js';
 import {
@@ -1922,6 +1923,9 @@ export async function createApp(options?: {
         }
 
         socket.join(joined.room.roomId);
+        if (joined.room.phase === 'playing' && joined.room.gameId === 'number-bomb') {
+          syncRoomTimer(joined.room);
+        }
         ack({ ok: true, data: joined.result });
         broadcastRoomSnapshots(joined.room);
       });
@@ -2703,6 +2707,15 @@ export async function createApp(options?: {
           ack({ ok: false, error: res.error, code: res.code });
           return;
         }
+        const isStealthPrivateAction =
+          res.room.phase === 'playing' &&
+          ((res.room.gameId === 'one-night-werewolf' && actionType === 'night-action') ||
+            (res.room.gameId === 'undercover' &&
+              (actionType === 'submit-eliminated-prediction' ||
+                (actionType === 'submit-blank-guess' &&
+                  (res.room.gameState as UndercoverServerState | null)?.stage ===
+                    'elimination-window'))));
+
         if (res.room.phase === 'ended') {
           clearRoomTimer(res.room.roomId);
           persistRoomMatchRecord(res.room);
@@ -2712,23 +2725,19 @@ export async function createApp(options?: {
           ) {
             void triggerOnuwAiRecap(res.room.roomId, res.room.sessionEpoch);
           }
-        } else {
+        } else if (!isStealthPrivateAction) {
           syncRoomTimer(res.room);
         }
         ack({ ok: true, data: undefined });
-        if (
-          res.room.gameId === 'one-night-werewolf' &&
-          actionType === 'night-action' &&
-          res.room.phase === 'playing'
-        ) {
+        if (isStealthPrivateAction) {
           const actorBinding = roomManager.getSocketBinding(socket.id);
           if (actorBinding) {
             emitSnapshotToPlayer(res.room, actorBinding.player.id);
           }
         } else {
           broadcastRoomSnapshots(res.room);
+          broadcastToast(res.room, res.toast);
         }
-        broadcastToast(res.room, res.toast);
       });
     });
 

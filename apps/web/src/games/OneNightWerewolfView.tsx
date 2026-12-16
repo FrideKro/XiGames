@@ -99,8 +99,19 @@ export function OneNightWerewolfView({
   // 投票两步确认态
   const [voteDraftId, setVoteDraftId] = useState<string | null>(null);
 
-  // 复盘折叠态
+  // 复盘折叠态与夜晚逐步回放
   const [showTimeline, setShowTimeline] = useState(false);
+  const [replayStepIdx, setReplayStepIdx] = useState(0);
+
+  const uniqueDeckRoles = useMemo(() => Array.from(new Set(state.deckRoles)), [state.deckRoles]);
+
+  const formatClaimLabel = (
+    claim: OneNightWerewolfClientState['claimsByPlayer'][string] | undefined
+  ) => {
+    if (!claim) return '未宣称';
+    if (claim === 'refuse') return '自称：拒绝透露';
+    return `自称：${ONUW_ROLE_META[claim]?.name ?? claim}`;
+  };
 
   // 语音法官状态与播报去重
   const audioEnabled = useAudioStore((s) => s.enabled);
@@ -212,10 +223,14 @@ export function OneNightWerewolfView({
     setSeerMode('player');
   }, [state.nightProgress.currentStepIndex, state.stage]);
 
-  // 进入投票阶段重置草稿
+  // 阶段切换时重置草稿与结算回放状态
   useEffect(() => {
     if (state.stage !== 'voting') {
       setVoteDraftId(null);
+    }
+    if (state.stage !== 'finished') {
+      setReplayStepIdx(0);
+      setShowTimeline(false);
     }
   }, [state.stage]);
 
@@ -1185,6 +1200,94 @@ export function OneNightWerewolfView({
                   {renderDeckChips()}
                 </div>
 
+                {/* 可选身份宣称区（不校验真假，不影响准备状态或倒计时） */}
+                <div
+                  className="rounded-2xl border p-3.5 space-y-2.5"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span style={{ color: 'var(--accent-gold)' }}>
+                      身份宣称区（可选 · 均标明「自称」）
+                    </span>
+                    <span style={{ color: 'var(--text-muted)' }}>投票开始后冻结，不校验真假</span>
+                  </div>
+
+                  {state.myInitialRole ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {uniqueDeckRoles.map((role) => {
+                        const picked = state.claimsByPlayer?.[selfPlayerId] === role;
+                        return (
+                          <button
+                            key={`claim-${role}`}
+                            type="button"
+                            onClick={() => onAction('submit-claim', { claim: role })}
+                            className="min-h-9 rounded-xl border px-2.5 py-1 text-xs transition"
+                            style={{
+                              borderColor: picked ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                              background: picked
+                                ? 'color-mix(in srgb, var(--accent-gold) 18%, var(--bg-surface))'
+                                : 'var(--bg-surface)',
+                              color: picked ? 'var(--accent-gold)' : 'var(--text-primary)'
+                            }}
+                          >
+                            自称 {ONUW_ROLE_META[role].name}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => onAction('submit-claim', { claim: 'refuse' })}
+                        className="min-h-9 rounded-xl border px-2.5 py-1 text-xs transition"
+                        style={{
+                          borderColor:
+                            state.claimsByPlayer?.[selfPlayerId] === 'refuse'
+                              ? 'var(--accent-secondary)'
+                              : 'var(--border-subtle)',
+                          background:
+                            state.claimsByPlayer?.[selfPlayerId] === 'refuse'
+                              ? 'color-mix(in srgb, var(--accent-secondary) 16%, var(--bg-surface))'
+                              : 'var(--bg-surface)'
+                        }}
+                      >
+                        拒绝透露
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      当前为旁观视角，仅可查看白天身份宣称记录
+                    </div>
+                  )}
+
+                  {state.claimHistory && state.claimHistory.length > 0 && (
+                    <div
+                      className="space-y-1.5 pt-1 border-t"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
+                      <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                        宣称与改口顺序（{state.claimHistory.length} 条）
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {state.claimHistory.map((entry) => {
+                          const p = playerMap.get(entry.playerId);
+                          return (
+                            <span
+                              key={entry.seq}
+                              className="rounded-lg border px-2 py-0.5 text-xs"
+                              style={{
+                                borderColor: 'var(--border-subtle)',
+                                background: 'var(--bg-surface)'
+                              }}
+                            >
+                              #{entry.seq} {p?.name ?? entry.playerId} ·{' '}
+                              {formatClaimLabel(entry.claim)}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div className="space-y-2">
                   <div
                     className="flex items-center justify-between text-xs"
@@ -1350,6 +1453,41 @@ export function OneNightWerewolfView({
                         ? `确认投给 ${playerMap.get(voteDraftId)?.name ?? ''}`
                         : '请先点选 1 名玩家'}
                     </button>
+                  </div>
+                )}
+
+                {state.claimHistory && state.claimHistory.length > 0 && (
+                  <div
+                    className="rounded-2xl border p-3 space-y-1.5 text-xs"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span style={{ color: 'var(--accent-gold)' }}>
+                        已冻结的白天身份宣称（仅作参考）
+                      </span>
+                      <span style={{ color: 'var(--text-muted)' }}>投票阶段不可修改</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {state.claimHistory.map((entry) => {
+                        const p = playerMap.get(entry.playerId);
+                        return (
+                          <span
+                            key={`frozen-${entry.seq}`}
+                            className="rounded-lg border px-2 py-0.5"
+                            style={{
+                              borderColor: 'var(--border-subtle)',
+                              background: 'var(--bg-surface)',
+                              color: 'var(--text-primary)'
+                            }}
+                          >
+                            #{entry.seq} {p?.name ?? '玩家'} · {formatClaimLabel(entry.claim)}
+                          </span>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 
@@ -1541,18 +1679,32 @@ export function OneNightWerewolfView({
               <span>全员身份变化与得票明细</span>
             </div>
             <div className="space-y-2">
-              {players.map((p) => {
-                const initRole = summary.initialRoles[p.id];
-                const finalRole = summary.currentRoles[p.id];
-                const isWinner = summary.winnerPlayerIds.includes(p.id);
-                const isEliminated = summary.eliminatedPlayerIds.includes(p.id);
-                const isCollateral = summary.hunterCollateralIds.includes(p.id);
-                const voteTargetId = summary.votes[p.id];
-                const tally = summary.tallies[p.id] ?? 0;
+              {Object.keys(summary.initialRoles).map((pid) => {
+                const p = playerMap.get(pid);
+                const initRole = summary.initialRoles[pid];
+                const finalRole = summary.currentRoles[pid];
+                const isWinner = summary.winnerPlayerIds.includes(pid);
+                const isEliminated = summary.eliminatedPlayerIds.includes(pid);
+                const isCollateral = summary.hunterCollateralIds.includes(pid);
+                const voteTargetId = summary.votes[pid];
+                const tally = summary.tallies[pid] ?? 0;
+                const playerClaims = (summary.claimHistory ?? []).filter(
+                  (entry) => entry.playerId === pid
+                );
+                const claimTrail =
+                  playerClaims.length > 0
+                    ? `自称：${playerClaims
+                        .map((entry) =>
+                          entry.claim === 'refuse'
+                            ? '拒绝透露'
+                            : (ONUW_ROLE_META[entry.claim]?.name ?? entry.claim)
+                        )
+                        .join(' → ')}`
+                    : formatClaimLabel(summary.claimsByPlayer?.[pid]);
 
                 return (
                   <div
-                    key={p.id}
+                    key={pid}
                     className="flex flex-col gap-2 rounded-2xl border p-3 sm:flex-row sm:items-center sm:justify-between"
                     style={{
                       borderColor: isEliminated
@@ -1565,8 +1717,8 @@ export function OneNightWerewolfView({
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span>{p.avatar}</span>
-                        <span className="text-sm">{p.name}</span>
+                        <span>{p?.avatar ?? '🎭'}</span>
+                        <span className="text-sm">{p?.name ?? '已离席玩家'}</span>
                         {isWinner && (
                           <span
                             className="rounded-full px-2 py-0.5 text-xs"
@@ -1604,6 +1756,18 @@ export function OneNightWerewolfView({
                           />
                           <span style={{ color: 'var(--text-muted)' }}>最终</span>
                           <RoleBadge role={finalRole} />
+                          <span
+                            className="rounded-lg border px-2 py-0.5"
+                            style={{
+                              borderColor: 'var(--border-subtle)',
+                              color:
+                                playerClaims.length > 0 || summary.claimsByPlayer?.[pid]
+                                  ? 'var(--accent-gold)'
+                                  : 'var(--text-muted)'
+                            }}
+                          >
+                            {claimTrail}
+                          </span>
                         </div>
                       )}
                     </div>
@@ -1615,7 +1779,7 @@ export function OneNightWerewolfView({
                       <span>
                         投给：
                         {voteTargetId
-                          ? (playerMap.get(voteTargetId)?.name ?? voteTargetId)
+                          ? (playerMap.get(voteTargetId)?.name ?? '已离席玩家')
                           : '未投票'}
                       </span>
                       <span
@@ -1632,7 +1796,134 @@ export function OneNightWerewolfView({
                 );
               })}
             </div>
+
+            {summary.claimHistory && summary.claimHistory.length > 0 && (
+              <div
+                className="space-y-1.5 pt-2 border-t text-xs"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <div style={{ color: 'var(--text-muted)' }}>
+                  白天宣称与改口顺序（共 {summary.claimHistory.length} 条）
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {summary.claimHistory.map((entry) => {
+                    const p = playerMap.get(entry.playerId);
+                    return (
+                      <span
+                        key={`summary-claim-${entry.seq}`}
+                        className="rounded-lg border px-2 py-0.5"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-elevated)',
+                          color: 'var(--text-primary)'
+                        }}
+                      >
+                        #{entry.seq} {p?.name ?? '已离席玩家'} · {formatClaimLabel(entry.claim)}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
+
+          {/* 夜晚逐步回放器（本地完整可用，不依赖 AI） */}
+          {summary.nightReplay &&
+            summary.nightReplay.length > 0 &&
+            (() => {
+              const safeIdx = Math.min(replayStepIdx, summary.nightReplay.length - 1);
+              const currentStep = summary.nightReplay[safeIdx]!;
+              return (
+                <div className="cyber-card rounded-3xl p-4 xs:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-base" style={{ color: 'var(--accent-primary)' }}>
+                      夜晚逐步回放（第 {safeIdx}/{summary.nightReplay.length - 1} 步）
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={safeIdx <= 0}
+                        onClick={() => setReplayStepIdx((v) => Math.max(0, v - 1))}
+                        className="min-h-9 rounded-xl border px-3 py-1 text-xs disabled:opacity-40"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-elevated)'
+                        }}
+                      >
+                        上一步
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeIdx >= summary.nightReplay.length - 1}
+                        onClick={() =>
+                          setReplayStepIdx((v) => Math.min(summary.nightReplay.length - 1, v + 1))
+                        }
+                        className="min-h-9 rounded-xl border px-3 py-1 text-xs disabled:opacity-40"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-elevated)'
+                        }}
+                      >
+                        下一步
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    className="rounded-xl border px-3 py-2 text-sm"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    {currentStep.summary}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {Object.keys(summary.initialRoles).map((pid) => {
+                      const p = playerMap.get(pid);
+                      const roleAtStep = currentStep.rolesAfter[pid];
+                      const changed = currentStep.changedPlayerIds.includes(pid);
+                      if (!roleAtStep) return null;
+                      return (
+                        <div
+                          key={`replay-${pid}`}
+                          className="rounded-xl border px-2.5 py-2 text-xs space-y-1"
+                          style={{
+                            borderColor: changed ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            background: 'var(--bg-elevated)'
+                          }}
+                        >
+                          <div className="truncate">
+                            {p?.avatar ?? '🎭'} {p?.name ?? '已离席玩家'}
+                          </div>
+                          <RoleBadge role={roleAtStep} />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {currentStep.centerRolesAfter.map((role, idx) => {
+                      const changed = currentStep.changedCenterIndices.includes(idx);
+                      return (
+                        <div
+                          key={`replay-center-${idx}`}
+                          className="rounded-xl border px-2.5 py-2 text-xs space-y-1 text-center"
+                          style={{
+                            borderColor: changed ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                            background: 'var(--bg-elevated)'
+                          }}
+                        >
+                          <div style={{ color: 'var(--text-muted)' }}>中央底牌 {idx + 1}</div>
+                          <RoleBadge role={role} />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
           {/* 完整夜晚行动时间线 */}
           <div className="cyber-card rounded-3xl p-4 xs:p-5 space-y-3">

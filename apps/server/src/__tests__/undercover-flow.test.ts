@@ -572,4 +572,254 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
       await app.close();
     }
   });
+
+  it('全盲模式隐藏出局角色、拦客户端伪造超时，白板私下猜中翻盘与锁房重连恢复', async () => {
+    const app = await createApp({
+      envOverrides: {
+        NODE_ENV: 'test',
+        HOST: '127.0.0.1',
+        PORT: '0',
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'test-password',
+        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
+      }
+    });
+
+    await app.start();
+    const pool = createSocketPool();
+    try {
+      const { adminCookie, roomId, inviteCode } = await loginAndCreateRoom(app.baseUrl, {
+        undercoverCount: 1,
+        blankCount: 1,
+        allowBlankGuess: true,
+        revealMode: 'blind',
+        eliminatedGuessing: true
+      });
+
+      const sockets = [
+        await pool.connect(app.baseUrl, adminCookie),
+        await pool.connect(app.baseUrl),
+        await pool.connect(app.baseUrl),
+        await pool.connect(app.baseUrl)
+      ] as const;
+
+      const snaps = new Map<string, RoomPublicSnapshot<UndercoverClientState>>();
+      const playerIds: string[] = [];
+      const tokens: string[] = [];
+
+      for (let i = 0; i < sockets.length; i += 1) {
+        const sock = sockets[i]!;
+        const joinRes = await emitAck<JoinRoomSuccess>((ack) =>
+          sock.emit(
+            'room:join',
+            i === 0
+              ? { roomId, name: `全盲${i + 1}` }
+              : { inviteCode, name: `全盲${i + 1}`, roomPassword: '123456' },
+            ack
+          )
+        );
+        assert.equal(joinRes.ok, true);
+        if (!joinRes.ok) throw new Error('join failed');
+        const pid = joinRes.data.playerId;
+        playerIds.push(pid);
+        tokens.push(joinRes.data.reconnectToken);
+        sock.on('room:snapshot', (snap) => {
+          snaps.set(pid, snap as RoomPublicSnapshot<UndercoverClientState>);
+        });
+      }
+
+      const adminSock = sockets[0]!;
+      await emitAck((ack) => adminSock.emit('room:toggle-lock', { locked: true }, ack));
+      await emitAck((ack) => adminSock.emit('room:start', ack));
+      await waitFor(() =>
+        playerIds.every((pid) => snaps.get(pid)?.gameState?.stage === 'speaking')
+      );
+
+      let blankId = '';
+      const wordCounts = new Map<string, number>();
+      for (const pid of playerIds) {
+        const w = snaps.get(pid)?.gameState?.myWord ?? null;
+        if (w === null) blankId = pid;
+        else wordCounts.set(w, (wordCounts.get(w) ?? 0) + 1);
+      }
+      assert.ok(blankId);
+      const civilianWord = [...wordCounts.entries()].find(([, count]) => count === 2)?.[0];
+      assert.ok(civilianWord);
+
+      const sockMap = new Map(playerIds.map((id, idx) => [id, sockets[idx]!]));
+      const observerId = playerIds.find((id) => id !== blankId)!;
+
+      // 投票投出白板
+      await emitAck((ack) => adminSock.emit('game:action', { type: 'start-voting' }, ack));
+      for (const pid of playerIds) {
+        const target = pid === blankId ? observerId : blankId;
+        await emitAck((ack) =>
+          sockMap
+            .get(pid)!
+            .emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: target } }, ack)
+        );
+      }
+
+      await waitFor(() => snaps.get(blankId)?.gameState?.stage === 'elimination-window');
+
+      // 旁观者看不到白板身份、看不到 pendingBlankPlayerId、看不到 blankGuess
+      const obsState = snaps.get(observerId)!.gameState!;
+      assert.equal(obsState.stage, 'elimination-window');
+      assert.equal(obsState.revealMode, 'blind');
+      assert.equal(obsState.isSelfBlankGuessing, false);
+      assert.equal(obsState.pendingBlankPlayerId, null);
+      assert.deepEqual(obsState.eliminatedRoles, {});
+      assert.equal(obsState.eliminatedDisplays[blankId], 'unknown');
+      assert.equal(obsState.lastRoundResult?.eliminatedRole, null);
+
+      // 白板本人可以看到私密反猜入口
+      assert.equal(snaps.get(blankId)!.gameState!.isSelfBlankGuessing, true);
+
+      // 客户端伪造内部超时动作被拦截
+      const fakeTimeout = await emitAck((ack) =>
+        adminSock.emit('game:action', { type: 'timeout-elimination-window' }, ack)
+      );
+      assert.equal(fakeTimeout.ok, false);
+
+      // 锁房状态下白板断线重连后仍保留反猜权限
+      const blankIdx = playerIds.indexOf(blankId);
+      sockMap.get(blankId)!.disconnect();
+      const reconnected = await pool.connect(app.baseUrl);
+      reconnected.on('room:snapshot', (snap) => {
+        snaps.set(blankId, snap as RoomPublicSnapshot<UndercoverClientState>);
+      });
+      const rejoin = await emitAck<JoinRoomSuccess>((ack) =>
+        reconnected.emit(
+          'room:join',
+          { roomId, name: '全盲重连', reconnectToken: tokens[blankIdx] },
+          ack
+        )
+      );
+      assert.equal(rejoin.ok, true);
+      await waitFor(() => snaps.get(blankId)?.gameState?.isSelfBlankGuessing === true);
+
+      // 白板私下猜中平民词，直接翻盘终局并公开全部身份
+      const winRes = await emitAck((ack) =>
+        reconnected.emit(
+          'game:action',
+          { type: 'submit-blank-guess', payload: { guess: civilianWord } },
+          ack
+        )
+      );
+      assert.equal(winRes.ok, true);
+      await waitFor(() => snaps.get(observerId)?.gameState?.stage === 'finished');
+      assert.equal(snaps.get(observerId)?.gameState?.revealedSummary?.winner, 'blank');
+      assert.equal(snaps.get(observerId)?.gameState?.eliminatedRoles[blankId], 'blank');
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
+
+  it('C01 隐藏模式白板猜错不向旁观者广播 room:snapshot 也不刷新 updatedAt（零侧信道）', async () => {
+    const app = await createApp({
+      envOverrides: {
+        NODE_ENV: 'test',
+        HOST: '127.0.0.1',
+        PORT: '0',
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'test-password',
+        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
+      }
+    });
+    await app.start();
+    const pool = createSocketPool();
+    try {
+      const { adminCookie, roomId, inviteCode } = await loginAndCreateRoom(app.baseUrl, {
+        undercoverCount: 1,
+        blankCount: 1,
+        revealMode: 'blind',
+        allowBlankGuess: true
+      });
+
+      const sockets = [
+        await pool.connect(app.baseUrl, adminCookie),
+        await pool.connect(app.baseUrl),
+        await pool.connect(app.baseUrl),
+        await pool.connect(app.baseUrl)
+      ];
+      const snaps = new Map<string, RoomPublicSnapshot<UndercoverClientState>>();
+      const snapCounts = new Map<string, number>();
+      const playerIds: string[] = [];
+
+      for (let i = 0; i < sockets.length; i += 1) {
+        const sock = sockets[i]!;
+        const joinRes = await emitAck<JoinRoomSuccess>((ack) =>
+          sock.emit(
+            'room:join',
+            i === 0
+              ? { roomId, name: `侧信道${i + 1}`, avatar: '🕵️' }
+              : { inviteCode, name: `侧信道${i + 1}`, avatar: '🕵️', roomPassword: '123456' },
+            ack
+          )
+        );
+        assert.equal(joinRes.ok, true);
+        if (!joinRes.ok) throw new Error('join failed');
+        const pid = joinRes.data.playerId;
+        playerIds.push(pid);
+        snaps.set(pid, joinRes.data.snapshot as RoomPublicSnapshot<UndercoverClientState>);
+        snapCounts.set(pid, 0);
+        sock.on('room:snapshot', (snap) => {
+          snaps.set(pid, snap as RoomPublicSnapshot<UndercoverClientState>);
+          snapCounts.set(pid, (snapCounts.get(pid) ?? 0) + 1);
+        });
+      }
+
+      const adminSock = sockets[0]!;
+      await emitAck((ack) => adminSock.emit('room:start', ack));
+      await waitFor(() =>
+        playerIds.every((pid) => snaps.get(pid)?.gameState?.stage === 'speaking')
+      );
+
+      const blankId = playerIds.find((pid) => snaps.get(pid)?.gameState?.myWord === null)!;
+      assert.ok(blankId);
+      const observerId = playerIds.find((pid) => pid !== blankId)!;
+      const sockMap = new Map(playerIds.map((id, idx) => [id, sockets[idx]!]));
+
+      await emitAck((ack) => adminSock.emit('game:action', { type: 'start-voting' }, ack));
+      for (const pid of playerIds) {
+        const target = pid === blankId ? observerId : blankId;
+        await emitAck((ack) =>
+          sockMap
+            .get(pid)!
+            .emit('game:action', { type: 'submit-vote', payload: { targetPlayerId: target } }, ack)
+        );
+      }
+
+      await waitFor(() =>
+        playerIds.every((pid) => snaps.get(pid)?.gameState?.stage === 'elimination-window')
+      );
+      const obsCountBefore = snapCounts.get(observerId)!;
+      const obsUpdatedBefore = snaps.get(observerId)!.updatedAt;
+
+      // 白板提交错误反猜：仅单播给白板本人，旁观者不收任何额外 room:snapshot，updatedAt 不变
+      const wrongRes = await emitAck((ack) =>
+        sockMap
+          .get(blankId)!
+          .emit(
+            'game:action',
+            { type: 'submit-blank-guess', payload: { guess: '绝对不可能命中的乱码词999' } },
+            ack
+          )
+      );
+      assert.equal(wrongRes.ok, true);
+      await waitFor(() => snaps.get(blankId)?.gameState?.myBlankGuessSubmitted === true);
+      await new Promise((r) => setTimeout(r, 80));
+
+      assert.equal(snapCounts.get(observerId), obsCountBefore);
+      assert.equal(snaps.get(observerId)!.updatedAt, obsUpdatedBefore);
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
 });

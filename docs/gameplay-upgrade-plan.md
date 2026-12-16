@@ -50,12 +50,12 @@
 
 | 编号 | 本次交付 | 前置 | 状态 |
 |---|---|---|---|
-| [C01](gameplay/02-modes.md#c01) | 谁是卧底 · 迷雾、全盲与出局竞猜 | A04 | 待做 |
-| [C02](gameplay/02-modes.md#c02) | 数字炸弹 · 八种技能与回合限制 | — | 待做 |
-| [C03](gameplay/02-modes.md#c03) | 数字炸弹 · 双目标、限时报数与超时推进 | — | 待做 |
-| [C04](gameplay/02-modes.md#c04) | 卧底画画 · 匿名画笔与关键笔指认 | A03 | 待做 |
-| [C05](gameplay/02-modes.md#c05) | 卧底画画 · 全员同时盲画、颁奖与海报 | C04 | 待做 |
-| [C06](gameplay/02-modes.md#c06) | 一夜终极狼人杀 · 身份宣称、改口与夜晚回放 | — | 待做 |
+| [C01](gameplay/02-modes.md#c01) | 谁是卧底 · 迷雾、全盲与出局竞猜 | A04 | 完成 |
+| [C02](gameplay/02-modes.md#c02) | 数字炸弹 · 八种技能与回合限制 | — | 完成 |
+| [C03](gameplay/02-modes.md#c03) | 数字炸弹 · 双目标、限时报数与超时推进 | — | 完成 |
+| [C04](gameplay/02-modes.md#c04) | 卧底画画 · 匿名画笔与关键笔指认 | A03 | 完成 |
+| [C05](gameplay/02-modes.md#c05) | 卧底画画 · 全员同时盲画、颁奖与海报 | C04 | 完成 |
+| [C06](gameplay/02-modes.md#c06) | 一夜终极狼人杀 · 身份宣称、改口与夜晚回放 | — | 完成 |
 
 ### 阶段 D · 饭局工具与统一惩罚池
 
@@ -154,3 +154,10 @@ pnpm build
 | 2026-12-15 | B06 完成 | 狩猎默认关闭，随机环私发目标，指认时锁定赏格与卡版本。三包类型与构建通过，游戏 117、服务端 120、前端 113 项通过，覆盖锁房重连、连续换卡、双人确认与三人残局 | 修正测试建房字段。浏览器技能缺少所需工具，窄屏和真人试玩待 F05。下一张 B07 |
 | 2026-12-15 | B07 完成 | 六类条件陷阱和 30 秒口述反猜独立可选，房主被抓时由其他玩家裁定。游戏 125、服务端 125、前端 119 项通过，类型和构建通过。覆盖免罚、放弃、最后一命、重连和总期限优先 | 未采集口述内容。窄屏实测和真人试玩待 F05 |
 | 2026-12-15 | B06、B07 复审完成 | 修复经典变体回收旧卡时可从历史行数变化推断本人卡面的问题，补充反猜回流测试。全仓格式、lint、类型、构建和 370 项测试通过（游戏 126、服务端 125、前端 119） | 无受限改动。浏览器技能所需工具不可用，窄屏实测和真人试玩待 F05。未提交、未推送。下一张 C01 |
+| 2026-12-15 | C01 完成 | 新增 `revealMode`（classic/fog/blind，默认 classic）与 `eliminatedGuessing`（默认开启）。隐藏模式下每次出局均进入统一 `elimination-window` 倒计时并由 `RoomTimerScheduler` 自动推进，旁观快照结构完全一致且剥离 `eliminatedRole`/`blankGuess`，仅出局白板可私下提交反猜（猜中即终局，猜错静默等待到期）。出局者可在下轮投票前私下预测剩余潜伏者、下位出局者和赢家，终局单列趣味榜。`undercover/index.test.ts`、`undercover-flow.test.ts`（5 项）、`UndercoverView.test.tsx`（7 项）及三包类型检查通过 | 窄屏实测和真人试玩待 F05。下一张 C02 |
+| 2026-12-15 | C02 完成 | 新增数字炸弹 `playMode: 'skills'` 技能乱斗（强制严格轮转，独立于经典与抢答），覆盖反转/甩锅/偷看/禁言/交换/加班/免战/封印 8 张私密技能牌；双人局不发反转、交换本局仅一次、每回合最多结算一张且改变报数人不连锁，区间剩余 1～3 候选时自动禁用受限技能并自动解除封印。`number-bomb/index.test.ts`（5 项）、`warmup-tools-flow.test.ts`（4 项）、`NumberBombView.test.tsx` 及三包类型检查通过 | 窄屏实测和真人试玩待 F05。下一张 C03 |
+| 2026-12-15 | C03 完成 | 新增 `playMode: 'dual'` 双目标两段排雷（与技能模式互斥配置）与 `turnTimeLimitSec`（0/5/10 秒）限时惊心。首段仅相对目标一缩圈，命中触发小惩罚并排除已公开炸弹后以原始全集进入第二段，两颗命中仅生成一条终局战报；`RoomTimerScheduler` 接入 `timeout-turn`（`INTERNAL_ONLY_ACTIONS` 拦截客户端伪造），到期与手动报数共用合法候选逻辑并校验 `startedAt/turnSeq/deadline`。`number-bomb/index.test.ts`（7 项）、`warmup-tools-flow.test.ts`（5 项）、`NumberBombView.test.tsx`（2 项）及三包类型检查通过 | 窄屏实测和真人试玩待 F05。下一张 C04 |
+| 2026-12-15 | C04 完成 | 新增 `canvasStyle: 'anonymous-relay'` 匿名画笔接力与 `suspect-stroke` 关键笔指认阶段；作画与指认期间原始快照彻底脱敏（统一笔色/笔宽 8、`anon-N` 匿名 ID、`playerId: 'anonymous'`、隐藏顺位/个人色，仅当前画手可见本人操作权），空笔直接跳过关键笔进入投票；支持并列关键笔揭晓与完整反猜。`fake-artist/index.test.ts`（15 项）、`fake-artist-flow.test.ts`（2 项）、`FakeArtistView.test.tsx`（10 项）及三包类型检查通过 | 窄屏实测和真人试玩待 F05。下一张 C05 |
+| 2026-12-15 | C05 完成 | 新增 `canvasStyle: 'simultaneous-blind'` 全员同时盲画（服务端限制单幅 16 笔、单笔 120 点、总 900 点，锁定前仅本人可见，截止打乱生成稳定匿名编号 `作品 A..` 并按作品投票），缺稿统一补时 30 秒且关键缺稿判无效不泄露卧底；支持五大奖项（系统计算+玩家票选最佳艺术品）与多图盲画海报（可选署名）及接力关键笔海报。`fake-artist/index.test.ts`（17 项）、`fake-artist-flow.test.ts`（2 项）、`FakeArtistView.test.tsx`（11 项）及三包类型检查通过 | 窄屏实测和真人试玩待 F05。下一张 C06 |
+| 2026-12-15 | C06 完成 | 新增白天可选身份宣称区（`submit-claim`，可宣称牌池角色或拒绝透露，标明「自称」并记录轮内顺序与改口，不影响真实身份/准备/倒计时，投票开始冻结）与终局结构化本地夜晚回放（`nightReplay` 逐席逐张中央底牌重放查看与强盗/捣蛋鬼/酒鬼连续换牌，禁用 AI 仍完整，结算前不暴露他人轨迹）。`one-night-werewolf-flow.test.ts`（6 项）、`OneNightWerewolfView.test.tsx` 及三包类型检查通过 | 阶段 C 全部 6 张卡（C01～C06）完成。全仓 `pnpm build`、`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test`（server 128 项及 games/web 全量 Vitest）全部零错通过；未改动共享协议、Socket 事件名与数据库表结构。窄屏浏览器实测与真人试玩待 F05；未提交、未推送。下一张可执行 D01 |
+| 2026-12-16 | C01～C06 复审整改完成 | 封堵全部高/中/低审查问题：C01 消除隐藏模式白板猜错与出局竞猜的全房快照广播/`updatedAt` 侧信道、修复多轮竞猜跨轮继承与全空不上榜、0 白板局不空等窗口、补旧状态兜底；C02/C03 修复甩锅刷新限时、加班+甩锅归还原席位、偷看缩圈清理、开启限时双端强制严格轮流、全员离线暂停/单人离线超时跳过与离线技能目标拦截、`SecretCard` 防窥与私有报错、`CountdownBadge` 改用 `--accent-danger`、双目标边界收紧及首雷结算/战报回显；C04/C05 修复盲画投票防 `playerId` 反查、作画期隐藏他人交稿/缺席名单并统一无效文案+重画重洗卧底、统一画笔改深墨 `#2B2118`、补齐 `RoomTimerScheduler`/`timeout-turn` 截止守卫、拦截盲画接力动作、修复盲画多图画展/空态/草稿清理/900 点预算降采样、关键笔先看后确认、最佳艺术品禁自投缺席、海报防重叠与战报 `RecordResultSnippet` 适配；C06 补齐单人 10 次/全局 64 条宣称上限、投票期只读冻结宣称、结算页改口轨迹与顺序、重开重置回放步数与离席兼容。补齐 `undercover-flow` 侧信道、`fake-artist-flow` 盲画端到端及三包回归测试 | 无受限改动，未改共享协议、Socket 事件名与 SQLite 表结构。全仓 `format:check`、`lint`、`typecheck`、`test`（games 143 项、web 126 项、server 130 项）与 `build` 全部通过。窄屏浏览器实测与真人试玩待 F05；未提交、未推送。下一张可执行 D01 |

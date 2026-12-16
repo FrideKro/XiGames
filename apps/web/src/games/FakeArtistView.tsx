@@ -22,9 +22,22 @@ import {
   X
 } from 'lucide-react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
-import { computeStrokeLength, type FakeArtistClientState } from '@xigames/games';
+import {
+  ANONYMOUS_BRUSH_COLOR,
+  ANONYMOUS_BRUSH_WIDTH,
+  BLIND_MAX_POINTS_PER_STROKE,
+  BLIND_MAX_STROKES,
+  BLIND_MAX_TOTAL_POINTS,
+  computeStrokeLength,
+  type BlindCanvasStroke,
+  type FakeArtistClientState
+} from '@xigames/games';
 import { CountdownBadge } from '../components/CountdownBadge';
-import { downloadFakeArtistPoster, renderArtworkStroke } from '../components/FakeArtistArtwork';
+import {
+  downloadBlindGalleryPoster,
+  downloadFakeArtistPoster,
+  renderArtworkStroke
+} from '../components/FakeArtistArtwork';
 import { SecretCard } from '../components/SecretCard';
 import { UserAvatar } from '../components/UserAvatar';
 
@@ -72,6 +85,33 @@ function downsamplePoints(
   return result;
 }
 
+function fitBlindStrokesToBudget(
+  strokes: BlindCanvasStroke[],
+  maxTotalPoints: number
+): BlindCanvasStroke[] {
+  const total = strokes.reduce((sum, s) => sum + s.points.length, 0);
+  if (total <= maxTotalPoints) return strokes;
+  const ratio = maxTotalPoints / total;
+  let remaining = maxTotalPoints;
+  return strokes.map((s, idx) => {
+    const isLast = idx === strokes.length - 1;
+    const minNeededForRest = strokes.length - 1 - idx;
+    const target = isLast
+      ? Math.max(1, remaining)
+      : Math.max(
+          s.points.length === 1 ? 1 : 2,
+          Math.min(
+            s.points.length,
+            remaining - minNeededForRest,
+            Math.floor(s.points.length * ratio)
+          )
+        );
+    const nextPoints = downsamplePoints(s.points, Math.max(1, target));
+    remaining = Math.max(0, remaining - nextPoints.length);
+    return { ...s, points: nextPoints };
+  });
+}
+
 function judgeLabel(judgedBy?: 'exact' | 'ai' | 'manual'): string {
   if (judgedBy === 'ai') return 'AI 语义裁判';
   if (judgedBy === 'manual') return '房主裁定';
@@ -103,15 +143,27 @@ export function FakeArtistView({
   const [isReplaying, setIsReplaying] = useState(false);
   const [fakeGuessInput, setFakeGuessInput] = useState('');
   const [submittingGuess, setSubmittingGuess] = useState(false);
+  const [blindDraftStrokes, setBlindDraftStrokes] = useState<BlindCanvasStroke[]>([]);
+  const [blindShowAuthorsOnPoster, setBlindShowAuthorsOnPoster] = useState(true);
+  const [previewSuspectId, setPreviewSuspectId] = useState<string | null>(null);
 
   const playerMap = new Map(players.map((p) => [p.id, p]));
   const originInfo = wordOriginBadge(state.wordOrigin);
   const OriginIcon = originInfo.icon;
 
-  const isMyDrawTurn =
-    state.stage === 'drawing' && state.currentDrawerId === selfPlayerId && !submittingStroke;
+  const isBlindMode = state.canvasStyle === 'simultaneous-blind';
+  const isAnonymousHidden = Boolean(state.isAnonymousHidden);
+  const blindSubmittedCount =
+    state.blindSubmittedCount ?? state.blindSubmittedPlayerIds?.length ?? 0;
+  const blindDraftTotalPoints = blindDraftStrokes.reduce((sum, s) => sum + s.points.length, 0);
+  const isMyDrawTurn = isBlindMode
+    ? Boolean(state.isMyTurn) && !submittingStroke
+    : state.stage === 'drawing' && state.currentDrawerId === selfPlayerId && !submittingStroke;
   const currentDrawer = state.currentDrawerId ? playerMap.get(state.currentDrawerId) : undefined;
-  const selfColor = state.playerColors[selfPlayerId]?.hex ?? '#00C2FF';
+  const selfColor = isAnonymousHidden
+    ? ANONYMOUS_BRUSH_COLOR
+    : (state.playerColors[selfPlayerId]?.hex ?? '#00C2FF');
+  const effectiveBrushWidth = isAnonymousHidden ? ANONYMOUS_BRUSH_WIDTH : brushWidth;
   const displayOrder = state.roundTurnOrder?.length ? state.roundTurnOrder : state.turnOrder;
   const isSnakeReversed =
     state.stage === 'drawing' && state.turnOrderMode === 'snake' && state.currentRound % 2 === 0;
@@ -132,7 +184,28 @@ export function FakeArtistView({
     setHighlightPlayerId(null);
     setReplayCount(null);
     setIsReplaying(false);
+    setPreviewSuspectId(null);
+    if (state.stage !== 'drawing') {
+      setBlindDraftStrokes([]);
+    }
   }, [state.stage, state.currentRound, state.currentTurnIndex, state.currentDrawerId]);
+
+  // 盲画交稿锁定或房主重画后清空本地草稿
+  useEffect(() => {
+    if (!isBlindMode) return;
+    if (
+      state.myBlindCanvas !== null ||
+      (blindSubmittedCount === 0 && !state.blindRoundInvalidReason)
+    ) {
+      setBlindDraftStrokes([]);
+    }
+  }, [
+    isBlindMode,
+    state.myBlindCanvas,
+    blindSubmittedCount,
+    state.blindRoundInvalidReason,
+    state.turnEndsAt
+  ]);
 
   const submitPoints = useCallback(async () => {
     // 同一画手可能在蛇形轮次交界连续落笔，旧定时器与回执不能处理下一笔
@@ -149,7 +222,7 @@ export function FakeArtistView({
     try {
       const result = await onAction('submit-stroke', {
         points: downsamplePoints(pendingDraft, 240),
-        width: brushWidth,
+        width: effectiveBrushWidth,
         expectedRound: state.currentRound,
         expectedTurnIndex: state.currentTurnIndex
       });
@@ -170,7 +243,7 @@ export function FakeArtistView({
     isMyDrawTurn,
     pendingDraft,
     onAction,
-    brushWidth,
+    effectiveBrushWidth,
     state.currentRound,
     state.currentTurnIndex
   ]);
@@ -245,7 +318,7 @@ export function FakeArtistView({
       const dy = pt[1] - last[1];
       if (dx * dx + dy * dy < 36) return;
 
-      if (state.inkLimit > 0) {
+      if (!isBlindMode && state.inkLimit > 0) {
         const segLen = Math.hypot(dx, dy);
         if (draftLengthRef.current >= state.inkLimit) {
           setInkExhausted(true);
@@ -283,9 +356,38 @@ export function FakeArtistView({
 
     const rawPoints = draftPointsRef.current;
     if (rawPoints.length === 0) return;
+    if (isBlindMode) {
+      const nextStroke: BlindCanvasStroke = {
+        color: selfColor,
+        width: effectiveBrushWidth,
+        points: downsamplePoints(rawPoints, BLIND_MAX_POINTS_PER_STROKE)
+      };
+      setBlindDraftStrokes((prev) =>
+        prev.length < BLIND_MAX_STROKES ? [...prev, nextStroke] : prev
+      );
+      draftPointsRef.current = [];
+      draftLengthRef.current = 0;
+      setActivePoints([]);
+      setInkExhausted(false);
+      return;
+    }
     // 先画后交：松手进入待确认草稿，防止手机误触直接交卷
     setPendingDraft(rawPoints);
     setActivePoints([]);
+  };
+
+  const handleSubmitBlindCanvas = async () => {
+    if (!isBlindMode || !isMyDrawTurn || blindDraftStrokes.length === 0 || submittingStroke) return;
+    setSubmittingStroke(true);
+    try {
+      const fitted = fitBlindStrokesToBudget(blindDraftStrokes, BLIND_MAX_TOTAL_POINTS);
+      const res = await onAction('submit-blind-canvas', { strokes: fitted });
+      if (res !== false) {
+        setBlindDraftStrokes([]);
+      }
+    } finally {
+      setSubmittingStroke(false);
+    }
   };
 
   const handleClearDraft = () => {
@@ -319,7 +421,8 @@ export function FakeArtistView({
   const visibleStrokes = replayCount !== null ? state.strokes.slice(0, replayCount) : state.strokes;
   const activeReplayStroke =
     replayCount !== null && replayCount > 0 ? (state.strokes[replayCount - 1] ?? null) : null;
-  const canInspectStrokes = state.stage === 'voting' || state.stage === 'finished';
+  const canInspectStrokes =
+    state.stage === 'suspect-stroke' || state.stage === 'voting' || state.stage === 'finished';
 
   const currentDraftPoints = activePoints.length > 0 ? activePoints : (pendingDraft ?? []);
   const currentDraftLength =
@@ -361,6 +464,41 @@ export function FakeArtistView({
   const handleDownloadPoster = () => {
     if (!state.revealedSummary) return;
     const summary = state.revealedSummary;
+    if (isBlindMode) {
+      downloadBlindGalleryPoster({
+        artworks: (state.blindArtworks ?? []).map((art) => ({
+          code: art.code,
+          authorName: art.playerId ? (playerMap.get(art.playerId)?.name ?? '画手') : undefined,
+          isFake: art.playerId === summary.fakePlayerId,
+          strokes: art.strokes
+        })),
+        secretWord: summary.secretWord,
+        fakeWord: summary.fakeWord,
+        category: state.category,
+        winnerText: summary.winner === 'artists' ? '画家阵营获胜' : '卧底画家获胜',
+        awards: (summary.awards ?? []).map((a) => ({
+          title: a.title,
+          detail: a.detail,
+          winnerName: a.winnerPlayerId
+            ? (playerMap.get(a.winnerPlayerId)?.name ?? '画手')
+            : undefined
+        })),
+        showAuthors: blindShowAuthorsOnPoster
+      });
+      return;
+    }
+    const suspectIds = summary.suspectStrokeSummary?.topStrokeIds ?? [];
+    const suspectStrokeNote =
+      suspectIds.length > 0
+        ? suspectIds
+            .map((sid) => {
+              const idx = state.strokes.findIndex((s) => s.id === sid);
+              const authorId = summary.suspectStrokeSummary?.topAuthors[sid];
+              const authorName = authorId ? (playerMap.get(authorId)?.name ?? '未知') : '未知';
+              return `第 #${idx >= 0 ? idx + 1 : '?'} 笔（${authorName}）`;
+            })
+            .join('、')
+        : undefined;
     downloadFakeArtistPoster({
       strokes: state.strokes,
       secretWord: summary.secretWord,
@@ -368,6 +506,7 @@ export function FakeArtistView({
       category: state.category,
       fakePlayerName: playerMap.get(summary.fakePlayerId)?.name ?? '未知',
       winnerText: summary.winner === 'artists' ? '画家阵营获胜' : '卧底画家获胜',
+      suspectStrokeNote,
       legend: state.turnOrder.map((pid) => ({
         name: playerMap.get(pid)?.name ?? '画手',
         color: state.playerColors[pid]?.hex ?? '#00C2FF',
@@ -399,12 +538,16 @@ export function FakeArtistView({
             }}
           >
             {state.stage === 'drawing'
-              ? `第 ${state.currentRound}/${state.totalRounds} 轮`
-              : state.stage === 'voting'
-                ? '投票抓卧底'
-                : state.stage === 'fake-guess'
-                  ? '卧底反猜中'
-                  : '对局结束'}
+              ? isBlindMode
+                ? '同时盲画'
+                : `第 ${state.currentRound}/${state.totalRounds} 轮`
+              : state.stage === 'suspect-stroke'
+                ? '指认关键笔'
+                : state.stage === 'voting'
+                  ? '投票抓卧底'
+                  : state.stage === 'fake-guess'
+                    ? '卧底反猜中'
+                    : '对局结束'}
           </span>
           <span
             className="rounded-lg border px-2 py-0.5 text-xs"
@@ -415,6 +558,22 @@ export function FakeArtistView({
           >
             {state.mode === 'similar-word' ? '相近词卧底' : '经典白板'}
           </span>
+          {state.canvasStyle === 'anonymous-relay' && (
+            <span
+              className="rounded-lg border px-2 py-0.5 text-xs"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-primary)' }}
+            >
+              匿名画笔
+            </span>
+          )}
+          {isBlindMode && (
+            <span
+              className="rounded-lg border px-2 py-0.5 text-xs"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-gold)' }}
+            >
+              全员同时盲画
+            </span>
+          )}
           <span>大类：{state.category}</span>
           <CountdownBadge
             endsAt={state.stage === 'drawing' ? state.turnEndsAt : null}
@@ -446,17 +605,33 @@ export function FakeArtistView({
       <div className="cyber-card rounded-2xl p-3.5 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="min-w-0 break-all" style={{ color: 'var(--text-muted)' }}>
-            {state.stage === 'drawing' && currentDrawer
-              ? state.currentDrawerId === selfPlayerId
-                ? pendingDraft
-                  ? pendingDraft.length === 1
-                    ? '单点需手动确认落笔，或点击「重画这笔」'
-                    : '已画好草稿：点击「确认落笔」或「重画这笔」'
-                  : '轮到你作画：一笔画完后可预览确认，避免误触'
-                : `正在等待 ${currentDrawer.name} 落笔${isSnakeReversed ? '（本轮蛇形倒序）' : ''}`
-              : canInspectStrokes
-                ? '点击玩家头像可高亮查看其专属笔画'
-                : '本局画手顺序与专属画笔色'}
+            {isBlindMode
+              ? state.stage === 'drawing'
+                ? state.myBlindCanvas
+                  ? `已锁定个人画稿，等待其余画手交稿（${blindSubmittedCount}/${state.totalTurnSlots ?? players.length}）`
+                  : '同时盲画：各自独立小画布限时作画，锁定前仅自己可见'
+                : state.stage === 'voting'
+                  ? '匿名画展已打乱编号：请先对比作品投「最佳」，再投票指认卧底'
+                  : '已揭晓全部盲画作者，可对照画作复盘'
+              : isAnonymousHidden
+                ? state.stage === 'drawing'
+                  ? isMyDrawTurn
+                    ? pendingDraft
+                      ? '已画好匿名草稿：点击「确认落笔」或「重画这笔」'
+                      : '轮到你匿名作画：笔色与笔宽已统一，请落下一笔（同桌观察动作仍可能推测画手）'
+                    : `匿名画手正在落笔（第 ${state.currentRound}/${state.totalRounds} 轮 · 第 ${state.currentTurnIndex + 1}/${state.totalTurnSlots ?? players.length} 位）`
+                  : '请按匿名笔号回放画布，标记你认为最可疑的一笔'
+                : state.stage === 'drawing' && currentDrawer
+                  ? state.currentDrawerId === selfPlayerId
+                    ? pendingDraft
+                      ? pendingDraft.length === 1
+                        ? '单点需手动确认落笔，或点击「重画这笔」'
+                        : '已画好草稿：点击「确认落笔」或「重画这笔」'
+                      : '轮到你作画：一笔画完后可预览确认，避免误触'
+                    : `正在等待 ${currentDrawer.name} 落笔${isSnakeReversed ? '（本轮蛇形倒序）' : ''}`
+                  : canInspectStrokes
+                    ? '点击玩家头像可高亮查看其专属笔画'
+                    : '本局画手顺序与专属画笔色'}
           </span>
           {canInspectStrokes && state.strokes.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
@@ -581,224 +756,545 @@ export function FakeArtistView({
         </div>
       </div>
 
-      {/* 共享矢量画布 */}
-      <div className="cyber-card rounded-2xl p-3 sm:p-4 space-y-3">
-        <div
-          className="relative mx-auto w-full max-w-[520px] aspect-square overflow-hidden rounded-xl border"
-          style={{
-            borderColor: isMyDrawTurn ? selfColor : 'var(--border-subtle)',
-            background: 'var(--bg-elevated)'
-          }}
-        >
-          <svg
-            ref={svgRef}
-            viewBox="0 0 1000 1000"
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={(e) => finishDraftStroke(e.pointerId, e.currentTarget)}
-            aria-label="共享画布"
-            onPointerCancel={cancelDraftStroke}
-            onLostPointerCapture={cancelDraftStroke}
-            onContextMenu={(e) => e.preventDefault()}
-            className={`h-full w-full select-none ${
-              canDraw ? 'cursor-crosshair touch-none' : 'cursor-default touch-pan-y'
-            }`}
+      {/* 共享矢量画布（同时盲画仅作画期显示个人画布，其余阶段展示多图画展） */}
+      {(!isBlindMode || state.stage === 'drawing') && (
+        <div className="cyber-card rounded-2xl p-3 sm:p-4 space-y-3">
+          <div
+            className="relative mx-auto w-full max-w-[520px] aspect-square overflow-hidden rounded-xl border"
+            style={{
+              borderColor: isMyDrawTurn ? selfColor : 'var(--border-subtle)',
+              background: 'var(--bg-elevated)'
+            }}
           >
-            <defs>
-              <pattern id="fake-artist-grid" width="100" height="100" patternUnits="userSpaceOnUse">
-                <path
-                  d="M 100 0 L 0 0 0 100"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeOpacity="0.06"
-                  strokeWidth="1.5"
-                />
-              </pattern>
-            </defs>
-            <rect width="1000" height="1000" fill="url(#fake-artist-grid)" />
+            <svg
+              ref={svgRef}
+              viewBox="0 0 1000 1000"
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={(e) => finishDraftStroke(e.pointerId, e.currentTarget)}
+              aria-label="共享画布"
+              onPointerCancel={cancelDraftStroke}
+              onLostPointerCapture={cancelDraftStroke}
+              onContextMenu={(e) => e.preventDefault()}
+              className={`h-full w-full select-none ${
+                canDraw ? 'cursor-crosshair touch-none' : 'cursor-default touch-pan-y'
+              }`}
+            >
+              <defs>
+                <pattern
+                  id="fake-artist-grid"
+                  width="100"
+                  height="100"
+                  patternUnits="userSpaceOnUse"
+                >
+                  <path
+                    d="M 100 0 L 0 0 0 100"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeOpacity="0.06"
+                    strokeWidth="1.5"
+                  />
+                </pattern>
+              </defs>
+              <rect width="1000" height="1000" fill="url(#fake-artist-grid)" />
 
-            {visibleStrokes.map((stroke) =>
-              renderArtworkStroke(
-                stroke,
-                Boolean(highlightPlayerId && stroke.playerId !== highlightPlayerId)
-              )
+              {(isBlindMode
+                ? (state.myBlindCanvas ?? blindDraftStrokes).map((s, idx) => ({
+                    id: `blind-local-${idx}`,
+                    round: 1,
+                    turnIndex: idx,
+                    playerId: selfPlayerId,
+                    color: s.color,
+                    width: s.width,
+                    points: s.points
+                  }))
+                : visibleStrokes
+              ).map((stroke) =>
+                renderArtworkStroke(
+                  stroke,
+                  Boolean(
+                    !isBlindMode && highlightPlayerId && stroke.playerId !== highlightPlayerId
+                  )
+                )
+              )}
+
+              {activePoints.length > 0 &&
+                renderArtworkStroke(
+                  {
+                    id: 'active-draft-stroke',
+                    round: state.currentRound,
+                    turnIndex: state.currentTurnIndex,
+                    playerId: selfPlayerId,
+                    color: selfColor,
+                    width: effectiveBrushWidth,
+                    points: activePoints
+                  },
+                  false
+                )}
+
+              {pendingDraft &&
+                pendingDraft.length > 0 &&
+                renderArtworkStroke(
+                  {
+                    id: 'pending-draft-stroke',
+                    round: state.currentRound,
+                    turnIndex: state.currentTurnIndex,
+                    playerId: selfPlayerId,
+                    color: selfColor,
+                    width: effectiveBrushWidth,
+                    points: pendingDraft
+                  },
+                  false,
+                  true
+                )}
+            </svg>
+
+            {/* 回放当前笔徽章 */}
+            {activeReplayStroke && (
+              <div
+                className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  background: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)',
+                  color: 'var(--text-primary)'
+                }}
+              >
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ background: activeReplayStroke.color }}
+                />
+                <span>
+                  {isAnonymousHidden
+                    ? `匿名第 #${replayCount}/${state.strokes.length} 笔`
+                    : `第 ${activeReplayStroke.round} 轮 · 第 ${replayCount}/${state.strokes.length} 笔 · ${playerMap.get(activeReplayStroke.playerId)?.name ?? '画手'}`}
+                </span>
+              </div>
             )}
 
-            {activePoints.length > 0 &&
-              renderArtworkStroke(
-                {
-                  id: 'active-draft-stroke',
-                  round: state.currentRound,
-                  turnIndex: state.currentTurnIndex,
-                  playerId: selfPlayerId,
-                  color: selfColor,
-                  width: brushWidth,
-                  points: activePoints
-                },
-                false
+            {(isBlindMode
+              ? (state.myBlindCanvas ?? blindDraftStrokes).length === 0
+              : state.strokes.length === 0) &&
+              activePoints.length === 0 &&
+              !pendingDraft && (
+                <div
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {isBlindMode
+                    ? '按住画布开始创作你的独立盲画'
+                    : isMyDrawTurn
+                      ? '按住画布一笔画下你的第一笔'
+                      : '等待第一位画手落笔'}
+                </div>
               )}
-
-            {pendingDraft &&
-              pendingDraft.length > 0 &&
-              renderArtworkStroke(
-                {
-                  id: 'pending-draft-stroke',
-                  round: state.currentRound,
-                  turnIndex: state.currentTurnIndex,
-                  playerId: selfPlayerId,
-                  color: selfColor,
-                  width: brushWidth,
-                  points: pendingDraft
-                },
-                false,
-                true
-              )}
-          </svg>
-
-          {/* 回放当前笔徽章 */}
-          {activeReplayStroke && (
-            <div
-              className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                background: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)',
-                color: 'var(--text-primary)'
-              }}
-            >
-              <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{ background: activeReplayStroke.color }}
-              />
-              <span>
-                第 {activeReplayStroke.round} 轮 · 第 {replayCount}/{state.strokes.length} 笔 ·{' '}
-                {playerMap.get(activeReplayStroke.playerId)?.name ?? '画手'}
-              </span>
-            </div>
-          )}
-
-          {state.strokes.length === 0 && activePoints.length === 0 && !pendingDraft && (
-            <div
-              className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              {isMyDrawTurn ? '按住画布一笔画下你的第一笔' : '等待第一位画手落笔'}
-            </div>
-          )}
-        </div>
-
-        {/* 单笔墨水进度条 */}
-        {state.stage === 'drawing' && state.inkLimit > 0 && isMyDrawTurn && (
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-xs">
-              <span
-                className="inline-flex items-center gap-1"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <Droplets className="h-3.5 w-3.5" style={{ color: selfColor }} />
-                <span>{inkExhausted ? '本笔墨水已用尽，可确认提交或重画' : '本笔剩余墨水'}</span>
-              </span>
-              <span
-                style={{
-                  color: inkPercentLeft <= 15 ? 'var(--accent-danger)' : 'var(--text-primary)'
-                }}
-              >
-                {inkPercentLeft}%
-              </span>
-            </div>
-            <div
-              className="h-1.5 w-full overflow-hidden rounded-full"
-              style={{ background: 'var(--bg-elevated)' }}
-            >
-              <div
-                className="h-full rounded-full transition-all duration-75"
-                style={{
-                  width: `${inkPercentLeft}%`,
-                  background: inkPercentLeft <= 15 ? 'var(--accent-danger)' : selfColor
-                }}
-              />
-            </div>
           </div>
-        )}
 
-        {/* 先画后交确认条 */}
-        {isMyDrawTurn && strokeFailed && (
-          <p role="alert" className="text-sm" style={{ color: 'var(--accent-danger)' }}>
-            落笔失败，草稿已保留，请重新确认
-          </p>
-        )}
-        {state.stage === 'drawing' && pendingDraft && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void submitPoints()}
-              disabled={submittingStroke}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm text-white transition active:scale-98 disabled:opacity-50"
-              style={{ background: 'var(--accent-primary)' }}
-            >
-              <Send className="h-4 w-4" />
-              <span>{submittingStroke ? '提交中…' : '确认落笔'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleClearDraft}
-              disabled={submittingStroke}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm transition"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                background: 'var(--bg-elevated)',
-                color: 'var(--text-primary)'
-              }}
-            >
-              <Eraser className="h-4 w-4" />
-              <span>重画这笔</span>
-            </button>
-          </div>
-        )}
-
-        {/* 画笔工具条与房主跳过按钮 */}
-        {state.stage === 'drawing' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-1.5">
-              <Palette className="h-4 w-4" style={{ color: selfColor }} />
-              <span style={{ color: 'var(--text-muted)' }}>笔触</span>
-              {BRUSH_SIZES.map((b) => (
-                <button
-                  key={b.value}
-                  type="button"
-                  onClick={() => setBrushWidth(b.value)}
-                  className="rounded-lg border px-2.5 py-1 text-xs transition"
+          {/* 单笔墨水进度条 */}
+          {!isBlindMode && state.stage === 'drawing' && state.inkLimit > 0 && isMyDrawTurn && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-xs">
+                <span
+                  className="inline-flex items-center gap-1"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Droplets className="h-3.5 w-3.5" style={{ color: selfColor }} />
+                  <span>{inkExhausted ? '本笔墨水已用尽，可确认提交或重画' : '本笔剩余墨水'}</span>
+                </span>
+                <span
                   style={{
-                    borderColor: brushWidth === b.value ? selfColor : 'var(--border-subtle)',
-                    background:
-                      brushWidth === b.value
-                        ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)'
-                        : 'var(--bg-elevated)',
-                    color: brushWidth === b.value ? 'var(--text-primary)' : 'var(--text-muted)'
+                    color: inkPercentLeft <= 15 ? 'var(--accent-danger)' : 'var(--text-primary)'
                   }}
                 >
-                  {b.label}
-                </button>
-              ))}
+                  {inkPercentLeft}%
+                </span>
+              </div>
+              <div
+                className="h-1.5 w-full overflow-hidden rounded-full"
+                style={{ background: 'var(--bg-elevated)' }}
+              >
+                <div
+                  className="h-full rounded-full transition-all duration-75"
+                  style={{
+                    width: `${inkPercentLeft}%`,
+                    background: inkPercentLeft <= 15 ? 'var(--accent-danger)' : selfColor
+                  }}
+                />
+              </div>
             </div>
+          )}
 
-            {isAdmin && (
+          {/* 先画后交确认条 */}
+          {isMyDrawTurn && strokeFailed && (
+            <p role="alert" className="text-sm" style={{ color: 'var(--accent-danger)' }}>
+              落笔失败，草稿已保留，请重新确认
+            </p>
+          )}
+          {state.stage === 'drawing' && pendingDraft && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => void onAction('skip-turn')}
-                className="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs transition"
+                onClick={() => void submitPoints()}
+                disabled={submittingStroke}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm text-white transition active:scale-98 disabled:opacity-50"
+                style={{ background: 'var(--accent-primary)' }}
+              >
+                <Send className="h-4 w-4" />
+                <span>{submittingStroke ? '提交中…' : '确认落笔'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleClearDraft}
+                disabled={submittingStroke}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm transition"
                 style={{
                   borderColor: 'var(--border-subtle)',
                   background: 'var(--bg-elevated)',
-                  color: 'var(--text-muted)'
+                  color: 'var(--text-primary)'
                 }}
               >
-                <SkipForward className="h-3.5 w-3.5" />
-                <span>跳过本笔</span>
+                <Eraser className="h-4 w-4" />
+                <span>重画这笔</span>
               </button>
-            )}
+            </div>
+          )}
+
+          {/* 同时盲画：独立画布控制与交稿 */}
+          {isBlindMode && state.stage === 'drawing' && (
+            <div className="space-y-2.5">
+              {state.blindRoundInvalidReason ? (
+                <div
+                  className="rounded-xl border p-3 text-sm space-y-2"
+                  style={{ borderColor: 'var(--accent-danger)', background: 'var(--bg-elevated)' }}
+                >
+                  <div style={{ color: 'var(--accent-danger)' }}>
+                    {state.blindRoundInvalidReason}
+                  </div>
+                  {isAdmin && (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void onAction('restart-blind-drawing')}
+                        className="min-h-10 flex-1 rounded-xl py-2 text-xs text-white"
+                        style={{ background: 'var(--accent-primary)' }}
+                      >
+                        本轮重新作画
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onRestart}
+                        className="min-h-10 flex-1 rounded-xl border py-2 text-xs"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        换题重开
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : state.myBlindCanvas ? (
+                <div
+                  className="rounded-xl border px-3.5 py-2.5 text-sm text-center"
+                  style={{ borderColor: 'var(--accent-primary)', color: 'var(--accent-primary)' }}
+                >
+                  已锁定交稿 · 等待其他画手完成（{blindSubmittedCount}/
+                  {state.totalTurnSlots ?? players.length}）
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-1 text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <span>
+                      独立小画布 · 已画 {blindDraftStrokes.length}/{BLIND_MAX_STROKES} 笔 · 采样点{' '}
+                      {Math.min(blindDraftTotalPoints, BLIND_MAX_TOTAL_POINTS)}/
+                      {BLIND_MAX_TOTAL_POINTS}
+                    </span>
+                    <span>
+                      已交稿 {blindSubmittedCount}/{state.totalTurnSlots ?? players.length}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={blindDraftStrokes.length === 0 || submittingStroke}
+                      onClick={() => setBlindDraftStrokes((prev) => prev.slice(0, -1))}
+                      className="min-h-10 rounded-xl border px-3 py-2 text-xs disabled:opacity-40"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
+                    >
+                      撤销一笔
+                    </button>
+                    <button
+                      type="button"
+                      disabled={blindDraftStrokes.length === 0 || submittingStroke}
+                      onClick={() => setBlindDraftStrokes([])}
+                      className="min-h-10 rounded-xl border px-3 py-2 text-xs disabled:opacity-40"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
+                    >
+                      清空画布
+                    </button>
+                    <button
+                      type="button"
+                      disabled={blindDraftStrokes.length === 0 || submittingStroke}
+                      onClick={() => void handleSubmitBlindCanvas()}
+                      className="min-h-10 flex-1 rounded-xl px-4 py-2 text-sm text-white disabled:opacity-45"
+                      style={{ background: 'var(--accent-primary)' }}
+                    >
+                      {submittingStroke ? '交稿中…' : '锁定交稿'}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {isAdmin && !state.blindRoundInvalidReason && (
+                <button
+                  type="button"
+                  onClick={() => void onAction('finalize-blind-drawing')}
+                  className="min-h-10 w-full rounded-xl border py-2 text-xs"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  提前截止并统一收稿展示
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* 画笔工具条与房主跳过按钮 */}
+          {state.stage === 'drawing' && !isBlindMode && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              {isAnonymousHidden ? (
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  匿名画笔 · 统一墨色与笔宽
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <Palette className="h-4 w-4" style={{ color: selfColor }} />
+                  <span style={{ color: 'var(--text-muted)' }}>笔触</span>
+                  {BRUSH_SIZES.map((b) => (
+                    <button
+                      key={b.value}
+                      type="button"
+                      onClick={() => setBrushWidth(b.value)}
+                      className="rounded-lg border px-2.5 py-1 text-xs transition"
+                      style={{
+                        borderColor: brushWidth === b.value ? selfColor : 'var(--border-subtle)',
+                        background:
+                          brushWidth === b.value
+                            ? 'color-mix(in srgb, var(--accent-primary) 14%, transparent)'
+                            : 'var(--bg-elevated)',
+                        color: brushWidth === b.value ? 'var(--text-primary)' : 'var(--text-muted)'
+                      }}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => void onAction('skip-turn')}
+                  className="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs transition"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    background: 'var(--bg-elevated)',
+                    color: 'var(--text-muted)'
+                  }}
+                >
+                  <SkipForward className="h-3.5 w-3.5" />
+                  <span>跳过本笔</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 同时盲画揭晓期（卧底反猜/结算）全桌多图画展 */}
+      {isBlindMode &&
+        (state.stage === 'fake-guess' || state.stage === 'finished') &&
+        (state.blindArtworks?.length ?? 0) > 0 && (
+          <div className="cyber-card rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span>全桌盲画作品展（作者已揭晓）</span>
+              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                共 {state.blindArtworks.length} 幅
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {state.blindArtworks.map((art) => {
+                const author = art.playerId ? playerMap.get(art.playerId) : undefined;
+                const isFakeArt =
+                  Boolean(art.playerId) &&
+                  (art.playerId === state.caughtFakePlayerId ||
+                    art.playerId === state.revealedSummary?.fakePlayerId);
+                return (
+                  <div
+                    key={art.id}
+                    className="rounded-2xl border p-2.5 space-y-2"
+                    style={{
+                      borderColor: isFakeArt ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-1 text-xs">
+                      <span className="truncate">
+                        {art.code} · {author?.name ?? '画手'}
+                      </span>
+                      {isFakeArt && <span style={{ color: 'var(--accent-danger)' }}>[卧底]</span>}
+                    </div>
+                    <svg
+                      viewBox="0 0 1000 1000"
+                      className="w-full aspect-square rounded-xl border"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-surface)'
+                      }}
+                    >
+                      {art.strokes.map((s, idx) =>
+                        renderArtworkStroke(
+                          {
+                            id: `reveal-${art.id}-${idx}`,
+                            round: 1,
+                            turnIndex: idx,
+                            playerId: art.playerId ?? 'anonymous',
+                            color: s.color,
+                            width: s.width,
+                            points: s.points
+                          },
+                          false
+                        )
+                      )}
+                    </svg>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
-      </div>
+
+      {/* 匿名画笔：关键笔指认阶段 */}
+      {state.stage === 'suspect-stroke' && (
+        <div className="cyber-card rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-base">
+              <Vote className="h-4 w-4" style={{ color: 'var(--accent-gold)' }} />
+              <span>指认最可疑的一笔</span>
+            </div>
+            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              已标记 {state.suspectStrokePickedPlayerIds?.length ?? 0}/
+              {state.totalTurnSlots ?? players.length}
+            </span>
+          </div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            点击笔号可在上方画布逐笔回看对比，选中后再点确认标记；全员锁定后统一揭晓全部画手
+          </p>
+          <div className="grid grid-cols-3 xs:grid-cols-4 sm:grid-cols-6 gap-2">
+            {state.strokes.map((stroke, idx) => {
+              const isConfirmed = state.mySuspectStrokeId === stroke.id;
+              const isPreviewing = previewSuspectId === stroke.id;
+              const highlighted = isPreviewing || (!previewSuspectId && isConfirmed);
+              return (
+                <button
+                  key={stroke.id}
+                  type="button"
+                  onClick={() => {
+                    setReplayCount(idx + 1);
+                    setIsReplaying(false);
+                    setPreviewSuspectId(stroke.id);
+                  }}
+                  className="min-h-11 rounded-xl border px-2 py-2 text-xs transition"
+                  style={{
+                    borderColor: highlighted ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                    background: highlighted
+                      ? 'color-mix(in srgb, var(--accent-gold) 18%, var(--bg-elevated))'
+                      : 'var(--bg-elevated)',
+                    color: highlighted ? 'var(--accent-gold)' : 'var(--text-primary)'
+                  }}
+                >
+                  第 #{idx + 1} 笔{isConfirmed ? ' ✓' : ''}
+                </button>
+              );
+            })}
+          </div>
+          {(() => {
+            const activeTargetId = previewSuspectId ?? state.mySuspectStrokeId;
+            const activeIdx = activeTargetId
+              ? state.strokes.findIndex((s) => s.id === activeTargetId)
+              : -1;
+            const alreadyCommitted = Boolean(
+              activeTargetId && state.mySuspectStrokeId === activeTargetId
+            );
+            return (
+              <button
+                type="button"
+                disabled={!activeTargetId || alreadyCommitted}
+                onClick={() => {
+                  if (!activeTargetId) return;
+                  void onAction('submit-suspect-stroke', { strokeId: activeTargetId });
+                }}
+                className="min-h-11 w-full rounded-xl py-2.5 text-sm transition disabled:opacity-45"
+                style={{ background: 'var(--accent-gold)', color: 'var(--text-on-gold)' }}
+              >
+                {activeIdx >= 0
+                  ? alreadyCommitted
+                    ? `已标记第 #${activeIdx + 1} 笔（可改选其他笔）`
+                    : `确认标记第 #${activeIdx + 1} 笔为最可疑`
+                  : '请先点选一笔回看预览'}
+              </button>
+            );
+          })()}
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => void onAction('finalize-suspect-stroke')}
+              className="min-h-10 w-full rounded-xl border py-2 text-xs transition"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+            >
+              立即锁定关键笔并揭晓画手
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 关键笔指认揭晓摘要 */}
+      {state.suspectStrokeSummary &&
+        state.suspectStrokeSummary.topStrokeIds.length > 0 &&
+        (state.stage === 'voting' || state.stage === 'finished') && (
+          <div className="cyber-card rounded-2xl p-3.5 space-y-2">
+            <div className="text-xs" style={{ color: 'var(--accent-gold)' }}>
+              全场最可疑关键笔已揭晓
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {state.suspectStrokeSummary.topStrokeIds.map((sid) => {
+                const idx = state.strokes.findIndex((s) => s.id === sid);
+                const authorId = state.suspectStrokeSummary?.topAuthors[sid];
+                const author = authorId ? playerMap.get(authorId) : undefined;
+                const count = state.suspectStrokeSummary?.tallies[sid] ?? 0;
+                return (
+                  <span
+                    key={sid}
+                    className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-xs"
+                    style={{
+                      borderColor: 'var(--accent-gold)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <span>第 #{idx >= 0 ? idx + 1 : '?'} 笔</span>
+                    <span style={{ color: 'var(--accent-gold)' }}>
+                      画手：{author?.name ?? '未知'}（{count} 票）
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
       {/* 投票面板 */}
       {state.stage === 'voting' && (
@@ -806,48 +1302,161 @@ export function FakeArtistView({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-base">
               <Vote className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
-              <span>投票指认谁是卧底</span>
+              <span>{isBlindMode ? '匿名画展 · 按作品投票揪出卧底' : '投票指认谁是卧底'}</span>
             </div>
             <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              已投票 {state.votedPlayerIds.length}/{state.turnOrder.length}
+              已投票 {state.votedPlayerIds.length}/
+              {isBlindMode ? (state.blindArtworks?.length ?? 0) : state.turnOrder.length}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {state.turnOrder.map((pid) => {
-              const p = playerMap.get(pid);
-              const colorInfo = state.playerColors[pid];
-              const isSelf = pid === selfPlayerId;
-              const isSelected = state.myVoteTargetId === pid;
-              return (
-                <button
-                  key={pid}
-                  type="button"
-                  disabled={isSelf}
-                  onClick={() => void onAction('submit-vote', { targetPlayerId: pid })}
-                  className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition disabled:opacity-45"
-                  style={{
-                    borderColor: isSelected
-                      ? (colorInfo?.hex ?? 'var(--accent-primary)')
-                      : 'var(--border-subtle)',
-                    background: isSelected
-                      ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
-                      : 'var(--bg-elevated)'
-                  }}
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ background: colorInfo?.hex ?? '#00C2FF' }}
-                    />
-                    {p && <UserAvatar avatar={p.avatar} className="h-5 w-5 rounded-md text-xs" />}
-                    <span className="truncate">{p?.name ?? '未知'}</span>
+          {isBlindMode && state.blindAbsentPlayerIds && state.blindAbsentPlayerIds.length > 0 && (
+            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              本轮缺席（未交稿不参与投票）：
+              {state.blindAbsentPlayerIds.map((pid) => playerMap.get(pid)?.name ?? pid).join('、')}
+            </div>
+          )}
+
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            可先顺手点选「最佳」再投卧底（全员投完卧底即刻结算，均不可投自己）
+          </p>
+
+          {isBlindMode ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {(state.blindArtworks ?? []).map((art) => {
+                const isSelected = state.myVoteTargetId === art.id;
+                const isBestPicked = state.myBestArtworkVoteId === art.id;
+                const isAbsentSelf = (state.blindAbsentPlayerIds ?? []).includes(selfPlayerId);
+                return (
+                  <div
+                    key={art.id}
+                    className="rounded-2xl border p-2.5 space-y-2"
+                    style={{
+                      borderColor: isSelected ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span>{art.code}</span>
+                      {art.isMine && (
+                        <span style={{ color: 'var(--accent-primary)' }}>你的作品</span>
+                      )}
+                    </div>
+                    <svg
+                      viewBox="0 0 1000 1000"
+                      className="w-full aspect-square rounded-xl border"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-surface)'
+                      }}
+                    >
+                      {art.strokes.map((s, idx) =>
+                        renderArtworkStroke(
+                          {
+                            id: `${art.id}-${idx}`,
+                            round: 1,
+                            turnIndex: idx,
+                            playerId: 'anonymous',
+                            color: s.color,
+                            width: s.width,
+                            points: s.points
+                          },
+                          false
+                        )
+                      )}
+                    </svg>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        disabled={art.isMine || isAbsentSelf}
+                        onClick={() => void onAction('submit-vote', { targetArtworkId: art.id })}
+                        className="min-h-9 flex-1 rounded-xl border px-2 py-1 text-xs disabled:opacity-45"
+                        style={{
+                          borderColor: isSelected ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                          background: isSelected
+                            ? 'color-mix(in srgb, var(--accent-danger) 16%, transparent)'
+                            : 'var(--bg-surface)'
+                        }}
+                      >
+                        {art.isMine ? '不可投自己' : isSelected ? '已投卧底' : '投卧底'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={art.isMine || isAbsentSelf}
+                        onClick={() =>
+                          void onAction('pick-best-artwork', {
+                            targetId: isBestPicked ? null : art.id
+                          })
+                        }
+                        className="min-h-9 rounded-xl border px-2 py-1 text-xs disabled:opacity-45"
+                        style={{
+                          borderColor: isBestPicked ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                          color: isBestPicked ? 'var(--accent-gold)' : 'var(--text-muted)'
+                        }}
+                      >
+                        {isBestPicked ? '最佳 ✓' : '最佳'}
+                      </button>
+                    </div>
                   </div>
-                  {isSelected && <Check className="h-4 w-4 shrink-0" />}
-                </button>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {state.turnOrder.map((pid) => {
+                const p = playerMap.get(pid);
+                const colorInfo = state.playerColors[pid];
+                const isSelf = pid === selfPlayerId;
+                const isSelected = state.myVoteTargetId === pid;
+                const isBestPicked = state.myBestArtworkVoteId === pid;
+                return (
+                  <div
+                    key={pid}
+                    className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm"
+                    style={{
+                      borderColor: isSelected
+                        ? (colorInfo?.hex ?? 'var(--accent-primary)')
+                        : 'var(--border-subtle)',
+                      background: isSelected
+                        ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
+                        : 'var(--bg-elevated)'
+                    }}
+                  >
+                    <button
+                      type="button"
+                      disabled={isSelf}
+                      onClick={() => void onAction('submit-vote', { targetPlayerId: pid })}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left transition disabled:opacity-45"
+                    >
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ background: colorInfo?.hex ?? '#00C2FF' }}
+                      />
+                      {p && <UserAvatar avatar={p.avatar} className="h-5 w-5 rounded-md text-xs" />}
+                      <span className="truncate">{p?.name ?? '未知'}</span>
+                      {isSelected && <Check className="h-4 w-4 shrink-0" />}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSelf}
+                      onClick={() =>
+                        void onAction('pick-best-artwork', {
+                          targetId: isBestPicked ? null : pid
+                        })
+                      }
+                      className="min-h-8 shrink-0 rounded-lg border px-2 py-1 text-xs disabled:opacity-40"
+                      style={{
+                        borderColor: isBestPicked ? 'var(--accent-gold)' : 'var(--border-subtle)',
+                        color: isBestPicked ? 'var(--accent-gold)' : 'var(--text-muted)'
+                      }}
+                    >
+                      {isBestPicked ? '最佳 ✓' : '最佳'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {isAdmin && (
             <button
@@ -1010,20 +1619,36 @@ export function FakeArtistView({
               </span>
             </div>
 
-            {state.strokes.length > 0 && (
-              <button
-                type="button"
-                onClick={handleDownloadPoster}
-                className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition"
-                style={{
-                  borderColor: 'var(--border-subtle)',
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--text-primary)'
-                }}
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>保存画作海报</span>
-              </button>
+            {(state.strokes.length > 0 ||
+              (isBlindMode && (state.blindArtworks?.length ?? 0) > 0)) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {isBlindMode && (
+                  <label
+                    className="inline-flex items-center gap-1.5 text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={blindShowAuthorsOnPoster}
+                      onChange={(e) => setBlindShowAuthorsOnPoster(e.target.checked)}
+                    />
+                    <span>海报署名</span>
+                  </label>
+                )}
+                <button
+                  type="button"
+                  onClick={handleDownloadPoster}
+                  className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    background: 'var(--bg-elevated)',
+                    color: 'var(--text-primary)'
+                  }}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>{isBlindMode ? '保存多图盲画海报' : '保存画作海报'}</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -1067,6 +1692,42 @@ export function FakeArtistView({
               </div>
             )}
           </div>
+
+          {state.revealedSummary.awards && state.revealedSummary.awards.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-xs" style={{ color: 'var(--accent-gold)' }}>
+                本局颁奖台
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {state.revealedSummary.awards.map((award) => {
+                  const winner = award.winnerPlayerId
+                    ? playerMap.get(award.winnerPlayerId)
+                    : undefined;
+                  return (
+                    <div
+                      key={award.id}
+                      className="rounded-xl border px-3 py-2 text-xs space-y-1"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span style={{ color: 'var(--accent-gold)' }}>{award.title}</span>
+                        <span style={{ color: 'var(--text-muted)' }}>
+                          {award.source === 'vote' ? '玩家票选' : '系统评定'}
+                        </span>
+                      </div>
+                      <div className="text-sm">
+                        {winner ? `${winner.avatar} ${winner.name}` : '全桌'}
+                      </div>
+                      <div style={{ color: 'var(--text-muted)' }}>{award.detail}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <div className="text-xs" style={{ color: 'var(--text-muted)' }}>

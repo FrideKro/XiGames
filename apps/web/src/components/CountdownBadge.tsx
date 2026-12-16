@@ -57,11 +57,13 @@ export function CountdownBadge({
 
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1"
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1${isWarning ? ' animate-pulse' : ''}`}
       style={{
-        borderColor: isWarning ? 'var(--accent-pink)' : 'var(--border-subtle)',
-        background: 'var(--bg-elevated)',
-        color: isWarning ? 'var(--accent-pink)' : 'var(--accent-primary)'
+        borderColor: isWarning ? 'var(--accent-danger)' : 'var(--border-subtle)',
+        background: isWarning
+          ? 'color-mix(in srgb, var(--accent-danger) 12%, var(--bg-elevated))'
+          : 'var(--bg-elevated)',
+        color: isWarning ? 'var(--accent-danger)' : 'var(--accent-primary)'
       }}
     >
       <Clock className="h-3.5 w-3.5" />

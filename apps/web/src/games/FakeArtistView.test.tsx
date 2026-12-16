@@ -216,4 +216,103 @@ describe('卧底画画', () => {
     expect(board.querySelectorAll('circle[opacity="0.96"]')).toHaveLength(2);
     expect(within(board.parentElement!).queryByText(/第.*笔/)).not.toBeInTheDocument();
   });
+
+  it('匿名画笔模式在指认阶段隐藏作者并允许标记可疑笔画', () => {
+    const { onAction, update } = createView();
+    const anonStrokes: FakeArtistClientState['strokes'] = [
+      {
+        id: 'anon-1',
+        playerId: 'anonymous',
+        round: 0,
+        turnIndex: 0,
+        width: 8,
+        color: '#E2E8F0',
+        points: [
+          [10, 20],
+          [80, 90]
+        ],
+        createdAt: 0
+      },
+      {
+        id: 'anon-2',
+        playerId: 'anonymous',
+        round: 0,
+        turnIndex: 1,
+        width: 8,
+        color: '#E2E8F0',
+        points: [
+          [20, 30],
+          [90, 100]
+        ],
+        createdAt: 0
+      }
+    ];
+    update({
+      stage: 'suspect-stroke',
+      canvasStyle: 'anonymous-relay',
+      isAnonymousHidden: true,
+      currentDrawerId: null,
+      turnOrder: [],
+      roundTurnOrder: [],
+      playerColors: {},
+      strokes: anonStrokes
+    });
+    expect(screen.getByText('匿名画笔')).toBeInTheDocument();
+    expect(screen.getByText('指认最可疑的一笔')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('第 #2 笔'));
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('确认标记第 #2 笔为最可疑'));
+    expect(onAction).toHaveBeenCalledWith('submit-suspect-stroke', { strokeId: 'anon-2' });
+  });
+
+  it('同时盲画画展支持按作品投票与票选最佳艺术品', () => {
+    const { onAction, update } = createView();
+    update({
+      stage: 'voting',
+      canvasStyle: 'simultaneous-blind',
+      isAnonymousHidden: true,
+      currentDrawerId: null,
+      turnOrder: [],
+      roundTurnOrder: [],
+      playerColors: {},
+      blindArtworks: [
+        {
+          id: 'art-1',
+          code: '作品 A',
+          playerId: null,
+          isMine: true,
+          strokes: [
+            {
+              color: '#FF3B6B',
+              width: 8,
+              points: [
+                [10, 10],
+                [50, 50]
+              ]
+            }
+          ]
+        },
+        {
+          id: 'art-2',
+          code: '作品 B',
+          playerId: null,
+          isMine: false,
+          strokes: [
+            {
+              color: '#00C2FF',
+              width: 8,
+              points: [
+                [20, 20],
+                [80, 80]
+              ]
+            }
+          ]
+        }
+      ]
+    });
+    expect(screen.getByText(/匿名画展 · 按作品投票/)).toBeInTheDocument();
+    expect(screen.getByText('不可投自己')).toBeDisabled();
+    fireEvent.click(screen.getByText('投卧底'));
+    expect(onAction).toHaveBeenCalledWith('submit-vote', { targetArtworkId: 'art-2' });
+  });
 });

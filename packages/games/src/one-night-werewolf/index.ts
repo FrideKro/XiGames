@@ -170,6 +170,27 @@ export interface OnuwPrivateInsight {
   createdAt: number;
 }
 
+export type OnuwClaimValue = OnuwRole | 'refuse';
+
+export interface OnuwClaimEntry {
+  seq: number;
+  playerId: string;
+  claim: OnuwClaimValue;
+  createdAt: number;
+}
+
+export interface OnuwNightReplayStep {
+  stepIndex: number;
+  stepRole: OnuwNightStepRole | 'initial';
+  actorPlayerId: string | null;
+  actionKind: string;
+  summary: string;
+  rolesAfter: Record<string, OnuwRole>;
+  centerRolesAfter: [OnuwRole, OnuwRole, OnuwRole];
+  changedPlayerIds: string[];
+  changedCenterIndices: number[];
+}
+
 export interface OnuwNightEvent {
   seq: number;
   stepRole: OnuwNightStepRole;
@@ -182,6 +203,10 @@ export interface OnuwNightEvent {
     fromRole: OnuwRole;
     toRole: OnuwRole;
   };
+  changedPlayerIds?: string[];
+  changedCenterIndices?: number[];
+  rolesAfter?: Record<string, OnuwRole>;
+  centerRolesAfter?: [OnuwRole, OnuwRole, OnuwRole];
   createdAt: number;
 }
 
@@ -204,6 +229,9 @@ export interface OnuwRevealedSummary {
   winnerPlayerIds: string[];
   winReason: string;
   nightEvents: OnuwNightEvent[];
+  nightReplay: OnuwNightReplayStep[];
+  claimsByPlayer: Record<string, OnuwClaimValue>;
+  claimHistory: OnuwClaimEntry[];
   aiRecap: OnuwAiRecapState;
 }
 
@@ -226,6 +254,8 @@ export interface OneNightWerewolfServerState {
   nightEvents: OnuwNightEvent[];
   discussionStartedAt: number | null;
   discussionEndsAt: number | null;
+  claimsByPlayer: Record<string, OnuwClaimValue>;
+  claimHistory: OnuwClaimEntry[];
   voteReadyPlayerIds: string[];
   votes: Record<string, string>;
   eliminatedPlayerIds: string[];
@@ -256,6 +286,8 @@ export interface OneNightWerewolfClientState {
   };
   myNightInsights: OnuwPrivateInsight[];
   discussionEndsAt: number | null;
+  claimsByPlayer: Record<string, OnuwClaimValue>;
+  claimHistory: OnuwClaimEntry[];
   voteReadyPlayerIds: string[];
   votedPlayerIds: string[];
   myVoteTargetId: string | null;
@@ -277,6 +309,7 @@ export type OneNightWerewolfAction =
   | { type: 'start-night'; payload?: unknown }
   | { type: 'night-action'; payload?: OnuwNightActionPayload | unknown }
   | { type: 'advance-night-step'; payload?: { expectedStepIndex?: unknown } | unknown }
+  | { type: 'submit-claim'; payload?: { claim?: unknown } | unknown }
   | { type: 'toggle-vote-ready'; payload?: unknown }
   | { type: 'start-voting'; payload?: unknown }
   | { type: 'auto-start-voting'; payload?: unknown }
@@ -792,6 +825,10 @@ function applyDrunkSwap(
         fromRole: selfBefore,
         toRole: centerBefore
       },
+      changedPlayerIds: [drunkPlayerId],
+      changedCenterIndices: [centerIdx],
+      rolesAfter: { ...nextCurrentRoles },
+      centerRolesAfter: [...nextCenterRoles] as [OnuwRole, OnuwRole, OnuwRole],
       createdAt: now
     }
   ];
@@ -947,6 +984,51 @@ export function evaluateOnuwResult(params: {
     winnerPlayerIds,
     winReason
   };
+}
+
+function buildNightReplay(state: OneNightWerewolfServerState): OnuwNightReplayStep[] {
+  let runningRoles: Record<string, OnuwRole> = { ...state.initialRoles };
+  let runningCenter: [OnuwRole, OnuwRole, OnuwRole] = [...state.initialCenterRoles] as [
+    OnuwRole,
+    OnuwRole,
+    OnuwRole
+  ];
+
+  const steps: OnuwNightReplayStep[] = [
+    {
+      stepIndex: 0,
+      stepRole: 'initial',
+      actorPlayerId: null,
+      actionKind: 'deal',
+      summary: '初始发牌完成（含 3 张中央底牌）',
+      rolesAfter: { ...runningRoles },
+      centerRolesAfter: [...runningCenter] as [OnuwRole, OnuwRole, OnuwRole],
+      changedPlayerIds: [],
+      changedCenterIndices: []
+    }
+  ];
+
+  for (const ev of state.nightEvents) {
+    if (ev.rolesAfter) {
+      runningRoles = { ...ev.rolesAfter };
+    }
+    if (ev.centerRolesAfter) {
+      runningCenter = [...ev.centerRolesAfter] as [OnuwRole, OnuwRole, OnuwRole];
+    }
+    steps.push({
+      stepIndex: steps.length,
+      stepRole: ev.stepRole,
+      actorPlayerId: ev.actorPlayerId,
+      actionKind: ev.actionKind,
+      summary: ev.summary,
+      rolesAfter: { ...runningRoles },
+      centerRolesAfter: [...runningCenter] as [OnuwRole, OnuwRole, OnuwRole],
+      changedPlayerIds: ev.changedPlayerIds ? [...ev.changedPlayerIds] : [],
+      changedCenterIndices: ev.changedCenterIndices ? [...ev.changedCenterIndices] : []
+    });
+  }
+
+  return steps;
 }
 
 function finalizeOnuwVoting(
@@ -1116,6 +1198,8 @@ export const oneNightWerewolfModule: GameModule<
       nightEvents: [],
       discussionStartedAt: null,
       discussionEndsAt: null,
+      claimsByPlayer: {},
+      claimHistory: [],
       voteReadyPlayerIds: [],
       votes: {},
       eliminatedPlayerIds: [],
@@ -1458,6 +1542,10 @@ export const oneNightWerewolfModule: GameModule<
                   fromRole: selfBefore,
                   toRole: targetBefore
                 },
+                changedPlayerIds: [playerId, targetId],
+                changedCenterIndices: [],
+                rolesAfter: { ...nextCurrentRoles },
+                centerRolesAfter: [...state.currentCenterRoles] as [OnuwRole, OnuwRole, OnuwRole],
                 createdAt: now
               }
             ]
@@ -1521,6 +1609,10 @@ export const oneNightWerewolfModule: GameModule<
                   fromRole: aBefore,
                   toRole: bBefore
                 },
+                changedPlayerIds: [aId, bId],
+                changedCenterIndices: [],
+                rolesAfter: { ...nextCurrentRoles },
+                centerRolesAfter: [...state.currentCenterRoles] as [OnuwRole, OnuwRole, OnuwRole],
                 createdAt: now
               }
             ]
@@ -1631,6 +1723,49 @@ export const oneNightWerewolfModule: GameModule<
         };
       }
       return { state: nextState };
+    }
+
+    if (action.type === 'submit-claim') {
+      if (state.stage !== 'discussion') return { state };
+      if (!state.initialRoles[playerId]) return { state };
+      const p = (action.payload && typeof action.payload === 'object' ? action.payload : {}) as {
+        claim?: unknown;
+      };
+      const rawClaim = p.claim;
+      const isValidClaim =
+        rawClaim === 'refuse' ||
+        (typeof rawClaim === 'string' && state.deckRoles.includes(rawClaim as OnuwRole));
+      if (!isValidClaim) {
+        return { state, toast: { level: 'warn', message: '请选择本局牌池中的角色或拒绝透露' } };
+      }
+      const claim = rawClaim as OnuwClaimValue;
+      const prevClaims = state.claimsByPlayer ?? {};
+      if (prevClaims[playerId] === claim) {
+        return { state };
+      }
+      const prevHistory = state.claimHistory ?? [];
+      const playerClaimCount = prevHistory.filter((item) => item.playerId === playerId).length;
+      if (playerClaimCount >= 10 || prevHistory.length >= 64) {
+        return { state, toast: { level: 'warn', message: '本局身份宣称改口次数已达上限' } };
+      }
+      return {
+        state: {
+          ...state,
+          claimsByPlayer: {
+            ...prevClaims,
+            [playerId]: claim
+          },
+          claimHistory: [
+            ...prevHistory,
+            {
+              seq: prevHistory.length + 1,
+              playerId,
+              claim,
+              createdAt: now
+            }
+          ]
+        }
+      };
     }
 
     if (action.type === 'toggle-vote-ready') {
@@ -1791,6 +1926,8 @@ export const oneNightWerewolfModule: GameModule<
       },
       myNightInsights: state.privateInsights[playerId] ?? [],
       discussionEndsAt: state.discussionEndsAt,
+      claimsByPlayer: state.claimsByPlayer ?? {},
+      claimHistory: state.claimHistory ?? [],
       voteReadyPlayerIds: state.voteReadyPlayerIds,
       votedPlayerIds: Object.keys(state.votes),
       myVoteTargetId: state.votes[playerId] ?? null,
@@ -1821,6 +1958,9 @@ export const oneNightWerewolfModule: GameModule<
         winnerPlayerIds: state.winnerPlayerIds,
         winReason: state.winReason,
         nightEvents: state.nightEvents,
+        nightReplay: buildNightReplay(state),
+        claimsByPlayer: state.claimsByPlayer ?? {},
+        claimHistory: state.claimHistory ?? [],
         aiRecap: state.aiRecap
       };
     }

@@ -163,6 +163,122 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
     }
   });
 
+  it('《数字炸弹》双目标与限时：拦截客户端伪造超时，两颗炸弹命中仅生成一条终局战报', async () => {
+    const app = await createApp({
+      envOverrides: {
+        NODE_ENV: 'test',
+        HOST: '127.0.0.1',
+        PORT: '0',
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'test-password',
+        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
+      }
+    });
+
+    await app.start();
+    const pool = createSocketPool();
+    try {
+      const adminCookie = await loginAdmin(app.baseUrl);
+      const createRes = await fetch(`${app.baseUrl}/api/admin/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          title: '数字炸弹双目标',
+          gameId: 'number-bomb',
+          config: {
+            rangeMax: '100',
+            playMode: 'dual',
+            turnTimeLimitSec: '10',
+            strictTurnOrder: true
+          },
+          entryPolicy: 'guest',
+          password: '123456'
+        })
+      });
+      assert.equal(createRes.status, 201);
+      const created = (await createRes.json()) as {
+        room: { roomId: string; inviteCode: string };
+      };
+      const { roomId, inviteCode } = created.room;
+
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
+      const snaps = new Map<string, RoomPublicSnapshot<NumberBombClientState>>();
+
+      const j1 = await emitAck<JoinRoomSuccess>((ack) =>
+        s1.emit('room:join', { roomId, name: '双雷甲' }, ack)
+      );
+      const j2 = await emitAck<JoinRoomSuccess>((ack) =>
+        s2.emit('room:join', { inviteCode, name: '双雷乙', roomPassword: '123456' }, ack)
+      );
+      assert.equal(j1.ok && j2.ok, true);
+      if (!j1.ok || !j2.ok) throw new Error('join failed');
+      const p1Id = j1.data.playerId;
+      const p2Id = j2.data.playerId;
+
+      s1.on('room:snapshot', (snap) => {
+        snaps.set(p1Id, snap as RoomPublicSnapshot<NumberBombClientState>);
+      });
+      s2.on('room:snapshot', (snap) => {
+        snaps.set(p2Id, snap as RoomPublicSnapshot<NumberBombClientState>);
+      });
+
+      assert.equal((await emitAck((ack) => s1.emit('room:start', ack))).ok, true);
+      await waitFor(() => snaps.get(p1Id)?.gameState?.playMode === 'dual');
+
+      // 客户端伪造 timeout-turn 被拦截
+      const spoofRes = await emitAck((ack) =>
+        s1.emit('game:action', { type: 'timeout-turn' }, ack)
+      );
+      assert.equal(spoofRes.ok, false);
+
+      const serverState = app.roomManager.getRoom(roomId)?.gameState as NumberBombServerState;
+      const [bomb1, bomb2] = serverState.secretBombs;
+      assert.ok(typeof bomb1 === 'number' && typeof bomb2 === 'number' && bomb1 !== bomb2);
+
+      const turn1Id = snaps.get(p1Id)!.gameState!.currentTurnPlayerId!;
+      const sock1 = turn1Id === p1Id ? s1 : s2;
+      await emitAck((ack) =>
+        sock1.emit('game:action', { type: 'guess', payload: { value: bomb1 } }, ack)
+      );
+
+      await waitFor(() => snaps.get(p1Id)?.gameState?.activeBombIndex === 1);
+      assert.equal(snaps.get(p1Id)?.phase, 'playing');
+      assert.deepEqual(snaps.get(p1Id)?.gameState?.excludedNumbers, [bomb1]);
+      assert.equal(
+        app.gameRecordRepo.listRecords({
+          viewerUserId: 'admin',
+          viewerRole: 'admin',
+          scope: 'all',
+          limit: 10
+        }).total,
+        0
+      );
+
+      const turn2Id = snaps.get(p1Id)!.gameState!.currentTurnPlayerId!;
+      const sock2 = turn2Id === p1Id ? s1 : s2;
+      await emitAck((ack) =>
+        sock2.emit('game:action', { type: 'guess', payload: { value: bomb2 } }, ack)
+      );
+
+      await waitFor(() => snaps.get(p1Id)?.phase === 'ended');
+      assert.equal(
+        app.gameRecordRepo.listRecords({
+          viewerUserId: 'admin',
+          viewerRole: 'admin',
+          scope: 'all',
+          limit: 10
+        }).total,
+        1
+      );
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
+
   it('AI 定制《真心话大冒险》：内置 72 题入库 + Mock AI 定制沉淀 + 换题去重 + 异常降级本地库', async () => {
     let aiCalls = 0;
 

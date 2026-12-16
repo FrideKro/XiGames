@@ -1,5 +1,10 @@
 import type { GameRecordDetail } from '@xigames/shared';
-import { FakeArtistArtwork, type ArtworkStroke } from './FakeArtistArtwork';
+import {
+  downloadBlindGalleryPoster,
+  FakeArtistArtwork,
+  renderArtworkStroke,
+  type ArtworkStroke
+} from './FakeArtistArtwork';
 
 function objectItems(value: unknown): Record<string, unknown>[] {
   if (!Array.isArray(value)) return [];
@@ -120,13 +125,33 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
   }
 
   if (detail.gameId === 'number-bomb') {
+    const secretBombs = Array.isArray(r.secretBombs) ? (r.secretBombs as number[]) : null;
+    const firstHit =
+      r.firstHit && typeof r.firstHit === 'object'
+        ? (r.firstHit as { bomb?: number; punishment?: string })
+        : null;
     return (
       <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
         <div>
-          数字区间 {String(r.initialMin ?? 1)}~{String(r.initialMax ?? 100)} · 炸弹{' '}
-          <span style={{ color: 'var(--accent-danger)' }}>{String(r.secretBomb ?? '')}</span> · 共猜{' '}
-          {String(r.guessCount ?? 0)} 次
+          数字区间 {String(r.initialMin ?? 1)}~{String(r.initialMax ?? 100)} ·{' '}
+          {secretBombs && secretBombs.length > 1 ? (
+            <>
+              双炸弹{' '}
+              <span style={{ color: 'var(--accent-danger)' }}>{secretBombs.join(' / ')}</span>
+            </>
+          ) : (
+            <>
+              炸弹{' '}
+              <span style={{ color: 'var(--accent-danger)' }}>{String(r.secretBomb ?? '')}</span>
+            </>
+          )}{' '}
+          · 共猜 {String(r.guessCount ?? 0)} 次
         </div>
+        {firstHit && typeof firstHit.bomb === 'number' && (
+          <div>
+            首雷（{firstHit.bomb}）小惩罚：{firstHit.punishment ?? '无'}
+          </div>
+        )}
         {typeof r.punishment === 'string' && r.punishment && <div>惩罚：{r.punishment}</div>}
       </div>
     );
@@ -228,6 +253,50 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
         ? (r.playerColors as Record<string, { hex?: string }>)
         : {};
 
+    const canvasStyle =
+      r.canvasStyle === 'anonymous-relay' || r.canvasStyle === 'simultaneous-blind'
+        ? r.canvasStyle
+        : 'relay';
+    const styleLabel =
+      canvasStyle === 'simultaneous-blind'
+        ? '全员同时盲画'
+        : canvasStyle === 'anonymous-relay'
+          ? '匿名画笔接力'
+          : '经典彩笔接力';
+    const blindArtworks = Array.isArray(r.blindArtworks)
+      ? (r.blindArtworks as Array<{
+          id?: string;
+          code?: string;
+          playerId?: string;
+          strokes?: Array<{ color: string; width: number; points: Array<[number, number]> }>;
+        }>)
+      : [];
+    const awards = Array.isArray(r.awards)
+      ? (r.awards as Array<{
+          id?: string;
+          title?: string;
+          detail?: string;
+          winnerPlayerId?: string | null;
+        }>)
+      : [];
+    const suspectSummary =
+      r.suspectStrokeSummary && typeof r.suspectStrokeSummary === 'object'
+        ? (r.suspectStrokeSummary as {
+            topStrokeIds?: string[];
+            topAuthors?: Record<string, string>;
+          })
+        : null;
+    const suspectStrokeNote =
+      suspectSummary?.topStrokeIds && suspectSummary.topStrokeIds.length > 0
+        ? suspectSummary.topStrokeIds
+            .map((sid) => {
+              const idx = rawStrokes.findIndex((s) => s.id === sid);
+              const aid = suspectSummary.topAuthors?.[sid];
+              return `第 #${idx >= 0 ? idx + 1 : '?'} 笔（${aid ? (playerNames[aid] ?? '画手') : '画手'}）`;
+            })
+            .join('、')
+        : undefined;
+
     const posterOptions =
       rawStrokes.length > 0
         ? {
@@ -237,6 +306,7 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
             category,
             fakePlayerName,
             winnerText: detail.winnerSummary,
+            suspectStrokeNote,
             legend: (turnOrder.length > 0 ? turnOrder : Object.keys(playerNames)).map((pid) => ({
               name: playerNames[pid] ?? '画手',
               color: playerColors[pid]?.hex ?? '#00C2FF',
@@ -249,7 +319,8 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
       <div className="space-y-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
         {typeof r.winReason === 'string' && <div>结算说明：{r.winReason}</div>}
         <div>
-          平民主题：<span style={{ color: 'var(--text-primary)' }}>{secretWord}</span>
+          玩法：{styleLabel} · 平民主题：
+          <span style={{ color: 'var(--text-primary)' }}>{secretWord}</span>
           {fakeWord && (
             <>
               {' '}
@@ -258,19 +329,112 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
           )}
           （{category}） · 卧底：{fakePlayerName} · 共 {String(r.strokeCount ?? 0)} 笔
         </div>
+        {suspectStrokeNote && <div>关键笔指认：{suspectStrokeNote}</div>}
         {fakeGuess?.guess && (
           <div>
             卧底反猜：「{fakeGuess.guess}」（{fakeGuess.correct ? '命中' : '未中'}
             {fakeGuess.feedback ? ` · ${fakeGuess.feedback}` : ''}）
           </div>
         )}
-        {rawStrokes.length > 0 && (
-          <FakeArtistArtwork
-            strokes={rawStrokes}
-            playerNames={playerNames}
-            posterOptions={posterOptions}
-            compact
-          />
+        {awards.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {awards.map((a, idx) => (
+              <span
+                key={a.id ?? idx}
+                className="rounded-lg border px-2 py-0.5"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                {a.title}：{a.winnerPlayerId ? `${playerNames[a.winnerPlayerId] ?? '画手'} · ` : ''}
+                {a.detail}
+              </span>
+            ))}
+          </div>
+        )}
+        {canvasStyle === 'simultaneous-blind' && blindArtworks.length > 0 ? (
+          <div className="space-y-2 pt-1">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {blindArtworks.map((art, idx) => {
+                const authorName = art.playerId ? (playerNames[art.playerId] ?? '画手') : '画手';
+                const isFakeArt = Boolean(art.playerId && art.playerId === fakePlayerId);
+                return (
+                  <div
+                    key={art.id ?? idx}
+                    className="rounded-xl border p-1.5 space-y-1"
+                    style={{
+                      borderColor: isFakeArt ? 'var(--accent-danger)' : 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <div className="truncate">
+                      {art.code ?? `作品 ${idx + 1}`} · {authorName}
+                      {isFakeArt ? ' [卧底]' : ''}
+                    </div>
+                    <svg
+                      viewBox="0 0 1000 1000"
+                      className="w-full aspect-square rounded-lg border"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-surface)'
+                      }}
+                    >
+                      {(art.strokes ?? []).map((s, sIdx) =>
+                        renderArtworkStroke(
+                          {
+                            id: `rec-blind-${idx}-${sIdx}`,
+                            round: 1,
+                            turnIndex: sIdx,
+                            playerId: art.playerId ?? 'anonymous',
+                            color: s.color,
+                            width: s.width,
+                            points: s.points
+                          },
+                          false
+                        )
+                      )}
+                    </svg>
+                  </div>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                downloadBlindGalleryPoster({
+                  artworks: blindArtworks.map((art, idx) => ({
+                    code: art.code ?? `作品 ${idx + 1}`,
+                    authorName: art.playerId ? (playerNames[art.playerId] ?? '画手') : undefined,
+                    isFake: Boolean(art.playerId && art.playerId === fakePlayerId),
+                    strokes: art.strokes ?? []
+                  })),
+                  secretWord,
+                  fakeWord,
+                  category,
+                  winnerText: detail.winnerSummary,
+                  awards: awards.map((a) => ({
+                    title: a.title ?? '奖项',
+                    detail: a.detail ?? '',
+                    winnerName: a.winnerPlayerId
+                      ? (playerNames[a.winnerPlayerId] ?? '画手')
+                      : undefined
+                  })),
+                  showAuthors: true
+                })
+              }
+              className="rounded-lg border px-2.5 py-1 text-xs"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+            >
+              导出盲画海报
+            </button>
+          </div>
+        ) : (
+          rawStrokes.length > 0 && (
+            <FakeArtistArtwork
+              strokes={rawStrokes}
+              playerNames={playerNames}
+              posterOptions={posterOptions}
+              compact
+            />
+          )
         )}
       </div>
     );

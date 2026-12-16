@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -9,11 +9,61 @@ import {
   Plus,
   RotateCw,
   SkipForward,
-  Sparkles
+  Sparkles,
+  Wand2
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
-import type { NumberBombClientState } from '@xigames/games';
+import { NUMBER_BOMB_SKILLS, type NumberBombClientState } from '@xigames/games';
+import { CountdownBadge } from '../components/CountdownBadge';
+import { SecretCard } from '../components/SecretCard';
+
+function pickNearestLegalNumber(
+  target: number,
+  min: number,
+  max: number,
+  excluded: ReadonlySet<number>
+): number {
+  const clamped = Math.min(max, Math.max(min, target));
+  if (!excluded.has(clamped)) return clamped;
+  for (let delta = 1; delta <= max - min; delta += 1) {
+    if (clamped + delta <= max && !excluded.has(clamped + delta)) {
+      return clamped + delta;
+    }
+    if (clamped - delta >= min && !excluded.has(clamped - delta)) {
+      return clamped - delta;
+    }
+  }
+  return clamped;
+}
+
+function stepLegalNumber(
+  current: number,
+  delta: 1 | -1,
+  min: number,
+  max: number,
+  excluded: ReadonlySet<number>
+): number {
+  let next = current + delta;
+  while (next >= min && next <= max && excluded.has(next)) {
+    next += delta;
+  }
+  if (next < min || next > max) {
+    return current;
+  }
+  return next;
+}
+
+function sanitizeSkillReason(reason: string | null): string | null {
+  if (!reason) return null;
+  if (
+    /反转|甩锅|偷看|禁言|交换|加班|免战|封印/.test(reason) &&
+    !reason.includes('你本回合被禁言')
+  ) {
+    return '当前局面下你的技能牌暂不可发动（长按上方手牌查看原因）';
+  }
+  return reason;
+}
 
 interface NumberBombViewProps {
   state: NumberBombClientState;
@@ -32,19 +82,34 @@ export function NumberBombView({
   onAction,
   onRestart
 }: NumberBombViewProps) {
-  const [inputVal, setInputVal] = useState(() =>
-    String(Math.floor((state.minBound + state.maxBound) / 2))
+  const legalMin = state.legalMinBound ?? state.minBound;
+  const legalMax = state.legalMaxBound ?? state.maxBound;
+  const excludedKey = (state.excludedNumbers ?? []).join(',');
+  const excludedSet = useMemo(
+    () => new Set(state.excludedNumbers ?? []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [excludedKey]
   );
+  const quickMin = pickNearestLegalNumber(legalMin, legalMin, legalMax, excludedSet);
+  const quickMax = pickNearestLegalNumber(legalMax, legalMin, legalMax, excludedSet);
+  const quickMid = pickNearestLegalNumber(
+    Math.floor((legalMin + legalMax) / 2),
+    legalMin,
+    legalMax,
+    excludedSet
+  );
+
+  const [inputVal, setInputVal] = useState(() => String(quickMid));
   const [submitting, setSubmitting] = useState(false);
+  const [selectedSkillTarget, setSelectedSkillTarget] = useState('');
 
   const playerMap = new Map(players.map((p) => [p.id, p]));
   const totalSpan = Math.max(1, state.initialMax - state.initialMin + 1);
   const ratio = Math.min(1, Math.max(0, state.remainingCount / totalSpan));
 
   useEffect(() => {
-    const mid = Math.floor((state.minBound + state.maxBound) / 2);
-    setInputVal(String(mid));
-  }, [state.minBound, state.maxBound]);
+    setInputVal(String(quickMid));
+  }, [legalMin, legalMax, excludedKey, state.activeBombIndex, quickMid]);
 
   const currentTurnPlayer = state.currentTurnPlayerId
     ? playerMap.get(state.currentTurnPlayerId)
@@ -52,8 +117,30 @@ export function NumberBombView({
   const loserPlayer = state.loserPlayerId ? playerMap.get(state.loserPlayerId) : undefined;
 
   const parsedNum = Number(inputVal);
+  const isExcludedInput = Number.isInteger(parsedNum) && excludedSet.has(parsedNum);
   const isValidInput =
-    Number.isInteger(parsedNum) && parsedNum >= state.minBound && parsedNum <= state.maxBound;
+    Number.isInteger(parsedNum) &&
+    parsedNum >= legalMin &&
+    parsedNum <= legalMax &&
+    !isExcludedInput;
+
+  const mySkillMeta = state.mySkill ? NUMBER_BOMB_SKILLS[state.mySkill.type] : null;
+  const skillAvail = state.skillAvailability ?? null;
+  const onlineValidTargets = useMemo(() => {
+    if (!skillAvail?.requiresTarget) return [];
+    return skillAvail.validTargetIds.filter((tid) => playerMap.get(tid)?.online !== false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skillAvail, players]);
+
+  useEffect(() => {
+    if (!skillAvail?.requiresTarget) {
+      setSelectedSkillTarget('');
+      return;
+    }
+    if (!onlineValidTargets.includes(selectedSkillTarget)) {
+      setSelectedSkillTarget(onlineValidTargets[0] ?? '');
+    }
+  }, [skillAvail, onlineValidTargets, selectedSkillTarget]);
 
   const progressColor =
     ratio > 0.45
@@ -73,7 +160,19 @@ export function NumberBombView({
     }
   };
 
-  const quickMid = Math.floor((state.minBound + state.maxBound) / 2);
+  const handleUseSkill = async () => {
+    if (!skillAvail?.canUse || submitting) return;
+    if (skillAvail.requiresTarget && !selectedSkillTarget) return;
+    setSubmitting(true);
+    try {
+      await onAction(
+        'use-skill',
+        skillAvail.requiresTarget ? { targetPlayerId: selectedSkillTarget } : undefined
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="space-y-4 short-landscape:space-y-3">
@@ -98,13 +197,37 @@ export function NumberBombView({
               <span className="text-base">
                 {state.stage === 'exploded' ? '炸弹已引爆' : '当前安全区间'}
               </span>
+              {state.playMode === 'skills' && (
+                <span
+                  className="rounded-full border px-2 py-0.5 text-xs"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-gold)' }}
+                >
+                  技能乱斗 · {(state.turnDirection ?? 1) === 1 ? '顺时针 →' : '逆时针 ←'}
+                </span>
+              )}
+              {state.playMode === 'dual' && (
+                <span
+                  className="rounded-full border px-2 py-0.5 text-xs"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-secondary)' }}
+                >
+                  双目标 · 第 {(state.activeBombIndex ?? 0) + 1}/{state.totalBombs ?? 2} 颗
+                </span>
+              )}
             </div>
-            <span
-              className="rounded-full border px-2.5 py-0.5 font-mono text-xs"
-              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
-            >
-              初始 1 - {state.initialMax}
-            </span>
+            <div className="flex items-center gap-2">
+              {state.stage === 'playing' && typeof state.turnEndsAt === 'number' && (
+                <CountdownBadge
+                  endsAt={state.turnEndsAt}
+                  warnThresholdSec={state.turnTimeLimitMs && state.turnTimeLimitMs <= 5000 ? 3 : 4}
+                />
+              )}
+              <span
+                className="rounded-full border px-2.5 py-0.5 font-mono text-xs"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+              >
+                初始 1 - {state.initialMax}
+              </span>
+            </div>
           </div>
 
           {state.stage === 'playing' ? (
@@ -143,6 +266,12 @@ export function NumberBombView({
                   </div>
                 </div>
 
+                {state.excludedNumbers && state.excludedNumbers.length > 0 && (
+                  <div className="mt-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    已排雷禁报：{state.excludedNumbers.join('、')}
+                  </div>
+                )}
+
                 {state.remainingCount === 1 && (
                   <div
                     className="mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs animate-pulse"
@@ -156,6 +285,134 @@ export function NumberBombView({
                   </div>
                 )}
               </div>
+
+              {/* 技能乱斗：私密手牌与安全提示 */}
+              {state.playMode === 'skills' && state.mySkill && mySkillMeta && (
+                <div className="space-y-2.5">
+                  <SecretCard
+                    title={state.mySkill.used ? '你的技能牌（已消耗）' : '你的私密技能牌'}
+                    secretText={`【${mySkillMeta.name}】${mySkillMeta.description}`}
+                    secretSubtitle={skillAvail?.reason ?? undefined}
+                  />
+
+                  {state.mySafeHints && state.mySafeHints.length > 0 && (
+                    <SecretCard
+                      title="偷看安全数字（仅你可见）"
+                      secretText={`确定安全：${state.mySafeHints.join('、')}`}
+                      subtitle="按住查看偷看到的确定安全数字，松手自动遮盖"
+                    />
+                  )}
+
+                  {skillAvail && (
+                    <div
+                      className="rounded-2xl border p-3 space-y-2.5"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span
+                          className="inline-flex items-center gap-1.5"
+                          style={{ color: 'var(--accent-gold)' }}
+                        >
+                          <Wand2 className="h-3.5 w-3.5" />
+                          <span>技能出牌</span>
+                        </span>
+                        <span style={{ color: 'var(--text-muted)' }}>
+                          {state.mySkill.used
+                            ? '已消耗'
+                            : skillAvail.canUse
+                              ? '当前可用'
+                              : '暂不可用'}
+                        </span>
+                      </div>
+
+                      {skillAvail.canUse && skillAvail.requiresTarget && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {skillAvail.validTargetIds.map((tid) => {
+                            const tp = playerMap.get(tid);
+                            const isOffline = tp?.online === false;
+                            const picked = selectedSkillTarget === tid;
+                            return (
+                              <button
+                                key={tid}
+                                type="button"
+                                disabled={isOffline}
+                                onClick={() => setSelectedSkillTarget(tid)}
+                                className="min-h-9 rounded-xl border px-2.5 py-1 text-xs transition disabled:opacity-40"
+                                style={{
+                                  borderColor: picked
+                                    ? 'var(--accent-gold)'
+                                    : 'var(--border-subtle)',
+                                  background: picked
+                                    ? 'color-mix(in srgb, var(--accent-gold) 18%, var(--bg-surface))'
+                                    : 'var(--bg-surface)'
+                                }}
+                              >
+                                {tp?.avatar} {tp?.name ?? tid}
+                                {isOffline ? '（离线）' : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {sanitizeSkillReason(skillAvail.reason) && (
+                        <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                          {sanitizeSkillReason(skillAvail.reason)}
+                        </div>
+                      )}
+
+                      {skillAvail.canUse &&
+                        skillAvail.requiresTarget &&
+                        onlineValidTargets.length === 0 && (
+                          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                            当前暂无在线目标可指定，请直接报数
+                          </div>
+                        )}
+
+                      <button
+                        type="button"
+                        disabled={
+                          !skillAvail.canUse ||
+                          submitting ||
+                          (skillAvail.requiresTarget && !selectedSkillTarget)
+                        }
+                        onClick={() => void handleUseSkill()}
+                        className="min-h-10 w-full rounded-xl py-2 text-sm transition active:scale-98 disabled:opacity-45"
+                        style={{
+                          background: 'var(--accent-gold)',
+                          color: 'var(--text-on-gold)'
+                        }}
+                      >
+                        发动私密技能牌
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 双目标第一段已踩雷提示 */}
+              {state.firstHit && (
+                <div
+                  className="rounded-2xl border px-3.5 py-2.5 text-xs space-y-1"
+                  style={{
+                    borderColor: 'var(--accent-secondary)',
+                    background:
+                      'color-mix(in srgb, var(--accent-secondary) 10%, var(--bg-elevated))'
+                  }}
+                >
+                  <div style={{ color: 'var(--accent-secondary)' }}>
+                    第一颗炸弹（{state.firstHit.bomb}）已被{' '}
+                    {playerMap.get(state.firstHit.playerId)?.name ?? '玩家'} 踩中 ·
+                    当前进入第二段排雷
+                  </div>
+                  <div style={{ color: 'var(--text-muted)' }}>
+                    第一段小惩罚：{state.firstHit.punishment}
+                  </div>
+                </div>
+              )}
 
               {/* 本局惩罚预告 */}
               <div
@@ -202,6 +459,21 @@ export function NumberBombView({
                 <strong style={{ color: 'var(--accent-gold)' }}>{state.punishment}</strong>
               </div>
 
+              {state.firstHit && (
+                <div
+                  className="mx-auto max-w-sm rounded-xl border px-3.5 py-2 text-xs leading-relaxed"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                >
+                  <div style={{ color: 'var(--accent-secondary)' }}>
+                    第一颗炸弹（{state.firstHit.bomb}）：
+                    {playerMap.get(state.firstHit.playerId)?.name ?? '玩家'} 踩中
+                  </div>
+                  <div style={{ color: 'var(--text-muted)' }}>
+                    第一段小惩罚：{state.firstHit.punishment}
+                  </div>
+                </div>
+              )}
+
               {isAdmin && (
                 <button
                   type="button"
@@ -233,6 +505,26 @@ export function NumberBombView({
                     {state.currentTurnPlayerId === selfPlayerId && (
                       <span className="ml-1.5" style={{ color: 'var(--accent-primary)' }}>
                         （轮到你）
+                      </span>
+                    )}
+                    {state.borrowedTurnPlayerId && (
+                      <span className="ml-1.5 text-xs" style={{ color: 'var(--accent-gold)' }}>
+                        · 甩锅替报
+                      </span>
+                    )}
+                    {(state.extraGuessesRemaining ?? 0) > 0 && !state.borrowedTurnPlayerId && (
+                      <span className="ml-1.5 text-xs" style={{ color: 'var(--accent-secondary)' }}>
+                        · 加班连报
+                      </span>
+                    )}
+                    {state.isCurrentTurnSealed && (
+                      <span className="ml-1.5 text-xs" style={{ color: 'var(--accent-danger)' }}>
+                        · 封印边界（可报 {legalMin}~{legalMax}）
+                      </span>
+                    )}
+                    {state.isCurrentTurnSilenced && (
+                      <span className="ml-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                        · 本回合禁言
                       </span>
                     )}
                   </span>
@@ -293,10 +585,12 @@ export function NumberBombView({
                   <button
                     type="button"
                     aria-label="减 1"
-                    disabled={submitting || (isValidInput && parsedNum <= state.minBound)}
+                    disabled={submitting || (isValidInput && parsedNum <= quickMin)}
                     onClick={() => {
-                      const base = isValidInput ? parsedNum : quickMid;
-                      setInputVal(String(Math.max(state.minBound, base - 1)));
+                      const base = Number.isInteger(parsedNum) ? parsedNum : quickMid;
+                      setInputVal(
+                        String(stepLegalNumber(base, -1, legalMin, legalMax, excludedSet))
+                      );
                     }}
                     className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border transition active:scale-95 disabled:opacity-40"
                     style={{
@@ -309,8 +603,8 @@ export function NumberBombView({
                   <input
                     type="number"
                     inputMode="numeric"
-                    min={state.minBound}
-                    max={state.maxBound}
+                    min={legalMin}
+                    max={legalMax}
                     step={1}
                     value={inputVal}
                     onChange={(e) => setInputVal(e.target.value)}
@@ -319,10 +613,12 @@ export function NumberBombView({
                   <button
                     type="button"
                     aria-label="加 1"
-                    disabled={submitting || (isValidInput && parsedNum >= state.maxBound)}
+                    disabled={submitting || (isValidInput && parsedNum >= quickMax)}
                     onClick={() => {
-                      const base = isValidInput ? parsedNum : quickMid;
-                      setInputVal(String(Math.min(state.maxBound, base + 1)));
+                      const base = Number.isInteger(parsedNum) ? parsedNum : quickMid;
+                      setInputVal(
+                        String(stepLegalNumber(base, 1, legalMin, legalMax, excludedSet))
+                      );
                     }}
                     className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border transition active:scale-95 disabled:opacity-40"
                     style={{
@@ -336,8 +632,8 @@ export function NumberBombView({
 
                 <input
                   type="range"
-                  min={state.minBound}
-                  max={state.maxBound}
+                  min={legalMin}
+                  max={legalMax}
                   step={1}
                   value={isValidInput ? parsedNum : quickMid}
                   onChange={(e) => setInputVal(e.target.value)}
@@ -346,9 +642,9 @@ export function NumberBombView({
 
                 <div className="grid grid-cols-3 gap-2 text-xs">
                   {[
-                    { label: `下限 ${state.minBound}`, val: state.minBound },
+                    { label: `下限 ${quickMin}`, val: quickMin },
                     { label: `中位 ${quickMid}`, val: quickMid },
-                    { label: `上限 ${state.maxBound}`, val: state.maxBound }
+                    { label: `上限 ${quickMax}`, val: quickMax }
                   ].map((q) => (
                     <button
                       key={q.label}
@@ -364,6 +660,12 @@ export function NumberBombView({
                     </button>
                   ))}
                 </div>
+
+                {isExcludedInput && (
+                  <div className="text-xs text-center" style={{ color: 'var(--accent-danger)' }}>
+                    数字 {parsedNum} 已在前段排雷中公开，不可重复报数
+                  </div>
+                )}
 
                 <button
                   type="submit"
@@ -385,6 +687,26 @@ export function NumberBombView({
           </section>
         )}
       </div>
+
+      {/* 技能流水 */}
+      {state.skillLog && state.skillLog.length > 0 && (
+        <section className="cyber-card rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-2">
+          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            技能动作流水 ({state.skillLog.length})
+          </div>
+          <div className="space-y-1.5 max-h-40 overflow-y-auto thin-scrollbar pr-1">
+            {[...state.skillLog].reverse().map((entry) => (
+              <div
+                key={entry.id}
+                className="rounded-xl border px-3 py-2 text-xs"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                {entry.summary}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 历史报数记录 */}
       {state.history.length > 0 && (
@@ -418,7 +740,15 @@ export function NumberBombView({
                         style={{ color: 'var(--accent-danger)' }}
                       >
                         <Bomb className="h-3.5 w-3.5" />
-                        引爆
+                        {item.timedOut ? '超时引爆' : '引爆'}
+                      </span>
+                    ) : item.result === 'first-boom' ? (
+                      <span
+                        className="inline-flex items-center gap-1"
+                        style={{ color: 'var(--accent-secondary)' }}
+                      >
+                        <Bomb className="h-3.5 w-3.5" />
+                        {item.timedOut ? '超时踩首雷' : '踩中第 1 颗'}
                       </span>
                     ) : item.result === 'too-low' ? (
                       <span
@@ -426,7 +756,7 @@ export function NumberBombView({
                         style={{ color: 'var(--accent-gold)' }}
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
-                        偏小（{item.minAfter}~{item.maxAfter}）
+                        {item.timedOut ? '超时 · ' : ''}偏小（{item.minAfter}~{item.maxAfter}）
                       </span>
                     ) : (
                       <span
@@ -434,7 +764,7 @@ export function NumberBombView({
                         style={{ color: 'var(--accent-secondary)' }}
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
-                        偏大（{item.minAfter}~{item.maxAfter}）
+                        {item.timedOut ? '超时 · ' : ''}偏大（{item.minAfter}~{item.maxAfter}）
                       </span>
                     )}
                   </div>

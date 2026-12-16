@@ -1,20 +1,98 @@
 import { z } from 'zod';
 import type { GameConfigField, GameModule, GamePlayerSeed } from '@xigames/shared';
 
+export type NumberBombPlayMode = 'classic' | 'skills' | 'dual';
+
+export type NumberBombSkillType =
+  'reverse' | 'pass' | 'peek' | 'silence' | 'swap' | 'overtime' | 'dodge' | 'seal';
+
+export interface NumberBombSkillMeta {
+  type: NumberBombSkillType;
+  name: string;
+  description: string;
+  requiresTarget: boolean;
+}
+
+export const NUMBER_BOMB_SKILLS: Record<NumberBombSkillType, NumberBombSkillMeta> = {
+  reverse: {
+    type: 'reverse',
+    name: '反转',
+    description: '本次报数后反转后续轮流方向（双人局不发）',
+    requiresTarget: false
+  },
+  pass: {
+    type: 'pass',
+    name: '甩锅',
+    description: '指定另一位玩家替你完成本次报数，报完回到原顺位下一位',
+    requiresTarget: true
+  },
+  peek: {
+    type: 'peek',
+    name: '偷看',
+    description: '私下获取一个当前区间内确定安全的数字，不公开缩圈',
+    requiresTarget: false
+  },
+  silence: {
+    type: 'silence',
+    name: '禁言',
+    description: '令目标在下次正常回合无法使用技能，过后自动解除',
+    requiresTarget: true
+  },
+  swap: {
+    type: 'swap',
+    name: '交换',
+    description: '与另一名持牌者交换未用技能牌，本回合不能再出牌（本局仅触发一次）',
+    requiresTarget: true
+  },
+  overtime: {
+    type: 'overtime',
+    name: '加班',
+    description: '令下一位连续报两次，若命中或仅剩 1 个候选则取消追加',
+    requiresTarget: false
+  },
+  dodge: {
+    type: 'dodge',
+    name: '免战',
+    description: '跳过本次报数，直接交由下一位报数',
+    requiresTarget: false
+  },
+  seal: {
+    type: 'seal',
+    name: '封印',
+    description: '令目标下一回合不能报边界数，无足够内部候选时自动解除',
+    requiresTarget: true
+  }
+};
+
+export const ALL_NUMBER_BOMB_SKILLS = Object.keys(NUMBER_BOMB_SKILLS) as NumberBombSkillType[];
+
 export const numberBombConfigSchema = z.object({
   rangeMax: z.enum(['50', '100', '200', '500']).default('100'),
+  playMode: z.enum(['classic', 'skills', 'dual']).default('classic'),
+  turnTimeLimitSec: z.enum(['0', '5', '10']).default('0'),
   strictTurnOrder: z.boolean().default(true),
   customPunishment: z.string().trim().max(40).default('')
 });
 
 export type NumberBombConfig = z.infer<typeof numberBombConfigSchema>;
 export type NumberBombStage = 'playing' | 'exploded';
-export type NumberBombGuessResult = 'too-low' | 'too-high' | 'boom';
+export type NumberBombGuessResult = 'too-low' | 'too-high' | 'first-boom' | 'boom';
 
 export interface NumberBombInitSeed {
   secretBomb?: number;
+  secretBombs?: [number, number];
   punishment?: string;
+  firstPunishment?: string;
   turnOrder?: string[];
+  skillsByPlayer?: Record<string, NumberBombSkillType>;
+  turnTimeLimitMs?: number;
+}
+
+export interface NumberBombFirstHit {
+  playerId: string;
+  bomb: number;
+  punishment: string;
+  createdAt: number;
 }
 
 export interface NumberBombGuessEntry {
@@ -25,17 +103,62 @@ export interface NumberBombGuessEntry {
   minAfter: number;
   maxAfter: number;
   createdAt: number;
+  timedOut?: boolean;
+  bombPhase?: 1 | 2;
+}
+
+export interface NumberBombSkillCardState {
+  type: NumberBombSkillType;
+  used: boolean;
+}
+
+export interface NumberBombSkillLogEntry {
+  id: string;
+  playerId: string;
+  skill: NumberBombSkillType;
+  targetPlayerId?: string;
+  summary: string;
+  createdAt: number;
+}
+
+export interface NumberBombSkillAvailability {
+  canUse: boolean;
+  reason: string | null;
+  requiresTarget: boolean;
+  validTargetIds: string[];
 }
 
 export interface NumberBombServerState {
   stage: NumberBombStage;
+  playMode: NumberBombPlayMode;
   initialMin: number;
   initialMax: number;
   minBound: number;
   maxBound: number;
   secretBomb: number;
+  secretBombs: number[];
+  activeBombIndex: number;
+  excludedNumbers: number[];
+  revealedBombs: number[];
+  firstHit: NumberBombFirstHit | null;
+  firstPunishment: string;
+  turnTimeLimitMs: number;
+  turnSeq: number;
+  turnEndsAt: number | null;
   turnOrder: string[];
   currentTurnIndex: number;
+  turnDirection: 1 | -1;
+  pendingReverse: boolean;
+  borrowedTurnPlayerId: string | null;
+  extraGuessesRemaining: number;
+  pendingOvertime: boolean;
+  skillUsedThisTurn: boolean;
+  swapUsedInMatch: boolean;
+  skillsByPlayer: Record<string, NumberBombSkillCardState>;
+  silencedPlayerIds: string[];
+  sealedPlayerIds: string[];
+  peekedHintsByPlayer: Record<string, number[]>;
+  skillLog: NumberBombSkillLogEntry[];
   strictTurnOrder: boolean;
   history: NumberBombGuessEntry[];
   loserPlayerId: string | null;
@@ -47,16 +170,36 @@ export interface NumberBombServerState {
 export interface NumberBombClientState {
   kind: 'number-bomb';
   stage: NumberBombStage;
+  playMode: NumberBombPlayMode;
   initialMin: number;
   initialMax: number;
   minBound: number;
   maxBound: number;
+  legalMinBound: number;
+  legalMaxBound: number;
   remainingCount: number;
   revealedBomb: number | null;
+  revealedBombs: number[];
+  activeBombIndex: number;
+  totalBombs: number;
+  excludedNumbers: number[];
+  firstHit: NumberBombFirstHit | null;
+  turnTimeLimitMs: number;
+  turnEndsAt: number | null;
   turnOrder: string[];
+  turnDirection: 1 | -1;
   currentTurnPlayerId: string | null;
+  borrowedTurnPlayerId: string | null;
+  extraGuessesRemaining: number;
   isMyTurn: boolean;
   strictTurnOrder: boolean;
+  mySkill: NumberBombSkillCardState | null;
+  mySafeHints: number[];
+  skillAvailability: NumberBombSkillAvailability | null;
+  skillCardHolders: Record<string, boolean>;
+  isCurrentTurnSealed: boolean;
+  isCurrentTurnSilenced: boolean;
+  skillLog: NumberBombSkillLogEntry[];
   history: NumberBombGuessEntry[];
   loserPlayerId: string | null;
   punishment: string;
@@ -65,7 +208,18 @@ export interface NumberBombClientState {
 }
 
 export type NumberBombAction =
-  { type: 'guess'; payload?: { value?: unknown } } | { type: 'skip-turn'; payload?: unknown };
+  | { type: 'guess'; payload?: { value?: unknown } }
+  | { type: 'skip-turn'; payload?: unknown }
+  | { type: 'use-skill'; payload?: { targetPlayerId?: unknown } }
+  | {
+      type: 'timeout-turn';
+      payload?: {
+        startedAt?: unknown;
+        turnSeq?: unknown;
+        deadline?: unknown;
+        onlinePlayerIds?: unknown;
+      };
+    };
 
 export const BUILTIN_PUNISHMENTS = [
   '自罚满满一杯（不喝酒则连干两杯饮料）',
@@ -116,7 +270,8 @@ function shuffleIds(ids: string[]): string[] {
 function getEffectiveTurnPlayerId(
   turnOrder: string[],
   currentTurnIndex: number,
-  players?: GamePlayerSeed[]
+  players?: GamePlayerSeed[],
+  direction: 1 | -1 = 1
 ): { playerId: string | null; index: number } {
   if (turnOrder.length === 0) return { playerId: null, index: 0 };
   const safeIdx = ((currentTurnIndex % turnOrder.length) + turnOrder.length) % turnOrder.length;
@@ -125,7 +280,8 @@ function getEffectiveTurnPlayerId(
   }
   const activeSet = new Set(players.map((p) => p.id));
   for (let offset = 0; offset < turnOrder.length; offset += 1) {
-    const idx = (safeIdx + offset) % turnOrder.length;
+    const idx =
+      (((safeIdx + offset * direction) % turnOrder.length) + turnOrder.length) % turnOrder.length;
     const pid = turnOrder[idx]!;
     if (activeSet.has(pid)) {
       return { playerId: pid, index: idx };
@@ -134,16 +290,510 @@ function getEffectiveTurnPlayerId(
   return { playerId: turnOrder[safeIdx] ?? null, index: safeIdx };
 }
 
-function nextTurnIndex(turnOrder: string[], fromIndex: number, players: GamePlayerSeed[]): number {
+function nextTurnIndex(
+  turnOrder: string[],
+  fromIndex: number,
+  players?: GamePlayerSeed[],
+  direction: 1 | -1 = 1
+): number {
   if (turnOrder.length === 0) return 0;
-  const activeSet = new Set(players.map((p) => p.id));
+  const activeSet = players ? new Set(players.map((p) => p.id)) : null;
   for (let offset = 1; offset <= turnOrder.length; offset += 1) {
-    const idx = (fromIndex + offset) % turnOrder.length;
-    if (activeSet.has(turnOrder[idx]!)) {
+    const idx =
+      (((fromIndex + offset * direction) % turnOrder.length) + turnOrder.length) % turnOrder.length;
+    if (!activeSet || activeSet.has(turnOrder[idx]!)) {
       return idx;
     }
   }
-  return (fromIndex + 1) % turnOrder.length;
+  return (((fromIndex + direction) % turnOrder.length) + turnOrder.length) % turnOrder.length;
+}
+
+function getActiveTurn(
+  state: NumberBombServerState,
+  players?: GamePlayerSeed[]
+): { playerId: string | null; baseIndex: number; isBorrowed: boolean } {
+  const dir = state.turnDirection ?? 1;
+  const base = getEffectiveTurnPlayerId(state.turnOrder, state.currentTurnIndex, players, dir);
+  const borrowed = state.borrowedTurnPlayerId;
+  if (borrowed) {
+    const activeSet = players ? new Set(players.map((p) => p.id)) : null;
+    if (!activeSet || activeSet.has(borrowed)) {
+      return { playerId: borrowed, baseIndex: base.index, isBorrowed: true };
+    }
+  }
+  return { playerId: base.playerId, baseIndex: base.index, isBorrowed: false };
+}
+
+export function getLegalGuessBounds(
+  state: NumberBombServerState,
+  activePlayerId: string | null
+): { min: number; max: number; sealedActive: boolean } {
+  const remaining = countRemainingCandidates(state.minBound, state.maxBound, state.excludedNumbers);
+  const isSealed =
+    state.playMode === 'skills' &&
+    Boolean(activePlayerId) &&
+    (state.sealedPlayerIds ?? []).includes(activePlayerId!) &&
+    remaining > 3;
+  if (isSealed) {
+    return { min: state.minBound + 1, max: state.maxBound - 1, sealedActive: true };
+  }
+  return { min: state.minBound, max: state.maxBound, sealedActive: false };
+}
+
+export function countRemainingCandidates(
+  minBound: number,
+  maxBound: number,
+  excludedNumbers: number[] = []
+): number {
+  if (maxBound < minBound) return 0;
+  let excludedInRange = 0;
+  for (const n of excludedNumbers) {
+    if (n >= minBound && n <= maxBound) excludedInRange += 1;
+  }
+  return Math.max(0, maxBound - minBound + 1 - excludedInRange);
+}
+
+export function getLegalCandidates(
+  state: NumberBombServerState,
+  activePlayerId: string | null
+): number[] {
+  const bounds = getLegalGuessBounds(state, activePlayerId);
+  const excluded = new Set(state.excludedNumbers ?? []);
+  const list: number[] = [];
+  for (let n = bounds.min; n <= bounds.max; n += 1) {
+    if (!excluded.has(n)) list.push(n);
+  }
+  return list;
+}
+
+function resolveTurnDeadline(limitMs: number, now: number): number | null {
+  return limitMs > 0 ? now + limitMs : null;
+}
+
+function getActiveBomb(state: NumberBombServerState): number {
+  const bombs = state.secretBombs;
+  if (Array.isArray(bombs) && bombs.length > 0) {
+    return bombs[state.activeBombIndex] ?? bombs[bombs.length - 1] ?? state.secretBomb;
+  }
+  return state.secretBomb;
+}
+
+function applyResolvedGuess(
+  state: NumberBombServerState,
+  actorId: string,
+  guess: number,
+  players: GamePlayerSeed[],
+  now: number,
+  timedOut: boolean
+): {
+  state: NumberBombServerState;
+  ended?: boolean;
+  toast?: { level: 'info' | 'warn' | 'error' | 'success'; message: string };
+} {
+  const dir: 1 | -1 = state.turnDirection ?? 1;
+  const turn = getActiveTurn(state, players);
+  const actorName = players.find((p) => p.id === actorId)?.name ?? '玩家';
+  const activeBomb = getActiveBomb(state);
+  const bombPhase: 1 | 2 | undefined =
+    state.playMode === 'dual' ? ((state.activeBombIndex === 0 ? 1 : 2) as 1 | 2) : undefined;
+  const nextTurnSeq = (state.turnSeq ?? 0) + 1;
+
+  if (guess === activeBomb) {
+    if (
+      state.playMode === 'dual' &&
+      state.activeBombIndex === 0 &&
+      (state.secretBombs?.length ?? 0) >= 2
+    ) {
+      const firstHit: NumberBombFirstHit = {
+        playerId: actorId,
+        bomb: activeBomb,
+        punishment: state.firstPunishment || state.punishment,
+        createdAt: now
+      };
+      const nextExcluded = Array.from(new Set([...(state.excludedNumbers ?? []), activeBomb]));
+      const nextRevealed = Array.from(new Set([...(state.revealedBombs ?? []), activeBomb]));
+      const firstBoomEntry: NumberBombGuessEntry = {
+        id: `nb-${now}-${state.history.length + 1}`,
+        playerId: actorId,
+        guess,
+        result: 'first-boom',
+        minAfter: state.initialMin,
+        maxAfter: state.initialMax,
+        createdAt: now,
+        ...(timedOut ? { timedOut: true } : {}),
+        bombPhase: 1
+      };
+      const nextIdx = nextTurnIndex(state.turnOrder, turn.baseIndex, players, dir);
+      return {
+        state: {
+          ...state,
+          activeBombIndex: 1,
+          secretBomb: state.secretBombs[1]!,
+          minBound: state.initialMin,
+          maxBound: state.initialMax,
+          excludedNumbers: nextExcluded,
+          revealedBombs: nextRevealed,
+          firstHit,
+          currentTurnIndex: nextIdx,
+          turnSeq: nextTurnSeq,
+          turnEndsAt: resolveTurnDeadline(state.turnTimeLimitMs ?? 0, now),
+          history: [...state.history, firstBoomEntry]
+        },
+        toast: {
+          level: 'warn',
+          message: `${timedOut ? '超时自动报数！' : ''}BOOM！${actorName} 踩中第 1 颗炸弹 ${activeBomb}，进入第二段排雷`
+        }
+      };
+    }
+
+    const boomEntry: NumberBombGuessEntry = {
+      id: `nb-${now}-${state.history.length + 1}`,
+      playerId: actorId,
+      guess,
+      result: 'boom',
+      minAfter: guess,
+      maxAfter: guess,
+      createdAt: now,
+      ...(timedOut ? { timedOut: true } : {}),
+      ...(bombPhase ? { bombPhase } : {})
+    };
+    const nextRevealed = Array.from(new Set([...(state.revealedBombs ?? []), activeBomb]));
+    return {
+      state: {
+        ...state,
+        stage: 'exploded',
+        minBound: guess,
+        maxBound: guess,
+        revealedBombs: nextRevealed,
+        loserPlayerId: actorId,
+        borrowedTurnPlayerId: null,
+        extraGuessesRemaining: 0,
+        pendingReverse: false,
+        pendingOvertime: false,
+        skillUsedThisTurn: false,
+        turnSeq: nextTurnSeq,
+        turnEndsAt: null,
+        endedAt: now,
+        history: [...state.history, boomEntry]
+      },
+      ended: true,
+      toast: {
+        level: 'warn',
+        message: `${timedOut ? '超时自动报数！' : ''}BOOM！${actorName} 踩中了炸弹 ${activeBomb}`
+      }
+    };
+  }
+
+  const isTooLow = guess < activeBomb;
+  const excludedSet = new Set(state.excludedNumbers ?? []);
+  let nextMin = isTooLow ? guess + 1 : state.minBound;
+  let nextMax = isTooLow ? state.maxBound : guess - 1;
+  while (nextMin <= nextMax && excludedSet.has(nextMin)) {
+    nextMin += 1;
+  }
+  while (nextMax >= nextMin && excludedSet.has(nextMax)) {
+    nextMax -= 1;
+  }
+  const nextRemaining = countRemainingCandidates(nextMin, nextMax, state.excludedNumbers);
+  const nextPeekedHints: Record<string, number[]> = {};
+  for (const [pid, hints] of Object.entries(state.peekedHintsByPlayer ?? {})) {
+    const valid = hints.filter((n) => n >= nextMin && n <= nextMax && !excludedSet.has(n));
+    if (valid.length > 0) {
+      nextPeekedHints[pid] = valid;
+    }
+  }
+  const entry: NumberBombGuessEntry = {
+    id: `nb-${now}-${state.history.length + 1}`,
+    playerId: actorId,
+    guess,
+    result: isTooLow ? 'too-low' : 'too-high',
+    minAfter: nextMin,
+    maxAfter: nextMax,
+    createdAt: now,
+    ...(timedOut ? { timedOut: true } : {}),
+    ...(bombPhase ? { bombPhase } : {})
+  };
+
+  const nextSealed = (state.sealedPlayerIds ?? []).filter((id) => id !== actorId);
+  const nextSilenced = !turn.isBorrowed
+    ? (state.silencedPlayerIds ?? []).filter((id) => id !== actorId)
+    : (state.silencedPlayerIds ?? []);
+
+  if (state.extraGuessesRemaining > 0 && nextRemaining > 1) {
+    return {
+      state: {
+        ...state,
+        minBound: nextMin,
+        maxBound: nextMax,
+        currentTurnIndex: turn.baseIndex,
+        borrowedTurnPlayerId: null,
+        extraGuessesRemaining: state.extraGuessesRemaining - 1,
+        skillUsedThisTurn: false,
+        sealedPlayerIds: nextSealed,
+        silencedPlayerIds: nextSilenced,
+        peekedHintsByPlayer: nextPeekedHints,
+        turnSeq: nextTurnSeq,
+        turnEndsAt: resolveTurnDeadline(state.turnTimeLimitMs ?? 0, now),
+        history: [...state.history, entry]
+      },
+      ...(timedOut
+        ? { toast: { level: 'info' as const, message: `${actorName} 超时，系统自动报数 ${guess}` } }
+        : {})
+    };
+  }
+
+  const nextDir: 1 | -1 = state.pendingReverse ? ((dir * -1) as 1 | -1) : dir;
+  const nextIdx = nextTurnIndex(state.turnOrder, turn.baseIndex, players, nextDir);
+  const nextExtra = state.pendingOvertime && nextRemaining > 1 ? 1 : 0;
+
+  return {
+    state: {
+      ...state,
+      minBound: nextMin,
+      maxBound: nextMax,
+      currentTurnIndex: nextIdx,
+      turnDirection: nextDir,
+      pendingReverse: false,
+      borrowedTurnPlayerId: null,
+      extraGuessesRemaining: nextExtra,
+      pendingOvertime: false,
+      skillUsedThisTurn: false,
+      sealedPlayerIds: nextSealed,
+      silencedPlayerIds: nextSilenced,
+      peekedHintsByPlayer: nextPeekedHints,
+      turnSeq: nextTurnSeq,
+      turnEndsAt: resolveTurnDeadline(state.turnTimeLimitMs ?? 0, now),
+      history: [...state.history, entry]
+    },
+    ...(timedOut
+      ? { toast: { level: 'info' as const, message: `${actorName} 超时，系统自动报数 ${guess}` } }
+      : {})
+  };
+}
+
+function getActiveSeatIds(state: NumberBombServerState, players?: GamePlayerSeed[]): string[] {
+  if (!players) return state.turnOrder;
+  const activeSet = new Set(players.map((p) => p.id));
+  return state.turnOrder.filter((id) => activeSet.has(id));
+}
+
+function evaluateSkillAvailability(
+  state: NumberBombServerState,
+  playerId: string,
+  players?: GamePlayerSeed[]
+): NumberBombSkillAvailability | null {
+  if (state.playMode !== 'skills') return null;
+  const card = state.skillsByPlayer?.[playerId];
+  if (!card) {
+    return {
+      canUse: false,
+      reason: '本局未分配技能牌',
+      requiresTarget: false,
+      validTargetIds: []
+    };
+  }
+  const meta = NUMBER_BOMB_SKILLS[card.type];
+  if (card.used) {
+    return {
+      canUse: false,
+      reason: '你的技能牌已消耗',
+      requiresTarget: meta.requiresTarget,
+      validTargetIds: []
+    };
+  }
+  if (state.stage !== 'playing') {
+    return {
+      canUse: false,
+      reason: '本局已结束',
+      requiresTarget: meta.requiresTarget,
+      validTargetIds: []
+    };
+  }
+  const turn = getActiveTurn(state, players);
+  if (turn.playerId !== playerId) {
+    return {
+      canUse: false,
+      reason: '仅在轮到你报数时可使用技能',
+      requiresTarget: meta.requiresTarget,
+      validTargetIds: []
+    };
+  }
+  if (state.skillUsedThisTurn) {
+    return {
+      canUse: false,
+      reason: '本回合已结算过技能，请直接报数',
+      requiresTarget: meta.requiresTarget,
+      validTargetIds: []
+    };
+  }
+  if (!turn.isBorrowed && (state.silencedPlayerIds ?? []).includes(playerId)) {
+    return {
+      canUse: false,
+      reason: '你本回合被禁言，无法使用技能',
+      requiresTarget: meta.requiresTarget,
+      validTargetIds: []
+    };
+  }
+
+  const remaining = countRemainingCandidates(state.minBound, state.maxBound, state.excludedNumbers);
+  const activeSeatIds = getActiveSeatIds(state, players);
+  const otherSeatIds = activeSeatIds.filter((id) => id !== playerId);
+
+  switch (card.type) {
+    case 'reverse':
+      if (activeSeatIds.length <= 2) {
+        return {
+          canUse: false,
+          reason: '双人局不可使用反转',
+          requiresTarget: false,
+          validTargetIds: []
+        };
+      }
+      return { canUse: true, reason: null, requiresTarget: false, validTargetIds: [] };
+
+    case 'pass':
+      if (remaining <= 2) {
+        return {
+          canUse: false,
+          reason: '剩余数字过少（≤2），不可甩锅迫使他人必输',
+          requiresTarget: true,
+          validTargetIds: []
+        };
+      }
+      if (otherSeatIds.length === 0) {
+        return {
+          canUse: false,
+          reason: '暂无其他有效席位可甩锅',
+          requiresTarget: true,
+          validTargetIds: []
+        };
+      }
+      return { canUse: true, reason: null, requiresTarget: true, validTargetIds: otherSeatIds };
+
+    case 'peek':
+      if (remaining <= 2) {
+        return {
+          canUse: false,
+          reason: '剩余数字过少（≤2），偷看会直接确定炸弹',
+          requiresTarget: false,
+          validTargetIds: []
+        };
+      }
+      return { canUse: true, reason: null, requiresTarget: false, validTargetIds: [] };
+
+    case 'silence':
+      if (otherSeatIds.length === 0) {
+        return {
+          canUse: false,
+          reason: '暂无可禁言的其他玩家',
+          requiresTarget: true,
+          validTargetIds: []
+        };
+      }
+      return { canUse: true, reason: null, requiresTarget: true, validTargetIds: otherSeatIds };
+
+    case 'swap': {
+      if (state.swapUsedInMatch) {
+        return {
+          canUse: false,
+          reason: '交换牌本局已触发过一次',
+          requiresTarget: true,
+          validTargetIds: []
+        };
+      }
+      const holders = otherSeatIds.filter((id) => {
+        const c = state.skillsByPlayer?.[id];
+        return Boolean(c && !c.used);
+      });
+      if (holders.length === 0) {
+        return {
+          canUse: false,
+          reason: '暂无其他持牌玩家可交换',
+          requiresTarget: true,
+          validTargetIds: []
+        };
+      }
+      return { canUse: true, reason: null, requiresTarget: true, validTargetIds: holders };
+    }
+
+    case 'overtime':
+      if (remaining <= 3) {
+        return {
+          canUse: false,
+          reason: '剩余数字过少（≤3），不可开启加班连报',
+          requiresTarget: false,
+          validTargetIds: []
+        };
+      }
+      if (otherSeatIds.length === 0) {
+        return {
+          canUse: false,
+          reason: '暂无下一位玩家可加班',
+          requiresTarget: false,
+          validTargetIds: []
+        };
+      }
+      return { canUse: true, reason: null, requiresTarget: false, validTargetIds: [] };
+
+    case 'dodge':
+      if (remaining <= 2) {
+        return {
+          canUse: false,
+          reason: '剩余数字过少（≤2），不可免战迫使他人必输',
+          requiresTarget: false,
+          validTargetIds: []
+        };
+      }
+      if (otherSeatIds.length === 0) {
+        return {
+          canUse: false,
+          reason: '暂无下一位玩家可接手',
+          requiresTarget: false,
+          validTargetIds: []
+        };
+      }
+      return { canUse: true, reason: null, requiresTarget: false, validTargetIds: [] };
+
+    case 'seal':
+      if (remaining <= 3) {
+        return {
+          canUse: false,
+          reason: '剩余数字过少（≤3），无足够内部候选可封印',
+          requiresTarget: true,
+          validTargetIds: []
+        };
+      }
+      if (otherSeatIds.length === 0) {
+        return {
+          canUse: false,
+          reason: '暂无可封印的其他玩家',
+          requiresTarget: true,
+          validTargetIds: []
+        };
+      }
+      return { canUse: true, reason: null, requiresTarget: true, validTargetIds: otherSeatIds };
+  }
+}
+
+function dealSkills(
+  playerIds: string[],
+  seedSkills?: Record<string, NumberBombSkillType>
+): Record<string, NumberBombSkillCardState> {
+  const pool =
+    playerIds.length <= 2
+      ? ALL_NUMBER_BOMB_SKILLS.filter((s) => s !== 'reverse')
+      : [...ALL_NUMBER_BOMB_SKILLS];
+  const shuffledPool = shuffleIds(pool) as NumberBombSkillType[];
+  const result: Record<string, NumberBombSkillCardState> = {};
+  playerIds.forEach((pid, idx) => {
+    const seeded = seedSkills?.[pid];
+    const picked =
+      seeded && ALL_NUMBER_BOMB_SKILLS.includes(seeded)
+        ? seeded
+        : shuffledPool[idx % shuffledPool.length]!;
+    result[pid] = { type: picked, used: false };
+  });
+  return result;
 }
 
 export const numberBombModule: GameModule<
@@ -171,11 +821,35 @@ export const numberBombModule: GameModule<
 
   defaultConfig: {
     rangeMax: '100',
+    playMode: 'classic',
+    turnTimeLimitSec: '0',
     strictTurnOrder: true,
     customPunishment: ''
   },
 
   configFields: [
+    {
+      key: 'playMode',
+      label: '玩法模式',
+      description: '经典支持轮流或抢答；技能乱斗每人一张技能牌；双目标需依次排完两颗炸弹',
+      type: 'select',
+      options: [
+        { label: '经典模式', value: 'classic' },
+        { label: '技能乱斗（8 种技能牌）', value: 'skills' },
+        { label: '双目标模式（两段排雷）', value: 'dual' }
+      ]
+    },
+    {
+      key: 'turnTimeLimitSec',
+      label: '限时惊心倒计时',
+      description: '开启后每人必须在限时内报数，超时由系统自动从合法候选中抽数',
+      type: 'select',
+      options: [
+        { label: '不限时', value: '0' },
+        { label: '5 秒极速惊心', value: '5' },
+        { label: '10 秒限时报数', value: '10' }
+      ]
+    },
     {
       key: 'rangeMax',
       label: '数字区间上限',
@@ -191,7 +865,7 @@ export const numberBombModule: GameModule<
     {
       key: 'strictTurnOrder',
       label: '严格按顺序轮流报数',
-      description: '关闭后任何成员都可随时抢先报数',
+      description: '仅经典或双目标且不限时生效；技能乱斗或开启限时时自动按顺序轮流',
       type: 'boolean'
     },
     {
@@ -210,35 +884,96 @@ export const numberBombModule: GameModule<
     const initialMax = Number(parsed.rangeMax);
     const seedObj = (seed && typeof seed === 'object' ? seed : {}) as NumberBombInitSeed;
 
-    const secretBomb =
-      typeof seedObj.secretBomb === 'number' &&
-      Number.isInteger(seedObj.secretBomb) &&
-      seedObj.secretBomb >= initialMin &&
-      seedObj.secretBomb <= initialMax
-        ? seedObj.secretBomb
-        : randomInt(initialMin, initialMax);
+    const isDual = parsed.playMode === 'dual';
+    let secretBombs: number[];
+    if (
+      isDual &&
+      Array.isArray(seedObj.secretBombs) &&
+      seedObj.secretBombs.length === 2 &&
+      Number.isInteger(seedObj.secretBombs[0]) &&
+      Number.isInteger(seedObj.secretBombs[1]) &&
+      seedObj.secretBombs[0] >= initialMin &&
+      seedObj.secretBombs[0] <= initialMax &&
+      seedObj.secretBombs[1] >= initialMin &&
+      seedObj.secretBombs[1] <= initialMax &&
+      seedObj.secretBombs[0] !== seedObj.secretBombs[1]
+    ) {
+      secretBombs = [seedObj.secretBombs[0], seedObj.secretBombs[1]];
+    } else if (isDual) {
+      const b1 = randomInt(initialMin, initialMax);
+      let b2 = randomInt(initialMin, initialMax);
+      while (b2 === b1) {
+        b2 = randomInt(initialMin, initialMax);
+      }
+      secretBombs = [b1, b2];
+    } else {
+      const single =
+        typeof seedObj.secretBomb === 'number' &&
+        Number.isInteger(seedObj.secretBomb) &&
+        seedObj.secretBomb >= initialMin &&
+        seedObj.secretBomb <= initialMax
+          ? seedObj.secretBomb
+          : randomInt(initialMin, initialMax);
+      secretBombs = [single];
+    }
 
     const punishment =
       seedObj.punishment?.trim() ||
       parsed.customPunishment.trim() ||
       BUILTIN_PUNISHMENTS[Math.floor(Math.random() * BUILTIN_PUNISHMENTS.length)]!;
 
+    const otherPunishments = BUILTIN_PUNISHMENTS.filter((p) => p !== punishment);
+    const firstPunishment =
+      seedObj.firstPunishment?.trim() ||
+      parsed.customPunishment.trim() ||
+      otherPunishments[Math.floor(Math.random() * otherPunishments.length)] ||
+      punishment;
+
+    const turnTimeLimitMs =
+      typeof seedObj.turnTimeLimitMs === 'number' && Number.isFinite(seedObj.turnTimeLimitMs)
+        ? Math.max(0, Math.min(60_000, Math.floor(seedObj.turnTimeLimitMs)))
+        : Number(parsed.turnTimeLimitSec) * 1000;
+
     const playerIds = players.map((p) => p.id);
     const turnOrder =
       Array.isArray(seedObj.turnOrder) && seedObj.turnOrder.length > 0
         ? seedObj.turnOrder.filter((id) => playerIds.includes(id))
         : shuffleIds(playerIds);
+    const finalTurnOrder = turnOrder.length > 0 ? turnOrder : playerIds;
+    const isSkills = parsed.playMode === 'skills';
 
     return {
       stage: 'playing',
+      playMode: parsed.playMode,
       initialMin,
       initialMax,
       minBound: initialMin,
       maxBound: initialMax,
-      secretBomb,
-      turnOrder: turnOrder.length > 0 ? turnOrder : playerIds,
+      secretBomb: secretBombs[0]!,
+      secretBombs,
+      activeBombIndex: 0,
+      excludedNumbers: [],
+      revealedBombs: [],
+      firstHit: null,
+      firstPunishment,
+      turnTimeLimitMs,
+      turnSeq: 0,
+      turnEndsAt: resolveTurnDeadline(turnTimeLimitMs, now),
+      turnOrder: finalTurnOrder,
       currentTurnIndex: 0,
-      strictTurnOrder: parsed.strictTurnOrder,
+      turnDirection: 1,
+      pendingReverse: false,
+      borrowedTurnPlayerId: null,
+      extraGuessesRemaining: 0,
+      pendingOvertime: false,
+      skillUsedThisTurn: false,
+      swapUsedInMatch: false,
+      skillsByPlayer: isSkills ? dealSkills(finalTurnOrder, seedObj.skillsByPlayer) : {},
+      silencedPlayerIds: [],
+      sealedPlayerIds: [],
+      peekedHintsByPlayer: {},
+      skillLog: [],
+      strictTurnOrder: isSkills || turnTimeLimitMs > 0 ? true : parsed.strictTurnOrder,
       history: [],
       loserPlayerId: null,
       punishment,
@@ -254,6 +989,8 @@ export const numberBombModule: GameModule<
       };
     }
 
+    const dir: 1 | -1 = state.turnDirection ?? 1;
+
     switch (action.type) {
       case 'skip-turn': {
         if (!context.isAdmin) {
@@ -262,33 +999,296 @@ export const numberBombModule: GameModule<
             toast: { level: 'error', message: '只有房主可以跳过当前玩家' }
           };
         }
-        const current = getEffectiveTurnPlayerId(
-          state.turnOrder,
-          state.currentTurnIndex,
-          context.players
-        );
-        const nextIdx = nextTurnIndex(state.turnOrder, current.index, context.players);
-        const skippedName =
-          context.players.find((p) => p.id === current.playerId)?.name ?? '当前玩家';
+        const turn = getActiveTurn(state, context.players);
+        const nextIdx = nextTurnIndex(state.turnOrder, turn.baseIndex, context.players, dir);
+        const skippedName = context.players.find((p) => p.id === turn.playerId)?.name ?? '当前玩家';
+        const nextSealed = turn.playerId
+          ? (state.sealedPlayerIds ?? []).filter((id) => id !== turn.playerId)
+          : (state.sealedPlayerIds ?? []);
+        const nextSilenced =
+          turn.playerId && !turn.isBorrowed
+            ? (state.silencedPlayerIds ?? []).filter((id) => id !== turn.playerId)
+            : (state.silencedPlayerIds ?? []);
         return {
           state: {
             ...state,
-            currentTurnIndex: nextIdx
+            currentTurnIndex: nextIdx,
+            borrowedTurnPlayerId: null,
+            extraGuessesRemaining: 0,
+            pendingReverse: false,
+            pendingOvertime: false,
+            skillUsedThisTurn: false,
+            sealedPlayerIds: nextSealed,
+            silencedPlayerIds: nextSilenced,
+            turnSeq: (state.turnSeq ?? 0) + 1,
+            turnEndsAt: resolveTurnDeadline(state.turnTimeLimitMs ?? 0, context.now)
           },
           toast: { level: 'info', message: `已跳过 ${skippedName}，轮到下一位报数` }
         };
       }
 
-      case 'guess': {
-        const current = getEffectiveTurnPlayerId(
-          state.turnOrder,
-          state.currentTurnIndex,
-          context.players
-        );
+      case 'use-skill': {
+        if (state.playMode !== 'skills') {
+          return { state, toast: { level: 'warn', message: '当前不是技能乱斗模式' } };
+        }
+        const avail = evaluateSkillAvailability(state, context.playerId, context.players);
+        if (!avail?.canUse) {
+          return {
+            state,
+            toast: { level: 'warn', message: avail?.reason ?? '当前无法使用技能' }
+          };
+        }
+        const card = state.skillsByPlayer[context.playerId]!;
+        const meta = NUMBER_BOMB_SKILLS[card.type];
+        const rawTarget =
+          action.payload && typeof action.payload === 'object'
+            ? (action.payload as { targetPlayerId?: unknown }).targetPlayerId
+            : undefined;
+        const targetId = typeof rawTarget === 'string' ? rawTarget : '';
 
-        if (state.strictTurnOrder && current.playerId && current.playerId !== context.playerId) {
+        if (avail.requiresTarget && !avail.validTargetIds.includes(targetId)) {
+          return {
+            state,
+            toast: { level: 'warn', message: `请为【${meta.name}】选择一名有效目标玩家` }
+          };
+        }
+
+        const actorName = context.players.find((p) => p.id === context.playerId)?.name ?? '玩家';
+        const targetName = targetId
+          ? (context.players.find((p) => p.id === targetId)?.name ?? '目标玩家')
+          : '';
+        const logId = `sk-${context.now}-${(state.skillLog?.length ?? 0) + 1}`;
+        const nextSkills = { ...state.skillsByPlayer };
+        const turn = getActiveTurn(state, context.players);
+
+        if (card.type === 'swap') {
+          const targetCard = state.skillsByPlayer[targetId]!;
+          nextSkills[context.playerId] = { ...targetCard };
+          nextSkills[targetId] = { ...card };
+          const summary = `${actorName} 对 ${targetName} 使用了【交换】，互换了未用技能牌`;
+          return {
+            state: {
+              ...state,
+              skillsByPlayer: nextSkills,
+              swapUsedInMatch: true,
+              skillUsedThisTurn: true,
+              skillLog: [
+                ...(state.skillLog ?? []),
+                {
+                  id: logId,
+                  playerId: context.playerId,
+                  skill: 'swap',
+                  targetPlayerId: targetId,
+                  summary,
+                  createdAt: context.now
+                }
+              ]
+            },
+            toast: { level: 'info', message: summary }
+          };
+        }
+
+        nextSkills[context.playerId] = { ...card, used: true };
+
+        if (card.type === 'reverse') {
+          const summary = `${actorName} 使用了【反转】，本次报数后将反转轮流顺序`;
+          return {
+            state: {
+              ...state,
+              skillsByPlayer: nextSkills,
+              pendingReverse: true,
+              skillUsedThisTurn: true,
+              skillLog: [
+                ...(state.skillLog ?? []),
+                {
+                  id: logId,
+                  playerId: context.playerId,
+                  skill: 'reverse',
+                  summary,
+                  createdAt: context.now
+                }
+              ]
+            },
+            toast: { level: 'info', message: summary }
+          };
+        }
+
+        if (card.type === 'pass') {
+          const summary = `${actorName} 对 ${targetName} 使用了【甩锅】，由 ${targetName} 替本次报数`;
+          return {
+            state: {
+              ...state,
+              skillsByPlayer: nextSkills,
+              borrowedTurnPlayerId: targetId,
+              skillUsedThisTurn: true,
+              turnSeq: (state.turnSeq ?? 0) + 1,
+              turnEndsAt: resolveTurnDeadline(state.turnTimeLimitMs ?? 0, context.now),
+              skillLog: [
+                ...(state.skillLog ?? []),
+                {
+                  id: logId,
+                  playerId: context.playerId,
+                  skill: 'pass',
+                  targetPlayerId: targetId,
+                  summary,
+                  createdAt: context.now
+                }
+              ]
+            },
+            toast: { level: 'warn', message: summary }
+          };
+        }
+
+        if (card.type === 'peek') {
+          const existingHints = state.peekedHintsByPlayer?.[context.playerId] ?? [];
+          const safeCandidates: number[] = [];
+          for (let n = state.minBound; n <= state.maxBound; n += 1) {
+            if (n !== state.secretBomb) safeCandidates.push(n);
+          }
+          const fresh = safeCandidates.filter((n) => !existingHints.includes(n));
+          const pool = fresh.length > 0 ? fresh : safeCandidates;
+          const picked = pool[Math.floor(Math.random() * pool.length)]!;
+          const nextHints = Array.from(new Set([...existingHints, picked])).sort((a, b) => a - b);
+          const summary = `${actorName} 使用了【偷看】，私下查看了一个安全数字`;
+          return {
+            state: {
+              ...state,
+              skillsByPlayer: nextSkills,
+              skillUsedThisTurn: true,
+              peekedHintsByPlayer: {
+                ...(state.peekedHintsByPlayer ?? {}),
+                [context.playerId]: nextHints
+              },
+              skillLog: [
+                ...(state.skillLog ?? []),
+                {
+                  id: logId,
+                  playerId: context.playerId,
+                  skill: 'peek',
+                  summary,
+                  createdAt: context.now
+                }
+              ]
+            },
+            toast: { level: 'info', message: summary }
+          };
+        }
+
+        if (card.type === 'silence') {
+          const nextSilenced = Array.from(new Set([...(state.silencedPlayerIds ?? []), targetId]));
+          const summary = `${actorName} 对 ${targetName} 使用了【禁言】，目标下次正常回合无法用牌`;
+          return {
+            state: {
+              ...state,
+              skillsByPlayer: nextSkills,
+              silencedPlayerIds: nextSilenced,
+              skillUsedThisTurn: true,
+              skillLog: [
+                ...(state.skillLog ?? []),
+                {
+                  id: logId,
+                  playerId: context.playerId,
+                  skill: 'silence',
+                  targetPlayerId: targetId,
+                  summary,
+                  createdAt: context.now
+                }
+              ]
+            },
+            toast: { level: 'info', message: summary }
+          };
+        }
+
+        if (card.type === 'overtime') {
+          const summary = `${actorName} 使用了【加班】，下一位玩家将连续报数两次`;
+          return {
+            state: {
+              ...state,
+              skillsByPlayer: nextSkills,
+              pendingOvertime: true,
+              skillUsedThisTurn: true,
+              skillLog: [
+                ...(state.skillLog ?? []),
+                {
+                  id: logId,
+                  playerId: context.playerId,
+                  skill: 'overtime',
+                  summary,
+                  createdAt: context.now
+                }
+              ]
+            },
+            toast: { level: 'warn', message: summary }
+          };
+        }
+
+        if (card.type === 'dodge') {
+          const nextIdx = nextTurnIndex(state.turnOrder, turn.baseIndex, context.players, dir);
+          const nextPlayerName =
+            context.players.find((p) => p.id === state.turnOrder[nextIdx])?.name ?? '下一位';
+          const summary = `${actorName} 使用了【免战】跳过本回合，直接轮到 ${nextPlayerName} 报数`;
+          return {
+            state: {
+              ...state,
+              skillsByPlayer: nextSkills,
+              currentTurnIndex: nextIdx,
+              borrowedTurnPlayerId: null,
+              extraGuessesRemaining: 0,
+              skillUsedThisTurn: true,
+              sealedPlayerIds: (state.sealedPlayerIds ?? []).filter(
+                (id) => id !== context.playerId
+              ),
+              silencedPlayerIds: !turn.isBorrowed
+                ? (state.silencedPlayerIds ?? []).filter((id) => id !== context.playerId)
+                : (state.silencedPlayerIds ?? []),
+              turnSeq: (state.turnSeq ?? 0) + 1,
+              turnEndsAt: resolveTurnDeadline(state.turnTimeLimitMs ?? 0, context.now),
+              skillLog: [
+                ...(state.skillLog ?? []),
+                {
+                  id: logId,
+                  playerId: context.playerId,
+                  skill: 'dodge',
+                  summary,
+                  createdAt: context.now
+                }
+              ]
+            },
+            toast: { level: 'info', message: summary }
+          };
+        }
+
+        // seal
+        const nextSealed = Array.from(new Set([...(state.sealedPlayerIds ?? []), targetId]));
+        const summary = `${actorName} 对 ${targetName} 使用了【封印】，目标下回合不能报边界数`;
+        return {
+          state: {
+            ...state,
+            skillsByPlayer: nextSkills,
+            sealedPlayerIds: nextSealed,
+            skillUsedThisTurn: true,
+            skillLog: [
+              ...(state.skillLog ?? []),
+              {
+                id: logId,
+                playerId: context.playerId,
+                skill: 'seal',
+                targetPlayerId: targetId,
+                summary,
+                createdAt: context.now
+              }
+            ]
+          },
+          toast: { level: 'info', message: summary }
+        };
+      }
+
+      case 'guess': {
+        const turn = getActiveTurn(state, context.players);
+
+        if (state.strictTurnOrder && turn.playerId && turn.playerId !== context.playerId) {
           const currentName =
-            context.players.find((p) => p.id === current.playerId)?.name ?? '当前玩家';
+            context.players.find((p) => p.id === turn.playerId)?.name ?? '当前玩家';
           return {
             state,
             toast: { level: 'warn', message: `现在轮到 ${currentName} 报数` }
@@ -301,69 +1301,96 @@ export const numberBombModule: GameModule<
             : undefined;
         const guess = typeof rawVal === 'number' && Number.isFinite(rawVal) ? rawVal : Number.NaN;
 
-        if (!Number.isInteger(guess) || guess < state.minBound || guess > state.maxBound) {
+        const bounds = getLegalGuessBounds(state, context.playerId);
+        if (!Number.isInteger(guess) || guess < bounds.min || guess > bounds.max) {
+          const msg = bounds.sealedActive
+            ? `你本回合被封印边界，请报 ${bounds.min} 到 ${bounds.max} 之间的整数`
+            : `请报 ${state.minBound} 到 ${state.maxBound} 之间的整数`;
           return {
             state,
-            toast: {
-              level: 'warn',
-              message: `请报 ${state.minBound} 到 ${state.maxBound} 之间的整数`
-            }
+            toast: { level: 'warn', message: msg }
           };
         }
-
-        const actorName = context.players.find((p) => p.id === context.playerId)?.name ?? '玩家';
-
-        if (guess === state.secretBomb) {
-          const boomEntry: NumberBombGuessEntry = {
-            id: `nb-${context.now}-${state.history.length + 1}`,
-            playerId: context.playerId,
-            guess,
-            result: 'boom',
-            minAfter: guess,
-            maxAfter: guess,
-            createdAt: context.now
-          };
+        if ((state.excludedNumbers ?? []).includes(guess)) {
           return {
-            state: {
-              ...state,
-              stage: 'exploded',
-              minBound: guess,
-              maxBound: guess,
-              loserPlayerId: context.playerId,
-              endedAt: context.now,
-              history: [...state.history, boomEntry]
-            },
-            ended: true,
-            toast: {
-              level: 'warn',
-              message: `BOOM！${actorName} 踩中了炸弹 ${state.secretBomb}`
-            }
+            state,
+            toast: { level: 'warn', message: `数字 ${guess} 已在前段排雷中公开，不可重复报数` }
           };
         }
 
-        const isTooLow = guess < state.secretBomb;
-        const nextMin = isTooLow ? guess + 1 : state.minBound;
-        const nextMax = isTooLow ? state.maxBound : guess - 1;
-        const entry: NumberBombGuessEntry = {
-          id: `nb-${context.now}-${state.history.length + 1}`,
-          playerId: context.playerId,
+        return applyResolvedGuess(
+          state,
+          context.playerId,
           guess,
-          result: isTooLow ? 'too-low' : 'too-high',
-          minAfter: nextMin,
-          maxAfter: nextMax,
-          createdAt: context.now
-        };
+          context.players,
+          context.now,
+          false
+        );
+      }
 
-        const nextIdx = nextTurnIndex(state.turnOrder, current.index, context.players);
-        return {
-          state: {
-            ...state,
-            minBound: nextMin,
-            maxBound: nextMax,
-            currentTurnIndex: nextIdx,
-            history: [...state.history, entry]
+      case 'timeout-turn': {
+        if (state.stage !== 'playing' || (state.turnTimeLimitMs ?? 0) <= 0) {
+          return { state };
+        }
+        const payload =
+          action.payload && typeof action.payload === 'object'
+            ? (action.payload as {
+                startedAt?: unknown;
+                turnSeq?: unknown;
+                deadline?: unknown;
+                onlinePlayerIds?: unknown;
+              })
+            : undefined;
+        if (payload?.startedAt !== undefined && payload.startedAt !== state.startedAt) {
+          return { state };
+        }
+        if (payload?.turnSeq !== undefined && payload.turnSeq !== (state.turnSeq ?? 0)) {
+          return { state };
+        }
+        if (payload?.deadline !== undefined && payload.deadline !== state.turnEndsAt) {
+          return { state };
+        }
+
+        const turn = getActiveTurn(state, context.players);
+        const actorId = turn.playerId ?? context.players[0]?.id ?? context.playerId;
+
+        const onlineIds = Array.isArray(payload?.onlinePlayerIds)
+          ? payload.onlinePlayerIds.filter((id): id is string => typeof id === 'string')
+          : null;
+        if (onlineIds && onlineIds.length > 0 && !onlineIds.includes(actorId)) {
+          const onlinePlayers = context.players.filter((p) => onlineIds.includes(p.id));
+          if (onlinePlayers.length > 0) {
+            const nextIdx = nextTurnIndex(state.turnOrder, turn.baseIndex, onlinePlayers, dir);
+            const skippedName = context.players.find((p) => p.id === actorId)?.name ?? '离线玩家';
+            const nextSealed = (state.sealedPlayerIds ?? []).filter((id) => id !== actorId);
+            const nextSilenced = !turn.isBorrowed
+              ? (state.silencedPlayerIds ?? []).filter((id) => id !== actorId)
+              : (state.silencedPlayerIds ?? []);
+            return {
+              state: {
+                ...state,
+                currentTurnIndex: nextIdx,
+                borrowedTurnPlayerId: null,
+                extraGuessesRemaining: 0,
+                pendingReverse: false,
+                pendingOvertime: false,
+                skillUsedThisTurn: false,
+                sealedPlayerIds: nextSealed,
+                silencedPlayerIds: nextSilenced,
+                turnSeq: (state.turnSeq ?? 0) + 1,
+                turnEndsAt: resolveTurnDeadline(state.turnTimeLimitMs ?? 0, context.now)
+              },
+              toast: { level: 'info', message: `${skippedName} 当前离线，已自动跳过本回合` }
+            };
           }
-        };
+        }
+
+        const candidates = getLegalCandidates(state, actorId);
+        if (candidates.length === 0) {
+          return { state };
+        }
+        const picked = candidates[Math.floor(Math.random() * candidates.length)]!;
+        return applyResolvedGuess(state, actorId, picked, context.players, context.now, true);
       }
 
       default:
@@ -372,24 +1399,66 @@ export const numberBombModule: GameModule<
   },
 
   projectState(state, playerId) {
-    const current = getEffectiveTurnPlayerId(state.turnOrder, state.currentTurnIndex);
-    const currentTurnPlayerId = state.stage === 'playing' ? current.playerId : null;
+    const turn = getActiveTurn(state);
+    const currentTurnPlayerId = state.stage === 'playing' ? turn.playerId : null;
     const isMyTurn =
       state.stage === 'playing' && (!state.strictTurnOrder || currentTurnPlayerId === playerId);
+    const bounds = getLegalGuessBounds(state, currentTurnPlayerId);
+    const isSkills = state.playMode === 'skills';
+    const excludedNumbers = state.excludedNumbers ?? [];
+    const totalBombs = state.playMode === 'dual' ? 2 : 1;
+
+    const skillCardHolders: Record<string, boolean> = {};
+    if (isSkills) {
+      for (const [pid, card] of Object.entries(state.skillsByPlayer ?? {})) {
+        skillCardHolders[pid] = !card.used;
+      }
+    }
 
     return {
       kind: 'number-bomb',
       stage: state.stage,
+      playMode: state.playMode ?? 'classic',
       initialMin: state.initialMin,
       initialMax: state.initialMax,
       minBound: state.minBound,
       maxBound: state.maxBound,
-      remainingCount: Math.max(0, state.maxBound - state.minBound + 1),
-      revealedBomb: state.stage === 'exploded' ? state.secretBomb : null,
+      legalMinBound: bounds.min,
+      legalMaxBound: bounds.max,
+      remainingCount: countRemainingCandidates(state.minBound, state.maxBound, excludedNumbers),
+      revealedBomb: state.stage === 'exploded' ? getActiveBomb(state) : null,
+      revealedBombs: state.revealedBombs ?? (state.stage === 'exploded' ? [state.secretBomb] : []),
+      activeBombIndex: state.activeBombIndex ?? 0,
+      totalBombs,
+      excludedNumbers,
+      firstHit: state.firstHit ?? null,
+      turnTimeLimitMs: state.turnTimeLimitMs ?? 0,
+      turnEndsAt: state.stage === 'playing' ? (state.turnEndsAt ?? null) : null,
       turnOrder: state.turnOrder,
+      turnDirection: state.turnDirection ?? 1,
       currentTurnPlayerId,
+      borrowedTurnPlayerId: state.borrowedTurnPlayerId ?? null,
+      extraGuessesRemaining: state.extraGuessesRemaining ?? 0,
       isMyTurn,
       strictTurnOrder: state.strictTurnOrder,
+      mySkill: isSkills ? (state.skillsByPlayer?.[playerId] ?? null) : null,
+      mySafeHints: isSkills
+        ? (state.peekedHintsByPlayer?.[playerId] ?? []).filter(
+            (n) =>
+              n >= state.minBound &&
+              n <= state.maxBound &&
+              !(state.excludedNumbers ?? []).includes(n)
+          )
+        : [],
+      skillAvailability: isSkills ? evaluateSkillAvailability(state, playerId) : null,
+      skillCardHolders,
+      isCurrentTurnSealed: bounds.sealedActive,
+      isCurrentTurnSilenced:
+        isSkills &&
+        Boolean(currentTurnPlayerId) &&
+        !turn.isBorrowed &&
+        (state.silencedPlayerIds ?? []).includes(currentTurnPlayerId!),
+      skillLog: isSkills ? (state.skillLog ?? []) : [],
       history: state.history,
       loserPlayerId: state.loserPlayerId,
       punishment: state.punishment,
@@ -403,33 +1472,47 @@ export const numberBombModule: GameModule<
       return null;
     }
 
+    const finalBomb = getActiveBomb(state);
     const loser = state.loserPlayerId
       ? players.find((p) => p.id === state.loserPlayerId)
       : undefined;
 
     const winnerSummary = loser
-      ? `${loser.name} 踩中炸弹（${state.secretBomb}）`
-      : `炸弹 ${state.secretBomb} 引爆`;
+      ? `${loser.name} 踩中炸弹（${finalBomb}）`
+      : `炸弹 ${finalBomb} 引爆`;
 
     const playerRows = players.map((p) => {
       const isLoser = state.loserPlayerId === p.id;
+      const hitFirst = state.firstHit?.playerId === p.id;
       const guessCount = state.history.filter((h) => h.playerId === p.id).length;
       return {
         playerSeatId: p.id,
-        roleLabel: isLoser ? '踩雷者' : '幸存者',
+        roleLabel: isLoser ? '踩雷者' : hitFirst ? '首雷受罚' : '幸存者',
         score: null,
         isWinner: !isLoser,
         detail: { guessCount }
       };
     });
 
+    const bombLabel =
+      state.playMode === 'dual' && state.secretBombs?.length >= 2
+        ? `双炸弹 ${state.secretBombs[0]} / ${state.secretBombs[1]}`
+        : `炸弹 ${finalBomb}`;
+
     return {
       winnerSummary,
-      topicSummary: `区间 ${state.initialMin}~${state.initialMax} · 炸弹 ${state.secretBomb} · 共猜 ${state.history.length} 次`,
+      topicSummary: `区间 ${state.initialMin}~${state.initialMax} · ${bombLabel} · 共猜 ${state.history.length} 次`,
       result: {
+        playMode: state.playMode ?? 'classic',
         initialMin: state.initialMin,
         initialMax: state.initialMax,
-        secretBomb: state.secretBomb,
+        secretBomb: finalBomb,
+        ...(state.playMode === 'dual'
+          ? {
+              secretBombs: state.secretBombs,
+              firstHit: state.firstHit
+            }
+          : {}),
         guessCount: state.history.length,
         loserPlayerId: state.loserPlayerId,
         punishment: state.punishment
