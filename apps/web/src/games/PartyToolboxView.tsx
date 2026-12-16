@@ -278,7 +278,10 @@ export function PartyToolboxView({
   return (
     <div className="space-y-4 short-landscape:space-y-3">
       {/* 顶部工具页签 */}
-      <div className="cyber-card flex flex-wrap gap-1.5 rounded-2xl p-1.5 text-sm">
+      <div
+        className="flex flex-wrap gap-1.5 rounded-2xl border p-1.5 text-sm"
+        style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-sunken)' }}
+      >
         {(
           [
             { key: 'wheel', label: '随机转盘', icon: Dices },
@@ -300,8 +303,11 @@ export function PartyToolboxView({
               onClick={() => setActiveTab(tab.key)}
               className="relative flex min-h-11 short-landscape:min-h-10 flex-1 min-w-[76px] items-center justify-center gap-1 rounded-xl px-2 text-xs sm:text-sm transition active:scale-98"
               style={{
-                background: active ? 'var(--accent-primary)' : 'transparent',
-                color: active ? 'var(--text-inverse)' : 'var(--text-muted)'
+                background: active ? 'var(--bg-elevated)' : 'transparent',
+                color: active ? 'var(--accent-primary)' : 'var(--text-muted)',
+                boxShadow: active
+                  ? 'inset 0 1px 0 var(--surface-highlight), 0 1px 3px rgba(36, 23, 16, 0.14)'
+                  : undefined
               }}
             >
               <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />

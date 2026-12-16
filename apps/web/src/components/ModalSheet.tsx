@@ -68,7 +68,7 @@ export function ModalSheet({
       onClick={() => {
         if (!disableBackdropClose) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4 short-landscape:items-center short-landscape:p-3"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#1a100a]/65 p-0 backdrop-blur-sm sm:items-center sm:p-4 short-landscape:items-center short-landscape:p-3"
     >
       <motion.div
         ref={panelRef}

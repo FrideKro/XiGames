@@ -1,6 +1,7 @@
 import { KeyRound, Lock, PlusCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { Button, SegmentedTabs } from '../../components/ui';
 import { useAdminContext } from './AdminLayout';
 
 export function AdminRoomsPage() {
@@ -32,7 +33,7 @@ export function AdminRoomsPage() {
 
   return (
     <div className="space-y-5 short-landscape:space-y-3">
-      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
+      <section className="cyber-card-glow gilded-corner-frame rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
         <div className="mb-4 short-landscape:mb-3 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-lg">
             {roomScope === 'all' && role === 'admin' ? '全站活跃房间' : '我的活跃房间'} (
@@ -41,58 +42,25 @@ export function AdminRoomsPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             {role === 'admin' && (
-              <div
-                className="inline-flex rounded-xl border p-0.5 text-xs"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setRoomScope('mine')}
-                  className="min-h-9 rounded-lg px-3 py-1 transition"
-                  style={{
-                    background:
-                      roomScope === 'mine'
-                        ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
-                        : 'transparent',
-                    color: roomScope === 'mine' ? 'var(--accent-primary)' : 'var(--text-muted)'
-                  }}
-                >
-                  我的房间
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRoomScope('all')}
-                  className="min-h-9 rounded-lg px-3 py-1 transition"
-                  style={{
-                    background:
-                      roomScope === 'all'
-                        ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
-                        : 'transparent',
-                    color: roomScope === 'all' ? 'var(--accent-primary)' : 'var(--text-muted)'
-                  }}
-                >
-                  全部房间
-                </button>
-              </div>
+              <SegmentedTabs
+                ariaLabel="房间范围筛选"
+                value={roomScope}
+                onChange={setRoomScope}
+                options={[
+                  { value: 'mine', label: '我的房间' },
+                  { value: 'all', label: '全部房间' }
+                ]}
+              />
             )}
 
-            <button
-              type="button"
-              onClick={() => void refreshData()}
-              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition active:scale-98"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-            >
+            <Button variant="secondary" size="md" onClick={() => void refreshData()}>
               <RefreshCw className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
               <span>刷新列表</span>
-            </button>
+            </Button>
 
             <Link
               to="/admin/create"
-              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm transition active:scale-98"
-              style={{
-                background: 'var(--accent-primary)',
-                color: 'var(--text-inverse)'
-              }}
+              className="btn-tavern btn-tavern-primary min-h-11 short-landscape:min-h-9 rounded-xl px-4 py-1.5 text-sm"
             >
               <PlusCircle className="h-3.5 w-3.5" />
               <span>创建房间</span>
@@ -204,17 +172,14 @@ export function AdminRoomsPage() {
                   </div>
 
                   <div className="flex shrink-0 items-center justify-end gap-2">
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      size="md"
                       onClick={() => navigate(`/room/${rm.roomId}`)}
-                      className="min-h-10 short-landscape:min-h-9 rounded-xl px-4 py-1.5 text-xs transition active:scale-95"
-                      style={{
-                        background: 'var(--accent-primary)',
-                        color: 'var(--text-inverse)'
-                      }}
+                      className="min-h-10 short-landscape:min-h-9 px-4 text-xs"
                     >
                       进入
-                    </button>
+                    </Button>
                     <button
                       type="button"
                       title={isConfirming ? '再次点击确认解散' : '解散房间'}
@@ -227,16 +192,12 @@ export function AdminRoomsPage() {
                         setConfirmDeleteId(null);
                         void deleteRoom(rm.roomId);
                       }}
-                      className={`inline-flex items-center justify-center rounded-xl transition active:scale-95 ${
+                      className={`btn-tavern rounded-xl ${
                         isConfirming
-                          ? 'min-h-10 short-landscape:min-h-9 px-3 text-xs'
-                          : 'h-10 w-10 short-landscape:h-9 short-landscape:w-9 border'
+                          ? 'btn-tavern-danger min-h-10 short-landscape:min-h-9 px-3 text-xs'
+                          : 'btn-tavern-secondary h-10 w-10 short-landscape:h-9 short-landscape:w-9 p-0'
                       }`}
-                      style={{
-                        borderColor: isConfirming ? 'var(--accent-danger)' : 'var(--border-subtle)',
-                        background: isConfirming ? 'var(--accent-danger)' : 'transparent',
-                        color: isConfirming ? 'var(--text-on-danger)' : 'var(--accent-danger)'
-                      }}
+                      style={isConfirming ? undefined : { color: 'var(--accent-danger)' }}
                     >
                       {isConfirming ? <span>确认解散</span> : <Trash2 className="h-4 w-4" />}
                     </button>

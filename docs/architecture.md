@@ -58,8 +58,8 @@
 
 ## 4. 视觉样式与防窥体系
 
-- 全站视觉色板、表面层级、阴影、边框、底纹网格与场景氛围光影 Token（`--scene-orb-*`、`--scene-vignette`、`--spotlight-color`）统一抽象为语义 CSS Variables，固定于 `:root` 并按 `data-scene-mood` 柔化氛围
-- **暖木桌游风格**：暖米与胡桃木棕调（`#f5efe6` 画布底色搭配焦糖橙与黛青强调色），结合全局光晕粒子背景（`AmbientSceneBackdrop`）、结算礼花（`CelebrationBurst`）与游戏封面画幅（`GameCoverBanner`），营造明亮舒适的聚会桌面氛围
+- 全站视觉色板、表面层级、阴影、边框、斜纹肌理与场景氛围光影 Token（`--bg-canvas`、`--bg-sunken`、`--bg-soft`、`--bg-surface`、`--bg-elevated`、`--bg-wood-dark`、`--scene-orb-*`、`--scene-vignette`、`--spotlight-color`）统一抽象为语义 CSS Variables，固定于 `:root` 并按 `data-scene-mood` 柔化氛围
+- **暖木酒馆 · 烫金牌桌风格**：五阶暖木羊皮表面（`#ede3d3` 画布底色搭配火漆朱砂 `#b93815`、琥珀烫金 `#b8620a` 与松石黛青 `#0f6e66` 强调色）配合深胡桃木重点操作坞（`#2a1a11`）、细铜角饰（`.gilded-corner-frame`）、触感按钮体系（`src/components/ui/`）、全局光晕粒子背景（`AmbientSceneBackdrop`）、结算礼花（`CelebrationBurst`）与游戏封面画幅（`GameCoverBanner`），营造沉浸式线下聚会牌桌氛围
 - **防窥交互组件 (`SecretCard`)**：默认加密遮罩，支持移动端长按查看、松手自动隐藏与揭秘暖金光环
 
 ---

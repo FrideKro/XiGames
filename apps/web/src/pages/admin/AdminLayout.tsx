@@ -345,8 +345,8 @@ export function AdminLayout() {
         <div className="mx-auto flex w-full max-w-2xl fold:max-w-4xl short-landscape:max-w-4xl lg:max-w-6xl items-center justify-between gap-2 safe-x pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 short-landscape:py-2">
           <Link
             to="/"
-            className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 text-sm transition hover:opacity-85"
-            style={{ color: 'var(--text-muted)' }}
+            className="inline-flex min-h-11 short-landscape:min-h-9 items-center gap-1.5 text-sm transition hover:opacity-85"
+            style={{ color: 'var(--text-secondary)' }}
           >
             <ArrowLeft className="h-4 w-4 shrink-0" />
             <span>返回首页</span>
@@ -356,8 +356,7 @@ export function AdminLayout() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex min-h-10 short-landscape:min-h-9 max-w-40 xs:max-w-none items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition hover:opacity-90 active:scale-95"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                className="btn-tavern btn-tavern-secondary min-h-11 short-landscape:min-h-9 max-w-44 xs:max-w-none rounded-full px-3.5 py-1.5 text-xs"
               >
                 {currentUser?.avatar && <span>{currentUser.avatar}</span>}
                 <LogOut className="h-3.5 w-3.5 shrink-0" />
@@ -379,7 +378,7 @@ export function AdminLayout() {
           <div className="mx-auto mt-4 fold:mt-10 short-landscape:mt-2 w-full max-w-md short-landscape:max-w-xl">
             <form
               onSubmit={handleLogin}
-              className="cyber-card-glow rounded-3xl p-5 xs:p-6 short-landscape:rounded-2xl short-landscape:p-4"
+              className="cyber-card-glow gilded-corner-frame rounded-3xl p-5 xs:p-6 short-landscape:rounded-2xl short-landscape:p-4"
             >
               <div className="mb-4 short-landscape:mb-3 flex items-center gap-2.5">
                 <div
@@ -460,11 +459,7 @@ export function AdminLayout() {
                 <button
                   type="submit"
                   disabled={loggingIn}
-                  className="mt-1 min-h-11 short-landscape:min-h-10 w-full rounded-xl py-2.5 text-base transition active:scale-98 disabled:opacity-60"
-                  style={{
-                    background: 'var(--accent-primary)',
-                    color: 'var(--text-inverse)'
-                  }}
+                  className="btn-tavern btn-tavern-primary shimmer-surface mt-1 min-h-12 short-landscape:min-h-10 w-full rounded-2xl py-2.5 text-base"
                 >
                   {loggingIn ? '验证中...' : '登录工作台'}
                 </button>
@@ -476,7 +471,8 @@ export function AdminLayout() {
             {/* 横屏与大屏顶部横向导航条 */}
             <nav
               aria-label="工作台导航"
-              className="cyber-card hidden fold:flex short-landscape:flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar rounded-2xl p-1.5"
+              className="hidden fold:flex short-landscape:flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar rounded-2xl border p-1.5"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-sunken)' }}
             >
               {navItems.map((item) => {
                 const Icon = item.icon;
@@ -486,10 +482,11 @@ export function AdminLayout() {
                     to={item.to}
                     className="inline-flex min-h-10 short-landscape:min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-2.5 sm:px-3 lg:px-3.5 py-2 short-landscape:py-1.5 text-sm lg:text-base transition"
                     style={({ isActive }) => ({
-                      background: isActive
-                        ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
-                        : 'transparent',
-                      color: isActive ? 'var(--accent-primary)' : 'var(--text-muted)'
+                      background: isActive ? 'var(--bg-elevated)' : 'transparent',
+                      color: isActive ? 'var(--accent-primary)' : 'var(--text-muted)',
+                      boxShadow: isActive
+                        ? 'inset 0 1px 0 var(--surface-highlight), 0 1px 3px rgba(36, 23, 16, 0.14)'
+                        : undefined
                     })}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
@@ -498,7 +495,7 @@ export function AdminLayout() {
                       <span
                         className="rounded-full px-2 py-0.5 font-mono text-xs"
                         style={{
-                          background: 'var(--bg-elevated)',
+                          background: 'var(--bg-soft)',
                           color: 'var(--text-primary)'
                         }}
                       >

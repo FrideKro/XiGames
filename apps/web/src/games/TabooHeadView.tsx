@@ -157,15 +157,20 @@ export function TabooHeadView({
 
     return (
       <div className="space-y-4 [overflow-wrap:anywhere]">
-        <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <section className="cyber-card-glow gilded-corner-frame rounded-3xl p-4 xs:p-5 sm:p-6">
+          <div className="tavern-wood-dock mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3.5">
             <div className="flex items-center gap-2">
-              <Trophy className="h-5 w-5" style={{ color: 'var(--accent-gold)' }} />
-              <h2 className="text-lg">全员禁忌大揭晓</h2>
+              <Trophy className="h-5 w-5" style={{ color: '#fbbf24' }} />
+              <h2 className="text-lg" style={{ color: 'var(--text-on-wood)' }}>
+                全员禁忌大揭晓
+              </h2>
             </div>
             <span
-              className="rounded-full border px-3 py-1 text-xs"
-              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+              className="rounded-full border px-3 py-0.5 text-xs"
+              style={{
+                borderColor: 'var(--border-wood)',
+                color: 'var(--text-on-wood-muted)'
+              }}
             >
               {state.origin === 'ai' ? 'AI 定制词库' : '精选词库'}
             </span>
@@ -330,11 +335,7 @@ export function TabooHeadView({
               <button
                 type="button"
                 onClick={onRestart}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl text-sm transition active:scale-98"
-                style={{
-                  background: 'var(--accent-primary)',
-                  color: 'var(--text-inverse)'
-                }}
+                className="btn-tavern btn-tavern-primary shimmer-surface min-h-12 w-full rounded-2xl text-sm"
               >
                 <RotateCcw className="h-4 w-4" />
                 <span>换一组新禁忌词再来一局</span>

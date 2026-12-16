@@ -339,7 +339,7 @@ export function GamePicker({
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="清空搜索"
-                className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg"
+                className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <X className="h-4 w-4" />
@@ -755,9 +755,9 @@ export function GamePicker({
                     ? 'rgba(255, 250, 245, 0.38)'
                     : 'rgba(255, 250, 245, 0.22)',
                   background: fitBadge.highlight
-                    ? 'rgba(194, 65, 12, 0.88)'
-                    : 'rgba(43, 30, 22, 0.68)',
-                  color: '#fffaf5'
+                    ? 'rgba(185, 56, 21, 0.9)'
+                    : 'rgba(42, 26, 17, 0.72)',
+                  color: 'var(--text-on-wood)'
                 }}
               >
                 {fitBadge.label}
@@ -796,7 +796,7 @@ export function GamePicker({
                     <div className="flex items-end justify-between gap-2">
                       <span
                         className="truncate text-base leading-6 drop-shadow-sm"
-                        style={{ color: '#fffaf5' }}
+                        style={{ color: 'var(--text-on-wood)' }}
                       >
                         {meta.name}
                       </span>

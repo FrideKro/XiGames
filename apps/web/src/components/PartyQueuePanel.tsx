@@ -214,11 +214,10 @@ export function PartyQueuePanel({
                 setDraftSteps(defaults);
               }
             }}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-98"
+            className="btn-tavern btn-tavern-secondary min-h-10 rounded-xl px-3.5 py-1.5 text-xs"
             style={{
-              borderColor: 'var(--accent-primary)',
-              color: 'var(--accent-primary)',
-              background: 'var(--bg-surface)'
+              borderColor: 'var(--border-glow)',
+              color: 'var(--accent-primary)'
             }}
           >
             <ListChecks className="h-3.5 w-3.5" />
@@ -387,11 +386,7 @@ export function PartyQueuePanel({
               <button
                 type="button"
                 onClick={() => setBuilderOpen(false)}
-                className="min-h-9 rounded-xl border px-3 text-xs"
-                style={{
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-muted)'
-                }}
+                className="btn-tavern btn-tavern-secondary min-h-10 rounded-xl px-3.5 text-xs"
               >
                 取消
               </button>
@@ -399,11 +394,7 @@ export function PartyQueuePanel({
                 type="button"
                 disabled={busy || draftSteps.length === 0}
                 onClick={() => void handleStartCustomParty()}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-4 text-xs transition active:scale-98 disabled:opacity-50"
-                style={{
-                  background: 'var(--accent-primary)',
-                  color: '#fffaf5'
-                }}
+                className="btn-tavern btn-tavern-primary min-h-10 rounded-xl px-4 text-xs"
               >
                 <Play className="h-3.5 w-3.5" />
                 <span>确认开启（{draftSteps.length} 项）</span>
@@ -444,11 +435,7 @@ export function PartyQueuePanel({
               type="button"
               disabled={busy || activeSession.steps.length >= 16}
               onClick={() => setInsertOpen((v) => !v)}
-              className="inline-flex min-h-8 items-center gap-1 rounded-xl border px-2.5 text-xs"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                background: 'var(--bg-surface)'
-              }}
+              className="btn-tavern btn-tavern-secondary min-h-9 rounded-xl px-3 text-xs"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>插入</span>
@@ -457,11 +444,10 @@ export function PartyQueuePanel({
               type="button"
               disabled={busy}
               onClick={() => void onPartyAction({ type: 'end' })}
-              className="inline-flex min-h-8 items-center gap-1 rounded-xl border px-2.5 text-xs"
+              className="btn-tavern btn-tavern-secondary min-h-9 rounded-xl px-3 text-xs"
               style={{
                 borderColor: 'var(--accent-danger)',
-                color: 'var(--accent-danger)',
-                background: 'var(--bg-surface)'
+                color: 'var(--accent-danger)'
               }}
             >
               <Flag className="h-3.5 w-3.5" />
@@ -483,7 +469,7 @@ export function PartyQueuePanel({
             aria-label="选择要插入的游戏"
             value={insertGameId}
             onChange={(e) => setInsertGameId(e.target.value as GameId)}
-            className="cyber-input flex-1 min-w-36 rounded-xl px-2.5 py-1.5 text-xs"
+            className="cyber-input min-h-10 flex-1 min-w-36 rounded-xl px-2.5 py-1.5 text-xs"
           >
             {readyGames.map((item) => (
               <option key={item.meta.id} value={item.meta.id}>
@@ -495,8 +481,7 @@ export function PartyQueuePanel({
             type="button"
             disabled={busy}
             onClick={() => void handleInsertStep()}
-            className="min-h-8 rounded-xl px-3 text-xs"
-            style={{ background: 'var(--accent-primary)', color: '#fffaf5' }}
+            className="btn-tavern btn-tavern-primary min-h-10 rounded-xl px-3.5 text-xs"
           >
             确认插入
           </button>
@@ -566,15 +551,14 @@ export function PartyQueuePanel({
               </div>
 
               {isAdmin && (
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
                   {canMoveUp && (
                     <button
                       type="button"
                       disabled={busy}
                       aria-label={`上移 ${step.gameName}`}
                       onClick={() => void handleMovePending(idx, -1)}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border"
-                      style={{ borderColor: 'var(--border-subtle)' }}
+                      className="btn-tavern btn-tavern-secondary h-9 w-9 rounded-lg p-0"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -585,8 +569,7 @@ export function PartyQueuePanel({
                       disabled={busy}
                       aria-label={`下移 ${step.gameName}`}
                       onClick={() => void handleMovePending(idx, 1)}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border"
-                      style={{ borderColor: 'var(--border-subtle)' }}
+                      className="btn-tavern btn-tavern-secondary h-9 w-9 rounded-lg p-0"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
@@ -598,7 +581,7 @@ export function PartyQueuePanel({
                       onClick={() =>
                         void onPartyAction({ type: 'advance', targetStepId: step.stepId })
                       }
-                      className="rounded-lg border px-2 py-1 text-xs"
+                      className="btn-tavern btn-tavern-secondary min-h-9 rounded-lg px-2.5 text-xs"
                       style={{
                         borderColor: 'var(--accent-primary)',
                         color: 'var(--accent-primary)'
@@ -612,11 +595,8 @@ export function PartyQueuePanel({
                       type="button"
                       disabled={busy}
                       onClick={() => void onPartyAction({ type: 'skip', stepId: step.stepId })}
-                      className="inline-flex items-center gap-0.5 rounded-lg border px-2 py-1 text-xs"
-                      style={{
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-muted)'
-                      }}
+                      className="btn-tavern btn-tavern-secondary min-h-9 rounded-lg px-2.5 text-xs"
+                      style={{ color: 'var(--text-muted)' }}
                     >
                       <SkipForward className="h-3 w-3" />
                       <span>跳过</span>
@@ -685,12 +665,7 @@ export function PartyPostMatchBanner({
               type="button"
               disabled={busy}
               onClick={() => void onPartyAction({ type: 'replay', stepId: currentStep.stepId })}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-xs transition active:scale-98 disabled:opacity-50"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                background: 'var(--bg-surface)',
-                color: 'var(--text-primary)'
-              }}
+              className="btn-tavern btn-tavern-secondary min-h-11 rounded-xl px-3.5 text-xs"
             >
               <Repeat className="h-3.5 w-3.5" />
               <span>同款加赛</span>
@@ -704,11 +679,7 @@ export function PartyPostMatchBanner({
                 onClick={() =>
                   void onPartyAction({ type: 'advance', targetStepId: nextStep.stepId })
                 }
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl px-4 text-xs transition active:scale-98 disabled:opacity-50"
-                style={{
-                  background: 'var(--accent-primary)',
-                  color: '#fffaf5'
-                }}
+                className="btn-tavern btn-tavern-primary min-h-11 rounded-xl px-4 text-xs"
               >
                 <FastForward className="h-3.5 w-3.5" />
                 <span>进入下一项</span>
@@ -717,12 +688,8 @@ export function PartyPostMatchBanner({
                 type="button"
                 disabled={busy}
                 onClick={() => void onPartyAction({ type: 'skip', stepId: nextStep.stepId })}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-xs transition active:scale-98 disabled:opacity-50"
-                style={{
-                  borderColor: 'var(--border-subtle)',
-                  background: 'var(--bg-surface)',
-                  color: 'var(--text-muted)'
-                }}
+                className="btn-tavern btn-tavern-secondary min-h-11 rounded-xl px-3.5 text-xs"
+                style={{ color: 'var(--text-muted)' }}
               >
                 <SkipForward className="h-3.5 w-3.5" />
                 <span>跳过下一项</span>
@@ -733,11 +700,10 @@ export function PartyPostMatchBanner({
             type="button"
             disabled={busy}
             onClick={() => void onPartyAction({ type: 'end' })}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-xs transition active:scale-98 disabled:opacity-50"
+            className="btn-tavern btn-tavern-secondary min-h-11 rounded-xl px-3.5 text-xs"
             style={{
               borderColor: 'var(--accent-danger)',
-              color: 'var(--accent-danger)',
-              background: 'var(--bg-surface)'
+              color: 'var(--accent-danger)'
             }}
           >
             <Flag className="h-3.5 w-3.5" />

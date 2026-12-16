@@ -1,8 +1,14 @@
 import { useMemo } from 'react';
 import { TALL_TALES_THEME_LABELS, type TallTalesClientState } from '@xigames/games';
 import type { PlayerPublic } from '@xigames/shared';
-import { CountdownBadge } from '../components/CountdownBadge';
+import {
+  HostStageBar,
+  PhaseHeader,
+  PodiumLeaderboard,
+  WaitingPlayersBar
+} from '../components/game';
 import { SecretCard } from '../components/SecretCard';
+import { Button } from '../components/ui';
 
 interface TallTalesViewProps {
   state: TallTalesClientState;
@@ -12,6 +18,13 @@ interface TallTalesViewProps {
   onAction: (type: string, payload?: unknown) => Promise<boolean> | void;
   onRestart: () => void;
 }
+
+const STEPS = [
+  { key: 'prepare', label: '锁真假' },
+  { key: 'questioning', label: '追问' },
+  { key: 'voting', label: '全桌审判' },
+  { key: 'round-result', label: '揭晓' }
+] as const;
 
 export function TallTalesView({
   state,
@@ -28,68 +41,32 @@ export function TallTalesView({
   const currentQuestionerId = state.questionerOrder[state.questionerIndex] ?? '';
   const currentQuestioner = playerMap.get(currentQuestionerId);
 
-  const eligibleVoterCount = Math.max(0, state.seatOrder.length - 1);
+  const eligibleVoterIds = useMemo(
+    () => state.seatOrder.filter((id) => id !== state.currentSpeakerId),
+    [state.seatOrder, state.currentSpeakerId]
+  );
 
   const ranked = useMemo(
     () => [...state.seatOrder].sort((a, b) => (state.scores[b] ?? 0) - (state.scores[a] ?? 0)),
     [state.seatOrder, state.scores]
   );
 
-  const stageLabel =
-    state.stage === 'prepare'
-      ? '锁定真假'
-      : state.stage === 'questioning'
-        ? '口述与追问'
-        : state.stage === 'voting'
-          ? '全桌投票'
-          : state.stage === 'round-result'
-            ? '本轮揭晓'
-            : '终局复盘';
-
   return (
     <div className="space-y-4">
-      <section className="cyber-card rounded-3xl p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className="rounded-full px-3 py-1 text-xs"
-              style={{ background: 'var(--bg-soft)', color: 'var(--accent-primary)' }}
-            >
-              第 {state.round} / {state.totalRounds} 轮
-            </span>
-            <span
-              className="rounded-full px-3 py-1 text-xs"
-              style={{ background: 'var(--bg-soft)', color: 'var(--text-secondary)' }}
-            >
-              {TALL_TALES_THEME_LABELS[state.currentPrompt.theme]}
-            </span>
-            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              {stageLabel}
-            </span>
-          </div>
-          {state.voteEndsAt && state.stage === 'voting' && (
-            <CountdownBadge endsAt={state.voteEndsAt} />
-          )}
-        </div>
-
-        {state.stage !== 'finished' && (
-          <div
-            className="mt-4 rounded-2xl p-4"
-            style={{ background: 'var(--bg-soft)', border: '1px solid var(--border-subtle)' }}
-          >
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              本轮讲述者：{speaker?.name ?? '离席玩家'}
-              {isSpeaker ? '（就是你）' : ''}
-            </div>
-            <div
-              className="mt-2 break-words text-base leading-relaxed"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              灵感题：{state.currentPrompt.text}
-            </div>
-          </div>
-        )}
-      </section>
+      <PhaseHeader
+        round={state.round}
+        totalRounds={state.totalRounds}
+        themeLabel={TALL_TALES_THEME_LABELS[state.currentPrompt.theme]}
+        steps={state.stage === 'finished' ? undefined : STEPS}
+        activeStepKey={state.stage}
+        endsAt={state.voteEndsAt && state.stage === 'voting' ? state.voteEndsAt : null}
+        promptEyebrow={
+          state.stage !== 'finished'
+            ? `本轮讲述者：${speaker?.name ?? '离席玩家'}${isSpeaker ? '（就是你）' : ''}`
+            : undefined
+        }
+        prompt={state.stage !== 'finished' ? `灵感题：${state.currentPrompt.text}` : undefined}
+      />
 
       {state.stage === 'prepare' && (
         <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">
@@ -99,22 +76,22 @@ export function TallTalesView({
                 请先私下锁定本轮你要讲的是「真话」还是「瞎编」（锁定后不可修改）
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
+                <Button
+                  variant="teal"
+                  size="lg"
+                  fullWidth
                   onClick={() => void onAction('lock-claim', { claim: 'truth' })}
-                  className="rounded-2xl px-4 py-3.5 text-sm transition active:scale-[0.98]"
-                  style={{ background: 'var(--accent-secondary)', color: '#fffaf3' }}
                 >
                   锁定：这是真话
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  fullWidth
                   onClick={() => void onAction('lock-claim', { claim: 'lie' })}
-                  className="rounded-2xl px-4 py-3.5 text-sm transition active:scale-[0.98]"
-                  style={{ background: 'var(--accent-primary)', color: '#fffaf3' }}
                 >
                   锁定：这是瞎编
-                </button>
+                </Button>
               </div>
             </>
           ) : (
@@ -125,31 +102,18 @@ export function TallTalesView({
 
           {(isSpeaker || isAdmin) && (
             <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => void onAction('reroll-prompt')}
-                className="rounded-xl px-3 py-2 text-xs"
-                style={{
-                  background: 'var(--bg-soft)',
-                  color: 'var(--text-secondary)',
-                  border: '1px solid var(--border-subtle)'
-                }}
-              >
+              <Button variant="secondary" size="sm" onClick={() => void onAction('reroll-prompt')}>
                 换一道灵感题
-              </button>
+              </Button>
               {isAdmin && (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => void onAction('skip-speaker')}
-                  className="rounded-xl px-3 py-2 text-xs"
-                  style={{
-                    background: 'var(--bg-soft)',
-                    color: 'var(--accent-danger)',
-                    border: '1px solid var(--border-subtle)'
-                  }}
+                  style={{ color: 'var(--accent-danger)' }}
                 >
                   跳过本轮（不计分）
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -171,8 +135,8 @@ export function TallTalesView({
           )}
 
           <div
-            className="rounded-2xl p-3.5"
-            style={{ background: 'var(--bg-soft)', border: '1px solid var(--border-subtle)' }}
+            className="rounded-2xl border p-3.5"
+            style={{ background: 'var(--bg-soft)', borderColor: 'var(--border-subtle)' }}
           >
             <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
               当前轮到追问
@@ -184,42 +148,28 @@ export function TallTalesView({
 
           <div className="flex flex-wrap justify-end gap-2">
             {(isAdmin || isSpeaker || selfPlayerId === currentQuestionerId) && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => void onAction('next-questioner')}
-                className="rounded-xl px-3.5 py-2 text-xs"
-                style={{
-                  background: 'var(--bg-soft)',
-                  color: 'var(--text-secondary)',
-                  border: '1px solid var(--border-subtle)'
-                }}
               >
                 下一位追问
-              </button>
+              </Button>
             )}
             {(isAdmin || isSpeaker) && (
-              <button
-                type="button"
-                onClick={() => void onAction('start-voting')}
-                className="rounded-xl px-4 py-2 text-xs"
-                style={{ background: 'var(--accent-primary)', color: '#fffaf3' }}
-              >
+              <Button variant="primary" size="sm" onClick={() => void onAction('start-voting')}>
                 结束追问并开票
-              </button>
+              </Button>
             )}
             {isAdmin && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => void onAction('skip-speaker')}
-                className="rounded-xl px-3 py-2 text-xs"
-                style={{
-                  background: 'var(--bg-soft)',
-                  color: 'var(--accent-danger)',
-                  border: '1px solid var(--border-subtle)'
-                }}
+                style={{ color: 'var(--accent-danger)' }}
               >
                 跳过本轮
-              </button>
+              </Button>
             )}
           </div>
         </section>
@@ -227,14 +177,16 @@ export function TallTalesView({
 
       {state.stage === 'voting' && (
         <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
-              {isSpeaker ? '你正在接受全桌审判，静待投票结果' : '判断这段故事是真话还是瞎编'}
-            </div>
-            <div className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
-              已投票 {state.votedPlayerIds.length} / {eligibleVoterCount}
-            </div>
+          <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
+            {isSpeaker ? '你正在接受全桌审判，静待投票结果' : '判断这段故事是真话还是瞎编'}
           </div>
+
+          <WaitingPlayersBar
+            players={players}
+            eligibleIds={eligibleVoterIds}
+            completedIds={state.votedPlayerIds}
+            countLabel="已投票"
+          />
 
           {isSpeaker && state.myLockedClaim ? (
             <SecretCard
@@ -246,25 +198,29 @@ export function TallTalesView({
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
+                aria-pressed={state.myVote === 'truth'}
                 onClick={() => void onAction('cast-vote', { guess: 'truth' })}
-                className="rounded-2xl px-4 py-3.5 text-sm transition active:scale-[0.98]"
+                className="min-h-12 rounded-2xl border px-4 py-3.5 text-sm transition active:scale-[0.985]"
                 style={{
                   background:
                     state.myVote === 'truth' ? 'var(--accent-secondary)' : 'var(--bg-soft)',
-                  color: state.myVote === 'truth' ? '#fffaf3' : 'var(--text-primary)',
-                  border: '1px solid var(--border-subtle)'
+                  color: state.myVote === 'truth' ? 'var(--text-inverse)' : 'var(--text-primary)',
+                  borderColor:
+                    state.myVote === 'truth' ? 'var(--accent-secondary)' : 'var(--border-subtle)'
                 }}
               >
                 我信TA是真话
               </button>
               <button
                 type="button"
+                aria-pressed={state.myVote === 'lie'}
                 onClick={() => void onAction('cast-vote', { guess: 'lie' })}
-                className="rounded-2xl px-4 py-3.5 text-sm transition active:scale-[0.98]"
+                className="min-h-12 rounded-2xl border px-4 py-3.5 text-sm transition active:scale-[0.985]"
                 style={{
                   background: state.myVote === 'lie' ? 'var(--accent-primary)' : 'var(--bg-soft)',
-                  color: state.myVote === 'lie' ? '#fffaf3' : 'var(--text-primary)',
-                  border: '1px solid var(--border-subtle)'
+                  color: state.myVote === 'lie' ? 'var(--text-inverse)' : 'var(--text-primary)',
+                  borderColor:
+                    state.myVote === 'lie' ? 'var(--accent-primary)' : 'var(--border-subtle)'
                 }}
               >
                 绝对在瞎编
@@ -272,36 +228,26 @@ export function TallTalesView({
             </div>
           ) : null}
 
-          {isAdmin && (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => void onAction('reveal-round')}
-                className="rounded-xl px-4 py-2 text-xs"
-                style={{ background: 'var(--accent-primary)', color: '#fffaf3' }}
-              >
-                提前揭晓本轮
-              </button>
-            </div>
-          )}
+          <HostStageBar isAdmin={isAdmin} waitingText="等待全员投票或房主揭晓底牌…">
+            <Button variant="primary" size="sm" onClick={() => void onAction('reveal-round')}>
+              提前揭晓本轮
+            </Button>
+          </HostStageBar>
         </section>
       )}
 
       {state.stage === 'round-result' && state.lastRoundResult && (
-        <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">
-          <div
-            className="rounded-2xl p-4 text-center"
-            style={{ background: 'var(--bg-soft)', border: '1px solid var(--border-subtle)' }}
-          >
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        <section className="cyber-card-glow gilded-corner-frame rounded-3xl p-4 sm:p-5 space-y-4">
+          <div className="tavern-wood-dock rounded-2xl p-4 text-center space-y-1">
+            <div className="text-xs" style={{ color: '#fbbf24' }}>
               {speaker?.name ?? '讲述者'} 本轮底牌揭晓
             </div>
-            <div className="mt-1 text-lg" style={{ color: 'var(--accent-primary)' }}>
+            <div className="text-lg sm:text-xl" style={{ color: 'var(--text-on-wood)' }}>
               {state.lastRoundResult.lockedClaim === 'truth'
                 ? '真话 · 确有其事'
                 : '瞎编 · 影帝附体'}
             </div>
-            <div className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            <div className="text-xs" style={{ color: 'var(--text-on-wood-muted)' }}>
               骗过 {state.lastRoundResult.fooledVoterIds.length} 人（讲述者 +
               {state.lastRoundResult.speakerPoints} 分）· 识破{' '}
               {state.lastRoundResult.correctVoterIds.length} 人（各 +1 分）
@@ -327,92 +273,42 @@ export function TallTalesView({
             </div>
           </div>
 
-          {isAdmin && (
-            <div className="flex flex-wrap justify-end gap-2">
-              {state.round < state.totalRounds && (
-                <button
-                  type="button"
-                  onClick={() => void onAction('finish-game')}
-                  className="rounded-xl px-3.5 py-2 text-xs"
-                  style={{
-                    background: 'var(--bg-soft)',
-                    color: 'var(--text-secondary)',
-                    border: '1px solid var(--border-subtle)'
-                  }}
-                >
-                  提前结算
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => void onAction('next-round')}
-                className="rounded-xl px-4 py-2 text-xs"
-                style={{ background: 'var(--accent-primary)', color: '#fffaf3' }}
-              >
-                {state.round >= state.totalRounds ? '查看终局复盘' : '下一位讲述者'}
-              </button>
-            </div>
-          )}
+          <HostStageBar isAdmin={isAdmin} waitingText="等待房主切换下一位讲述者…">
+            {state.round < state.totalRounds && (
+              <Button variant="secondary" size="sm" onClick={() => void onAction('finish-game')}>
+                提前结算
+              </Button>
+            )}
+            <Button variant="primary" size="sm" onClick={() => void onAction('next-round')}>
+              {state.round >= state.totalRounds ? '查看终局复盘' : '下一位讲述者'}
+            </Button>
+          </HostStageBar>
         </section>
       )}
 
       {state.stage === 'finished' && (
-        <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">
-          <div className="text-center">
-            <div className="text-lg" style={{ color: 'var(--text-primary)' }}>
-              全桌撒谎局 · 终局复盘
-            </div>
-            <div className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-              仅记录真假标签、骗过人数与识破率，不保存任何口述原文
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            {ranked.map((pid, idx) => {
-              const p = playerMap.get(pid);
-              const st = state.stats[pid];
-              const rate =
-                st && st.guessesTotal > 0
-                  ? Math.round((st.guessesCorrect / st.guessesTotal) * 100)
-                  : 0;
-              return (
-                <div
-                  key={pid}
-                  className="flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-sm"
-                  style={{ background: 'var(--bg-soft)' }}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate" style={{ color: 'var(--text-primary)' }}>
-                      #{idx + 1} {p?.name ?? '离席玩家'}
-                    </div>
-                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                      骗过 {st?.fooledTotal ?? 0} 人 · 识破率 {rate}%
-                    </div>
-                  </div>
-                  <span
-                    className="shrink-0 tabular-nums"
-                    style={{ color: 'var(--accent-primary)' }}
-                  >
-                    {state.scores[pid] ?? 0} 分
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          {isAdmin && (
-            <div className="flex justify-center pt-2">
-              <button
-                type="button"
-                onClick={onRestart}
-                className="rounded-2xl px-6 py-2.5 text-sm"
-                style={{ background: 'var(--accent-primary)', color: '#fffaf3' }}
-              >
-                再来一局
-              </button>
-            </div>
-          )}
-        </section>
+        <PodiumLeaderboard
+          title="全桌撒谎局 · 终局复盘"
+          subtitle="仅记录真假标签、骗过人数与识破率，不保存任何口述原文"
+          entries={ranked.map((pid) => {
+            const p = playerMap.get(pid);
+            const st = state.stats[pid];
+            const rate =
+              st && st.guessesTotal > 0
+                ? Math.round((st.guessesCorrect / st.guessesTotal) * 100)
+                : 0;
+            return {
+              id: pid,
+              name: p?.name ?? '离席玩家',
+              avatar: p?.avatar ?? '🦊',
+              scoreLabel: `${state.scores[pid] ?? 0} 分`,
+              meta: `骗过 ${st?.fooledTotal ?? 0} 人 · 识破率 ${rate}%`,
+              isSelf: pid === selfPlayerId
+            };
+          })}
+          isAdmin={isAdmin}
+          onRestart={onRestart}
+        />
       )}
     </div>
   );

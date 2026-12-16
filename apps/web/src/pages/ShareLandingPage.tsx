@@ -2,19 +2,21 @@ import type { PublicSharePayload } from '@xigames/shared';
 import { Check, Clock, Copy, Download, ShieldAlert, Trophy, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { BrandLogo } from '../components/BrandLogo';
 import { CopyFallbackModal } from '../components/CopyFallbackModal';
+import { RecordResultSnippet } from '../components/RecordResultSnippet';
 import { StatsBoardSection } from '../components/StatsBoardSection';
+import { Badge, Button } from '../components/ui';
+import { useTransientFlag } from '../hooks/useTransientFlag';
 import { api } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
+import { downloadPartyPoster } from '../lib/partyPoster';
 import {
   formatRecordWechatReport,
   formatStatsWechatReport,
   getPeriodLabel
 } from '../lib/shareReport';
-import { useTransientFlag } from '../hooks/useTransientFlag';
 import { useSiteStore } from '../stores/siteStore';
-import { RecordResultSnippet } from '../components/RecordResultSnippet';
-import { downloadPartyPoster } from '../lib/partyPoster';
 
 function formatTime(ts: number): string {
   try {
@@ -93,42 +95,42 @@ export function ShareLandingPage() {
   return (
     <div className="min-h-dvh safe-x safe-pt safe-pb-lg py-6">
       <div className="mx-auto w-full max-w-3xl space-y-4">
-        <header className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
+        {/* 深胡桃木聚会纪念票根顶栏 */}
+        <header className="tavern-wood-dock rounded-3xl px-4 py-4 sm:px-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1">
             <div
-              className="text-xs uppercase tracking-wider"
-              style={{ color: 'var(--accent-primary)' }}
+              className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest"
+              style={{ color: '#fbbf24' }}
             >
-              只读战报分享
+              <Trophy className="h-3.5 w-3.5 shrink-0" />
+              <span>嘻游宝盒 · 聚会纪念战报</span>
             </div>
-            <h1 className="truncate text-lg">{payload?.share.title ?? '嘻游宝盒战报'}</h1>
+            <h1 className="truncate text-lg sm:text-xl" style={{ color: 'var(--text-on-wood)' }}>
+              {payload?.share.title ?? '嘻游宝盒战报'}
+            </h1>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {payload?.partyReport && (
-              <button
-                type="button"
+              <Button
+                variant="wood"
+                size="md"
                 onClick={() => downloadPartyPoster(payload.partyReport!)}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-98"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                className="min-h-10 text-xs"
               >
-                <Download className="h-3.5 w-3.5" style={{ color: 'var(--accent-secondary)' }} />
+                <Download className="h-3.5 w-3.5" style={{ color: '#5eead4' }} />
                 <span>导出海报</span>
-              </button>
+              </Button>
             )}
             {payload && (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="md"
                 onClick={() => void handleCopyReport()}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-98"
-                style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
+                className="min-h-10 text-xs"
               >
-                {copied ? (
-                  <Check className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
-                )}
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 <span>{copied ? '已复制战报' : '复制微信战报'}</span>
-              </button>
+              </Button>
             )}
           </div>
         </header>
@@ -320,18 +322,10 @@ export function ShareLandingPage() {
             )}
           </div>
         ) : payload.record ? (
-          <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 space-y-4">
+          <section className="cyber-card-glow gilded-corner-frame rounded-3xl p-4 xs:p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className="rounded-full px-2.5 py-0.5 text-xs"
-                  style={{
-                    background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
-                    color: 'var(--accent-primary)'
-                  }}
-                >
-                  {payload.record.gameName}
-                </span>
+                <Badge tone="primary">{payload.record.gameName}</Badge>
                 <span className="text-sm">{payload.record.roomTitle}</span>
               </div>
               <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
@@ -341,8 +335,8 @@ export function ShareLandingPage() {
             </div>
 
             <div
-              className="rounded-2xl border p-3.5 space-y-2"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              className="rounded-2xl border p-4 space-y-2"
+              style={{ borderColor: 'var(--border-accent)', background: 'var(--bg-elevated)' }}
             >
               <div
                 className="flex items-center gap-1.5 text-base"
@@ -476,6 +470,25 @@ export function ShareLandingPage() {
               </section>
             )}
           </div>
+        )}
+        {!stealthActive && payload && (
+          <footer className="cyber-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <BrandLogo className="h-8 w-8 shrink-0 rounded-lg" />
+              <div className="min-w-0">
+                <div className="truncate text-sm">嘻游宝盒 · XiGames</div>
+                <div className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>
+                  多人线下聚会专用暖木桌游盒
+                </div>
+              </div>
+            </div>
+            <Link
+              to="/"
+              className="btn-tavern btn-tavern-wood min-h-10 shrink-0 rounded-xl px-3.5 text-xs"
+            >
+              了解嘻游宝盒
+            </Link>
+          </footer>
         )}
       </div>
 

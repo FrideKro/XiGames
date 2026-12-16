@@ -1,7 +1,13 @@
 import { useMemo } from 'react';
 import { MINORITY_NIGHT_THEME_LABELS, type MinorityNightClientState } from '@xigames/games';
 import type { PlayerPublic } from '@xigames/shared';
-import { CountdownBadge } from '../components/CountdownBadge';
+import {
+  HostStageBar,
+  PhaseHeader,
+  PodiumLeaderboard,
+  WaitingPlayersBar
+} from '../components/game';
+import { Badge, Button } from '../components/ui';
 
 interface MinorityNightViewProps {
   state: MinorityNightClientState;
@@ -11,6 +17,12 @@ interface MinorityNightViewProps {
   onAction: (type: string, payload?: unknown) => Promise<boolean> | void;
   onRestart: () => void;
 }
+
+const STEPS = [
+  { key: 'choosing', label: '私下表态' },
+  { key: 'predicting', label: '预判少数派' },
+  { key: 'round-result', label: '本轮揭晓' }
+] as const;
 
 export function MinorityNightView({
   state,
@@ -28,162 +40,136 @@ export function MinorityNightView({
     [state.seatOrder, state.scores]
   );
 
-  const stageLabel =
-    state.stage === 'choosing'
-      ? '阶段一：私下表态'
-      : state.stage === 'predicting'
-        ? '阶段二：预判少数派'
-        : state.stage === 'round-result'
-          ? '本轮揭晓'
-          : '终局统计';
-
   return (
     <div className="space-y-4">
-      <section className="cyber-card rounded-3xl p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className="rounded-full px-3 py-1 text-xs"
-              style={{ background: 'var(--bg-soft)', color: 'var(--accent-primary)' }}
-            >
-              第 {state.round} / {state.totalRounds} 轮
-            </span>
-            <span
-              className="rounded-full px-3 py-1 text-xs"
-              style={{ background: 'var(--bg-soft)', color: 'var(--text-secondary)' }}
-            >
-              {MINORITY_NIGHT_THEME_LABELS[state.currentDilemma.theme]}
-            </span>
-            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              {stageLabel}
-            </span>
-          </div>
-          {state.stageEndsAt && (state.stage === 'choosing' || state.stage === 'predicting') && (
-            <CountdownBadge endsAt={state.stageEndsAt} />
-          )}
-        </div>
-
-        {state.stage !== 'finished' && (
-          <div
-            className="mt-4 rounded-2xl p-4 text-center"
-            style={{ background: 'var(--bg-soft)', border: '1px solid var(--border-subtle)' }}
-          >
-            <div
-              className="break-words text-base leading-relaxed sm:text-lg"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              {state.currentDilemma.prompt}
-            </div>
-          </div>
-        )}
-      </section>
+      <PhaseHeader
+        round={state.round}
+        totalRounds={state.totalRounds}
+        themeLabel={MINORITY_NIGHT_THEME_LABELS[state.currentDilemma.theme]}
+        steps={state.stage === 'finished' ? undefined : STEPS}
+        activeStepKey={state.stage}
+        endsAt={
+          state.stageEndsAt && (state.stage === 'choosing' || state.stage === 'predicting')
+            ? state.stageEndsAt
+            : null
+        }
+        prompt={state.stage !== 'finished' ? state.currentDilemma.prompt : undefined}
+      />
 
       {state.stage === 'choosing' && (
         <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
-              私下二选一（锁定前可修改，不公开个人选择）
-            </div>
-            <div className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
-              已表态 {state.chosenPlayerIds.length} / {state.seatOrder.length}
-            </div>
+          <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
+            私下二选一（锁定前可修改，不公开个人选择）
           </div>
+
+          <WaitingPlayersBar
+            players={players}
+            eligibleIds={state.seatOrder}
+            completedIds={state.chosenPlayerIds}
+            countLabel="已表态"
+          />
 
           {isSeated && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
                 type="button"
+                aria-pressed={state.myChoice === 'A'}
                 onClick={() => void onAction('submit-choice', { choice: 'A' })}
-                className="rounded-2xl p-4 text-left text-sm transition active:scale-[0.98]"
+                className="rounded-2xl border p-4 text-left text-sm transition active:scale-[0.985]"
                 style={{
                   background: state.myChoice === 'A' ? 'var(--accent-primary)' : 'var(--bg-soft)',
-                  color: state.myChoice === 'A' ? '#fffaf3' : 'var(--text-primary)',
-                  border: '1px solid var(--border-subtle)'
+                  color: state.myChoice === 'A' ? 'var(--text-inverse)' : 'var(--text-primary)',
+                  borderColor:
+                    state.myChoice === 'A' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                  boxShadow: state.myChoice === 'A' ? 'var(--glow-shadow)' : undefined
                 }}
               >
-                <div className="text-xs opacity-80">选项 A</div>
-                <div className="mt-1 break-words">{state.currentDilemma.optionA}</div>
+                <div className="flex items-center justify-between gap-2 text-xs opacity-85">
+                  <span>选项 A</span>
+                  {state.myChoice === 'A' && <span>已选定</span>}
+                </div>
+                <div className="mt-1.5 break-words">{state.currentDilemma.optionA}</div>
               </button>
               <button
                 type="button"
+                aria-pressed={state.myChoice === 'B'}
                 onClick={() => void onAction('submit-choice', { choice: 'B' })}
-                className="rounded-2xl p-4 text-left text-sm transition active:scale-[0.98]"
+                className="rounded-2xl border p-4 text-left text-sm transition active:scale-[0.985]"
                 style={{
                   background: state.myChoice === 'B' ? 'var(--accent-secondary)' : 'var(--bg-soft)',
-                  color: state.myChoice === 'B' ? '#fffaf3' : 'var(--text-primary)',
-                  border: '1px solid var(--border-subtle)'
+                  color: state.myChoice === 'B' ? 'var(--text-inverse)' : 'var(--text-primary)',
+                  borderColor:
+                    state.myChoice === 'B' ? 'var(--accent-secondary)' : 'var(--border-subtle)',
+                  boxShadow: state.myChoice === 'B' ? 'var(--card-shadow)' : undefined
                 }}
               >
-                <div className="text-xs opacity-80">选项 B</div>
-                <div className="mt-1 break-words">{state.currentDilemma.optionB}</div>
+                <div className="flex items-center justify-between gap-2 text-xs opacity-85">
+                  <span>选项 B</span>
+                  {state.myChoice === 'B' && <span>已选定</span>}
+                </div>
+                <div className="mt-1.5 break-words">{state.currentDilemma.optionB}</div>
               </button>
             </div>
           )}
 
-          {isAdmin && (
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => void onAction('reroll-question')}
-                className="rounded-xl px-3 py-2 text-xs"
-                style={{
-                  background: 'var(--bg-soft)',
-                  color: 'var(--text-secondary)',
-                  border: '1px solid var(--border-subtle)'
-                }}
-              >
-                换题
-              </button>
-              <button
-                type="button"
-                onClick={() => void onAction('advance-to-predict')}
-                className="rounded-xl px-4 py-2 text-xs"
-                style={{ background: 'var(--accent-primary)', color: '#fffaf3' }}
-              >
-                锁定表态并预测
-              </button>
-            </div>
-          )}
+          <HostStageBar isAdmin={isAdmin} waitingText="等待全员表态或房主锁定进入预测…">
+            <Button variant="secondary" size="sm" onClick={() => void onAction('reroll-question')}>
+              换题
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => void onAction('advance-to-predict')}>
+              锁定表态并预测
+            </Button>
+          </HostStageBar>
         </section>
       )}
 
       {state.stage === 'predicting' && (
         <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
-              {state.myChoice
-                ? `你已锁定选项 ${state.myChoice}，猜猜自己是不是少数派`
-                : '你本轮未表态，等待已表态玩家完成预测'}
-            </div>
-            <div className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
-              已预测 {state.predictedPlayerIds.length} / {state.chosenPlayerIds.length}
-            </div>
+          <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
+            {state.myChoice
+              ? `你已锁定选项 ${state.myChoice}，猜猜自己是不是少数派`
+              : '你本轮未表态，等待已表态玩家完成预测'}
           </div>
 
+          <WaitingPlayersBar
+            players={players}
+            eligibleIds={state.chosenPlayerIds}
+            completedIds={state.predictedPlayerIds}
+            countLabel="已预测"
+          />
+
           {isSeated && state.myChoice && (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 xs:grid-cols-2">
               <button
                 type="button"
+                aria-pressed={state.myPrediction === true}
                 onClick={() => void onAction('submit-prediction', { isMinority: true })}
-                className="rounded-2xl px-4 py-3.5 text-sm transition active:scale-[0.98]"
+                className="min-h-12 rounded-2xl border px-4 py-3.5 text-sm transition active:scale-[0.985]"
                 style={{
                   background:
                     state.myPrediction === true ? 'var(--accent-primary)' : 'var(--bg-soft)',
-                  color: state.myPrediction === true ? '#fffaf3' : 'var(--text-primary)',
-                  border: '1px solid var(--border-subtle)'
+                  color:
+                    state.myPrediction === true ? 'var(--text-inverse)' : 'var(--text-primary)',
+                  borderColor:
+                    state.myPrediction === true ? 'var(--accent-primary)' : 'var(--border-subtle)'
                 }}
               >
                 我是少数派（猜对 +2 分）
               </button>
               <button
                 type="button"
+                aria-pressed={state.myPrediction === false}
                 onClick={() => void onAction('submit-prediction', { isMinority: false })}
-                className="rounded-2xl px-4 py-3.5 text-sm transition active:scale-[0.98]"
+                className="min-h-12 rounded-2xl border px-4 py-3.5 text-sm transition active:scale-[0.985]"
                 style={{
                   background:
                     state.myPrediction === false ? 'var(--accent-secondary)' : 'var(--bg-soft)',
-                  color: state.myPrediction === false ? '#fffaf3' : 'var(--text-primary)',
-                  border: '1px solid var(--border-subtle)'
+                  color:
+                    state.myPrediction === false ? 'var(--text-inverse)' : 'var(--text-primary)',
+                  borderColor:
+                    state.myPrediction === false
+                      ? 'var(--accent-secondary)'
+                      : 'var(--border-subtle)'
                 }}
               >
                 我不是少数派（猜对 +1 分）
@@ -191,37 +177,27 @@ export function MinorityNightView({
             </div>
           )}
 
-          {isAdmin && (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => void onAction('reveal-round')}
-                className="rounded-xl px-4 py-2 text-xs"
-                style={{ background: 'var(--accent-primary)', color: '#fffaf3' }}
-              >
-                提前揭晓本轮
-              </button>
-            </div>
-          )}
+          <HostStageBar isAdmin={isAdmin} waitingText="等待全员完成预测或房主揭晓本轮…">
+            <Button variant="primary" size="sm" onClick={() => void onAction('reveal-round')}>
+              提前揭晓本轮
+            </Button>
+          </HostStageBar>
         </section>
       )}
 
       {state.stage === 'round-result' && state.lastRoundSummary && (
-        <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">
-          <div
-            className="rounded-2xl p-4 text-center"
-            style={{ background: 'var(--bg-soft)', border: '1px solid var(--border-subtle)' }}
-          >
+        <section className="cyber-card-glow gilded-corner-frame rounded-3xl p-4 sm:p-5 space-y-4">
+          <div className="tavern-wood-dock rounded-2xl p-4 text-center space-y-1">
             {state.lastRoundSummary.voided ? (
-              <div className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              <div className="text-sm" style={{ color: 'var(--text-on-wood-muted)' }}>
                 有效选择不足两人，本轮作废不计分
               </div>
             ) : (
               <>
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                <div className="text-xs" style={{ color: '#fbbf24' }}>
                   本轮少数派揭晓
                 </div>
-                <div className="mt-1 text-lg" style={{ color: 'var(--accent-primary)' }}>
+                <div className="text-lg sm:text-xl" style={{ color: 'var(--text-on-wood)' }}>
                   {state.lastRoundSummary.minoritySide === null
                     ? '平分或全员同选 · 本轮无少数派'
                     : `选项 ${state.lastRoundSummary.minoritySide} 是少数派`}
@@ -230,26 +206,44 @@ export function MinorityNightView({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 xs:grid-cols-2">
             <div
-              className="rounded-2xl p-3.5"
-              style={{ background: 'var(--bg-soft)', border: '1px solid var(--border-subtle)' }}
+              className="rounded-2xl border p-3.5 space-y-1.5"
+              style={{
+                background: 'var(--bg-elevated)',
+                borderColor:
+                  state.lastRoundSummary.minoritySide === 'A'
+                    ? 'var(--accent-primary)'
+                    : 'var(--border-subtle)'
+              }}
             >
-              <div className="text-xs" style={{ color: 'var(--accent-primary)' }}>
-                选项 A · {state.lastRoundSummary.countA} 人
+              <div className="flex items-center justify-between gap-2">
+                <Badge tone="primary">选项 A</Badge>
+                <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                  {state.lastRoundSummary.countA} 人
+                </span>
               </div>
-              <div className="mt-1 break-words text-xs" style={{ color: 'var(--text-secondary)' }}>
+              <div className="break-words text-xs" style={{ color: 'var(--text-secondary)' }}>
                 {state.lastRoundSummary.optionA}
               </div>
             </div>
             <div
-              className="rounded-2xl p-3.5"
-              style={{ background: 'var(--bg-soft)', border: '1px solid var(--border-subtle)' }}
+              className="rounded-2xl border p-3.5 space-y-1.5"
+              style={{
+                background: 'var(--bg-elevated)',
+                borderColor:
+                  state.lastRoundSummary.minoritySide === 'B'
+                    ? 'var(--accent-secondary)'
+                    : 'var(--border-subtle)'
+              }}
             >
-              <div className="text-xs" style={{ color: 'var(--accent-secondary)' }}>
-                选项 B · {state.lastRoundSummary.countB} 人
+              <div className="flex items-center justify-between gap-2">
+                <Badge tone="teal">选项 B</Badge>
+                <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                  {state.lastRoundSummary.countB} 人
+                </span>
               </div>
-              <div className="mt-1 break-words text-xs" style={{ color: 'var(--text-secondary)' }}>
+              <div className="break-words text-xs" style={{ color: 'var(--text-secondary)' }}>
                 {state.lastRoundSummary.optionB}
               </div>
             </div>
@@ -257,8 +251,12 @@ export function MinorityNightView({
 
           {state.myLastOutcome && !state.lastRoundSummary.voided && (
             <div
-              className="rounded-2xl p-3.5 text-xs"
-              style={{ background: 'var(--bg-soft)', color: 'var(--text-primary)' }}
+              className="rounded-2xl border p-3.5 text-xs leading-relaxed"
+              style={{
+                borderColor: 'var(--border-subtle)',
+                background: 'var(--bg-soft)',
+                color: 'var(--text-primary)'
+              }}
             >
               你的本轮结算：
               {state.myLastOutcome.choice === null
@@ -267,89 +265,41 @@ export function MinorityNightView({
             </div>
           )}
 
-          {isAdmin && (
-            <div className="flex flex-wrap justify-end gap-2">
-              {state.round < state.totalRounds && (
-                <button
-                  type="button"
-                  onClick={() => void onAction('finish-game')}
-                  className="rounded-xl px-3.5 py-2 text-xs"
-                  style={{
-                    background: 'var(--bg-soft)',
-                    color: 'var(--text-secondary)',
-                    border: '1px solid var(--border-subtle)'
-                  }}
-                >
-                  提前结算
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => void onAction('next-round')}
-                className="rounded-xl px-4 py-2 text-xs"
-                style={{ background: 'var(--accent-primary)', color: '#fffaf3' }}
-              >
-                {state.round >= state.totalRounds ? '查看终局统计' : '下一轮'}
-              </button>
-            </div>
-          )}
+          <HostStageBar isAdmin={isAdmin} waitingText="等待房主开启下一轮…">
+            {state.round < state.totalRounds && (
+              <Button variant="secondary" size="sm" onClick={() => void onAction('finish-game')}>
+                提前结算
+              </Button>
+            )}
+            <Button variant="primary" size="sm" onClick={() => void onAction('next-round')}>
+              {state.round >= state.totalRounds ? '查看终局统计' : '下一轮'}
+            </Button>
+          </HostStageBar>
         </section>
       )}
 
       {state.stage === 'finished' && (
-        <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">
-          <div className="text-center">
-            <div className="text-lg" style={{ color: 'var(--text-primary)' }}>
-              少数派之夜 · 终局榜单
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            {ranked.map((pid, idx) => {
-              const p = playerMap.get(pid);
-              const st = state.stats[pid];
-              const acc =
-                st && st.predictionsTotal > 0
-                  ? Math.round((st.predictionsCorrect / st.predictionsTotal) * 100)
-                  : 0;
-              return (
-                <div
-                  key={pid}
-                  className="flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-sm"
-                  style={{ background: 'var(--bg-soft)' }}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate" style={{ color: 'var(--text-primary)' }}>
-                      #{idx + 1} {p?.name ?? '离席玩家'}
-                    </div>
-                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                      少数派 {st?.minorityTimes ?? 0} 次 · 预测准确率 {acc}%
-                    </div>
-                  </div>
-                  <span
-                    className="shrink-0 tabular-nums"
-                    style={{ color: 'var(--accent-primary)' }}
-                  >
-                    {state.scores[pid] ?? 0} 分
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          {isAdmin && (
-            <div className="flex justify-center pt-2">
-              <button
-                type="button"
-                onClick={onRestart}
-                className="rounded-2xl px-6 py-2.5 text-sm"
-                style={{ background: 'var(--accent-primary)', color: '#fffaf3' }}
-              >
-                再来一局
-              </button>
-            </div>
-          )}
-        </section>
+        <PodiumLeaderboard
+          title="少数派之夜 · 终局榜单"
+          entries={ranked.map((pid) => {
+            const p = playerMap.get(pid);
+            const st = state.stats[pid];
+            const acc =
+              st && st.predictionsTotal > 0
+                ? Math.round((st.predictionsCorrect / st.predictionsTotal) * 100)
+                : 0;
+            return {
+              id: pid,
+              name: p?.name ?? '离席玩家',
+              avatar: p?.avatar ?? '🦊',
+              scoreLabel: `${state.scores[pid] ?? 0} 分`,
+              meta: `少数派 ${st?.minorityTimes ?? 0} 次 · 预测准确率 ${acc}%`,
+              isSelf: pid === selfPlayerId
+            };
+          })}
+          isAdmin={isAdmin}
+          onRestart={onRestart}
+        />
       )}
     </div>
   );

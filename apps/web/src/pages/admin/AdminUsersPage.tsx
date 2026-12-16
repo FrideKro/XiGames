@@ -537,7 +537,7 @@ export function AdminUsersPage() {
                           color: isRoot ? 'var(--accent-gold)' : 'var(--accent-primary)'
                         }}
                       >
-                        {isRoot ? '管理员' : '玩家'}
+                        {isRoot ? '主理人' : '玩家'}
                       </span>
                       {u.hasPassword === false && (
                         <span

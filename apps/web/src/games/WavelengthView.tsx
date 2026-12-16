@@ -10,13 +10,12 @@ import {
   Plus,
   Radio,
   RefreshCw,
-  RotateCw,
   Send,
-  Sparkles,
-  Trophy
+  Sparkles
 } from 'lucide-react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import type { WavelengthClientState } from '@xigames/games';
+import { PodiumLeaderboard } from '../components/game';
 import { Relationships } from './wavelength/Relationships';
 import { TableView } from './wavelength/TableView';
 import { KnowMeRound } from './wavelength/KnowMeRound';
@@ -697,75 +696,22 @@ export function WavelengthView({
 
       {/* 阶段 4：最终结算 */}
       {!table && state.stage === 'finished' && state.leaderboard && (
-        <div className="cyber-card space-y-4 rounded-2xl p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <div
-              className="flex items-center gap-2 text-base"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              <Trophy className="h-5 w-5" style={{ color: 'var(--accent-warn)' }} />
-              波长总积分榜
-            </div>
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={onRestart}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs transition"
-                style={{
-                  background: 'var(--accent-primary)',
-                  color: 'var(--bg-base)'
-                }}
-              >
-                <RotateCw className="h-3.5 w-3.5" />
-                再来一局
-              </button>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            {state.leaderboard.map((item, idx) => {
-              const p = playerMap.get(item.playerId);
-              const isTop = idx === 0;
-              return (
-                <div
-                  key={item.playerId}
-                  className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm"
-                  style={{
-                    background: isTop
-                      ? 'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-elevated))'
-                      : 'var(--bg-elevated)',
-                    border: isTop
-                      ? '1px solid color-mix(in srgb, var(--accent-primary) 45%, transparent)'
-                      : '1px solid var(--border-subtle)'
-                  }}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      className="w-5 text-center text-xs"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      #{idx + 1}
-                    </span>
-                    <span>{p?.avatar ?? '🎭'}</span>
-                    <span style={{ color: 'var(--text-primary)' }}>{p?.name ?? item.playerId}</span>
-                    {item.bullseyeCount > 0 && (
-                      <span
-                        className="rounded-md px-1.5 py-0.5 text-xs"
-                        style={{
-                          background: 'color-mix(in srgb, var(--accent-warn) 16%, transparent)',
-                          color: 'var(--accent-warn)'
-                        }}
-                      >
-                        靶心×{item.bullseyeCount}
-                      </span>
-                    )}
-                  </div>
-                  <span style={{ color: 'var(--accent-primary)' }}>{item.score} 分</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <PodiumLeaderboard
+          title="波长总积分榜"
+          entries={state.leaderboard.map((item) => {
+            const p = playerMap.get(item.playerId);
+            return {
+              id: item.playerId,
+              name: p?.name ?? item.playerId,
+              avatar: p?.avatar ?? '🎭',
+              scoreLabel: `${item.score} 分`,
+              badge: item.bullseyeCount > 0 ? `靶心×${item.bullseyeCount}` : undefined,
+              isSelf: item.playerId === selfPlayerId
+            };
+          })}
+          isAdmin={isAdmin}
+          onRestart={onRestart}
+        />
       )}
 
       {/* 历史轮次回顾折叠面板 */}

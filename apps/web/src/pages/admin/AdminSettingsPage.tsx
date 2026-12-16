@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router';
 import { AdminAiConfigSection } from '../../components/AdminAiConfigSection';
 import { ModalSheet } from '../../components/ModalSheet';
+import { Button, Switch } from '../../components/ui';
 import {
   type AdminStatsResponse,
   type AiServiceStatus,
@@ -266,27 +267,13 @@ export function AdminSettingsPage() {
               </p>
             </div>
 
-            <button
-              type="button"
-              role="switch"
-              aria-checked={hideSite}
-              aria-label="隐藏站点"
+            <Switch
+              checked={hideSite}
               disabled={loading || saving}
-              onClick={() => void handleToggleHideSite()}
-              className="relative inline-flex h-7 w-12 shrink-0 items-center self-end rounded-full border p-0.5 transition active:scale-95 disabled:opacity-60 sm:self-center short-landscape:self-center"
-              style={{
-                borderColor: hideSite ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                background: hideSite ? 'var(--accent-primary)' : 'var(--bg-input)'
-              }}
-            >
-              <span
-                className="inline-block h-5 w-5 rounded-full transition-transform"
-                style={{
-                  background: hideSite ? 'var(--text-inverse)' : 'var(--text-primary)',
-                  transform: hideSite ? 'translateX(20px)' : 'translateX(0)'
-                }}
-              />
-            </button>
+              ariaLabel="隐藏站点"
+              onChange={() => void handleToggleHideSite()}
+              className="self-end sm:self-center short-landscape:self-center"
+            />
           </div>
         </div>
 
@@ -369,23 +356,24 @@ export function AdminSettingsPage() {
                       <div className="text-sm" style={{ color: 'var(--text-primary)' }}>
                         {item.label}
                       </div>
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         disabled={!canExpand}
                         onClick={() => openExpandModal(item)}
                         title={canExpand ? `通过 AI 扩展${item.label}词库` : '请先配置 AI Key'}
-                        className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
-                        style={{
-                          borderColor: canExpand ? 'var(--border-glow)' : 'var(--border-subtle)',
-                          color: canExpand ? 'var(--accent-primary)' : 'var(--text-muted)',
-                          background: canExpand
-                            ? 'color-mix(in srgb, var(--accent-primary) 10%, transparent)'
-                            : 'transparent'
-                        }}
+                        style={
+                          canExpand
+                            ? {
+                                borderColor: 'var(--border-glow)',
+                                color: 'var(--accent-primary)'
+                              }
+                            : undefined
+                        }
                       >
                         <Wand2 className="h-3 w-3" />
                         <span>扩展</span>
-                      </button>
+                      </Button>
                     </div>
                     <div
                       className="mt-1.5 font-mono text-lg"
@@ -790,29 +778,14 @@ export function AdminSettingsPage() {
             )}
 
             <div className="flex items-center justify-end gap-2.5 pt-1">
-              <button
-                type="button"
-                disabled={expanding}
-                onClick={closeExpandModal}
-                className="min-h-10 rounded-xl border px-4 py-2 text-sm transition active:scale-95 disabled:opacity-60"
-                style={{
-                  borderColor: 'var(--border-subtle)',
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--text-muted)'
-                }}
-              >
+              <Button variant="secondary" size="md" disabled={expanding} onClick={closeExpandModal}>
                 关闭
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="primary"
+                size="md"
                 disabled={expanding}
                 onClick={() => void handleExpandSubmit()}
-                className="inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 py-2 text-sm transition active:scale-95 disabled:opacity-60"
-                style={{
-                  borderColor: 'var(--accent-primary)',
-                  background: 'var(--accent-primary)',
-                  color: 'var(--text-inverse)'
-                }}
               >
                 {expanding ? (
                   <>
@@ -825,7 +798,7 @@ export function AdminSettingsPage() {
                     <span>{expandResult ? '继续扩展' : '开始扩展'}</span>
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           </div>
         )}

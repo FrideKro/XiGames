@@ -148,7 +148,7 @@ export function ProfilePage() {
           <h1 className="text-lg">个人资料</h1>
           <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
             玩家昵称：{user?.displayName || user?.username} · 身份：
-            {user?.role === 'admin' ? '管理员' : '注册玩家'}
+            {user?.role === 'admin' ? '站点主理人' : '注册玩家'}
           </div>
         </div>
       </div>

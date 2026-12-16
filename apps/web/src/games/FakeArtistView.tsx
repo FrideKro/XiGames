@@ -162,7 +162,7 @@ export function FakeArtistView({
   const currentDrawer = state.currentDrawerId ? playerMap.get(state.currentDrawerId) : undefined;
   const selfColor = isAnonymousHidden
     ? ANONYMOUS_BRUSH_COLOR
-    : (state.playerColors[selfPlayerId]?.hex ?? '#00C2FF');
+    : (state.playerColors[selfPlayerId]?.hex ?? '#b8620a');
   const effectiveBrushWidth = isAnonymousHidden ? ANONYMOUS_BRUSH_WIDTH : brushWidth;
   const displayOrder = state.roundTurnOrder?.length ? state.roundTurnOrder : state.turnOrder;
   const isSnakeReversed =
@@ -509,7 +509,7 @@ export function FakeArtistView({
       suspectStrokeNote,
       legend: state.turnOrder.map((pid) => ({
         name: playerMap.get(pid)?.name ?? '画手',
-        color: state.playerColors[pid]?.hex ?? '#00C2FF',
+        color: state.playerColors[pid]?.hex ?? '#b8620a',
         isFake: pid === summary.fakePlayerId
       }))
     });
@@ -743,7 +743,7 @@ export function FakeArtistView({
               >
                 <span
                   className="h-3 w-3 shrink-0 rounded-full border border-white/40"
-                  style={{ background: colorInfo?.hex ?? '#00C2FF' }}
+                  style={{ background: colorInfo?.hex ?? '#b8620a' }}
                 />
                 {p && <UserAvatar avatar={p.avatar} className="h-5 w-5 rounded-md text-xs" />}
                 <span className="break-all">
@@ -1430,7 +1430,7 @@ export function FakeArtistView({
                     >
                       <span
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ background: colorInfo?.hex ?? '#00C2FF' }}
+                        style={{ background: colorInfo?.hex ?? '#b8620a' }}
                       />
                       {p && <UserAvatar avatar={p.avatar} className="h-5 w-5 rounded-md text-xs" />}
                       <span className="truncate">{p?.name ?? '未知'}</span>
@@ -1607,7 +1607,7 @@ export function FakeArtistView({
 
       {/* 结算复盘面板 */}
       {state.stage === 'finished' && state.revealedSummary && (
-        <div className="cyber-card-glow rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="cyber-card-glow gilded-corner-frame rounded-3xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               className="flex items-center gap-2 text-lg"
@@ -1760,8 +1760,7 @@ export function FakeArtistView({
             <button
               type="button"
               onClick={onRestart}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm text-white transition active:scale-98"
-              style={{ background: 'var(--accent-primary)' }}
+              className="btn-tavern btn-tavern-primary shimmer-surface min-h-12 w-full rounded-2xl py-3 text-sm"
             >
               <RotateCw className="h-4 w-4" />
               <span>再来一局</span>

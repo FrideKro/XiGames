@@ -667,17 +667,16 @@ export function UndercoverView({
         <motion.div
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 space-y-4"
+          className="cyber-card-glow gilded-corner-frame rounded-3xl p-4 xs:p-5 sm:p-6 space-y-4"
         >
-          <div className="text-center">
-            <Award className="mx-auto mb-2 h-10 w-10" style={{ color: 'var(--accent-gold)' }} />
-            <div
-              className="text-xs uppercase tracking-widest"
-              style={{ color: 'var(--accent-primary)' }}
-            >
+          <div className="tavern-wood-dock rounded-2xl px-4 py-4 text-center space-y-1.5">
+            <Award className="mx-auto h-9 w-9" style={{ color: '#fbbf24' }} />
+            <div className="text-xs uppercase tracking-widest" style={{ color: '#fbbf24' }}>
               本局游戏结束
             </div>
-            <h2 className="mt-1 text-xl">{state.revealedSummary.winReason}</h2>
+            <h2 className="text-xl" style={{ color: 'var(--text-on-wood)' }}>
+              {state.revealedSummary.winReason}
+            </h2>
           </div>
 
           <div className="grid grid-cols-1 xs:grid-cols-2 gap-3">
@@ -832,8 +831,7 @@ export function UndercoverView({
             <button
               type="button"
               onClick={onRestart}
-              className="flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm transition active:scale-98"
-              style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+              className="btn-tavern btn-tavern-primary shimmer-surface min-h-12 short-landscape:min-h-11 w-full rounded-2xl py-3 text-sm"
             >
               <RotateCw className="h-4 w-4" />
               <span>再来一局（自动换新词）</span>

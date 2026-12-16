@@ -46,10 +46,12 @@ export function PenaltyDrawCard({
 }: PenaltyDrawCardProps) {
   return (
     <div
-      className="rounded-2xl border p-4 space-y-3.5 text-left"
+      className="gilded-corner-frame rounded-2xl border p-4 space-y-3.5 text-left"
       style={{
         borderColor: 'var(--border-accent)',
-        background: 'var(--bg-elevated)'
+        background:
+          'linear-gradient(160deg, color-mix(in srgb, var(--accent-gold) 8%, var(--bg-elevated)) 0%, var(--bg-elevated) 100%)',
+        boxShadow: 'var(--card-shadow)'
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -104,8 +106,7 @@ export function PenaltyDrawCard({
             type="button"
             disabled={busy}
             onClick={onReroll}
-            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs transition disabled:opacity-50"
-            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+            className="btn-tavern btn-tavern-secondary min-h-10 rounded-xl px-3 py-2 text-xs"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>换一题</span>
@@ -115,8 +116,8 @@ export function PenaltyDrawCard({
             type="button"
             disabled={busy}
             onClick={onDrawTruth}
-            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs transition disabled:opacity-50"
-            style={{ borderColor: 'var(--border-subtle)', color: 'var(--accent-secondary)' }}
+            className="btn-tavern btn-tavern-secondary min-h-10 rounded-xl px-3 py-2 text-xs"
+            style={{ color: 'var(--accent-secondary)' }}
           >
             <MessageCircleQuestion className="h-3.5 w-3.5" />
             <span>改抽真心话</span>
@@ -126,8 +127,8 @@ export function PenaltyDrawCard({
             type="button"
             disabled={busy}
             onClick={onSkip}
-            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs transition disabled:opacity-50"
-            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+            className="btn-tavern btn-tavern-secondary min-h-10 rounded-xl px-3 py-2 text-xs"
+            style={{ color: 'var(--text-muted)' }}
           >
             <SkipForward className="h-3.5 w-3.5" />
             <span>{skipLabel}</span>
@@ -137,8 +138,7 @@ export function PenaltyDrawCard({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className="inline-flex min-h-10 flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs transition disabled:opacity-50"
-            style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+            className="btn-tavern btn-tavern-primary min-h-10 flex-1 min-w-[110px] rounded-xl px-4 py-2 text-xs"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>{confirmLabel}</span>

@@ -39,6 +39,8 @@ apps/web/src/
 
 | 组件 | 路径 | 用途 |
 | ---- | ---- | ---- |
+| `ui` 基础原语 | [src/components/ui/index.ts](src/components/ui/index.ts) | 暖木酒馆桌游基础原语（`Button`、`Badge`、`SectionHeader`、`SegmentedTabs`、`Switch`、`StickyActionDock`） |
+| `game` 对局舞台套件 | [src/components/game/index.ts](src/components/game/index.ts) | 游戏公共对局舞台组件（`PhaseHeader` 阶段步骤条、`WaitingPlayersBar` 待操作点名条、`HostStageBar` 房主控场条、`PodiumLeaderboard` 终局领奖台） |
 | `SecretCard` | [src/components/SecretCard.tsx](src/components/SecretCard.tsx) | 加密遮罩底牌（移动端长按查看、松手隐藏） |
 | `ConsentUnlockGate` | [src/components/ConsentUnlockGate.tsx](src/components/ConsentUnlockGate.tsx) | 双人高尺度共识长按解锁与私密禁区标签屏蔽门禁组件 |
 | `DynamicConfigForm` | [src/components/DynamicConfigForm.tsx](src/components/DynamicConfigForm.tsx) | 按 `GameConfigField[]` 渲染游戏配置表单 |

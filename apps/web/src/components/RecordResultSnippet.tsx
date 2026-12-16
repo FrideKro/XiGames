@@ -280,7 +280,7 @@ export function RecordResultSnippet({ detail }: { detail: GameRecordDetail }) {
             suspectStrokeNote,
             legend: (turnOrder.length > 0 ? turnOrder : Object.keys(playerNames)).map((pid) => ({
               name: playerNames[pid] ?? '画手',
-              color: playerColors[pid]?.hex ?? '#00C2FF',
+              color: playerColors[pid]?.hex ?? '#b8620a',
               isFake: pid === fakePlayerId
             }))
           }

@@ -28,6 +28,7 @@ import { CopyFallbackModal } from '../../components/CopyFallbackModal';
 import { RecordResultSnippet } from '../../components/RecordResultSnippet';
 import { ModalSheet } from '../../components/ModalSheet';
 import { ShareReportModal } from '../../components/ShareReportModal';
+import { Button, SegmentedTabs } from '../../components/ui';
 import { StatsBoardSection } from '../../components/StatsBoardSection';
 import { PartyReportSection } from '../../components/PartyReportSection';
 import { downloadPartyPoster } from '../../lib/partyPoster';
@@ -333,107 +334,53 @@ export function GameRecordsPage() {
 
   return (
     <div className="space-y-4 short-landscape:space-y-3">
-      <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
+      <section className="cyber-card-glow gilded-corner-frame rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
         <div className="mb-4 short-landscape:mb-3 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-lg">游戏记录 ({total})</h1>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div
-              className="inline-flex rounded-xl border p-0.5 text-xs"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-            >
-              <button
-                type="button"
-                onClick={() => setViewTab('records')}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 py-1 transition"
-                style={{
-                  background:
-                    viewTab === 'records'
-                      ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
-                      : 'transparent',
-                  color: viewTab === 'records' ? 'var(--accent-primary)' : 'var(--text-muted)'
-                }}
-              >
-                <History className="h-3.5 w-3.5" />
-                <span>对局流水</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewTab('stats')}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 py-1 transition"
-                style={{
-                  background:
-                    viewTab === 'stats'
-                      ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
-                      : 'transparent',
-                  color: viewTab === 'stats' ? 'var(--accent-primary)' : 'var(--text-muted)'
-                }}
-              >
-                <BarChart3 className="h-3.5 w-3.5" />
-                <span>战绩看板</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewTab('party')}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 py-1 transition"
-                style={{
-                  background:
-                    viewTab === 'party'
-                      ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
-                      : 'transparent',
-                  color: viewTab === 'party' ? 'var(--accent-primary)' : 'var(--text-muted)'
-                }}
-              >
-                <Trophy className="h-3.5 w-3.5" />
-                <span>聚会战报</span>
-              </button>
-            </div>
+            <SegmentedTabs
+              ariaLabel="记录视图切换"
+              value={viewTab}
+              onChange={setViewTab}
+              options={[
+                {
+                  value: 'records',
+                  label: '对局流水',
+                  icon: <History className="h-3.5 w-3.5" />
+                },
+                {
+                  value: 'stats',
+                  label: '战绩看板',
+                  icon: <BarChart3 className="h-3.5 w-3.5" />
+                },
+                {
+                  value: 'party',
+                  label: '聚会战报',
+                  icon: <Trophy className="h-3.5 w-3.5" />
+                }
+              ]}
+            />
 
             {role === 'admin' && (
-              <div
-                className="inline-flex rounded-xl border p-0.5 text-xs"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScope('mine');
-                    setPage(0);
-                  }}
-                  className="min-h-9 rounded-lg px-3 py-1 transition"
-                  style={{
-                    background:
-                      scope === 'mine'
-                        ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
-                        : 'transparent',
-                    color: scope === 'mine' ? 'var(--accent-primary)' : 'var(--text-muted)'
-                  }}
-                >
-                  我的对局
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScope('all');
-                    setPage(0);
-                  }}
-                  className="min-h-9 rounded-lg px-3 py-1 transition"
-                  style={{
-                    background:
-                      scope === 'all'
-                        ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
-                        : 'transparent',
-                    color: scope === 'all' ? 'var(--accent-primary)' : 'var(--text-muted)'
-                  }}
-                >
-                  全站记录
-                </button>
-              </div>
+              <SegmentedTabs
+                ariaLabel="记录范围筛选"
+                value={scope}
+                onChange={(nextScope) => {
+                  setScope(nextScope);
+                  setPage(0);
+                }}
+                options={[
+                  { value: 'mine', label: '我的对局' },
+                  { value: 'all', label: '全站记录' }
+                ]}
+              />
             )}
 
             {viewTab === 'stats' && statsData && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="md"
                 onClick={() =>
                   void copyWithFeedback(
                     'stats-wechat',
@@ -441,8 +388,7 @@ export function GameRecordsPage() {
                     formatStatsWechatReport(statsData)
                   )
                 }
-                className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition active:scale-98"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                className="min-h-10 short-landscape:min-h-9"
               >
                 {copiedKey === 'stats-wechat' ? (
                   <Check className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
@@ -450,21 +396,23 @@ export function GameRecordsPage() {
                   <Copy className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
                 )}
                 <span>{copiedKey === 'stats-wechat' ? '已复制群报' : '复制群报'}</span>
-              </button>
+              </Button>
             )}
 
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
               onClick={() => setShareModalOpen(true)}
-              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition active:scale-98"
-              style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-elevated)' }}
+              className="min-h-10 short-landscape:min-h-9"
+              style={{ borderColor: 'var(--border-glow)' }}
             >
               <Share2 className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
               <span>分享战报</span>
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="md"
               onClick={() =>
                 void (viewTab === 'records'
                   ? loadRecords()
@@ -472,12 +420,11 @@ export function GameRecordsPage() {
                     ? loadStats()
                     : loadPartySessions())
               }
-              className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition active:scale-98"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              className="min-h-10 short-landscape:min-h-9"
             >
               <RefreshCw className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
               <span>刷新</span>
-            </button>
+            </Button>
           </div>
         </div>
 

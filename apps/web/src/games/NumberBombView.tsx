@@ -185,7 +185,7 @@ export function NumberBombView({
         }
       >
         {/* 核心安全区间展示卡 */}
-        <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
+        <section className="cyber-card-glow gilded-corner-frame rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <div className="flex items-center gap-2">
               <Bomb
@@ -715,8 +715,7 @@ export function NumberBombView({
                 <button
                   type="submit"
                   disabled={!isValidInput || submitting}
-                  className="min-h-12 w-full rounded-2xl px-5 py-3 text-base transition active:scale-98 disabled:opacity-45"
-                  style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+                  className="btn-tavern btn-tavern-primary shimmer-surface min-h-12 w-full rounded-2xl px-5 py-3 text-base"
                 >
                   {submitting ? '提交中' : '报数'}
                 </button>

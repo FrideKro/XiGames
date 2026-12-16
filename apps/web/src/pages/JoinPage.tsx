@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { BrandLogo } from '../components/BrandLogo';
-import { ArrowRight, Dices, KeyRound, Lock, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
+import {
+  ArrowRight,
+  Dices,
+  KeyRound,
+  Lock,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Users
+} from 'lucide-react';
 import {
   AVATAR_PRESETS,
   generateRandomNickname,
   pickRandomAvatar,
   type InviteCheckResponse
 } from '@xigames/shared';
+import { BrandLogo } from '../components/BrandLogo';
+import { GameCoverBanner } from '../components/GameCoverBanner';
+import { Badge, Button } from '../components/ui';
 import { api } from '../lib/api';
 import { getGameVisual } from '../lib/gameVisuals';
 import { getRoomToken, getSavedProfile, saveProfile } from '../lib/storage';
-import { GameCoverBanner } from '../components/GameCoverBanner';
 import { useSceneStore } from '../stores/sceneStore';
 import { useSiteStore } from '../stores/siteStore';
 
@@ -152,21 +162,24 @@ export function JoinPage() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md fold:max-w-2xl short-landscape:max-w-3xl lg:max-w-3xl flex-col safe-x safe-pt safe-pb short-landscape:pt-2.5 short-landscape:pb-2.5">
       {!stealthActive && (
-        <header className="mb-4 sm:mb-6 short-landscape:mb-2 flex items-center justify-between gap-2">
+        <header className="mb-3 sm:mb-5 short-landscape:mb-2 flex items-center justify-between gap-2">
           <Link
             to="/"
-            className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-2 tracking-wide"
+            className="inline-flex min-h-11 short-landscape:min-h-9 items-center gap-2 tracking-wide"
           >
             <BrandLogo className="h-7 w-7 shrink-0 rounded-lg shadow-xs" />
             <span className="text-base">嘻游宝盒</span>
-            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            <span
+              className="font-mono text-xs uppercase tracking-widest"
+              style={{ color: 'var(--accent-gold)' }}
+            >
               XiGames
             </span>
           </Link>
         </header>
       )}
 
-      <main className="my-auto py-2 short-landscape:py-1">
+      <main className="my-auto py-1.5 short-landscape:py-1">
         {checking ? (
           <div
             className="cyber-card mx-auto w-full max-w-md rounded-3xl p-8 text-center text-sm"
@@ -184,119 +197,112 @@ export function JoinPage() {
             <p className="mb-5 text-sm" style={{ color: 'var(--text-muted)' }}>
               {error || inviteInfo?.reason || '邀请链接无效或已作废'}
             </p>
-            {!stealthActive && (
-              <Link
-                to="/"
-                className="inline-flex min-h-10 items-center justify-center rounded-xl border px-4 py-2 text-sm transition active:scale-98"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-              >
-                返回首页
-              </Link>
-            )}
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <Button variant="secondary" onClick={() => void fetchInvite()}>
+                <RefreshCw className="h-4 w-4" />
+                <span>重新校验</span>
+              </Button>
+              {!stealthActive && (
+                <Link
+                  to="/"
+                  className="btn-tavern btn-tavern-primary min-h-11 rounded-xl px-4 text-sm"
+                >
+                  返回首页
+                </Link>
+              )}
+            </div>
           </div>
         ) : inviteInfo.locked ? (
           <div className="cyber-card mx-auto w-full max-w-md rounded-3xl p-6 text-center">
             <Lock className="mx-auto mb-3 h-10 w-10" style={{ color: 'var(--accent-gold)' }} />
             <h1 className="mb-2 text-lg">{inviteInfo.roomTitle}</h1>
-            <p className="mb-3 text-sm" style={{ color: 'var(--text-muted)' }}>
+            <p className="mb-2 text-sm" style={{ color: 'var(--text-secondary)' }}>
               房主已锁定该房间，暂不允许新玩家进入
             </p>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-              如果你之前已经在房间内但误清了浏览器缓存，请联系房主暂时解锁
+            <p className="mb-5 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              如果你之前已在房间内但误清了浏览器缓存，请联系房主暂时解锁后点击下方刷新重试
             </p>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <Button variant="primary" onClick={() => void fetchInvite()}>
+                <RefreshCw className="h-4 w-4" />
+                <span>刷新重试</span>
+              </Button>
+              {!stealthActive && (
+                <Link
+                  to="/"
+                  className="btn-tavern btn-tavern-secondary min-h-11 rounded-xl px-4 text-sm"
+                >
+                  返回首页
+                </Link>
+              )}
+            </div>
           </div>
         ) : (
           <form
             onSubmit={handleSubmit}
-            className="cyber-card-glow rounded-3xl p-5 xs:p-6 fold:p-7 short-landscape:rounded-2xl short-landscape:p-4"
+            className="cyber-card-glow gilded-corner-frame rounded-3xl p-4 xs:p-5 fold:p-7 short-landscape:rounded-2xl short-landscape:p-4"
           >
-            <div className="grid grid-cols-1 gap-4 xs:gap-5 fold:grid-cols-[minmax(200px,0.82fr)_minmax(0,1.18fr)] fold:items-start fold:gap-7 short-landscape:grid-cols-[minmax(200px,0.85fr)_minmax(0,1.15fr)] short-landscape:items-start short-landscape:gap-5">
-              <div className="space-y-3 sm:space-y-4 short-landscape:space-y-2.5">
+            <div className="grid grid-cols-1 gap-4 fold:grid-cols-[minmax(200px,0.82fr)_minmax(0,1.18fr)] fold:items-start fold:gap-7 short-landscape:grid-cols-[minmax(200px,0.85fr)_minmax(0,1.15fr)] short-landscape:items-start short-landscape:gap-5">
+              {/* 左侧：紧凑桌牌门票信息与桌面端形象卡 */}
+              <div className="space-y-3 short-landscape:space-y-2.5">
                 {inviteInfo.gameId && (
                   <GameCoverBanner
                     gameId={inviteInfo.gameId}
                     gameName={inviteInfo.gameName || '桌游'}
-                    heightClass="h-28 sm:h-32 short-landscape:h-22"
+                    heightClass="h-24 sm:h-30 short-landscape:h-22"
                     roundedClass="rounded-2xl"
                     priority
                   >
-                    <div className="truncate text-sm drop-shadow-sm" style={{ color: '#fffaf5' }}>
-                      {inviteInfo.gameName}
+                    <div className="flex items-end justify-between gap-2">
+                      <div className="min-w-0">
+                        <div
+                          className="truncate text-base drop-shadow-sm"
+                          style={{ color: 'var(--text-on-wood)' }}
+                        >
+                          {inviteInfo.roomTitle}
+                        </div>
+                        <div
+                          className="truncate text-xs"
+                          style={{ color: 'var(--text-on-wood-muted)' }}
+                        >
+                          《{inviteInfo.gameName}》
+                          {inviteInfo.ownerName ? ` · 房主 ${inviteInfo.ownerName}` : ''}
+                        </div>
+                      </div>
+                      <Badge tone="wood" className="tabular-nums">
+                        <Users className="h-3 w-3 shrink-0" />
+                        <span>
+                          {inviteInfo.playerCount}/{inviteInfo.maxPlayers}
+                        </span>
+                      </Badge>
                     </div>
                   </GameCoverBanner>
                 )}
-                <div>
-                  <div
-                    className="mb-1 flex flex-wrap items-center gap-2 text-xs uppercase tracking-wider"
-                    style={{ color: 'var(--accent-primary)' }}
-                  >
-                    <span>受邀加入聚会房间</span>
-                    {inviteInfo.entryPolicy === 'registered' && (
-                      <span
-                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 normal-case"
-                        style={{ borderColor: 'var(--accent-gold)', color: 'var(--accent-gold)' }}
-                      >
-                        <ShieldCheck className="h-3 w-3" />
-                        不允许游客
-                      </span>
-                    )}
-                    {inviteInfo.hasPassword && (
-                      <span
-                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 normal-case"
-                        style={{
-                          borderColor: 'var(--accent-primary)',
-                          color: 'var(--accent-primary)'
-                        }}
-                      >
-                        <KeyRound className="h-3 w-3" />
-                        需房间密码
-                      </span>
-                    )}
-                  </div>
-                  <h1 className="text-xl fold:text-2xl short-landscape:text-lg break-words">
-                    {inviteInfo.roomTitle}
-                  </h1>
-                  <div
-                    className="mt-1.5 short-landscape:mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <span>当前游戏：《{inviteInfo.gameName}》</span>
-                    {inviteInfo.ownerName && <span>房主：{inviteInfo.ownerName}</span>}
-                    <span className="inline-flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5" />
-                      {inviteInfo.playerCount}/{inviteInfo.maxPlayers}
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge tone="primary">受邀入座</Badge>
+                  {inviteInfo.entryPolicy === 'registered' && (
+                    <Badge tone="gold">
+                      <ShieldCheck className="h-3 w-3" />
+                      <span>不允许游客</span>
+                    </Badge>
+                  )}
+                  {inviteInfo.hasPassword && (
+                    <Badge tone="primary">
+                      <KeyRound className="h-3 w-3" />
+                      <span>需房间密码</span>
+                    </Badge>
+                  )}
+                  {!inviteInfo.gameId && (
+                    <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                      {inviteInfo.roomTitle}
                     </span>
-                  </div>
+                  )}
                 </div>
 
-                {/* 竖屏紧凑实时形象预览条 */}
+                {/* 宽屏与横屏形象预览牌 */}
                 <div
-                  className="flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 fold:hidden short-landscape:hidden"
-                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-                >
-                  <div
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-2xl"
-                    style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-input)' }}
-                  >
-                    {effectiveAvatar}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm">{displayName}</div>
-                    <div className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>
-                      {identityLabel}
-                    </div>
-                  </div>
-                  <span
-                    className="shrink-0 rounded-full border px-2.5 py-0.5 text-xs"
-                    style={{ borderColor: 'var(--border-glow)', color: 'var(--accent-primary)' }}
-                  >
-                    预览
-                  </span>
-                </div>
-
-                {/* 横屏与大屏实时形象预览卡 */}
-                <div
-                  className="hidden fold:flex short-landscape:flex flex-col items-center justify-center rounded-2xl border p-5 short-landscape:rounded-xl short-landscape:p-3 text-center"
+                  className="hidden fold:flex short-landscape:flex flex-col items-center justify-center rounded-2xl border p-4 short-landscape:rounded-xl short-landscape:p-3 text-center"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
                   <div
@@ -317,70 +323,46 @@ export function JoinPage() {
                 </div>
               </div>
 
-              <div>
+              {/* 右侧：紧凑选座表单，竖屏首屏直达主按钮 */}
+              <div className="space-y-3.5 short-landscape:space-y-2.5">
                 {isProfileLocked ? (
                   <div
-                    className="mb-5 short-landscape:mb-3 rounded-2xl border p-4 text-sm"
+                    className="rounded-2xl border p-3.5 text-sm"
                     style={{
                       borderColor: 'var(--border-subtle)',
                       background: 'var(--bg-elevated)'
                     }}
                   >
-                    <div className="mb-1.5 flex items-center gap-2">
-                      <Lock
-                        className="h-4 w-4 shrink-0"
-                        style={{ color: 'var(--accent-primary)' }}
-                      />
-                      <span>个人资料已锁定</span>
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-2xl fold:hidden short-landscape:hidden"
+                        style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-input)' }}
+                      >
+                        {effectiveAvatar}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <Lock
+                            className="h-3.5 w-3.5 shrink-0"
+                            style={{ color: 'var(--accent-primary)' }}
+                          />
+                          <span className="truncate">{displayName} · 资料已锁定</span>
+                        </div>
+                        <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                          将使用你的账号头像与玩家昵称直接入座
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                      将使用你的账号头像与玩家昵称直接入座
-                    </p>
                   </div>
                 ) : (
                   <>
-                    {(authenticated || allowGuest) && (
-                      <div className="mb-4 short-landscape:mb-2.5">
-                        <div
-                          className="mb-2 short-landscape:mb-1.5 text-sm short-landscape:text-xs"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          选择你的头像
-                        </div>
-                        <div className="grid grid-cols-4 xs:grid-cols-6 short-landscape:grid-cols-6 gap-2 short-landscape:gap-1.5">
-                          {AVATAR_PRESETS.map((item) => {
-                            const selected = avatar === item;
-                            return (
-                              <button
-                                key={item}
-                                type="button"
-                                onClick={() => setAvatar(item)}
-                                aria-pressed={selected}
-                                className="flex h-11 sm:h-12 short-landscape:h-10 items-center justify-center rounded-xl border text-xl short-landscape:text-lg transition active:scale-95"
-                                style={{
-                                  borderColor: selected
-                                    ? 'var(--accent-primary)'
-                                    : 'var(--border-subtle)',
-                                  background: selected
-                                    ? 'color-mix(in srgb, var(--accent-primary) 15%, var(--bg-elevated))'
-                                    : 'var(--bg-elevated)'
-                                }}
-                              >
-                                {item}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
                     {!authenticated && !allowGuest && (
                       <div
-                        className="mb-4 short-landscape:mb-2.5 rounded-2xl border p-3.5 text-xs leading-relaxed"
+                        className="rounded-2xl border p-3 text-xs leading-relaxed"
                         style={{
                           borderColor: 'var(--accent-gold)',
                           background:
-                            'color-mix(in srgb, var(--accent-gold) 8%, var(--bg-elevated))',
+                            'color-mix(in srgb, var(--accent-gold) 9%, var(--bg-elevated))',
                           color: 'var(--text-primary)'
                         }}
                       >
@@ -388,15 +370,34 @@ export function JoinPage() {
                       </div>
                     )}
 
-                    <div className="mb-4 short-landscape:mb-3">
-                      <label
-                        htmlFor="join-nickname-input"
-                        className="mb-1.5 short-landscape:mb-1 block text-sm short-landscape:text-xs"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        玩家昵称
-                      </label>
-                      <div className="flex gap-2">
+                    {/* 昵称与实时头像预览合二为一，节省竖屏首屏高度 */}
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="join-nickname-input"
+                          className="text-sm short-landscape:text-xs"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          玩家昵称
+                        </label>
+                        <span
+                          className="text-xs fold:hidden short-landscape:hidden"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {identityLabel}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div
+                          aria-hidden="true"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-2xl fold:hidden short-landscape:hidden"
+                          style={{
+                            borderColor: 'var(--border-glow)',
+                            background: 'var(--bg-elevated)'
+                          }}
+                        >
+                          {effectiveAvatar}
+                        </div>
                         <input
                           id="join-nickname-input"
                           type="text"
@@ -407,42 +408,74 @@ export function JoinPage() {
                             setName(e.target.value);
                             if (submitError) setSubmitError('');
                           }}
-                          className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2.5 short-landscape:py-2 text-sm"
+                          className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2 text-sm"
                           placeholder={
                             !authenticated && !allowGuest
                               ? '请输入已注册的玩家昵称'
-                              : '请先输入玩家昵称'
+                              : '输入昵称或点右侧掷骰子'
                           }
                         />
                         {allowGuest && (
-                          <button
-                            type="button"
+                          <Button
+                            variant="secondary"
+                            size="md"
                             onClick={() => {
                               setName(generateRandomNickname());
                               if (submitError) setSubmitError('');
                             }}
                             title="随机昵称"
                             aria-label="随机生成昵称"
-                            className="flex min-h-11 min-w-11 short-landscape:min-h-10 short-landscape:min-w-10 shrink-0 items-center justify-center rounded-xl border px-3 transition active:scale-95"
-                            style={{
-                              borderColor: 'var(--border-subtle)',
-                              background: 'var(--bg-elevated)'
-                            }}
+                            className="min-w-11 shrink-0 px-0"
                           >
                             <Dices className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </div>
+
+                    {(authenticated || allowGuest) && (
+                      <div>
+                        <div className="mb-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                          点选桌游头像
+                        </div>
+                        <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
+                          {AVATAR_PRESETS.map((item) => {
+                            const selected = avatar === item;
+                            return (
+                              <button
+                                key={item}
+                                type="button"
+                                onClick={() => setAvatar(item)}
+                                aria-pressed={selected}
+                                className="flex min-h-11 short-landscape:min-h-10 items-center justify-center rounded-xl border text-xl short-landscape:text-lg transition active:scale-95"
+                                style={{
+                                  borderColor: selected
+                                    ? 'var(--accent-primary)'
+                                    : 'var(--border-subtle)',
+                                  background: selected
+                                    ? 'color-mix(in srgb, var(--accent-primary) 14%, var(--bg-elevated))'
+                                    : 'var(--bg-elevated)',
+                                  boxShadow: selected
+                                    ? '0 0 0 1px var(--accent-primary)'
+                                    : undefined
+                                }}
+                              >
+                                {item}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
 
                 {needPasswordInput && (
-                  <div className="mb-4 short-landscape:mb-3">
+                  <div>
                     <label
                       htmlFor="join-room-password-input"
                       className="mb-1.5 short-landscape:mb-1 block text-sm short-landscape:text-xs"
-                      style={{ color: 'var(--text-muted)' }}
+                      style={{ color: 'var(--text-secondary)' }}
                     >
                       房间密码
                     </label>
@@ -457,7 +490,7 @@ export function JoinPage() {
                         setRoomPassword(e.target.value);
                         if (submitError) setSubmitError('');
                       }}
-                      className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2.5 short-landscape:py-2 font-mono text-sm tracking-wider"
+                      className="cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl px-3.5 py-2 font-mono text-sm tracking-wider"
                       placeholder="请输入房主设置的房间密码"
                     />
                   </div>
@@ -465,29 +498,29 @@ export function JoinPage() {
 
                 {submitError && (
                   <div
-                    className="mb-4 rounded-xl border px-3 py-2 text-sm"
+                    role="alert"
+                    className="rounded-xl border px-3 py-2 text-sm"
                     style={{
                       borderColor: 'var(--accent-danger)',
                       color: 'var(--accent-danger)',
-                      background: 'color-mix(in srgb, var(--accent-danger) 10%, transparent)'
+                      background: 'color-mix(in srgb, var(--accent-danger) 10%, var(--bg-elevated))'
                     }}
                   >
                     {submitError}
                   </div>
                 )}
 
-                <button
+                <Button
                   type="submit"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  shimmer
                   disabled={submitting}
-                  className="flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3.5 short-landscape:py-2.5 text-base transition active:scale-98 disabled:opacity-60"
-                  style={{
-                    background: 'var(--accent-primary)',
-                    color: 'var(--text-inverse)'
-                  }}
                 >
                   <span>{submitting ? '校验中...' : '进入房间'}</span>
                   <ArrowRight className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
             </div>
           </form>

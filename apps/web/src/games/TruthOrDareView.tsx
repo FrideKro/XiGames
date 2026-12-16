@@ -140,12 +140,13 @@ export function TruthOrDareView({
   return (
     <div className="space-y-4 [overflow-wrap:anywhere] short-landscape:space-y-3">
       {/* 顶部场景标签栏 */}
-      <div className="cyber-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 short-landscape:py-2 text-sm">
+      <div className="cyber-card gilded-corner-frame flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 short-landscape:py-2 text-sm">
         <div className="flex flex-wrap items-center gap-2">
           <span
-            className="rounded-lg px-2 py-0.5 text-xs"
+            className="rounded-full border px-2.5 py-0.5 text-xs tabular-nums"
             style={{
-              background: 'color-mix(in srgb, var(--accent-primary) 16%, transparent)',
+              borderColor: 'color-mix(in srgb, var(--accent-primary) 40%, transparent)',
+              background: 'color-mix(in srgb, var(--accent-primary) 12%, var(--bg-elevated))',
               color: 'var(--accent-primary)'
             }}
           >
@@ -153,7 +154,7 @@ export function TruthOrDareView({
           </span>
           <span>{RELATION_LABEL[state.config.relation]}</span>
           <span
-            className="rounded-full border px-2 py-0.5 text-xs"
+            className="rounded-full border px-2.5 py-0.5 text-xs"
             style={{
               borderColor:
                 activeIntensity === 'intimate' || activeIntensity === 'spicy'
@@ -161,6 +162,7 @@ export function TruthOrDareView({
                   : activeIntensity === 'flirt'
                     ? 'var(--accent-primary)'
                     : 'var(--border-subtle)',
+              background: 'var(--bg-elevated)',
               color:
                 activeIntensity === 'intimate' || activeIntensity === 'spicy'
                   ? 'var(--accent-danger)'
@@ -173,8 +175,12 @@ export function TruthOrDareView({
           </span>
           {state.config.scene !== 'both' && (
             <span
-              className="rounded-full border px-2 py-0.5 text-xs"
-              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              className="rounded-full border px-2.5 py-0.5 text-xs"
+              style={{
+                borderColor: 'var(--border-subtle)',
+                background: 'var(--bg-elevated)',
+                color: 'var(--text-secondary)'
+              }}
             >
               {SCENE_LABEL[state.config.scene]}
             </span>

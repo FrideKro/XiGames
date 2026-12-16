@@ -15,6 +15,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { DynamicConfigForm } from '../../components/DynamicConfigForm';
 import { GameCoverBanner } from '../../components/GameCoverBanner';
+import { Button, Switch } from '../../components/ui';
 import { api } from '../../lib/api';
 import { GAME_PLAY_GUIDES } from '../../lib/gameGuides';
 import { getGameVisual } from '../../lib/gameVisuals';
@@ -296,12 +297,10 @@ export function CreateRoomConfigPage() {
                     : '默认关闭，仅已注册玩家可通过邀请链接进房'}
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={passwordEnabled}
-                aria-label="房间密码"
-                onClick={() => {
+              <Switch
+                checked={passwordEnabled}
+                ariaLabel="房间密码"
+                onChange={() => {
                   const next = !passwordEnabled;
                   setPasswordEnabled(next);
                   if (next) {
@@ -312,20 +311,7 @@ export function CreateRoomConfigPage() {
                     setEntryPolicy('registered');
                   }
                 }}
-                className="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition"
-                style={{
-                  borderColor: passwordEnabled ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                  background: passwordEnabled ? 'var(--accent-primary)' : 'var(--bg-input)'
-                }}
-              >
-                <span
-                  className="inline-block h-5 w-5 rounded-full transition-transform"
-                  style={{
-                    background: passwordEnabled ? 'var(--text-inverse)' : 'var(--text-primary)',
-                    transform: passwordEnabled ? 'translateX(20px)' : 'translateX(0)'
-                  }}
-                />
-              </button>
+              />
             </div>
 
             {passwordEnabled && (
@@ -340,70 +326,39 @@ export function CreateRoomConfigPage() {
                   aria-label="房间密码内容"
                   className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2 short-landscape:py-1.5 font-mono text-sm tracking-wider"
                 />
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="md"
                   onClick={() => setRoomPassword(generateRoomPassword())}
-                  className="inline-flex min-h-11 short-landscape:min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs transition active:scale-95"
-                  style={{
-                    borderColor: 'var(--border-subtle)',
-                    background: 'var(--bg-surface)',
-                    color: 'var(--accent-primary)'
-                  }}
+                  className="shrink-0"
                 >
-                  <Dices className="h-4 w-4" />
+                  <Dices className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
                   <span>随机 6 位</span>
-                </button>
+                </Button>
               </div>
             )}
           </div>
 
-          <div
-            className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 short-landscape:py-2.5 transition ${
-              !passwordEnabled ? 'opacity-60' : ''
-            }`}
-            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-          >
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <Users
-                  className="h-4 w-4 shrink-0"
-                  style={{ color: allowGuest ? 'var(--accent-primary)' : 'var(--text-muted)' }}
-                />
-                <span className="text-sm">允许游客</span>
-              </div>
-              <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                {!passwordEnabled
-                  ? '需先开启房间密码，方可允许游客免登录直接进房'
-                  : allowGuest
-                    ? '开启后好友扫码填写昵称头像并输入密码即可免登录进房'
-                    : '关闭后仅已注册玩家登录后可通过邀请链接进房'}
-              </div>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={allowGuest}
-              aria-disabled={!passwordEnabled}
-              aria-label="允许游客"
-              disabled={!passwordEnabled}
-              onClick={() => setEntryPolicy(allowGuest ? 'registered' : 'guest')}
-              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition ${
-                !passwordEnabled ? 'cursor-not-allowed' : ''
-              }`}
-              style={{
-                borderColor: allowGuest ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                background: allowGuest ? 'var(--accent-primary)' : 'var(--bg-input)'
-              }}
-            >
-              <span
-                className="inline-block h-5 w-5 rounded-full transition-transform"
-                style={{
-                  background: allowGuest ? 'var(--text-inverse)' : 'var(--text-primary)',
-                  transform: allowGuest ? 'translateX(20px)' : 'translateX(0)'
-                }}
+          <Switch
+            checked={allowGuest}
+            disabled={!passwordEnabled}
+            ariaLabel="允许游客"
+            label="允许游客"
+            description={
+              !passwordEnabled
+                ? '需先开启房间密码，方可允许游客免登录直接进房'
+                : allowGuest
+                  ? '开启后好友扫码填写昵称头像并输入密码即可免登录进房'
+                  : '关闭后仅已注册玩家登录后可通过邀请链接进房'
+            }
+            icon={
+              <Users
+                className="h-4 w-4 shrink-0"
+                style={{ color: allowGuest ? 'var(--accent-primary)' : 'var(--text-muted)' }}
               />
-            </button>
-          </div>
+            }
+            onChange={() => setEntryPolicy(allowGuest ? 'registered' : 'guest')}
+          />
 
           <div>
             <div
@@ -450,29 +405,23 @@ export function CreateRoomConfigPage() {
           <div className="flex flex-col-reverse gap-2.5 sm:flex-row short-landscape:flex-row sm:items-center short-landscape:items-center">
             <Link
               to="/admin/create"
-              className="inline-flex min-h-11 short-landscape:min-h-10 items-center justify-center gap-1.5 rounded-2xl border px-4 py-3 short-landscape:py-2 text-sm transition hover:opacity-90 sm:w-auto short-landscape:w-auto"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                background: 'var(--bg-elevated)',
-                color: 'var(--text-primary)'
-              }}
+              className="btn-tavern btn-tavern-secondary min-h-11 short-landscape:min-h-10 rounded-2xl px-4 py-3 short-landscape:py-2 text-sm sm:w-auto short-landscape:w-auto"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>返回选游戏</span>
             </Link>
 
-            <button
+            <Button
               type="submit"
+              variant="primary"
+              size="lg"
+              shimmer
               disabled={creating}
-              className="flex min-h-12 short-landscape:min-h-11 flex-1 items-center justify-center gap-2 rounded-2xl py-3.5 short-landscape:py-2.5 text-base transition active:scale-98 disabled:opacity-60"
-              style={{
-                background: 'var(--accent-primary)',
-                color: 'var(--text-inverse)'
-              }}
+              className="flex-1 short-landscape:min-h-11"
             >
               <span>{creating ? '创建中...' : '创建房间并生成二维码'}</span>
               <ArrowRight className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         </form>
       </section>

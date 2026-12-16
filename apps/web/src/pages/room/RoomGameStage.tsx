@@ -71,6 +71,23 @@ interface RoomGameStageProps {
   onRestart: () => void;
 }
 
+const KNOWN_GAME_KINDS = new Set([
+  'undercover',
+  'one-night-werewolf',
+  'number-bomb',
+  'truth-or-dare',
+  'party-toolbox',
+  'taboo-head',
+  'fake-artist',
+  'wavelength',
+  'most-likely',
+  'tall-tales',
+  'duo-sync',
+  'secret-missions',
+  'minority-night',
+  'who-said-it'
+]);
+
 export function RoomGameStage({
   snapshot,
   isAdmin,
@@ -86,6 +103,7 @@ export function RoomGameStage({
   const kind = rawState?.kind;
   const stage = rawState?.stage;
   const exploded = rawState?.exploded;
+  const hasSupportedStage = Boolean(snapshot.gameState && kind && KNOWN_GAME_KINDS.has(kind));
 
   const prevGameTrackRef = useRef<{
     kind?: string;
@@ -291,6 +309,23 @@ export function RoomGameStage({
             onAction={onAction}
             onRestart={onRestart}
           />
+        )}
+
+        {!hasSupportedStage && (
+          <div
+            role="status"
+            className="cyber-card rounded-3xl p-6 text-center space-y-2"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <div className="text-base" style={{ color: 'var(--text-primary)' }}>
+              {snapshot.gameState ? '暂不支持展示当前玩法状态' : '正在同步牌桌对局状态...'}
+            </div>
+            <p className="text-xs leading-relaxed">
+              {snapshot.gameState
+                ? '请刷新页面或由房主返回房间大厅重新开局'
+                : '若长时间未响应，可刷新页面自动重连回原座位'}
+            </p>
+          </div>
         )}
       </Suspense>
     </ErrorBoundary>

@@ -1540,7 +1540,7 @@ export function OneNightWerewolfView({
         >
           {/* 胜负横幅 */}
           <div
-            className="cyber-card-glow rounded-3xl p-5 text-center space-y-2"
+            className="cyber-card-glow gilded-corner-frame rounded-3xl p-5 text-center space-y-2"
             style={{
               borderColor:
                 summary.winningTeams.length > 0
@@ -1968,8 +1968,7 @@ export function OneNightWerewolfView({
             <button
               type="button"
               onClick={onRestart}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl py-3 text-base transition active:scale-98"
-              style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+              className="btn-tavern btn-tavern-primary shimmer-surface min-h-12 w-full rounded-2xl py-3 text-base"
             >
               <RotateCw className="h-4 w-4" />
               <span>再来一局</span>

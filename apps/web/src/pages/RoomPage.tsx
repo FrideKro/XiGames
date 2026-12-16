@@ -36,6 +36,7 @@ import { GamePicker } from '../components/GamePicker';
 import { PartyPostMatchBanner, PartyQueuePanel } from '../components/PartyQueuePanel';
 import { ModalSheet } from '../components/ModalSheet';
 import { AudioControlButton } from '../components/AudioControlButton';
+import { Badge, Button, StickyActionDock, Switch } from '../components/ui';
 import { getGameVisual } from '../lib/gameVisuals';
 import { useAudioStore } from '../stores/audioStore';
 import { useSceneStore } from '../stores/sceneStore';
@@ -114,8 +115,7 @@ export function RoomPage() {
   const [switching, setSwitching] = useState(false);
   const [qrOpen, setQrOpen] = useState(initialShowQrRef.current);
   const [switchModalOpen, setSwitchModalOpen] = useState(false);
-  const [configOpen, setConfigOpen] = useState(false);
-  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [passwordDraft, setPasswordDraft] = useState('');
   const [mobileRosterOpen, setMobileRosterOpen] = useState(false);
   const [confirmKickId, setConfirmKickId] = useState<string | null>(null);
@@ -157,10 +157,10 @@ export function RoomPage() {
   }, [confirmKickId]);
 
   useEffect(() => {
-    if (passwordOpen) {
+    if (settingsOpen) {
       setPasswordDraft(snapshot?.roomPassword || '');
     }
-  }, [passwordOpen, snapshot?.roomPassword]);
+  }, [settingsOpen, snapshot?.roomPassword]);
 
   const { setJoined, runSocketCommand, runGameAction, runPartyAction, launch, restarting } =
     useRoomCommands(socketRef, snapshot, showToast);
@@ -416,14 +416,9 @@ export function RoomPage() {
             {closedMessage}
           </p>
           {!stealthActive && (
-            <button
-              type="button"
-              onClick={() => navigate('/')}
-              className="inline-flex min-h-10 items-center justify-center rounded-xl px-5 py-2.5 text-sm transition active:scale-98"
-              style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
-            >
+            <Button variant="primary" size="md" onClick={() => navigate('/')}>
               返回首页
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -493,21 +488,27 @@ export function RoomPage() {
   const gameMeta = currentGameCatalog?.meta;
   const isPlaying = snapshot.phase !== 'lobby';
   const showFullGridOnMobile = !isPlaying || mobileRosterOpen;
+  const nonAdminPlayers = snapshot.players.filter((p) => !p.isAdmin);
+  const readyCount = nonAdminPlayers.filter((p) => p.ready).length;
+  const minRequiredPlayers = localWavelength ? 3 : (gameMeta?.minPlayers ?? 2);
+  const maxAllowedPlayers = localWavelength ? 12 : (gameMeta?.maxPlayers ?? 16);
+  const playersShort = snapshot.players.length < minRequiredPlayers;
+  const playersOver = snapshot.players.length > maxAllowedPlayers;
+  const canStartGame = connected && !config.starting && !switching && !playersShort && !playersOver;
 
   return (
     <div className="min-h-dvh">
-      {/* 吸顶毛玻璃顶栏 */}
+      {/* 吸顶暖木毛玻璃顶栏 */}
       <header
         className="sticky top-0 z-30 cyber-bar-glass border-b"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div className="mx-auto flex w-full max-w-2xl fold:max-w-5xl short-landscape:max-w-5xl xl:max-w-7xl items-center justify-between gap-2 safe-x pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 short-landscape:py-2">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Link
               to={isAdmin ? '/admin' : '/'}
               aria-label={isAdmin ? '返回工作台' : '返回首页'}
-              className="flex h-10 w-10 short-landscape:h-9 short-landscape:w-9 shrink-0 items-center justify-center rounded-xl border transition active:scale-95"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              className="btn-tavern btn-tavern-secondary h-11 w-11 short-landscape:h-9 short-landscape:w-9 shrink-0 rounded-xl p-0"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
@@ -518,22 +519,16 @@ export function RoomPage() {
                   <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-gold)' }} />
                 )}
                 {snapshot.entryPolicy === 'registered' && (
-                  <span
-                    className="hidden xs:inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs shrink-0"
-                    style={{ borderColor: 'var(--accent-gold)', color: 'var(--accent-gold)' }}
-                  >
+                  <Badge tone="gold" className="hidden xs:inline-flex">
                     <ShieldCheck className="h-3 w-3" />
-                    不允许游客
-                  </span>
+                    <span>不允许游客</span>
+                  </Badge>
                 )}
                 {snapshot.hasPassword && (
-                  <span
-                    className="hidden xs:inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs shrink-0"
-                    style={{ borderColor: 'var(--accent-primary)', color: 'var(--accent-primary)' }}
-                  >
+                  <Badge tone="primary" className="hidden xs:inline-flex">
                     <KeyRound className="h-3 w-3" />
-                    密码保护
-                  </span>
+                    <span>密码保护</span>
+                  </Badge>
                 )}
               </div>
               <div
@@ -556,15 +551,15 @@ export function RoomPage() {
           <div className="flex shrink-0 items-center gap-2">
             <AudioControlButton compactOnNarrow />
             {isAdmin && snapshot.inviteCode && (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="md"
                 onClick={() => setQrOpen(true)}
-                className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs transition active:scale-95"
-                style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
+                className="min-h-11 short-landscape:min-h-9 rounded-full px-3.5 py-1.5 text-xs"
               >
                 <QrCode className="h-3.5 w-3.5" />
                 <span>拉人</span>
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -595,7 +590,13 @@ export function RoomPage() {
         </div>
       )}
 
-      <div className="mx-auto w-full max-w-2xl fold:max-w-5xl short-landscape:max-w-5xl xl:max-w-7xl safe-x pt-4 short-landscape:pt-2.5 safe-pb-lg short-landscape:pb-4">
+      <div
+        className={`mx-auto w-full max-w-2xl fold:max-w-5xl short-landscape:max-w-5xl xl:max-w-7xl safe-x pt-4 short-landscape:pt-2.5 ${
+          snapshot.phase === 'lobby'
+            ? 'safe-pb-dock fold:safe-pb-lg short-landscape:pb-4'
+            : 'safe-pb-lg short-landscape:pb-4'
+        }`}
+      >
         {!connected && (
           <div
             role="alert"
@@ -626,42 +627,31 @@ export function RoomPage() {
           <aside className="cyber-card rounded-3xl p-3.5 xs:p-4 fold:sticky fold:top-18 short-landscape:sticky short-landscape:top-13 short-landscape:flex short-landscape:max-h-[calc(100dvh-4rem)] short-landscape:flex-col short-landscape:rounded-2xl short-landscape:p-3">
             <div className="mb-3 short-landscape:mb-2 flex shrink-0 items-center justify-between gap-2">
               <span
-                className="text-xs uppercase tracking-wider"
+                className="text-xs uppercase tracking-wider tabular-nums"
                 style={{ color: 'var(--text-muted)' }}
               >
                 在场玩家 ({snapshot.players.length}/{gameMeta?.maxPlayers ?? 12})
               </span>
 
-              <div className="flex items-center gap-2">
-                {snapshot.phase === 'lobby' && selfPlayer && !isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void runSocketCommand((s, ack) =>
-                        s.emit('room:toggle-ready', { ready: !selfPlayer.ready }, ack)
-                      )
-                    }
-                    className="inline-flex min-h-9 items-center gap-1 rounded-full px-3 py-1 text-xs transition active:scale-95"
-                    style={{
-                      background: selfPlayer.ready ? 'var(--accent-success)' : 'var(--bg-elevated)',
-                      color: selfPlayer.ready ? 'var(--text-inverse)' : 'var(--text-primary)',
-                      border: selfPlayer.ready ? 'none' : '1px solid var(--border-subtle)'
-                    }}
+              <div className="flex items-center gap-1.5">
+                {snapshot.phase === 'lobby' && nonAdminPlayers.length > 0 && (
+                  <Badge
+                    tone={readyCount === nonAdminPlayers.length ? 'success' : 'gold'}
+                    className="tabular-nums"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>{selfPlayer.ready ? '已准备' : '点击准备'}</span>
-                  </button>
+                    <CheckCircle2 className="h-3 w-3 shrink-0" />
+                    <span>
+                      已准备 {readyCount}/{nonAdminPlayers.length}
+                    </span>
+                  </Badge>
                 )}
 
                 {isPlaying && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => setMobileRosterOpen((v) => !v)}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-full border px-3 py-1 text-xs fold:hidden short-landscape:hidden transition active:scale-95"
-                    style={{
-                      borderColor: 'var(--border-subtle)',
-                      background: 'var(--bg-elevated)'
-                    }}
+                    className="rounded-full px-3 fold:hidden short-landscape:hidden"
                   >
                     <span>{mobileRosterOpen ? '收起' : '展开'}</span>
                     {mobileRosterOpen ? (
@@ -669,7 +659,7 @@ export function RoomPage() {
                     ) : (
                       <ChevronDown className="h-3.5 w-3.5" />
                     )}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -732,14 +722,21 @@ export function RoomPage() {
                       ? '对局中 · 游客'
                       : '对局中';
 
+                const isReadyInLobby = snapshot.phase === 'lobby' && !p.isAdmin && p.ready;
                 return (
                   <motion.div
                     layout
                     key={p.id}
                     className="relative flex flex-col items-center rounded-2xl border p-2.5 text-center short-landscape:flex-row short-landscape:items-center short-landscape:gap-2 short-landscape:rounded-xl short-landscape:px-2.5 short-landscape:py-1.5 short-landscape:text-left"
                     style={{
-                      borderColor: isMe ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                      background: 'var(--bg-elevated)',
+                      borderColor: isMe
+                        ? 'var(--accent-primary)'
+                        : isReadyInLobby
+                          ? 'color-mix(in srgb, var(--accent-success) 48%, var(--border-subtle))'
+                          : 'var(--border-subtle)',
+                      background: isReadyInLobby
+                        ? 'color-mix(in srgb, var(--accent-success) 6%, var(--bg-elevated))'
+                        : 'var(--bg-elevated)',
                       opacity: p.online ? 1 : 0.55
                     }}
                   >
@@ -747,6 +744,13 @@ export function RoomPage() {
                       <Crown
                         className="absolute left-2 top-2 h-3.5 w-3.5 short-landscape:hidden"
                         style={{ color: 'var(--accent-gold)' }}
+                      />
+                    )}
+
+                    {isReadyInLobby && (
+                      <CheckCircle2
+                        className="absolute left-2 top-2 h-3.5 w-3.5 short-landscape:hidden"
+                        style={{ color: 'var(--accent-success)' }}
                       />
                     )}
 
@@ -769,7 +773,9 @@ export function RoomPage() {
                       </div>
                       <div
                         className="mt-0.5 truncate text-xs"
-                        style={{ color: 'var(--text-muted)' }}
+                        style={{
+                          color: isReadyInLobby ? 'var(--accent-success)' : 'var(--text-muted)'
+                        }}
                       >
                         {statusText}
                       </div>
@@ -792,10 +798,10 @@ export function RoomPage() {
                               s.emit('room:kick', { targetPlayerId: p.id }, ack)
                             );
                           }}
-                          className={`absolute right-1.5 top-1.5 z-10 inline-flex items-center justify-center rounded-lg transition active:scale-95 short-landscape:static short-landscape:shrink-0 ${
+                          className={`absolute right-0.5 top-0.5 z-10 inline-flex items-center justify-center rounded-lg transition active:scale-95 short-landscape:static short-landscape:shrink-0 ${
                             isConfirmingKick
-                              ? 'min-h-7 px-2 text-xs'
-                              : 'h-7 w-7 opacity-75 hover:opacity-100'
+                              ? 'min-h-9 px-2.5 text-xs'
+                              : 'min-h-9 min-w-9 opacity-75 hover:opacity-100'
                           }`}
                           style={{
                             background: isConfirmingKick ? 'var(--accent-danger)' : 'transparent',
@@ -821,27 +827,29 @@ export function RoomPage() {
                 className="mt-4 hidden fold:grid short-landscape:grid short-landscape:mt-2.5 shrink-0 grid-cols-1 gap-2 short-landscape:gap-1.5 border-t pt-3 short-landscape:pt-2.5"
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="md"
+                  fullWidth
                   onClick={() =>
                     void runSocketCommand((s, ack) => s.emit('room:return-lobby', ack))
                   }
-                  className="flex min-h-10 short-landscape:min-h-9 items-center justify-center gap-1.5 rounded-xl border py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
-                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                  className="short-landscape:min-h-9 short-landscape:text-xs"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>返回房间大厅</span>
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  fullWidth
                   disabled={switching || config.starting || config.saving || restarting}
                   onClick={() => setSwitchModalOpen(true)}
-                  className="flex min-h-10 short-landscape:min-h-9 items-center justify-center gap-1.5 rounded-xl border py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
-                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                  className="short-landscape:min-h-9 short-landscape:text-xs"
                 >
                   <RefreshCw className="h-3.5 w-3.5" style={{ color: 'var(--accent-primary)' }} />
                   <span>换一款游戏</span>
-                </button>
+                </Button>
               </div>
             )}
           </aside>
@@ -849,54 +857,52 @@ export function RoomPage() {
           {/* 游戏主视图：大厅模式 vs 对局模式 */}
           <div className="min-w-0 space-y-4 short-landscape:space-y-3">
             {snapshot.phase === 'lobby' ? (
-              <section className="cyber-card-glow overflow-hidden rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4">
-                <div className="mb-4 short-landscape:mb-2.5">
-                  <GameCoverBanner
-                    gameId={snapshot.gameId}
-                    gameName={gameMeta?.name ?? snapshot.gameId}
-                    heightClass="h-32 sm:h-40 short-landscape:h-24"
-                    roundedClass="rounded-2xl"
-                    aiPowered={Boolean(gameMeta?.aiPowered)}
-                    priority
-                  >
-                    <div className="flex flex-wrap items-end justify-between gap-2">
-                      <span
-                        className="text-lg sm:text-xl short-landscape:text-base drop-shadow-sm"
-                        style={{ color: '#fffaf5' }}
-                      >
-                        {gameMeta?.name ?? snapshot.gameId}
-                      </span>
-                      {gameMeta && (
-                        <div
-                          className="flex items-center gap-2.5 text-xs tabular-nums"
-                          style={{ color: 'rgba(255, 250, 245, 0.92)' }}
+              <>
+                <section className="cyber-card-glow gilded-corner-frame overflow-hidden rounded-3xl p-4 xs:p-5 sm:p-6 short-landscape:rounded-2xl short-landscape:p-4 space-y-4 short-landscape:space-y-3">
+                  <div>
+                    <GameCoverBanner
+                      gameId={snapshot.gameId}
+                      gameName={gameMeta?.name ?? snapshot.gameId}
+                      heightClass="h-32 sm:h-40 short-landscape:h-24"
+                      roundedClass="rounded-2xl"
+                      aiPowered={Boolean(gameMeta?.aiPowered)}
+                      priority
+                    >
+                      <div className="flex flex-wrap items-end justify-between gap-2">
+                        <span
+                          className="text-lg sm:text-xl short-landscape:text-base drop-shadow-sm"
+                          style={{ color: 'var(--text-on-wood)' }}
                         >
-                          <span className="inline-flex items-center gap-1">
-                            <Users className="h-3.5 w-3.5 shrink-0" />
-                            {gameMeta.minPlayers}-{gameMeta.maxPlayers} 人
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5 shrink-0" />
-                            {gameMeta.status === 'ready' ? gameMeta.estimatedMinutes : '预览中'}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </GameCoverBanner>
-                </div>
+                          {gameMeta?.name ?? snapshot.gameId}
+                        </span>
+                        {gameMeta && (
+                          <div
+                            className="flex items-center gap-2.5 text-xs tabular-nums"
+                            style={{ color: 'var(--text-on-wood-muted)' }}
+                          >
+                            <span className="inline-flex items-center gap-1">
+                              <Users className="h-3.5 w-3.5 shrink-0" />
+                              {gameMeta.minPlayers}-{gameMeta.maxPlayers} 人
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3.5 w-3.5 shrink-0" />
+                              {gameMeta.status === 'ready' ? gameMeta.estimatedMinutes : '预览中'}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </GameCoverBanner>
+                  </div>
 
-                <div className="mb-3 short-landscape:mb-2 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                  {gameMeta?.description && (
                     <p
                       className="text-sm short-landscape:text-xs leading-relaxed"
-                      style={{ color: 'var(--text-muted)' }}
+                      style={{ color: 'var(--text-secondary)' }}
                     >
-                      {gameMeta?.description}
+                      {gameMeta.description}
                     </p>
-                  </div>
-                </div>
+                  )}
 
-                <div className="mb-3">
                   <PartyQueuePanel
                     partySession={snapshot.partySession}
                     isAdmin={isAdmin}
@@ -905,310 +911,332 @@ export function RoomPage() {
                     busy={switching || config.starting || config.saving || restarting}
                     onPartyAction={runPartyAction}
                   />
-                </div>
 
-                {isAdmin && !currentGameCatalog && (
-                  <div
-                    role="status"
-                    className="mt-4 flex items-center justify-between gap-3 text-sm"
-                  >
-                    {catalogLoading ? '正在加载游戏目录…' : '游戏目录加载失败'}
-                    <button
-                      type="button"
-                      disabled={catalogLoading}
-                      className="min-h-10 rounded-xl border px-3"
-                      onClick={() => void loadCatalog()}
-                    >
-                      重新加载
-                    </button>
-                  </div>
-                )}
-                {isAdmin && currentGameCatalog && (
-                  <div className="mt-4 short-landscape:mt-3 space-y-3 short-landscape:space-y-2.5">
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={switching || config.starting || config.saving || restarting}
-                        onClick={() => setSwitchModalOpen(true)}
-                        className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
-                        style={{
-                          borderColor: 'var(--border-subtle)',
-                          background: 'var(--bg-elevated)'
-                        }}
-                      >
-                        <RefreshCw
-                          className="h-3.5 w-3.5"
-                          style={{ color: 'var(--accent-primary)' }}
-                        />
-                        <span>切换游戏（不散房）</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfigOpen((v) => !v)}
-                        className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
-                        style={{
-                          borderColor: 'var(--border-subtle)',
-                          background: 'var(--bg-elevated)'
-                        }}
-                      >
-                        <Settings2
-                          className="h-3.5 w-3.5"
-                          style={{ color: 'var(--accent-gold)' }}
-                        />
-                        <span>{configOpen ? '收起参数设置' : '调整本局参数'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={snapshot.entryPolicy === 'guest'}
-                        aria-disabled={!snapshot.hasPassword}
-                        aria-label="允许游客"
-                        title={
-                          snapshot.hasPassword
-                            ? '切换是否允许游客加入'
-                            : '需先开启房间密码才能允许游客'
-                        }
-                        onClick={() => {
-                          if (!snapshot.hasPassword && snapshot.entryPolicy !== 'guest') {
-                            showToast('warn', '请先开启房间密码，才能允许游客加入');
-                            setPasswordOpen(true);
-                            return;
-                          }
-                          void runSocketCommand((s, ack) =>
-                            s.emit(
-                              'room:update-entry-policy',
-                              {
-                                entryPolicy:
-                                  snapshot.entryPolicy === 'registered' ? 'guest' : 'registered'
-                              },
-                              ack
-                            )
-                          );
-                        }}
-                        className={`inline-flex min-h-10 short-landscape:min-h-9 items-center gap-2 rounded-xl border px-3 py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98 ${
-                          !snapshot.hasPassword ? 'opacity-60' : ''
-                        }`}
-                        style={{
-                          borderColor:
-                            snapshot.entryPolicy === 'guest'
-                              ? 'var(--accent-primary)'
-                              : 'var(--border-subtle)',
-                          background: 'var(--bg-elevated)',
-                          color: 'var(--text-primary)'
-                        }}
-                      >
-                        <Users
-                          className="h-3.5 w-3.5"
-                          style={{
-                            color:
-                              snapshot.entryPolicy === 'guest'
-                                ? 'var(--accent-primary)'
-                                : 'var(--text-muted)'
-                          }}
-                        />
-                        <span>允许游客</span>
-                        <span
-                          aria-hidden="true"
-                          className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition"
-                          style={{
-                            borderColor:
-                              snapshot.entryPolicy === 'guest'
-                                ? 'var(--accent-primary)'
-                                : 'var(--border-subtle)',
-                            background:
-                              snapshot.entryPolicy === 'guest'
-                                ? 'var(--accent-primary)'
-                                : 'var(--bg-input)'
-                          }}
-                        >
-                          <span
-                            className="inline-block h-3.5 w-3.5 rounded-full transition-transform"
-                            style={{
-                              background:
-                                snapshot.entryPolicy === 'guest'
-                                  ? 'var(--text-inverse)'
-                                  : 'var(--text-primary)',
-                              transform:
-                                snapshot.entryPolicy === 'guest'
-                                  ? 'translateX(16px)'
-                                  : 'translateX(0)'
-                            }}
-                          />
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextOpen = !passwordOpen;
-                          setPasswordOpen(nextOpen);
-                          if (nextOpen) {
-                            setPasswordDraft(snapshot.roomPassword || '');
-                          }
-                        }}
-                        className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-2 short-landscape:py-1.5 text-sm short-landscape:text-xs transition active:scale-98"
-                        style={{
-                          borderColor: snapshot.hasPassword
-                            ? 'var(--accent-primary)'
-                            : 'var(--border-subtle)',
-                          background: 'var(--bg-elevated)',
-                          color: 'var(--text-primary)'
-                        }}
-                      >
-                        <KeyRound
-                          className="h-3.5 w-3.5"
-                          style={{
-                            color: snapshot.hasPassword
-                              ? 'var(--accent-primary)'
-                              : 'var(--text-muted)'
-                          }}
-                        />
-                        <span>{snapshot.hasPassword ? '密码已开启' : '房间密码'}</span>
-                      </button>
-                    </div>
-
-                    {passwordOpen && (
-                      <div
-                        className="space-y-2.5 rounded-2xl border p-3.5 short-landscape:p-3"
-                        style={{
-                          borderColor: 'var(--border-subtle)',
-                          background: 'var(--bg-elevated)'
-                        }}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                            {snapshot.hasPassword
-                              ? '新玩家入房需输入下方密码，清空并保存可关闭密码'
-                              : '当前未设密码，输入密码或点击随机生成后保存即可开启'}
-                          </div>
-                          {snapshot.hasPassword && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPasswordDraft('');
-                                void runSocketCommand((s, ack) =>
-                                  s.emit('room:update-password', { password: null }, ack)
-                                );
-                              }}
-                              className="inline-flex min-h-8 items-center rounded-lg border px-2.5 text-xs transition active:scale-95"
-                              style={{
-                                borderColor: 'var(--accent-danger)',
-                                color: 'var(--accent-danger)'
-                              }}
-                            >
-                              关闭密码
-                            </button>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <input
-                            type="text"
-                            maxLength={20}
-                            autoComplete="off"
-                            value={passwordDraft}
-                            onChange={(e) => setPasswordDraft(e.target.value)}
-                            placeholder="1~20 位房间密码"
-                            aria-label="修改房间密码"
-                            className="cyber-input min-h-10 min-w-32 flex-1 rounded-xl px-3 py-1.5 font-mono text-sm tracking-wider"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setPasswordDraft(generateRoomPassword())}
-                            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs transition active:scale-95"
-                            style={{
-                              borderColor: 'var(--border-subtle)',
-                              background: 'var(--bg-surface)',
-                              color: 'var(--accent-primary)'
-                            }}
-                          >
-                            <Dices className="h-3.5 w-3.5" />
-                            <span>随机 6 位</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const clean = passwordDraft.trim();
-                              void runSocketCommand((s, ack) =>
-                                s.emit('room:update-password', { password: clean || null }, ack)
-                              );
-                            }}
-                            className="inline-flex min-h-10 shrink-0 items-center rounded-xl px-3.5 text-xs transition active:scale-95"
-                            style={{
-                              background: 'var(--accent-primary)',
-                              color: 'var(--text-inverse)'
-                            }}
-                          >
-                            保存密码
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {configOpen && (
-                      <div
-                        className="rounded-2xl border p-3.5 short-landscape:p-3"
-                        style={{ borderColor: 'var(--border-subtle)' }}
-                      >
-                        <DynamicConfigForm
-                          gameId={snapshot.gameId}
-                          fields={currentGameCatalog.configFields}
-                          value={config.value}
-                          twoColumnAt="lg"
-                          disabled={config.starting || switching}
-                          onChange={config.change}
-                        />
-                      </div>
-                    )}
-                    {(config.dirty || config.saving) && (
-                      <button
-                        type="button"
-                        className="w-full min-h-11 rounded-xl border text-sm"
-                        disabled={!connected || config.saving || config.starting || switching}
-                        onClick={() => void config.submit(false)}
-                      >
-                        {config.saving ? '正在保存…' : '保存参数'}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={
-                        !connected ||
-                        config.starting ||
-                        switching ||
-                        (localWavelength &&
-                          (snapshot.players.length < 3 || snapshot.players.length > 12))
-                      }
-                      onClick={() => void config.submit(true)}
-                      className="flex min-h-12 short-landscape:min-h-11 w-full items-center justify-center gap-2 rounded-2xl py-3.5 short-landscape:py-2.5 text-base transition active:scale-98"
+                  {isAdmin && !currentGameCatalog && (
+                    <div
+                      role="status"
+                      className="flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-sm"
                       style={{
-                        background: 'var(--accent-primary)',
-                        color: 'var(--text-inverse)'
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-elevated)'
                       }}
                     >
-                      <Play className="h-4 w-4" />
-                      <span>
-                        {config.starting
-                          ? '正在准备对局…'
-                          : `${config.dirty ? '保存并开始游戏' : '开始游戏'}（${localWavelength ? '需 3～12 人' : `需至少 ${currentGameCatalog.meta.minPlayers} 人`}）`}
+                      <span style={{ color: 'var(--text-muted)' }}>
+                        {catalogLoading ? '正在加载游戏目录…' : '游戏目录加载失败'}
                       </span>
-                    </button>
-                  </div>
-                )}
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={catalogLoading}
+                        onClick={() => void loadCatalog()}
+                      >
+                        重新加载
+                      </Button>
+                    </div>
+                  )}
 
-                {!isAdmin && (
-                  <div
-                    className="mt-4 rounded-2xl border border-dashed p-4 text-center text-sm"
-                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
-                  >
-                    等待房主确认参数并开始游戏...
-                  </div>
-                )}
-              </section>
+                  {isAdmin && currentGameCatalog && (
+                    <div className="space-y-3 short-landscape:space-y-2.5">
+                      <div className="grid grid-cols-1 xs:grid-cols-2 gap-2">
+                        <Button
+                          variant="secondary"
+                          size="md"
+                          fullWidth
+                          disabled={switching || config.starting || config.saving || restarting}
+                          onClick={() => setSwitchModalOpen(true)}
+                        >
+                          <RefreshCw
+                            className="h-4 w-4 shrink-0"
+                            style={{ color: 'var(--accent-primary)' }}
+                          />
+                          <span>切换游戏（不散房）</span>
+                        </Button>
+
+                        <Button
+                          variant="secondary"
+                          size="md"
+                          fullWidth
+                          onClick={() => setSettingsOpen((v) => !v)}
+                          style={{
+                            borderColor:
+                              settingsOpen || config.dirty
+                                ? 'var(--border-glow)'
+                                : 'var(--border-subtle)'
+                          }}
+                        >
+                          <Settings2
+                            className="h-4 w-4 shrink-0"
+                            style={{ color: 'var(--accent-gold)' }}
+                          />
+                          <span>{settingsOpen ? '收起房间与参数' : '房间与本局参数'}</span>
+                          {(config.dirty || snapshot.hasPassword) && (
+                            <Badge tone={config.dirty ? 'primary' : 'gold'}>
+                              {config.dirty ? '待保存' : '已设密'}
+                            </Badge>
+                          )}
+                        </Button>
+                      </div>
+
+                      {settingsOpen && (
+                        <div
+                          className="space-y-3.5 rounded-2xl border p-3.5 sm:p-4 short-landscape:p-3"
+                          style={{
+                            borderColor: 'var(--border-subtle)',
+                            background: 'var(--bg-soft)'
+                          }}
+                        >
+                          <div className="space-y-2.5">
+                            <div
+                              className="flex flex-wrap items-center justify-between gap-2 text-xs uppercase tracking-wider"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              <span>入房权限与密码</span>
+                              {snapshot.hasPassword && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setPasswordDraft('');
+                                    void runSocketCommand((s, ack) =>
+                                      s.emit('room:update-password', { password: null }, ack)
+                                    );
+                                  }}
+                                  style={{ color: 'var(--accent-danger)' }}
+                                >
+                                  关闭密码
+                                </Button>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap gap-2">
+                              <input
+                                type="text"
+                                maxLength={20}
+                                autoComplete="off"
+                                value={passwordDraft}
+                                onChange={(e) => setPasswordDraft(e.target.value)}
+                                placeholder="1~20 位房间密码（留空则关闭）"
+                                aria-label="修改房间密码"
+                                className="cyber-input min-h-11 min-w-36 flex-1 rounded-xl px-3 py-1.5 font-mono text-sm tracking-wider"
+                              />
+                              <Button
+                                variant="secondary"
+                                size="md"
+                                onClick={() => setPasswordDraft(generateRoomPassword())}
+                              >
+                                <Dices
+                                  className="h-4 w-4"
+                                  style={{ color: 'var(--accent-primary)' }}
+                                />
+                                <span>随机 6 位</span>
+                              </Button>
+                              <Button
+                                variant="primary"
+                                size="md"
+                                onClick={() => {
+                                  const clean = passwordDraft.trim();
+                                  void runSocketCommand((s, ack) =>
+                                    s.emit('room:update-password', { password: clean || null }, ack)
+                                  );
+                                }}
+                              >
+                                保存密码
+                              </Button>
+                            </div>
+
+                            <Switch
+                              checked={snapshot.entryPolicy === 'guest'}
+                              ariaLabel="允许游客"
+                              label="允许游客免登录进房"
+                              description={
+                                snapshot.hasPassword
+                                  ? '开启后好友输入房间密码即可免登录入座'
+                                  : '需先设置并保存房间密码，方可允许游客加入'
+                              }
+                              icon={
+                                <Users
+                                  className="h-4 w-4 shrink-0"
+                                  style={{
+                                    color:
+                                      snapshot.entryPolicy === 'guest'
+                                        ? 'var(--accent-primary)'
+                                        : 'var(--text-muted)'
+                                  }}
+                                />
+                              }
+                              onChange={() => {
+                                if (!snapshot.hasPassword && snapshot.entryPolicy !== 'guest') {
+                                  showToast('warn', '请先开启房间密码，才能允许游客加入');
+                                  return;
+                                }
+                                void runSocketCommand((s, ack) =>
+                                  s.emit(
+                                    'room:update-entry-policy',
+                                    {
+                                      entryPolicy:
+                                        snapshot.entryPolicy === 'registered'
+                                          ? 'guest'
+                                          : 'registered'
+                                    },
+                                    ack
+                                  )
+                                );
+                              }}
+                            />
+                          </div>
+
+                          {currentGameCatalog.configFields.length > 0 ? (
+                            <>
+                              <div className="tavern-divider" aria-hidden="true" />
+                              <div className="space-y-2.5">
+                                <div
+                                  className="text-xs uppercase tracking-wider"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  本局玩法参数
+                                </div>
+                                <DynamicConfigForm
+                                  gameId={snapshot.gameId}
+                                  fields={currentGameCatalog.configFields}
+                                  value={config.value}
+                                  twoColumnAt="lg"
+                                  disabled={config.starting || switching}
+                                  onChange={config.change}
+                                />
+                                {(config.dirty || config.saving) && (
+                                  <Button
+                                    variant="secondary"
+                                    size="md"
+                                    fullWidth
+                                    disabled={
+                                      !connected || config.saving || config.starting || switching
+                                    }
+                                    onClick={() => void config.submit(false)}
+                                  >
+                                    {config.saving ? '正在保存参数…' : '保存本局参数'}
+                                  </Button>
+                                )}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="tavern-divider" aria-hidden="true" />
+                              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                                该游戏使用开箱即用默认参数，无需额外配置
+                              </p>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+
+                {/* 大厅深胡桃木主操作坞：独立于 cyber-card-glow 外渲染，避免 backdrop-filter 捕获 fixed 定位 */}
+                {isAdmin && currentGameCatalog ? (
+                  <StickyActionDock
+                    statusSlot={
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
+                          <span>
+                            在场 {snapshot.players.length} 人
+                            {nonAdminPlayers.length > 0
+                              ? ` · 已准备 ${readyCount}/${nonAdminPlayers.length}`
+                              : ''}
+                          </span>
+                        </div>
+                        <div
+                          className="text-xs"
+                          style={{
+                            color:
+                              playersShort || playersOver ? '#fbbf24' : 'var(--text-on-wood-muted)'
+                          }}
+                        >
+                          {playersShort
+                            ? `还差 ${minRequiredPlayers - snapshot.players.length} 人达到最低开局人数（需 ${localWavelength ? '3～12' : `至少 ${minRequiredPlayers}`} 人）`
+                            : playersOver
+                              ? `当前玩法最多支持 ${maxAllowedPlayers} 人，请调整人数或切换游戏`
+                              : config.dirty
+                                ? '有未保存的参数修改，开局时将自动保存生效'
+                                : '人齐即可发牌开局'}
+                        </div>
+                      </div>
+                    }
+                    actionSlot={
+                      <Button
+                        variant="primary"
+                        size="lg"
+                        fullWidth
+                        shimmer={canStartGame}
+                        disabled={!canStartGame}
+                        onClick={() => void config.submit(true)}
+                      >
+                        <Play className="h-4 w-4 shrink-0" />
+                        <span>
+                          {config.starting
+                            ? '正在发牌…'
+                            : config.dirty
+                              ? '保存并开始游戏'
+                              : '开始游戏'}
+                        </span>
+                      </Button>
+                    }
+                  />
+                ) : !isAdmin && selfPlayer ? (
+                  <StickyActionDock
+                    statusSlot={
+                      <div className="space-y-0.5">
+                        <div className="text-sm">
+                          {selfPlayer.ready ? '你已就绪，等待房主发牌开局' : '请点击准备按钮就座'}
+                        </div>
+                        <div
+                          className="text-xs tabular-nums"
+                          style={{ color: 'var(--text-on-wood-muted)' }}
+                        >
+                          全场已准备 {readyCount}/{nonAdminPlayers.length} 人 · 在场{' '}
+                          {snapshot.players.length} 人
+                        </div>
+                      </div>
+                    }
+                    actionSlot={
+                      <Button
+                        variant={selfPlayer.ready ? 'secondary' : 'primary'}
+                        size="lg"
+                        fullWidth
+                        shimmer={!selfPlayer.ready}
+                        disabled={!connected}
+                        onClick={() =>
+                          void runSocketCommand((s, ack) =>
+                            s.emit('room:toggle-ready', { ready: !selfPlayer.ready }, ack)
+                          )
+                        }
+                        style={
+                          selfPlayer.ready
+                            ? {
+                                background: 'rgba(21, 122, 60, 0.22)',
+                                borderColor: 'rgba(74, 222, 128, 0.45)',
+                                color: '#dcfce7'
+                              }
+                            : undefined
+                        }
+                      >
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <span>{selfPlayer.ready ? '已准备 · 点击取消' : '立即准备'}</span>
+                      </Button>
+                    }
+                  />
+                ) : null}
+              </>
             ) : (
               <section className="space-y-4">
                 {restarting && (
-                  <div role="status" className="text-sm">
-                    正在准备新一局…
+                  <div
+                    role="status"
+                    className="cyber-card flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm"
+                    style={{ color: 'var(--accent-gold)' }}
+                  >
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    <span>正在洗牌准备新一局…</span>
                   </div>
                 )}
                 <RoomGameStage
@@ -1235,36 +1263,30 @@ export function RoomPage() {
 
                 {isAdmin && (
                   <div className="flex flex-col xs:flex-row gap-2 fold:hidden short-landscape:hidden">
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      fullWidth
                       onClick={() =>
                         void runSocketCommand((s, ack) => s.emit('room:return-lobby', ack))
                       }
-                      className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-sm transition active:scale-98"
-                      style={{
-                        borderColor: 'var(--border-subtle)',
-                        background: 'var(--bg-elevated)'
-                      }}
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       <span>返回房间大厅</span>
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      fullWidth
                       disabled={switching || config.starting || config.saving || restarting}
                       onClick={() => setSwitchModalOpen(true)}
-                      className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border py-2.5 text-sm transition active:scale-98"
-                      style={{
-                        borderColor: 'var(--border-subtle)',
-                        background: 'var(--bg-elevated)'
-                      }}
                     >
                       <RefreshCw
                         className="h-3.5 w-3.5"
                         style={{ color: 'var(--accent-primary)' }}
                       />
                       <span>换一款游戏</span>
-                    </button>
+                    </Button>
                   </div>
                 )}
               </section>

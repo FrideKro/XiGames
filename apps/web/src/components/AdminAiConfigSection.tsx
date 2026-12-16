@@ -2,6 +2,8 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Loader2,
   Pencil,
   Play,
@@ -26,6 +28,7 @@ import {
   api
 } from '../lib/api';
 import { ModalSheet } from './ModalSheet';
+import { SegmentedTabs } from './ui';
 
 interface AdminAiConfigSectionProps {
   onStatusChange?: (status: AiServiceStatus) => void;
@@ -128,7 +131,8 @@ export function AdminAiConfigSection({ onStatusChange }: AdminAiConfigSectionPro
   const [policyCooldownSec, setPolicyCooldownSec] = useState('60');
   const [policyError, setPolicyError] = useState('');
 
-  // 渠道弹窗状态
+  // 渠道折叠与弹窗状态
+  const [channelsExpanded, setChannelsExpanded] = useState(false);
   const [channelModalOpen, setChannelModalOpen] = useState(false);
   const [editingChannel, setEditingChannel] = useState<AiChannelView | null>(null);
   const [channelName, setChannelName] = useState('');
@@ -277,6 +281,7 @@ export function AdminAiConfigSection({ onStatusChange }: AdminAiConfigSectionPro
   };
 
   const openCreateChannelModal = () => {
+    setChannelsExpanded(true);
     setEditingChannel(null);
     setChannelName('');
     setChannelBaseUrl('');
@@ -695,36 +700,16 @@ export function AdminAiConfigSection({ onStatusChange }: AdminAiConfigSectionPro
                 </p>
               </div>
 
-              <div
-                className="inline-flex rounded-xl border p-1"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
-              >
-                {(
-                  [
-                    { value: 'manual' as AiSortMode, label: '手动排序' },
-                    { value: 'auto' as AiSortMode, label: '自动择优' }
-                  ] as const
-                ).map((opt) => {
-                  const active = config.policy.sortMode === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      disabled={Boolean(busyKey)}
-                      onClick={() => void handleSortModeChange(opt.value)}
-                      className="min-h-8 rounded-lg px-3 py-1 text-xs transition"
-                      style={{
-                        background: active
-                          ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
-                          : 'transparent',
-                        color: active ? 'var(--accent-primary)' : 'var(--text-muted)'
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <SegmentedTabs
+                ariaLabel="AI 调度排序模式"
+                value={config.policy.sortMode}
+                disabled={Boolean(busyKey)}
+                onChange={(mode) => void handleSortModeChange(mode)}
+                options={[
+                  { value: 'manual' as AiSortMode, label: '手动排序' },
+                  { value: 'auto' as AiSortMode, label: '自动择优' }
+                ]}
+              />
             </div>
 
             <div
@@ -753,24 +738,33 @@ export function AdminAiConfigSection({ onStatusChange }: AdminAiConfigSectionPro
             </div>
           </div>
 
-          {/* 渠道管理区 */}
+          {/* 渠道管理区（默认折叠为摘要条以减少长页滚动） */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setChannelsExpanded((v) => !v)}
+                className="inline-flex min-h-9 items-center gap-2 rounded-xl px-1 text-left transition hover:opacity-85"
+              >
                 <Server className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} />
                 <h3 className="text-sm" style={{ color: 'var(--text-primary)' }}>
                   AI 渠道（{config.channels.length}）
                 </h3>
-              </div>
+                {config.channels.length > 0 &&
+                  (channelsExpanded ? (
+                    <ChevronUp className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+                  ))}
+              </button>
               <button
                 type="button"
                 disabled={Boolean(busyKey)}
                 onClick={openCreateChannelModal}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-95"
+                className="btn-tavern btn-tavern-secondary min-h-9 rounded-xl px-3 py-1.5 text-xs"
                 style={{
-                  borderColor: 'var(--accent-primary)',
-                  color: 'var(--accent-primary)',
-                  background: 'color-mix(in srgb, var(--accent-primary) 10%, transparent)'
+                  borderColor: 'var(--border-glow)',
+                  color: 'var(--accent-primary)'
                 }}
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -778,108 +772,122 @@ export function AdminAiConfigSection({ onStatusChange }: AdminAiConfigSectionPro
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {config.channels.map((ch) => (
-                <div
-                  key={ch.id}
-                  className="flex flex-col justify-between gap-2.5 rounded-2xl border p-3.5"
-                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
-                          {ch.name}
-                        </span>
-                        <span
-                          className="rounded-full border px-2 py-0.5 text-xs"
-                          style={{
-                            borderColor: ch.readonly
-                              ? 'var(--accent-gold)'
-                              : 'var(--border-subtle)',
-                            color: ch.readonly ? 'var(--accent-gold)' : 'var(--text-muted)'
-                          }}
-                        >
-                          {ch.readonly ? 'ENV · 只读' : '自定义'}
-                        </span>
+            {!channelsExpanded && config.channels.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setChannelsExpanded(true)}
+                className="flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-left text-xs transition hover:opacity-90"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  background: 'var(--bg-elevated)',
+                  color: 'var(--text-secondary)'
+                }}
+              >
+                <span className="truncate">
+                  已接入 {config.channels.length} 个渠道（
+                  {config.channels.map((ch) => ch.name).join('、')}）· 点击展开管理渠道与密钥
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+              </button>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {config.channels.map((ch) => (
+                  <div
+                    key={ch.id}
+                    className="flex flex-col justify-between gap-2.5 rounded-2xl border p-3.5"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                            {ch.name}
+                          </span>
+                          <span
+                            className="rounded-full border px-2 py-0.5 text-xs"
+                            style={{
+                              borderColor: ch.readonly
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                              color: ch.readonly ? 'var(--accent-gold)' : 'var(--text-muted)'
+                            }}
+                          >
+                            {ch.readonly ? 'ENV · 只读' : '自定义'}
+                          </span>
+                        </div>
+
+                        {!ch.readonly && (
+                          <span
+                            className="rounded-full border px-2 py-0.5 text-xs"
+                            style={{
+                              borderColor: ch.enabled
+                                ? 'var(--accent-primary)'
+                                : 'var(--border-subtle)',
+                              color: ch.enabled ? 'var(--accent-primary)' : 'var(--text-muted)'
+                            }}
+                          >
+                            {ch.enabled ? '已启用' : '已禁用'}
+                          </span>
+                        )}
                       </div>
 
-                      {!ch.readonly && (
-                        <span
-                          className="rounded-full border px-2 py-0.5 text-xs"
-                          style={{
-                            borderColor: ch.enabled
-                              ? 'var(--accent-primary)'
-                              : 'var(--border-subtle)',
-                            color: ch.enabled ? 'var(--accent-primary)' : 'var(--text-muted)'
-                          }}
-                        >
-                          {ch.enabled ? '已启用' : '已禁用'}
-                        </span>
-                      )}
+                      <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                        <div className="truncate font-mono" title={ch.baseUrl}>
+                          {ch.baseUrl || '未设置地址'}
+                        </div>
+                        <div>
+                          API Key：
+                          <span className="font-mono" style={{ color: 'var(--text-primary)' }}>
+                            {ch.hasApiKey ? ch.apiKeyMasked : '未配置'}
+                          </span>
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                      <div className="truncate font-mono" title={ch.baseUrl}>
-                        {ch.baseUrl || '未设置地址'}
+                    {!ch.readonly && (
+                      <div
+                        className="flex flex-wrap items-center justify-end gap-1.5 border-t pt-2.5"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        <button
+                          type="button"
+                          disabled={Boolean(busyKey)}
+                          onClick={() => void handleToggleChannel(ch)}
+                          className="btn-tavern btn-tavern-secondary min-h-9 rounded-lg px-2.5 py-1 text-xs"
+                        >
+                          {ch.enabled ? '禁用' : '启用'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(busyKey)}
+                          onClick={() => openEditChannelModal(ch)}
+                          className="btn-tavern btn-tavern-secondary min-h-9 rounded-lg px-2.5 py-1 text-xs"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          <span>编辑</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(busyKey)}
+                          onClick={() => void handleDeleteChannel(ch)}
+                          className="btn-tavern btn-tavern-secondary min-h-9 rounded-lg px-2.5 py-1 text-xs"
+                          style={{
+                            borderColor: 'var(--accent-danger)',
+                            color: 'var(--accent-danger)'
+                          }}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          <span>删除</span>
+                        </button>
                       </div>
-                      <div>
-                        API Key：
-                        <span className="font-mono" style={{ color: 'var(--text-primary)' }}>
-                          {ch.hasApiKey ? ch.apiKeyMasked : '未配置'}
-                        </span>
-                      </div>
-                    </div>
+                    )}
                   </div>
-
-                  {!ch.readonly && (
-                    <div
-                      className="flex flex-wrap items-center justify-end gap-1.5 border-t pt-2.5"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    >
-                      <button
-                        type="button"
-                        disabled={Boolean(busyKey)}
-                        onClick={() => void handleToggleChannel(ch)}
-                        className="min-h-8 rounded-lg border px-2.5 py-1 text-xs transition active:scale-95 disabled:opacity-50"
-                        style={{
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-primary)'
-                        }}
-                      >
-                        {ch.enabled ? '禁用' : '启用'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={Boolean(busyKey)}
-                        onClick={() => openEditChannelModal(ch)}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs transition active:scale-95 disabled:opacity-50"
-                        style={{
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-primary)'
-                        }}
-                      >
-                        <Pencil className="h-3 w-3" />
-                        <span>编辑</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={Boolean(busyKey)}
-                        onClick={() => void handleDeleteChannel(ch)}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs transition active:scale-95 disabled:opacity-50"
-                        style={{
-                          borderColor: 'var(--accent-danger)',
-                          color: 'var(--accent-danger)'
-                        }}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        <span>删除</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* 模型路由池 */}

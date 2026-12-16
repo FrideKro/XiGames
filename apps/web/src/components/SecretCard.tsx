@@ -123,12 +123,12 @@ export function SecretCard({
             <span>{secretText ?? emptyPlaceholder}</span>
           </motion.div>
         ) : (
-          <div className="flex flex-col items-center gap-2" style={{ color: 'var(--text-muted)' }}>
+          <div className="flex flex-col items-center gap-2">
             <div
-              className="shimmer-surface rounded-xl border border-dashed px-4 xs:px-6 py-3 short-landscape:py-2 text-sm sm:text-base tracking-wider"
+              className="tavern-wood-dock shimmer-surface rounded-xl px-5 xs:px-6 py-3 short-landscape:py-2 text-sm sm:text-base tracking-wider"
               style={{
-                borderColor: 'var(--border-strong)',
-                background: 'color-mix(in srgb, var(--bg-canvas) 65%, var(--bg-elevated))'
+                borderColor: 'rgba(251, 191, 36, 0.32)',
+                color: 'var(--text-on-wood)'
               }}
             >
               [ 机密内容已隐藏 · 长按查看 ]
