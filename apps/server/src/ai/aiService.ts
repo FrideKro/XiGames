@@ -2673,4 +2673,118 @@ export class AiService {
       return pickLocal('ai-fallback');
     }
   }
+
+  /**
+   * F04 今晚聚会战报 AI 总结：
+   * 仅向模型发送经程序计算的聚合指标与脱敏席位代号（如「席位1」），
+   * 绝不发送自由文本、个人真实回答或私密细节；模型超时/不可用/格式错误时自动回退模板总结。
+   */
+  async generatePartySummary(params: {
+    sessionId: string;
+    title: string;
+    playerCount: number;
+    matchCount: number;
+    sessionDurationSec: number;
+    totalPlayDurationSec: number;
+    gameNames: string[];
+    anonymizedAwards: Array<{ title: string; holders: string[]; metricLabel: string }>;
+    seatAliasMap: Map<string, string>;
+    fallback: {
+      source: 'template' | 'ai';
+      headline: string;
+      paragraphs: string[];
+      generatedAt: number;
+    };
+  }): Promise<{
+    source: 'template' | 'ai';
+    headline: string;
+    paragraphs: string[];
+    generatedAt: number;
+  }> {
+    if (!this.hasAvailableEndpoint()) {
+      return params.fallback;
+    }
+    if (!this.consumeAiQuota(`party-summary:${params.sessionId}`, MAX_JUDGE_PER_WINDOW)) {
+      return params.fallback;
+    }
+
+    const facts = {
+      playerCount: params.playerCount,
+      matchCount: params.matchCount,
+      sessionDurationMin: Math.max(1, Math.round(params.sessionDurationSec / 60)),
+      totalPlayDurationMin: Math.max(1, Math.round(params.totalPlayDurationSec / 60)),
+      games: params.gameNames.slice(0, 12),
+      awards: params.anonymizedAwards.filter((a) => a.holders.length > 0)
+    };
+
+    try {
+      const parsed = await this.requestChatCompletion({
+        temperature: 0.85,
+        maxTokens: 420,
+        parse: (text) => {
+          const cleaned = text
+            .trim()
+            .replace(/^```(?:json)?\s*/i, '')
+            .replace(/\s*```$/i, '');
+          const start = cleaned.indexOf('{');
+          const end = cleaned.lastIndexOf('}');
+          if (start === -1 || end <= start) {
+            throw new Error('INVALID_PARTY_SUMMARY_JSON');
+          }
+          const obj = JSON.parse(cleaned.slice(start, end + 1)) as {
+            headline?: unknown;
+            paragraphs?: unknown;
+          } | null;
+          if (!obj || typeof obj.headline !== 'string' || !Array.isArray(obj.paragraphs)) {
+            throw new Error('INVALID_PARTY_SUMMARY_JSON');
+          }
+          const headline = obj.headline.trim().slice(0, 80);
+          const paragraphs = obj.paragraphs
+            .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+            .map((p) => p.trim().slice(0, 220))
+            .slice(0, 3);
+          if (!headline || paragraphs.length === 0) {
+            throw new Error('EMPTY_PARTY_SUMMARY');
+          }
+          return { headline, paragraphs };
+        },
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是成年人好友聚会桌游的聚会战报播报员。请严格依据提供的聚合事实撰写一段风趣、热络的中文聚会战报总结。必须输出纯 JSON：{"headline":"一句 10-28 字标题","paragraphs":["第1段总结","第2段亮点点评"]}。规则：1. 严禁篡改任何局数、人数、时长或胜率数字；2. 严禁编造未提供的事实；3. 原样保留席位代号（如 席位1、席位2），程序会在展示前替换为昵称；4. 仅输出 JSON。'
+          },
+          {
+            role: 'user',
+            content: `聚会聚合事实（只含已授权统计）：\n${JSON.stringify(facts)}`
+          }
+        ]
+      });
+
+      const restoreAliases = (text: string): string => {
+        let out = text;
+        // 按代号长度降序替换，避免「席位10」被「席位1」前缀误伤
+        const entries = [...params.seatAliasMap.entries()].sort(
+          (a, b) => b[0].length - a[0].length
+        );
+        for (const [alias, nickname] of entries) {
+          out = out.split(alias).join(nickname);
+        }
+        return out;
+      };
+
+      return {
+        source: 'ai',
+        headline: restoreAliases(parsed.headline),
+        paragraphs: parsed.paragraphs.map(restoreAliases),
+        generatedAt: Date.now()
+      };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 聚会战报 AI 总结失败，已回退模板:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return params.fallback;
+    }
+  }
 }

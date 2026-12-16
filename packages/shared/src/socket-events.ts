@@ -1,5 +1,5 @@
 import type { GameId } from './game-types.js';
-import type { RoomEntryPolicy, RoomPublicSnapshot } from './room-types.js';
+import type { PartyQueueItemInput, RoomEntryPolicy, RoomPublicSnapshot } from './room-types.js';
 
 export type AckResult<T = void> =
   { ok: true; data: T } | { ok: false; error: string; code?: string };
@@ -19,6 +19,46 @@ export interface JoinRoomSuccess {
   reconnectToken: string;
   snapshot: RoomPublicSnapshot;
 }
+
+export type PartyActionPayload =
+  | {
+      type: 'start';
+      title?: string;
+      presetId?: string | null;
+      steps: PartyQueueItemInput[];
+    }
+  | {
+      type: 'update-queue';
+      steps: Array<{
+        stepId?: string;
+        gameId: GameId;
+        config?: Record<string, unknown>;
+        label?: string;
+      }>;
+    }
+  | {
+      type: 'insert';
+      index?: number;
+      step: PartyQueueItemInput;
+    }
+  | {
+      type: 'skip';
+      stepId?: string;
+      discardCurrent?: boolean;
+    }
+  | {
+      type: 'replay';
+      stepId?: string;
+    }
+  | {
+      type: 'advance';
+      targetStepId?: string;
+      discardCurrent?: boolean;
+    }
+  | {
+      type: 'end';
+      discardCurrent?: boolean;
+    };
 
 export interface ClientToServerEvents {
   'room:join': (payload: JoinRoomPayload, ack: (res: AckResult<JoinRoomSuccess>) => void) => void;
@@ -49,6 +89,7 @@ export interface ClientToServerEvents {
   'room:start': (ack: (res: AckResult) => void) => void;
   'room:restart': (ack: (res: AckResult) => void) => void;
   'room:return-lobby': (ack: (res: AckResult) => void) => void;
+  'room:party-action': (payload: PartyActionPayload, ack: (res: AckResult) => void) => void;
   'game:action': (
     payload: { type: string; payload?: unknown },
     ack: (res: AckResult) => void

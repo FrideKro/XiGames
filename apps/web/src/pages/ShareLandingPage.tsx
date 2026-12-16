@@ -1,5 +1,5 @@
 import type { PublicSharePayload } from '@xigames/shared';
-import { Check, Clock, Copy, ShieldAlert, Trophy, Users } from 'lucide-react';
+import { Check, Clock, Copy, Download, ShieldAlert, Trophy, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { CopyFallbackModal } from '../components/CopyFallbackModal';
@@ -14,6 +14,7 @@ import {
 import { useTransientFlag } from '../hooks/useTransientFlag';
 import { useSiteStore } from '../stores/siteStore';
 import { RecordResultSnippet } from '../components/RecordResultSnippet';
+import { downloadPartyPoster } from '../lib/partyPoster';
 
 function formatTime(ts: number): string {
   try {
@@ -103,6 +104,17 @@ export function ShareLandingPage() {
             <h1 className="truncate text-lg">{payload?.share.title ?? '嘻游宝盒战报'}</h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {payload?.partyReport && (
+              <button
+                type="button"
+                onClick={() => downloadPartyPoster(payload.partyReport!)}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition active:scale-98"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+              >
+                <Download className="h-3.5 w-3.5" style={{ color: 'var(--accent-secondary)' }} />
+                <span>导出海报</span>
+              </button>
+            )}
             {payload && (
               <button
                 type="button"
@@ -147,6 +159,166 @@ export function ShareLandingPage() {
               </div>
             )}
           </section>
+        ) : payload.partyReport ? (
+          <div className="space-y-4">
+            <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base" style={{ color: 'var(--text-primary)' }}>
+                  {payload.partyReport.title}
+                </h2>
+                <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                  {formatTime(payload.partyReport.startedAt)}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div
+                  className="rounded-xl border p-2.5"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                >
+                  <p style={{ color: 'var(--text-muted)' }}>聚会总时长</p>
+                  <p className="text-sm mt-0.5 tabular-nums">
+                    {formatDuration(payload.partyReport.sessionDurationSec)}
+                  </p>
+                </div>
+                <div
+                  className="rounded-xl border p-2.5"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                >
+                  <p style={{ color: 'var(--text-muted)' }}>对局累计</p>
+                  <p className="text-sm mt-0.5 tabular-nums">
+                    {formatDuration(payload.partyReport.totalPlayDurationSec)}
+                  </p>
+                </div>
+                <div
+                  className="rounded-xl border p-2.5"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                >
+                  <p style={{ color: 'var(--text-muted)' }}>有效结算</p>
+                  <p className="text-sm mt-0.5 tabular-nums">{payload.partyReport.matchCount} 局</p>
+                </div>
+                <div
+                  className="rounded-xl border p-2.5"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                >
+                  <p style={{ color: 'var(--text-muted)' }}>参与人数</p>
+                  <p className="text-sm mt-0.5 tabular-nums">
+                    {payload.partyReport.playerCount} 人
+                  </p>
+                </div>
+              </div>
+              {payload.partyReport.summary && (
+                <div
+                  className="rounded-xl border p-3 space-y-1 text-xs leading-relaxed"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                >
+                  <p className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                    {payload.partyReport.summary.headline}
+                  </p>
+                  {payload.partyReport.summary.paragraphs.map((p, idx) => (
+                    <p key={idx} style={{ color: 'var(--text-secondary)' }}>
+                      {p}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {payload.partyReport.awards && (
+              <section className="cyber-card rounded-2xl p-4 space-y-2.5">
+                <h3 className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                  本场趣味称号
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  {payload.partyReport.awards.map((award) => (
+                    <div
+                      key={award.id}
+                      className="rounded-xl border p-3 space-y-1"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-surface)'
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm">
+                          {award.emoji} {award.title}
+                        </span>
+                        <span style={{ color: 'var(--accent-primary)' }}>{award.metricLabel}</span>
+                      </div>
+                      <p style={{ color: 'var(--text-primary)' }}>
+                        {award.holders.length > 0
+                          ? award.holders.map((h) => `${h.avatar || '🦊'} ${h.nickname}`).join('、')
+                          : '本场暂无人解锁'}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {payload.partyReport.participants && (
+              <section className="cyber-card rounded-2xl p-4 space-y-2">
+                <h3 className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                  同场成员统计
+                </h3>
+                {payload.partyReport.participants.map((p) => (
+                  <div
+                    key={p.participantKey}
+                    className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                  >
+                    <span className="truncate">
+                      {p.avatar || '🦊'} {p.nickname}
+                    </span>
+                    <span
+                      className="shrink-0 tabular-nums"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {p.gamesPlayed} 局 · 胜 {p.wins} / 负 {p.losses}
+                    </span>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {payload.partyReport.records && payload.partyReport.records.length > 0 && (
+              <section className="cyber-card rounded-2xl p-4 space-y-2">
+                <h3 className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                  对局摘要
+                </h3>
+                {payload.partyReport.records.map((r, idx) => (
+                  <div
+                    key={r.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
+                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                  >
+                    <span className="truncate">
+                      #{idx + 1} 《{r.gameName}》 · {r.winnerSummary}
+                    </span>
+                    <span className="shrink-0 tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                      {formatDuration(r.durationSec)}
+                    </span>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {payload.partyReport.artworks && payload.partyReport.artworks.length > 0 && (
+              <section className="cyber-card rounded-2xl p-4 space-y-2">
+                <h3 className="text-sm" style={{ color: 'var(--text-primary)' }}>
+                  经允许展示的作品回放
+                </h3>
+                {payload.partyReport.artworks.map((art) => (
+                  <div
+                    key={art.recordId}
+                    className="rounded-xl border px-3 py-2 text-xs"
+                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                  >
+                    🎨 {art.title} · {art.caption}
+                  </div>
+                ))}
+              </section>
+            )}
+          </div>
         ) : payload.record ? (
           <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">

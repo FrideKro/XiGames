@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { ShareExpiryMode, ShareLinkItem, StatsPeriod, UserRole } from '@xigames/shared';
+import type {
+  PartyShareOptions,
+  ShareExpiryMode,
+  ShareLinkItem,
+  StatsPeriod,
+  UserRole
+} from '@xigames/shared';
 import type { AppDatabase } from './database.js';
 import { generateInviteCode } from '../utils/id.js';
 
@@ -13,6 +19,8 @@ interface ShareLinkRow {
   scope: string;
   period: string;
   record_id: string | null;
+  party_session_id?: string | null;
+  share_options_json?: string | null;
   include_leaderboard: number;
   include_records: number;
   include_achievements: number;
@@ -35,6 +43,22 @@ export function resolveShareExpiryMs(mode: ShareExpiryMode, now = Date.now()): n
   return Date.UTC(year, month, day + days) - SHANGHAI_OFFSET_MS;
 }
 
+function parseShareOptions(raw: string | null | undefined): PartyShareOptions | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<PartyShareOptions>;
+    return {
+      includeStats: Boolean(parsed.includeStats),
+      includeAwards: Boolean(parsed.includeAwards),
+      includeRecords: Boolean(parsed.includeRecords),
+      includeSummary: Boolean(parsed.includeSummary),
+      includeArtworks: Boolean(parsed.includeArtworks)
+    };
+  } catch {
+    return null;
+  }
+}
+
 function mapRow(row: ShareLinkRow): ShareLinkItem {
   return {
     id: row.id,
@@ -44,6 +68,8 @@ function mapRow(row: ShareLinkRow): ShareLinkItem {
       row.period === 'today' || row.period === 'month' || row.period === 'all' ? row.period : 'all',
     scope: row.scope === 'all' ? 'all' : 'mine',
     recordId: row.record_id,
+    partySessionId: row.party_session_id ?? null,
+    shareOptions: parseShareOptions(row.share_options_json),
     includeLeaderboard: row.include_leaderboard === 1,
     includeRecords: row.include_records === 1,
     includeAchievements: row.include_achievements === 1,
@@ -61,6 +87,8 @@ export class ShareLinkRepo {
     scope: 'mine' | 'all';
     period: StatsPeriod;
     recordId?: string | null;
+    partySessionId?: string | null;
+    shareOptions?: PartyShareOptions | null;
     includeLeaderboard: boolean;
     includeRecords: boolean;
     includeAchievements: boolean;
@@ -71,6 +99,7 @@ export class ShareLinkRepo {
     const now = input.now ?? Date.now();
     const id = `shr_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
     const expiresAt = resolveShareExpiryMs(input.expiryMode, now);
+    const shareOptionsJson = input.shareOptions ? JSON.stringify(input.shareOptions) : null;
 
     // 碰撞兜底重试
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -80,9 +109,10 @@ export class ShareLinkRepo {
           `
           INSERT INTO share_links (
             id, code, title, creator_user_id, scope, period, record_id,
+            party_session_id, share_options_json,
             include_leaderboard, include_records, include_achievements,
             expires_at, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `
         ).run(
           id,
@@ -92,6 +122,8 @@ export class ShareLinkRepo {
           input.scope,
           input.period,
           input.recordId ?? null,
+          input.partySessionId ?? null,
+          shareOptionsJson,
           input.includeLeaderboard ? 1 : 0,
           input.includeRecords ? 1 : 0,
           input.includeAchievements ? 1 : 0,

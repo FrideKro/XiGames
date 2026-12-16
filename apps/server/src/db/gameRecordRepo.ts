@@ -48,6 +48,9 @@ interface GameRecordRow {
   started_at: number;
   ended_at: number;
   duration_sec: number;
+  party_session_id?: string | null;
+  party_step_id?: string | null;
+  match_id?: string | null;
 }
 
 interface GameRecordPlayerRow {
@@ -78,6 +81,9 @@ export interface SaveGameRecordInput {
   startedAt: number;
   endedAt: number;
   durationSec: number;
+  partySessionId?: string | null;
+  partyStepId?: string | null;
+  matchId?: string | null;
   draft: GameRecordSummaryDraft;
   playersMeta: Map<
     string,
@@ -178,6 +184,9 @@ function mapRecordSummary(
     startedAt: row.started_at,
     endedAt: row.ended_at,
     durationSec: row.duration_sec,
+    partySessionId: row.party_session_id ?? null,
+    partyStepId: row.party_step_id ?? null,
+    matchId: row.match_id ?? null,
     players
   };
 }
@@ -287,6 +296,7 @@ function mapRecordResult(
 
 export class GameRecordRepo {
   private readonly checkUserExistsStmt: PreparedStmt;
+  private readonly checkPartySessionExistsStmt: PreparedStmt;
   private readonly insertRecordStmt: PreparedStmt;
   private readonly insertPlayerStmt: PreparedStmt;
   private readonly findRecordByIdStmt: PreparedStmt;
@@ -297,12 +307,15 @@ export class GameRecordRepo {
   constructor(private readonly database: AppDatabase) {
     const db = database.db;
     this.checkUserExistsStmt = db.prepare('SELECT 1 FROM users WHERE id = ? LIMIT 1');
+    this.checkPartySessionExistsStmt = db.prepare(
+      'SELECT 1 FROM party_sessions WHERE id = ? LIMIT 1'
+    );
     this.insertRecordStmt = db.prepare(`
       INSERT OR IGNORE INTO game_records (
         id, room_id, room_title, owner_user_id, owner_name, game_id, game_name,
         entry_policy, player_count, winner_summary, topic_summary, result_json,
-        started_at, ended_at, duration_sec
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        started_at, ended_at, duration_sec, party_session_id, party_step_id, match_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     this.insertPlayerStmt = db.prepare(`
       INSERT INTO game_record_players (
@@ -351,9 +364,16 @@ export class GameRecordRepo {
     return exists ? userId : null;
   }
 
+  private resolveExistingPartySessionId(sessionId: string | null | undefined): string | null {
+    if (!sessionId) return null;
+    const exists = this.checkPartySessionExistsStmt.get(sessionId);
+    return exists ? sessionId : null;
+  }
+
   saveRecord(input: SaveGameRecordInput): void {
     const db = this.database.db;
     const ownerUserId = this.resolveExistingUserId(input.ownerUserId);
+    const partySessionId = this.resolveExistingPartySessionId(input.partySessionId);
     const resultJson = JSON.stringify(input.draft.result ?? {});
 
     db.exec('BEGIN IMMEDIATE');
@@ -373,7 +393,10 @@ export class GameRecordRepo {
         resultJson,
         input.startedAt,
         input.endedAt,
-        input.durationSec
+        input.durationSec,
+        partySessionId,
+        input.partyStepId ?? null,
+        input.matchId ?? input.id
       );
 
       if (res.changes > 0) {

@@ -118,6 +118,23 @@ export class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_users_role_status ON users(role, status);
       CREATE INDEX IF NOT EXISTS idx_users_display_name ON users(display_name);
 
+      CREATE TABLE IF NOT EXISTS party_sessions (
+        id TEXT PRIMARY KEY,
+        room_id TEXT NOT NULL,
+        room_title TEXT NOT NULL,
+        owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+        owner_name TEXT NOT NULL,
+        title TEXT NOT NULL,
+        preset_id TEXT,
+        status TEXT NOT NULL DEFAULT 'active',
+        started_at INTEGER NOT NULL,
+        ended_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_party_sessions_owner_started ON party_sessions(owner_user_id, started_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_party_sessions_room ON party_sessions(room_id, started_at DESC);
+
       CREATE TABLE IF NOT EXISTS game_records (
         id TEXT PRIMARY KEY,
         room_id TEXT NOT NULL,
@@ -221,10 +238,45 @@ export class AppDatabase {
       }
       this.db.exec('CREATE INDEX IF NOT EXISTS idx_word_pairs_group_key ON word_pairs(group_key);');
 
+      const recordCols = this.db.prepare('PRAGMA table_info(game_records)').all() as Array<{
+        name: string;
+      }>;
+      const recordColSet = new Set(recordCols.map((c) => c.name));
+      if (!recordColSet.has('party_session_id')) {
+        this.db.exec(
+          'ALTER TABLE game_records ADD COLUMN party_session_id TEXT REFERENCES party_sessions(id) ON DELETE SET NULL;'
+        );
+      }
+      if (!recordColSet.has('party_step_id')) {
+        this.db.exec('ALTER TABLE game_records ADD COLUMN party_step_id TEXT;');
+      }
+      if (!recordColSet.has('match_id')) {
+        this.db.exec('ALTER TABLE game_records ADD COLUMN match_id TEXT;');
+      }
+      this.db.exec(
+        'CREATE INDEX IF NOT EXISTS idx_game_records_party_session ON game_records(party_session_id, ended_at ASC);'
+      );
+      this.db.exec(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_game_records_match_id ON game_records(match_id) WHERE match_id IS NOT NULL;'
+      );
+
+      const shareCols = this.db.prepare('PRAGMA table_info(share_links)').all() as Array<{
+        name: string;
+      }>;
+      const shareColSet = new Set(shareCols.map((c) => c.name));
+      if (!shareColSet.has('party_session_id')) {
+        this.db.exec(
+          'ALTER TABLE share_links ADD COLUMN party_session_id TEXT REFERENCES party_sessions(id) ON DELETE CASCADE;'
+        );
+      }
+      if (!shareColSet.has('share_options_json')) {
+        this.db.exec('ALTER TABLE share_links ADD COLUMN share_options_json TEXT;');
+      }
+
       const versionRow = this.db.prepare('PRAGMA user_version').get() as
         { user_version: number } | undefined;
-      if ((versionRow?.user_version ?? 0) < 8) {
-        this.db.exec('PRAGMA user_version = 8;');
+      if ((versionRow?.user_version ?? 0) < 9) {
+        this.db.exec('PRAGMA user_version = 9;');
       }
       this.db.exec('COMMIT;');
     } catch (err) {

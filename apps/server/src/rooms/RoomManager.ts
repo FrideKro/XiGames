@@ -7,6 +7,12 @@ import {
   type InviteCheckResponse,
   type JoinRoomPayload,
   type JoinRoomSuccess,
+  type PartyActionPayload,
+  type PartyQueueItemInput,
+  type PartyQueueStepSnapshot,
+  type PartySessionSnapshot,
+  type PartySessionStatus,
+  type PartyStepStatus,
   type PlayerPublic,
   type RoomEntryPolicy,
   type RoomPhase,
@@ -27,6 +33,8 @@ import {
 import { makePairKey } from '../db/wordPairRepo.js';
 import {
   generateInviteCode,
+  generatePartySessionId,
+  generatePartyStepId,
   generatePlayerId,
   generateReconnectToken,
   generateRecordId,
@@ -47,6 +55,30 @@ export interface RoomSessionContext {
   role?: UserRole;
 }
 
+export interface PartyQueueStepRecord {
+  stepId: string;
+  gameId: GameId;
+  gameName: string;
+  label?: string;
+  config: Record<string, unknown>;
+  status: PartyStepStatus;
+  matchIds: string[];
+  replayCount: number;
+  minPlayers: number;
+  maxPlayers: number;
+}
+
+export interface PartySessionRecord {
+  sessionId: string;
+  title: string;
+  presetId: string | null;
+  status: PartySessionStatus;
+  currentStepIndex: number;
+  steps: PartyQueueStepRecord[];
+  startedAt: number;
+  endedAt: number | null;
+}
+
 export interface RoomRecord {
   roomId: string;
   title: string;
@@ -65,6 +97,9 @@ export interface RoomRecord {
   currentMatchId: string | null;
   currentMatchStartedAt: number | null;
   currentMatchRecorded: boolean;
+  currentMatchPartySessionId: string | null;
+  currentMatchPartyStepId: string | null;
+  partySession: PartySessionRecord | null;
   usedWordPairKeys: Set<string>;
   usedWordTerms: string[];
   usedUndercoverChallenges: string[];
@@ -209,6 +244,99 @@ function syncRoomPenaltyPool(room: RoomRecord) {
   }
 }
 
+function resolveEffectiveMinPlayers(gameId: GameId, config: Record<string, unknown>): number {
+  const mod = getGameModule(gameId);
+  if (
+    gameId === 'wavelength' &&
+    (config.targetMode === 'know_me' || config.targetMode === 'table')
+  ) {
+    return 3;
+  }
+  return mod.meta.minPlayers;
+}
+
+function sanitizeGameConfigForPlayer(
+  gameId: GameId,
+  config: Record<string, unknown>,
+  isSelfAdmin: boolean
+): Record<string, unknown> {
+  if (!isSelfAdmin && gameId === 'fake-artist') {
+    const { customWord: _cw, customFakeWord: _cfw, ...safeConfig } = config;
+    return safeConfig;
+  }
+  return config;
+}
+
+function buildPartyStepRecord(
+  input: PartyQueueItemInput & { stepId?: string },
+  existing?: PartyQueueStepRecord
+): { ok: true; step: PartyQueueStepRecord } | RoomOperationError {
+  if (!isValidGameId(input.gameId)) {
+    return { ok: false, error: '队列中包含未知游戏类型', code: 'INVALID_GAME' };
+  }
+  const mod = getGameModule(input.gameId);
+  const parsed = mod.configSchema.safeParse(input.config ?? mod.defaultConfig);
+  if (!parsed.success) {
+    return { ok: false, error: `《${mod.meta.name}》参数配置无效`, code: 'INVALID_CONFIG' };
+  }
+  const normalizedConfig = parsed.data as Record<string, unknown>;
+  const trimmedLabel = input.label?.trim().slice(0, 40);
+  return {
+    ok: true,
+    step: {
+      stepId: existing?.stepId ?? input.stepId ?? generatePartyStepId(),
+      gameId: input.gameId,
+      gameName: mod.meta.name,
+      ...(trimmedLabel ? { label: trimmedLabel } : {}),
+      config: normalizedConfig,
+      status: existing?.status ?? 'pending',
+      matchIds: existing ? [...existing.matchIds] : [],
+      replayCount: existing?.replayCount ?? 0,
+      minPlayers: resolveEffectiveMinPlayers(input.gameId, normalizedConfig),
+      maxPlayers: mod.meta.maxPlayers
+    }
+  };
+}
+
+function syncPartyStepOnMatchEnd(room: RoomRecord): void {
+  const session = room.partySession;
+  if (!session || session.status !== 'active') return;
+  if (!room.currentMatchPartySessionId || room.currentMatchPartySessionId !== session.sessionId) {
+    return;
+  }
+  const step = session.steps.find((s) => s.stepId === room.currentMatchPartyStepId);
+  if (step && step.status === 'playing') {
+    step.status = 'completed';
+  }
+}
+
+function finalizePartyStepOnReset(room: RoomRecord, discarded = false): void {
+  const session = room.partySession;
+  if (!session || session.status !== 'active') return;
+  if (!room.currentMatchPartySessionId || room.currentMatchPartySessionId !== session.sessionId) {
+    return;
+  }
+  const step = session.steps.find((s) => s.stepId === room.currentMatchPartyStepId);
+  if (!step || step.status !== 'playing') return;
+  if (discarded) {
+    if (room.currentMatchId) {
+      step.matchIds = step.matchIds.filter((id) => id !== room.currentMatchId);
+      step.replayCount = Math.max(0, step.matchIds.length - 1);
+    }
+    step.status = step.matchIds.length > 0 ? 'completed' : 'pending';
+    return;
+  }
+  if (room.currentMatchRecorded || room.phase === 'ended') {
+    step.status = 'completed';
+  } else {
+    if (room.currentMatchId) {
+      step.matchIds = step.matchIds.filter((id) => id !== room.currentMatchId);
+      step.replayCount = Math.max(0, step.matchIds.length - 1);
+    }
+    step.status = step.matchIds.length > 0 ? 'completed' : 'pending';
+  }
+}
+
 export class RoomManager {
   private readonly rooms = new Map<string, RoomRecord>();
   private readonly inviteIndex = new Map<string, string>();
@@ -251,6 +379,11 @@ export class RoomManager {
     const room = this.rooms.get(roomId);
     if (!room) return null;
     this.onBeforeRoomReset?.(room);
+    finalizePartyStepOnReset(room);
+    if (room.partySession && room.partySession.status === 'active') {
+      room.partySession.status = 'ended';
+      room.partySession.endedAt = Date.now();
+    }
     room.sessionEpoch += 1;
     const socketIds = room.players.map((p) => p.socketId).filter((id): id is string => Boolean(id));
     this.inviteIndex.delete(room.inviteCode);
@@ -359,6 +492,9 @@ export class RoomManager {
       currentMatchId: null,
       currentMatchStartedAt: null,
       currentMatchRecorded: false,
+      currentMatchPartySessionId: null,
+      currentMatchPartyStepId: null,
+      partySession: null,
       usedWordPairKeys: new Set<string>(),
       usedWordTerms: [],
       usedUndercoverChallenges: [],
@@ -913,6 +1049,17 @@ export class RoomManager {
       return { ok: false, error: '参数格式不符合要求', code: 'INVALID_CONFIG' };
     }
     ctx.room.gameConfig = parsed.data as Record<string, unknown>;
+    if (ctx.room.partySession?.status === 'active') {
+      const currentStep = ctx.room.partySession.steps[ctx.room.partySession.currentStepIndex];
+      if (
+        currentStep &&
+        currentStep.gameId === ctx.room.gameId &&
+        currentStep.status === 'pending'
+      ) {
+        currentStep.config = { ...ctx.room.gameConfig };
+        currentStep.minPlayers = resolveEffectiveMinPlayers(currentStep.gameId, currentStep.config);
+      }
+    }
     // 出题使用的是提交时的参数，配置变更后旧结果不得用于新局
     ctx.room.sessionEpoch += 1;
     ctx.room.updatedAt = Date.now();
@@ -1006,6 +1153,7 @@ export class RoomManager {
     }
 
     this.onBeforeRoomReset?.(ctx.room);
+    finalizePartyStepOnReset(ctx.room);
     ctx.room.gameId = gameId;
     ctx.room.gameConfig = parsed.data as Record<string, unknown>;
     ctx.room.phase = 'lobby';
@@ -1013,6 +1161,8 @@ export class RoomManager {
     ctx.room.currentMatchId = null;
     ctx.room.currentMatchStartedAt = null;
     ctx.room.currentMatchRecorded = false;
+    ctx.room.currentMatchPartySessionId = null;
+    ctx.room.currentMatchPartyStepId = null;
     ctx.room.sessionEpoch += 1;
     for (const p of ctx.room.players) {
       p.ready = p.isAdmin;
@@ -1104,11 +1254,7 @@ export class RoomManager {
 
     const mod = getGameModule(ctx.room.gameId);
     const activePlayers = ctx.room.players;
-    const minPlayers =
-      ctx.room.gameId === 'wavelength' &&
-      (ctx.room.gameConfig.targetMode === 'know_me' || ctx.room.gameConfig.targetMode === 'table')
-        ? 3
-        : mod.meta.minPlayers;
+    const minPlayers = resolveEffectiveMinPlayers(ctx.room.gameId, ctx.room.gameConfig);
     if (activePlayers.length < minPlayers) {
       return {
         ok: false,
@@ -1138,6 +1284,7 @@ export class RoomManager {
 
   private launchGame(room: RoomRecord, seed?: unknown, toastMessage?: string): RoomActionOutcome {
     this.onBeforeRoomReset?.(room);
+    finalizePartyStepOnReset(room);
     const mod = getGameModule(room.gameId);
     const now = Date.now();
 
@@ -1227,6 +1374,18 @@ export class RoomManager {
     room.currentMatchId = generateRecordId();
     room.currentMatchStartedAt = now;
     room.currentMatchRecorded = false;
+    room.currentMatchPartySessionId = null;
+    room.currentMatchPartyStepId = null;
+    if (room.partySession?.status === 'active') {
+      const currentStep = room.partySession.steps[room.partySession.currentStepIndex];
+      if (currentStep && currentStep.gameId === room.gameId) {
+        currentStep.status = 'playing';
+        currentStep.matchIds.push(room.currentMatchId);
+        currentStep.replayCount = Math.max(0, currentStep.matchIds.length - 1);
+        room.currentMatchPartySessionId = room.partySession.sessionId;
+        room.currentMatchPartyStepId = currentStep.stepId;
+      }
+    }
     room.sessionEpoch += 1;
     room.updatedAt = now;
 
@@ -1285,11 +1444,14 @@ export class RoomManager {
     if ('ok' in ctx) return ctx;
 
     this.onBeforeRoomReset?.(ctx.room);
+    finalizePartyStepOnReset(ctx.room);
     ctx.room.phase = 'lobby';
     ctx.room.gameState = null;
     ctx.room.currentMatchId = null;
     ctx.room.currentMatchStartedAt = null;
     ctx.room.currentMatchRecorded = false;
+    ctx.room.currentMatchPartySessionId = null;
+    ctx.room.currentMatchPartyStepId = null;
     ctx.room.sessionEpoch += 1;
     for (const p of ctx.room.players) {
       p.ready = p.isAdmin;
@@ -1300,6 +1462,326 @@ export class RoomManager {
       ok: true,
       room: ctx.room,
       toast: { level: 'info', message: '已返回房间大厅' }
+    };
+  }
+
+  private resetRoomToStepLobby(
+    room: RoomRecord,
+    step: PartyQueueStepRecord,
+    discardCurrent = false
+  ): void {
+    if (discardCurrent) {
+      room.currentMatchRecorded = true;
+    }
+    this.onBeforeRoomReset?.(room);
+    finalizePartyStepOnReset(room, discardCurrent);
+    room.gameId = step.gameId;
+    room.gameConfig = { ...step.config };
+    room.phase = 'lobby';
+    room.gameState = null;
+    room.currentMatchId = null;
+    room.currentMatchStartedAt = null;
+    room.currentMatchRecorded = false;
+    room.currentMatchPartySessionId = null;
+    room.currentMatchPartyStepId = null;
+    room.sessionEpoch += 1;
+    for (const p of room.players) {
+      p.ready = p.isAdmin;
+    }
+    room.updatedAt = Date.now();
+  }
+
+  preparePartyReplay(
+    socketId: string,
+    stepId: string | undefined,
+    hasOwnerSession = true
+  ): { ok: true; room: RoomRecord; step: PartyQueueStepRecord } | RoomOperationError {
+    const ctx = this.requireAdmin(socketId, hasOwnerSession);
+    if ('ok' in ctx) return ctx;
+    const session = ctx.room.partySession;
+    if (!session || session.status !== 'active') {
+      return { ok: false, error: '当前没有进行中的聚会场次', code: 'NO_ACTIVE_PARTY' };
+    }
+    const targetIndex = stepId
+      ? session.steps.findIndex((s) => s.stepId === stepId)
+      : session.currentStepIndex;
+    const targetStep = session.steps[targetIndex];
+    if (!targetStep) {
+      return { ok: false, error: '未找到目标聚会环节', code: 'STEP_NOT_FOUND' };
+    }
+    if (targetStep.status === 'skipped') {
+      return { ok: false, error: '已跳过的环节不能直接加赛', code: 'INVALID_STEP_STATUS' };
+    }
+    if (ctx.room.phase !== 'lobby' && ctx.room.gameId !== targetStep.gameId) {
+      this.onBeforeRoomReset?.(ctx.room);
+      finalizePartyStepOnReset(ctx.room);
+      ctx.room.phase = 'lobby';
+      ctx.room.gameState = null;
+      ctx.room.currentMatchId = null;
+      ctx.room.currentMatchStartedAt = null;
+      ctx.room.currentMatchRecorded = false;
+      ctx.room.currentMatchPartySessionId = null;
+      ctx.room.currentMatchPartyStepId = null;
+      ctx.room.sessionEpoch += 1;
+    }
+    session.currentStepIndex = targetIndex;
+    ctx.room.gameId = targetStep.gameId;
+    ctx.room.gameConfig = { ...targetStep.config };
+    return { ok: true, room: ctx.room, step: targetStep };
+  }
+
+  handlePartyAction(
+    socketId: string,
+    payload: Exclude<PartyActionPayload, { type: 'replay' }>,
+    hasOwnerSession = true
+  ): RoomActionOutcome {
+    const ctx = this.requireAdmin(socketId, hasOwnerSession);
+    if ('ok' in ctx) return ctx;
+    const room = ctx.room;
+    const now = Date.now();
+
+    if (payload.type === 'start') {
+      const builtSteps: PartyQueueStepRecord[] = [];
+      for (const item of payload.steps) {
+        const res = buildPartyStepRecord(item);
+        if (!res.ok) return res;
+        builtSteps.push(res.step);
+      }
+      if (builtSteps.length === 0) {
+        return { ok: false, error: '至少需要选择 1 个游戏环节', code: 'EMPTY_QUEUE' };
+      }
+      if (room.partySession && room.partySession.status === 'active') {
+        room.partySession.status = 'ended';
+        room.partySession.endedAt = now;
+      }
+      const firstStep = builtSteps[0]!;
+      this.resetRoomToStepLobby(room, firstStep, false);
+      const title = payload.title?.trim().slice(0, 40) || `${room.title} · 聚会模式`;
+      room.partySession = {
+        sessionId: generatePartySessionId(),
+        title,
+        presetId: payload.presetId ?? null,
+        status: 'active',
+        currentStepIndex: 0,
+        steps: builtSteps,
+        startedAt: now,
+        endedAt: null
+      };
+      room.updatedAt = now;
+      return {
+        ok: true,
+        room,
+        toast: {
+          level: 'success',
+          message: `已开启聚会模式，共 ${builtSteps.length} 个环节，首项《${firstStep.gameName}》已就绪`
+        }
+      };
+    }
+
+    const session = room.partySession;
+    if (!session || session.status !== 'active') {
+      return { ok: false, error: '当前没有进行中的聚会场次', code: 'NO_ACTIVE_PARTY' };
+    }
+
+    if (payload.type === 'update-queue') {
+      const existingById = new Map(session.steps.map((s) => [s.stepId, s]));
+      const activeStep = session.steps[session.currentStepIndex];
+      const nextSteps: PartyQueueStepRecord[] = [];
+      for (const item of payload.steps) {
+        const existing = item.stepId ? existingById.get(item.stepId) : undefined;
+        if (
+          existing &&
+          (existing.status === 'playing' ||
+            existing.status === 'completed' ||
+            existing.status === 'skipped')
+        ) {
+          // 已开始或已结束的环节保留原状态和归属，不允许篡改游戏类型
+          nextSteps.push({ ...existing });
+          continue;
+        }
+        const res = buildPartyStepRecord(item, existing);
+        if (!res.ok) return res;
+        nextSteps.push(res.step);
+      }
+      if (
+        activeStep &&
+        activeStep.status === 'playing' &&
+        !nextSteps.some((s) => s.stepId === activeStep.stepId)
+      ) {
+        return { ok: false, error: '正在进行中的环节不能移除', code: 'STEP_IN_PROGRESS' };
+      }
+      session.steps = nextSteps;
+      let nextIdx = activeStep ? nextSteps.findIndex((s) => s.stepId === activeStep.stepId) : 0;
+      if (nextIdx === -1) {
+        nextIdx = nextSteps.findIndex((s) => s.status === 'pending');
+        if (nextIdx === -1) nextIdx = Math.max(0, nextSteps.length - 1);
+      }
+      session.currentStepIndex = nextIdx;
+      const cur = session.steps[nextIdx];
+      if (room.phase === 'lobby' && cur && cur.status === 'pending') {
+        room.gameId = cur.gameId;
+        room.gameConfig = { ...cur.config };
+        room.sessionEpoch += 1;
+      }
+      room.updatedAt = now;
+      return {
+        ok: true,
+        room,
+        toast: { level: 'info', message: '聚会队列已更新' }
+      };
+    }
+
+    if (payload.type === 'insert') {
+      if (session.steps.length >= 16) {
+        return { ok: false, error: '聚会队列最多支持 16 个环节', code: 'QUEUE_FULL' };
+      }
+      const res = buildPartyStepRecord(payload.step);
+      if (!res.ok) return res;
+      const insertIndex =
+        payload.index !== undefined
+          ? Math.max(0, Math.min(payload.index, session.steps.length))
+          : Math.min(session.currentStepIndex + 1, session.steps.length);
+      session.steps.splice(insertIndex, 0, res.step);
+      if (insertIndex <= session.currentStepIndex) {
+        session.currentStepIndex += 1;
+      }
+      room.updatedAt = now;
+      return {
+        ok: true,
+        room,
+        toast: { level: 'info', message: `已插入环节《${res.step.gameName}》` }
+      };
+    }
+
+    if (payload.type === 'skip') {
+      const targetIndex = payload.stepId
+        ? session.steps.findIndex((s) => s.stepId === payload.stepId)
+        : session.currentStepIndex;
+      const targetStep = session.steps[targetIndex];
+      if (!targetStep) {
+        return { ok: false, error: '未找到目标聚会环节', code: 'STEP_NOT_FOUND' };
+      }
+      if (targetStep.status === 'completed' || targetStep.status === 'skipped') {
+        return { ok: false, error: '该环节已结束或已跳过', code: 'INVALID_STEP_STATUS' };
+      }
+      const skippingCurrent = targetIndex === session.currentStepIndex;
+      if (skippingCurrent && room.phase === 'playing') {
+        if (payload.discardCurrent) {
+          room.currentMatchRecorded = true;
+        }
+        this.onBeforeRoomReset?.(room);
+        finalizePartyStepOnReset(room, Boolean(payload.discardCurrent));
+      }
+      targetStep.status = 'skipped';
+
+      if (skippingCurrent) {
+        const nextPendingIndex = session.steps.findIndex(
+          (s, idx) => idx > targetIndex && s.status === 'pending'
+        );
+        const fallbackPendingIndex =
+          nextPendingIndex !== -1
+            ? nextPendingIndex
+            : session.steps.findIndex((s) => s.status === 'pending');
+        if (fallbackPendingIndex !== -1) {
+          session.currentStepIndex = fallbackPendingIndex;
+          const nextStep = session.steps[fallbackPendingIndex]!;
+          this.resetRoomToStepLobby(room, nextStep, false);
+          return {
+            ok: true,
+            room,
+            toast: {
+              level: 'info',
+              message: `已跳过《${targetStep.gameName}》，切换至《${nextStep.gameName}》`
+            }
+          };
+        }
+        // 已无剩余待玩环节，回到大厅保留当前队列供加赛或结束聚会
+        room.phase = 'lobby';
+        room.gameState = null;
+        room.currentMatchId = null;
+        room.currentMatchStartedAt = null;
+        room.currentMatchRecorded = false;
+        room.currentMatchPartySessionId = null;
+        room.currentMatchPartyStepId = null;
+        room.sessionEpoch += 1;
+        room.updatedAt = now;
+        return {
+          ok: true,
+          room,
+          toast: {
+            level: 'info',
+            message: `已跳过《${targetStep.gameName}》，队列中暂无更多待玩环节`
+          }
+        };
+      }
+
+      room.updatedAt = now;
+      return {
+        ok: true,
+        room,
+        toast: { level: 'info', message: `已跳过队列中的《${targetStep.gameName}》` }
+      };
+    }
+
+    if (payload.type === 'advance') {
+      let targetIndex: number;
+      if (payload.targetStepId) {
+        targetIndex = session.steps.findIndex((s) => s.stepId === payload.targetStepId);
+      } else {
+        targetIndex = session.steps.findIndex(
+          (s, idx) => idx > session.currentStepIndex && s.status === 'pending'
+        );
+        if (targetIndex === -1) {
+          targetIndex = session.steps.findIndex(
+            (s, idx) => idx !== session.currentStepIndex && s.status === 'pending'
+          );
+        }
+      }
+      const targetStep = session.steps[targetIndex];
+      if (!targetStep) {
+        return { ok: false, error: '队列中已无下一个待玩环节', code: 'NO_NEXT_STEP' };
+      }
+      if (targetStep.status === 'skipped') {
+        return { ok: false, error: '目标环节已跳过', code: 'INVALID_STEP_STATUS' };
+      }
+      session.currentStepIndex = targetIndex;
+      this.resetRoomToStepLobby(room, targetStep, Boolean(payload.discardCurrent));
+      return {
+        ok: true,
+        room,
+        toast: {
+          level: 'info',
+          message: `已切换至下一环节《${targetStep.gameName}》，确认人数后即可开始`
+        }
+      };
+    }
+
+    // payload.type === 'end'
+    if (room.phase === 'playing') {
+      if (payload.discardCurrent) {
+        room.currentMatchRecorded = true;
+      }
+      this.onBeforeRoomReset?.(room);
+      finalizePartyStepOnReset(room, Boolean(payload.discardCurrent));
+      room.phase = 'lobby';
+      room.gameState = null;
+      room.currentMatchId = null;
+      room.currentMatchStartedAt = null;
+      room.currentMatchRecorded = false;
+      room.currentMatchPartySessionId = null;
+      room.currentMatchPartyStepId = null;
+      room.sessionEpoch += 1;
+      for (const p of room.players) {
+        p.ready = p.isAdmin;
+      }
+    }
+    session.status = 'ended';
+    session.endedAt = now;
+    room.updatedAt = now;
+    return {
+      ok: true,
+      room,
+      toast: { level: 'success', message: '本场聚会已结束，已回归自由单局模式' }
     };
   }
 
@@ -1350,6 +1832,7 @@ export class RoomManager {
     syncRoomPenaltyPool(room);
     if (res.ended) {
       room.phase = 'ended';
+      syncPartyStepOnMatchEnd(room);
     }
     // 无人在线时，定时换边等内部动作不能延长房间的空闲寿命
     if (room.players.some((p) => p.online)) room.updatedAt = now;
@@ -1481,6 +1964,7 @@ export class RoomManager {
     syncRoomPenaltyPool(ctx.room);
     if (res.ended) {
       ctx.room.phase = 'ended';
+      syncPartyStepOnMatchEnd(ctx.room);
     }
     if (!isStealthPrivateAction) {
       ctx.room.updatedAt = now;
@@ -1544,6 +2028,30 @@ export class RoomManager {
       joinedAt: p.joinedAt
     }));
 
+    const partySession: PartySessionSnapshot | null = room.partySession
+      ? {
+          sessionId: room.partySession.sessionId,
+          title: room.partySession.title,
+          presetId: room.partySession.presetId,
+          status: room.partySession.status,
+          currentStepIndex: room.partySession.currentStepIndex,
+          steps: room.partySession.steps.map((step): PartyQueueStepSnapshot => ({
+            stepId: step.stepId,
+            gameId: step.gameId,
+            gameName: step.gameName,
+            ...(step.label ? { label: step.label } : {}),
+            config: sanitizeGameConfigForPlayer(step.gameId, step.config, isSelfAdmin),
+            status: step.status,
+            matchIds: [...step.matchIds],
+            replayCount: step.replayCount,
+            minPlayers: step.minPlayers,
+            maxPlayers: step.maxPlayers
+          })),
+          startedAt: room.partySession.startedAt,
+          endedAt: room.partySession.endedAt
+        }
+      : null;
+
     return {
       roomId: room.roomId,
       title: room.title,
@@ -1555,18 +2063,13 @@ export class RoomManager {
       ownerUserId: room.ownerUserId,
       ownerName: room.ownerName,
       gameId: room.gameId,
-      gameConfig:
-        !isSelfAdmin && room.gameId === 'fake-artist'
-          ? (() => {
-              const { customWord: _cw, customFakeWord: _cfw, ...safeConfig } = room.gameConfig;
-              return safeConfig;
-            })()
-          : room.gameConfig,
+      gameConfig: sanitizeGameConfigForPlayer(room.gameId, room.gameConfig, isSelfAdmin),
       players: publicPlayers,
       selfPlayerId: playerId,
       isSelfAdmin,
       ...(isSelfAdmin ? { inviteCode: room.inviteCode } : {}),
       gameState: room.gameState ? mod.projectState(room.gameState, playerId) : null,
+      partySession,
       createdAt: room.createdAt,
       updatedAt: room.updatedAt
     };

@@ -7,6 +7,10 @@ import type {
   GameRecordDetail,
   GameRecordSummary,
   InviteCheckResponse,
+  PartySessionReport,
+  PartySessionSummaryItem,
+  PartyShareOptions,
+  PartySummaryResult,
   PublicSharePayload,
   RecordStatsResponse,
   RoomEntryPolicy,
@@ -519,6 +523,29 @@ export const api = {
     const qs = search.toString();
     return requestJson(`/api/records/stats${qs ? `?${qs}` : ''}`, { signal });
   },
+  listPartySessions(
+    params?: { scope?: 'mine' | 'all'; limit?: number },
+    signal?: AbortSignal
+  ): Promise<{ ok: true; sessions: PartySessionSummaryItem[] }> {
+    const search = new URLSearchParams();
+    if (params?.scope) search.set('scope', params.scope);
+    if (params?.limit !== undefined) search.set('limit', String(params.limit));
+    const qs = search.toString();
+    return requestJson(`/api/party-sessions${qs ? `?${qs}` : ''}`, { signal });
+  },
+  getPartySessionReport(
+    sessionId: string,
+    signal?: AbortSignal
+  ): Promise<{ ok: true; report: PartySessionReport }> {
+    return requestJson(`/api/party-sessions/${encodeURIComponent(sessionId)}`, { signal });
+  },
+  generatePartySessionSummary(
+    sessionId: string
+  ): Promise<{ ok: true; summary: PartySummaryResult }> {
+    return requestJson(`/api/party-sessions/${encodeURIComponent(sessionId)}/summary`, {
+      method: 'POST'
+    });
+  },
   listShares(): Promise<{ ok: true; shares: ShareLinkItem[] }> {
     return requestJson('/api/shares');
   },
@@ -527,6 +554,8 @@ export const api = {
     period?: StatsPeriod;
     scope?: 'mine' | 'all';
     recordId?: string | null;
+    partySessionId?: string | null;
+    shareOptions?: PartyShareOptions | null;
     includeLeaderboard?: boolean;
     includeRecords?: boolean;
     includeAchievements?: boolean;

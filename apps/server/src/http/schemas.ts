@@ -71,11 +71,21 @@ export const adminUpdateUserBodySchema = z.object({
   password: z.string().min(6, '密码至少 6 位').max(128).optional()
 });
 
+export const partyShareOptionsSchema = z.object({
+  includeStats: z.boolean().default(true),
+  includeAwards: z.boolean().default(true),
+  includeRecords: z.boolean().default(false),
+  includeSummary: z.boolean().default(false),
+  includeArtworks: z.boolean().default(false)
+});
+
 export const createShareBodySchema = z.object({
   title: z.string().trim().max(48).optional(),
   period: z.enum(['today', 'month', 'all']).default('all'),
   scope: z.enum(['mine', 'all']).default('mine'),
   recordId: z.string().trim().min(1).max(64).nullable().optional(),
+  partySessionId: z.string().trim().min(1).max(64).nullable().optional(),
+  shareOptions: partyShareOptionsSchema.nullable().optional(),
   includeLeaderboard: z.boolean().default(true),
   includeRecords: z.boolean().default(true),
   includeAchievements: z.boolean().default(true),
@@ -134,6 +144,49 @@ export const gameActionSocketSchema = z.object({
   type: z.string().min(1).max(64),
   payload: z.unknown().optional()
 });
+
+const partyQueueItemSchema = z.object({
+  stepId: z.string().min(1).max(64).optional(),
+  gameId: z.string().refine(isValidGameId, '未知游戏类型'),
+  config: z.record(z.unknown()).optional(),
+  label: z.string().trim().max(40).optional()
+});
+
+export const partyActionSocketSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('start'),
+    title: z.string().trim().max(40).optional(),
+    presetId: z.string().trim().max(40).nullable().optional(),
+    steps: z.array(partyQueueItemSchema).min(1, '至少需要选择 1 个游戏环节').max(16)
+  }),
+  z.object({
+    type: z.literal('update-queue'),
+    steps: z.array(partyQueueItemSchema).min(1, '队列不能为空').max(16)
+  }),
+  z.object({
+    type: z.literal('insert'),
+    index: z.number().int().min(0).max(16).optional(),
+    step: partyQueueItemSchema
+  }),
+  z.object({
+    type: z.literal('skip'),
+    stepId: z.string().min(1).max(64).optional(),
+    discardCurrent: z.boolean().optional()
+  }),
+  z.object({
+    type: z.literal('replay'),
+    stepId: z.string().min(1).max(64).optional()
+  }),
+  z.object({
+    type: z.literal('advance'),
+    targetStepId: z.string().min(1).max(64).optional(),
+    discardCurrent: z.boolean().optional()
+  }),
+  z.object({
+    type: z.literal('end'),
+    discardCurrent: z.boolean().optional()
+  })
+]);
 
 export const expandWordBankBodySchema = z.object({
   bank: z.enum([

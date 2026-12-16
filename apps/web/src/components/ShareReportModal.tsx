@@ -1,4 +1,9 @@
-import type { ShareExpiryMode, ShareLinkItem, StatsPeriod } from '@xigames/shared';
+import type {
+  PartyShareOptions,
+  ShareExpiryMode,
+  ShareLinkItem,
+  StatsPeriod
+} from '@xigames/shared';
 import { Check, Copy, Link2, Trash2 } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
@@ -12,6 +17,8 @@ interface ShareReportModalProps {
   onClose: () => void;
   defaultPeriod?: StatsPeriod;
   scope?: 'mine' | 'all';
+  partySessionId?: string | null;
+  partySessionTitle?: string | null;
 }
 
 const EXPIRY_OPTIONS: Array<{ value: ShareExpiryMode; label: string }> = [
@@ -34,14 +41,25 @@ export function ShareReportModal({
   open,
   onClose,
   defaultPeriod = 'today',
-  scope = 'mine'
+  scope = 'mine',
+  partySessionId = null,
+  partySessionTitle = null
 }: ShareReportModalProps) {
+  const isPartyMode = Boolean(partySessionId);
   const [title, setTitle] = useState('聚会战报');
   const [period, setPeriod] = useState<StatsPeriod>(defaultPeriod);
   const [expiryMode, setExpiryMode] = useState<ShareExpiryMode>('7d');
   const [includeLeaderboard, setIncludeLeaderboard] = useState(true);
   const [includeAchievements, setIncludeAchievements] = useState(true);
   const [includeRecords, setIncludeRecords] = useState(true);
+  // F04 聚会场次分享默认只公开统计与称号，其余项需房主主动勾选
+  const [partyOpts, setPartyOpts] = useState<PartyShareOptions>({
+    includeStats: true,
+    includeAwards: true,
+    includeRecords: false,
+    includeSummary: false,
+    includeArtworks: false
+  });
 
   const [shares, setShares] = useState<ShareLinkItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -65,9 +83,21 @@ export function ShareReportModal({
   useEffect(() => {
     if (!open) return;
     setPeriod(defaultPeriod);
+    if (partySessionId) {
+      setTitle(partySessionTitle ? `${partySessionTitle} · 聚会战报` : '今晚聚会战报');
+      setPartyOpts({
+        includeStats: true,
+        includeAwards: true,
+        includeRecords: false,
+        includeSummary: false,
+        includeArtworks: false
+      });
+    } else {
+      setTitle('聚会战报');
+    }
     setError('');
     void loadShares();
-  }, [defaultPeriod, loadShares, open]);
+  }, [defaultPeriod, loadShares, open, partySessionId, partySessionTitle]);
 
   const buildShareUrl = (code: string) =>
     typeof window !== 'undefined' ? `${window.location.origin}/s/${code}` : `/s/${code}`;
@@ -102,22 +132,44 @@ export function ShareReportModal({
     e.preventDefault();
     if (creating) return;
     setError('');
-    if (!includeLeaderboard && !includeAchievements && !includeRecords) {
+    if (isPartyMode) {
+      if (
+        !partyOpts.includeStats &&
+        !partyOpts.includeAwards &&
+        !partyOpts.includeRecords &&
+        !partyOpts.includeSummary &&
+        !partyOpts.includeArtworks
+      ) {
+        setError('请至少勾选一项要公开的聚会战报内容');
+        return;
+      }
+    } else if (!includeLeaderboard && !includeAchievements && !includeRecords) {
       setError('请至少勾选一项要展示的战报内容');
       return;
     }
 
     setCreating(true);
     try {
-      const res = await api.createShare({
-        title: title.trim() || '聚会战报',
-        period,
-        scope,
-        includeLeaderboard,
-        includeAchievements,
-        includeRecords,
-        expiryMode
-      });
+      const res = await api.createShare(
+        isPartyMode
+          ? {
+              title: title.trim() || '今晚聚会战报',
+              period: 'all',
+              scope,
+              partySessionId,
+              shareOptions: partyOpts,
+              expiryMode
+            }
+          : {
+              title: title.trim() || '聚会战报',
+              period,
+              scope,
+              includeLeaderboard,
+              includeAchievements,
+              includeRecords,
+              expiryMode
+            }
+      );
       setShares((prev) => [res.share, ...prev]);
       await handleCopyUrl(res.share.id, buildShareUrl(res.share.code));
     } catch (err) {
@@ -161,21 +213,23 @@ export function ShareReportModal({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
-                统计时段
-              </label>
-              <select
-                value={period}
-                onChange={(e) => setPeriod(e.target.value as StatsPeriod)}
-                className="cyber-input min-h-11 w-full rounded-xl px-3 py-2 text-base"
-              >
-                <option value="today">今日战绩</option>
-                <option value="month">本月战绩</option>
-                <option value="all">全部历史</option>
-              </select>
-            </div>
-            <div>
+            {!isPartyMode && (
+              <div>
+                <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
+                  统计时段
+                </label>
+                <select
+                  value={period}
+                  onChange={(e) => setPeriod(e.target.value as StatsPeriod)}
+                  className="cyber-input min-h-11 w-full rounded-xl px-3 py-2 text-base"
+                >
+                  <option value="today">今日战绩</option>
+                  <option value="month">本月战绩</option>
+                  <option value="all">全部历史</option>
+                </select>
+              </div>
+            )}
+            <div className={isPartyMode ? 'sm:col-span-2' : ''}>
               <label className="mb-1 block text-xs" style={{ color: 'var(--text-muted)' }}>
                 链接有效期
               </label>
@@ -193,43 +247,92 @@ export function ShareReportModal({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {[
-              {
-                label: '玩家排行榜',
-                checked: includeLeaderboard,
-                onChange: setIncludeLeaderboard
-              },
-              {
-                label: '趣味成就榜',
-                checked: includeAchievements,
-                onChange: setIncludeAchievements
-              },
-              {
-                label: '对局流水',
-                checked: includeRecords,
-                onChange: setIncludeRecords
-              }
-            ].map((item) => (
-              <label
-                key={item.label}
-                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs"
+          {isPartyMode ? (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { key: 'includeStats', label: '同场成员统计' },
+                    { key: 'includeAwards', label: '本场趣味称号' },
+                    { key: 'includeRecords', label: '脱敏对局摘要' },
+                    { key: 'includeSummary', label: '战报总结' },
+                    { key: 'includeArtworks', label: '画作回放摘要' }
+                  ] as const
+                ).map((item) => {
+                  const checked = partyOpts[item.key];
+                  return (
+                    <label
+                      key={item.key}
+                      className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs"
+                      style={{
+                        borderColor: checked ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                        background: checked
+                          ? 'color-mix(in srgb, var(--accent-primary) 12%, var(--bg-elevated))'
+                          : 'var(--bg-elevated)'
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          setPartyOpts((prev) => ({ ...prev, [item.key]: e.target.checked }))
+                        }
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <div
+                className="rounded-xl border px-3 py-2 text-xs leading-relaxed"
                 style={{
-                  borderColor: item.checked ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                  background: item.checked
-                    ? 'color-mix(in srgb, var(--accent-primary) 12%, var(--bg-elevated))'
-                    : 'var(--bg-elevated)'
+                  borderColor: 'var(--border-subtle)',
+                  background: 'var(--bg-surface)',
+                  color: 'var(--text-muted)'
                 }}
               >
-                <input
-                  type="checkbox"
-                  checked={item.checked}
-                  onChange={(e) => item.onChange(e.target.checked)}
-                />
-                <span>{item.label}</span>
-              </label>
-            ))}
-          </div>
+                公开范围预览：访客仅可见已勾选模块；个人真实回答、自由文本、匿名票向映射与私密任务永远不会进入公开响应
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {[
+                {
+                  label: '玩家排行榜',
+                  checked: includeLeaderboard,
+                  onChange: setIncludeLeaderboard
+                },
+                {
+                  label: '趣味成就榜',
+                  checked: includeAchievements,
+                  onChange: setIncludeAchievements
+                },
+                {
+                  label: '对局流水',
+                  checked: includeRecords,
+                  onChange: setIncludeRecords
+                }
+              ].map((item) => (
+                <label
+                  key={item.label}
+                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs"
+                  style={{
+                    borderColor: item.checked ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                    background: item.checked
+                      ? 'color-mix(in srgb, var(--accent-primary) 12%, var(--bg-elevated))'
+                      : 'var(--bg-elevated)'
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={item.checked}
+                    onChange={(e) => item.onChange(e.target.checked)}
+                  />
+                  <span>{item.label}</span>
+                </label>
+              ))}
+            </div>
+          )}
 
           {error && (
             <div

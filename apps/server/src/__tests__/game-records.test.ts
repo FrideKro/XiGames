@@ -10,6 +10,9 @@ import type {
   JoinRoomSuccess,
   RoomPublicSnapshot
 } from '@xigames/shared';
+import { GameRecordRepo } from '../db/gameRecordRepo.js';
+import { PartySessionRepo } from '../db/partySessionRepo.js';
+import { AppDatabase } from '../db/database.js';
 import { createApp } from '../app.js';
 import { createSocketPool, emitAck, waitFor } from './test-helpers.js';
 
@@ -721,6 +724,181 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
     } finally {
       pool.disconnectAll();
       await app.close();
+    }
+  });
+
+  it('F03 聚会场次战报：同房两场跨午夜不串场、matchId 幂等去重、游客改名不拆人同名不合并与七大称号', async () => {
+    const db = new AppDatabase(':memory:');
+    try {
+      const recordRepo = new GameRecordRepo(db);
+      const partyRepo = new PartySessionRepo(db);
+
+      const t0 = new Date('2026-12-16T23:40:00+08:00').getTime();
+      const t1 = new Date('2026-12-17T00:25:00+08:00').getTime(); // 跨午夜
+      const t2 = new Date('2026-12-17T01:00:00+08:00').getTime();
+
+      partyRepo.upsertSession({
+        id: 'pty_night1',
+        roomId: 'rm_shared',
+        roomTitle: '老友聚会房',
+        ownerUserId: null,
+        ownerName: '房主',
+        title: '第一场 · 跨午夜场',
+        presetId: 'old-friends',
+        status: 'ended',
+        startedAt: t0,
+        endedAt: t1
+      });
+
+      partyRepo.upsertSession({
+        id: 'pty_night2',
+        roomId: 'rm_shared',
+        roomTitle: '老友聚会房',
+        ownerUserId: null,
+        ownerName: '房主',
+        title: '第二场 · 凌晨加场',
+        presetId: null,
+        status: 'ended',
+        startedAt: t2,
+        endedAt: t2 + 600_000
+      });
+
+      // 第一场第 1 局：谁是卧底，包含两名同名游客（不同席位）以及席位 seat_a
+      const match1Input = {
+        id: 'rec_m1',
+        matchId: 'match_unique_1',
+        partySessionId: 'pty_night1',
+        partyStepId: 'stp_1',
+        roomId: 'rm_shared',
+        roomTitle: '老友聚会房',
+        ownerUserId: null,
+        ownerName: '房主',
+        gameId: 'undercover' as const,
+        gameName: '谁是卧底',
+        entryPolicy: 'guest' as const,
+        startedAt: t0 + 60_000,
+        endedAt: t0 + 360_000,
+        durationSec: 300,
+        draft: {
+          winnerSummary: '卧底阵营胜出',
+          topicSummary: '测试',
+          result: {},
+          players: [
+            { playerSeatId: 'seat_a', isWinner: true, score: 100 },
+            { playerSeatId: 'seat_dup1', isWinner: false, score: 0 },
+            { playerSeatId: 'seat_dup2', isWinner: true, score: 100 }
+          ]
+        },
+        playersMeta: new Map([
+          ['seat_a', { userId: null, nickname: '小王旧名', avatar: '🦊', isGuest: true }],
+          ['seat_dup1', { userId: null, nickname: '同名游客', avatar: '🐱', isGuest: true }],
+          ['seat_dup2', { userId: null, nickname: '同名游客', avatar: '🐼', isGuest: true }]
+        ])
+      };
+      recordRepo.saveRecord(match1Input);
+      // 模拟保存重试（不同 recordId 但相同 matchId）：必须幂等去重不重复写入
+      recordRepo.saveRecord({ ...match1Input, id: 'rec_m1_retry' });
+
+      // 第一场第 2 局：seat_a 改名为「小王新名」，但同一席位不拆人；卧底画画 + 默契
+      recordRepo.saveRecord({
+        id: 'rec_m2',
+        matchId: 'match_unique_2',
+        partySessionId: 'pty_night1',
+        partyStepId: 'stp_2',
+        roomId: 'rm_shared',
+        roomTitle: '老友聚会房',
+        ownerUserId: null,
+        ownerName: '房主',
+        gameId: 'fake-artist',
+        gameName: '卧底画画',
+        entryPolicy: 'guest',
+        startedAt: t1 - 400_000,
+        endedAt: t1 - 100_000,
+        durationSec: 300,
+        draft: {
+          winnerSummary: '画家阵营胜出',
+          topicSummary: '画画',
+          result: { awards: [{ playerId: 'seat_a' }] },
+          players: [
+            { playerSeatId: 'seat_a', isWinner: true, score: 10 },
+            { playerSeatId: 'seat_dup1', isWinner: false, score: 0 }
+          ]
+        },
+        playersMeta: new Map([
+          ['seat_a', { userId: null, nickname: '小王新名', avatar: '🦊', isGuest: true }],
+          ['seat_dup1', { userId: null, nickname: '同名游客', avatar: '🐱', isGuest: true }]
+        ])
+      });
+
+      // 第二场第 1 局：同房间不同场次，不得串场到第一场
+      recordRepo.saveRecord({
+        id: 'rec_m3',
+        matchId: 'match_unique_3',
+        partySessionId: 'pty_night2',
+        partyStepId: 'stp_1',
+        roomId: 'rm_shared',
+        roomTitle: '老友聚会房',
+        ownerUserId: null,
+        ownerName: '房主',
+        gameId: 'number-bomb',
+        gameName: '数字炸弹',
+        entryPolicy: 'guest',
+        startedAt: t2 + 10_000,
+        endedAt: t2 + 130_000,
+        durationSec: 120,
+        draft: {
+          winnerSummary: '爆炸',
+          topicSummary: '1-100',
+          result: {},
+          players: [{ playerSeatId: 'seat_a', isWinner: false, score: 0 }]
+        },
+        playersMeta: new Map([
+          ['seat_a', { userId: null, nickname: '小王新名', avatar: '🦊', isGuest: true }]
+        ])
+      });
+
+      const r1 = partyRepo.getSessionReport('pty_night1');
+      assert.equal(r1.status, 'ok');
+      assert.equal(r1.report.matchCount, 2); // 去重成功且未串入第二场
+      assert.equal(r1.report.sessionDurationSec, 2700); // 45 分钟实际起止时长
+      assert.equal(r1.report.totalPlayDurationSec, 600); // 10 分钟对局累计时长
+
+      // 3 个独立参与者：seat_a 改名不拆人，seat_dup1 与 seat_dup2 同名不合并
+      assert.equal(r1.report.participants.length, 3);
+      const seatA = r1.report.participants.find((p) => p.participantKey === 'seat:seat_a')!;
+      assert.equal(seatA.nickname, '小王新名');
+      assert.equal(seatA.gamesPlayed, 2);
+      assert.equal(seatA.wins, 2);
+      assert.equal(seatA.winRate, 100);
+
+      // 七大称号齐全且计算准确
+      assert.equal(r1.report.awards.length, 7);
+      const mvp = r1.report.awards.find((a) => a.id === 'party-mvp')!;
+      assert.deepEqual(
+        mvp.holders.map((h) => h.participantKey),
+        ['seat:seat_a']
+      );
+      const unlucky = r1.report.awards.find((a) => a.id === 'unlucky-star')!;
+      assert.deepEqual(
+        unlucky.holders.map((h) => h.participantKey),
+        ['seat:seat_dup1']
+      );
+      const artist = r1.report.awards.find((a) => a.id === 'abstract-artist')!;
+      assert.deepEqual(
+        artist.holders.map((h) => h.participantKey),
+        ['seat:seat_a']
+      );
+
+      // 删除第一场的一条对局不影响第二场
+      assert.equal(recordRepo.deleteRecord('rec_m2'), true);
+      const r1AfterDel = partyRepo.getSessionReport('pty_night1');
+      const r2 = partyRepo.getSessionReport('pty_night2');
+      assert.equal(r1AfterDel.status, 'ok');
+      assert.equal(r1AfterDel.report.matchCount, 1);
+      assert.equal(r2.status, 'ok');
+      assert.equal(r2.report.matchCount, 1);
+    } finally {
+      db.close();
     }
   });
 });

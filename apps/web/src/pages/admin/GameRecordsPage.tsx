@@ -2,6 +2,9 @@ import type {
   GameId,
   GameRecordDetail,
   GameRecordSummary,
+  PartySessionReport,
+  PartySessionSummaryItem,
+  PartySummaryResult,
   RecordStatsData,
   StatsPeriod
 } from '@xigames/shared';
@@ -26,6 +29,8 @@ import { RecordResultSnippet } from '../../components/RecordResultSnippet';
 import { ModalSheet } from '../../components/ModalSheet';
 import { ShareReportModal } from '../../components/ShareReportModal';
 import { StatsBoardSection } from '../../components/StatsBoardSection';
+import { PartyReportSection } from '../../components/PartyReportSection';
+import { downloadPartyPoster } from '../../lib/partyPoster';
 import { useAdminContext } from './AdminLayout';
 import { api } from '../../lib/api';
 import {
@@ -63,7 +68,18 @@ const PAGE_SIZE = 12;
 export function GameRecordsPage() {
   const { role, games } = useAdminContext();
 
-  const [viewTab, setViewTab] = useState<'records' | 'stats'>('records');
+  const [viewTab, setViewTab] = useState<'records' | 'stats' | 'party'>('records');
+  const [partySessions, setPartySessions] = useState<PartySessionSummaryItem[]>([]);
+  const [partyLoading, setPartyLoading] = useState(false);
+  const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
+  const [partyReport, setPartyReport] = useState<PartySessionReport | null>(null);
+  const [partyReportLoading, setPartyReportLoading] = useState(false);
+  const [partyAiSummary, setPartyAiSummary] = useState<PartySummaryResult | null>(null);
+  const [partyAiSummarizing, setPartyAiSummarizing] = useState(false);
+  const [sharingPartySession, setSharingPartySession] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
   const [gameFilter, setGameFilter] = useState<GameId | 'all'>('all');
   const [page, setPage] = useState(0);
@@ -100,6 +116,56 @@ export function GameRecordsPage() {
       }
     };
   }, []);
+
+  const loadPartySessions = useCallback(async () => {
+    setPartyLoading(true);
+    setError('');
+    try {
+      const res = await api.listPartySessions({
+        scope: role === 'admin' ? scope : 'mine',
+        limit: 20
+      });
+      setPartySessions(res.sessions);
+      setSelectedPartyId((prev) => {
+        if (prev && res.sessions.some((s) => s.id === prev)) return prev;
+        return res.sessions[0]?.id ?? null;
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '加载聚会战报失败');
+    } finally {
+      setPartyLoading(false);
+    }
+  }, [role, scope]);
+
+  useEffect(() => {
+    if (viewTab === 'party') {
+      void loadPartySessions();
+    }
+  }, [viewTab, loadPartySessions]);
+
+  useEffect(() => {
+    if (viewTab !== 'party' || !selectedPartyId) {
+      setPartyReport(null);
+      return;
+    }
+    let cancelled = false;
+    setPartyReportLoading(true);
+    setPartyAiSummary(null);
+    void api
+      .getPartySessionReport(selectedPartyId)
+      .then((res) => {
+        if (!cancelled) setPartyReport(res.report);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : '加载场次详情失败');
+      })
+      .finally(() => {
+        if (!cancelled) setPartyReportLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewTab, selectedPartyId]);
 
   const loadRecords = useCallback(async () => {
     recordsAbortRef.current?.abort();
@@ -306,6 +372,21 @@ export function GameRecordsPage() {
                 <BarChart3 className="h-3.5 w-3.5" />
                 <span>战绩看板</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setViewTab('party')}
+                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-3 py-1 transition"
+                style={{
+                  background:
+                    viewTab === 'party'
+                      ? 'color-mix(in srgb, var(--accent-primary) 18%, transparent)'
+                      : 'transparent',
+                  color: viewTab === 'party' ? 'var(--accent-primary)' : 'var(--text-muted)'
+                }}
+              >
+                <Trophy className="h-3.5 w-3.5" />
+                <span>聚会战报</span>
+              </button>
             </div>
 
             {role === 'admin' && (
@@ -384,7 +465,13 @@ export function GameRecordsPage() {
 
             <button
               type="button"
-              onClick={() => void (viewTab === 'records' ? loadRecords() : loadStats())}
+              onClick={() =>
+                void (viewTab === 'records'
+                  ? loadRecords()
+                  : viewTab === 'stats'
+                    ? loadStats()
+                    : loadPartySessions())
+              }
               className="inline-flex min-h-10 short-landscape:min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition active:scale-98"
               style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
             >
@@ -394,7 +481,44 @@ export function GameRecordsPage() {
           </div>
         </div>
 
-        {viewTab === 'stats' ? (
+        {viewTab === 'party' ? (
+          <PartyReportSection
+            sessions={partySessions}
+            loading={partyLoading}
+            selectedId={selectedPartyId}
+            report={partyReport}
+            reportLoading={partyReportLoading}
+            aiSummary={partyAiSummary}
+            aiSummarizing={partyAiSummarizing}
+            onSelectSession={setSelectedPartyId}
+            onShareSession={(sessionId) => {
+              const target = partySessions.find((s) => s.id === sessionId);
+              setSharingPartySession({ id: sessionId, title: target?.title ?? '今晚聚会' });
+              setShareModalOpen(true);
+            }}
+            onGenerateAiSummary={(sessionId) => {
+              setPartyAiSummarizing(true);
+              setError('');
+              void api
+                .generatePartySessionSummary(sessionId)
+                .then((res) => setPartyAiSummary(res.summary))
+                .catch((err) => setError(err instanceof Error ? err.message : '生成 AI 总结失败'))
+                .finally(() => setPartyAiSummarizing(false));
+            }}
+            onExportPoster={(rep, summary) => {
+              downloadPartyPoster({
+                title: rep.title,
+                roomTitle: rep.roomTitle,
+                playerCount: rep.playerCount,
+                matchCount: rep.matchCount,
+                sessionDurationSec: rep.sessionDurationSec,
+                totalPlayDurationSec: rep.totalPlayDurationSec,
+                awards: rep.awards,
+                summary
+              });
+            }}
+          />
+        ) : viewTab === 'stats' ? (
           <>
             {error && (
               <div
@@ -827,9 +951,14 @@ export function GameRecordsPage() {
 
       <ShareReportModal
         open={shareModalOpen}
-        onClose={() => setShareModalOpen(false)}
+        onClose={() => {
+          setShareModalOpen(false);
+          setSharingPartySession(null);
+        }}
         defaultPeriod={statsPeriod}
         scope={role === 'admin' ? scope : 'mine'}
+        partySessionId={sharingPartySession?.id ?? null}
+        partySessionTitle={sharingPartySession?.title ?? null}
       />
 
       <CopyFallbackModal

@@ -38,3 +38,11 @@ export function generateAiChannelId(): string {
 export function generateAiModelId(): string {
   return `mdl_${randomBytes(6).toString('hex')}`;
 }
+
+export function generatePartySessionId(): string {
+  return `pty_${randomBytes(6).toString('hex')}`;
+}
+
+export function generatePartyStepId(): string {
+  return `stp_${randomBytes(5).toString('hex')}`;
+}

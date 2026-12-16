@@ -33,6 +33,7 @@ import { clearRoomToken, getRoomToken, getSavedProfile, saveRoomToken } from '..
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { GameCoverBanner } from '../components/GameCoverBanner';
 import { GamePicker } from '../components/GamePicker';
+import { PartyPostMatchBanner, PartyQueuePanel } from '../components/PartyQueuePanel';
 import { ModalSheet } from '../components/ModalSheet';
 import { AudioControlButton } from '../components/AudioControlButton';
 import { getGameVisual } from '../lib/gameVisuals';
@@ -161,11 +162,8 @@ export function RoomPage() {
     }
   }, [passwordOpen, snapshot?.roomPassword]);
 
-  const { setJoined, runSocketCommand, runGameAction, launch, restarting } = useRoomCommands(
-    socketRef,
-    snapshot,
-    showToast
-  );
+  const { setJoined, runSocketCommand, runGameAction, runPartyAction, launch, restarting } =
+    useRoomCommands(socketRef, snapshot, showToast);
   const config = useLobbyConfig(
     snapshot?.gameConfig,
     (value) => runSocketCommand((s, ack) => s.emit('room:update-config', { config: value }, ack)),
@@ -898,6 +896,17 @@ export function RoomPage() {
                   </div>
                 </div>
 
+                <div className="mb-3">
+                  <PartyQueuePanel
+                    partySession={snapshot.partySession}
+                    isAdmin={isAdmin}
+                    playerCount={snapshot.players.length}
+                    catalog={games}
+                    busy={switching || config.starting || config.saving || restarting}
+                    onPartyAction={runPartyAction}
+                  />
+                </div>
+
                 {isAdmin && !currentGameCatalog && (
                   <div
                     role="status"
@@ -1211,6 +1220,19 @@ export function RoomPage() {
                   onCodenamesAction={runGameAction}
                   onRestart={() => void launch(true)}
                 />
+
+                {snapshot.partySession?.status === 'active' &&
+                  (snapshot.phase === 'ended' ||
+                    (typeof rawGameState?.stage === 'string' &&
+                      FINISHED_GAME_STAGES.has(rawGameState.stage))) && (
+                    <PartyPostMatchBanner
+                      partySession={snapshot.partySession}
+                      isAdmin={isAdmin}
+                      playerCount={snapshot.players.length}
+                      busy={switching || config.starting || config.saving || restarting}
+                      onPartyAction={runPartyAction}
+                    />
+                  )}
 
                 {isAdmin && (
                   <div className="flex flex-col xs:flex-row gap-2 fold:hidden short-landscape:hidden">

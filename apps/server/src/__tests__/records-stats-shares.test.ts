@@ -242,4 +242,177 @@ describe('战绩统计、趣味成就与免登录分享短链测试', () => {
       await app.close();
     }
   });
+
+  it('F04 聚会战报分享范围裁剪、撤回与脱敏 AI 总结回退', async () => {
+    let capturedPromptBody = '';
+    let mockMode: 'ok' | 'broken' = 'ok';
+
+    const app = await createApp({
+      envOverrides: {
+        ...createTestEnv(),
+        AI_API_KEY: 'test-mock-key',
+        AI_BASE_URL: 'https://mock-ai.local/v1',
+        AI_MODEL: 'mock-model'
+      },
+      aiFetcher: async (_url, init) => {
+        capturedPromptBody = String(init?.body ?? '');
+        if (mockMode === 'broken') {
+          return new Response('invalid json response', { status: 500 });
+        }
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    headline: '今晚席位1带飞全场',
+                    paragraphs: ['席位1拿下MVP，全桌玩得非常尽兴']
+                  })
+                }
+              }
+            ]
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+    });
+    await app.start();
+
+    try {
+      const adminCookie = await loginAs(app.baseUrl, 'admin', 'admin-password-123');
+      const now = Date.now();
+      const meBody = (await (
+        await fetch(`${app.baseUrl}/api/auth/me`, { headers: { cookie: adminCookie } })
+      ).json()) as { user: { id: string } };
+      const adminId = meBody.user.id;
+
+      // 准备一场包含 2 局已结算对局的聚会场次
+      app.partySessionRepo.upsertSession({
+        id: 'pty_f04_1',
+        roomId: 'rm_f04',
+        roomTitle: '老友酒局',
+        ownerUserId: adminId,
+        ownerName: '房主',
+        title: '周五老友聚会',
+        presetId: 'old-friends',
+        status: 'ended',
+        startedAt: now - 1_800_000,
+        endedAt: now
+      });
+
+      for (const idx of [1, 2]) {
+        app.gameRecordRepo.saveRecord({
+          id: `rec_f04_${idx}`,
+          matchId: `match_f04_${idx}`,
+          partySessionId: 'pty_f04_1',
+          partyStepId: `stp_${idx}`,
+          roomId: 'rm_f04',
+          roomTitle: '老友酒局',
+          ownerUserId: adminId,
+          ownerName: '房主',
+          gameId: 'undercover',
+          gameName: '谁是卧底',
+          entryPolicy: 'guest',
+          startedAt: now - 1_000_000 + idx * 100_000,
+          endedAt: now - 800_000 + idx * 100_000,
+          durationSec: 200,
+          draft: {
+            winnerSummary: '平民胜出',
+            topicSummary: '机密词条不应外泄',
+            result: { secretRawText: '绝密自由文本' },
+            players: [{ playerSeatId: 'seat_host', isWinner: true, score: 10 }]
+          },
+          playersMeta: new Map([
+            ['seat_host', { userId: null, nickname: '真实昵称张三', avatar: '🦊', isGuest: true }]
+          ])
+        });
+      }
+
+      // 1. 默认场次分享只公开统计与称号，绝不含 records / summary / artworks
+      const defaultShareRes = await fetch(`${app.baseUrl}/api/shares`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ partySessionId: 'pty_f04_1', expiryMode: '7d' })
+      });
+      assert.equal(defaultShareRes.status, 201);
+      const { share: defaultShare } = (await defaultShareRes.json()) as { share: ShareLinkItem };
+      const pubDefault = (await (
+        await fetch(`${app.baseUrl}/api/s/${defaultShare.code}`)
+      ).json()) as PublicSharePayload;
+      assert.ok(pubDefault.partyReport);
+      assert.ok(Array.isArray(pubDefault.partyReport.participants));
+      assert.ok(Array.isArray(pubDefault.partyReport.awards));
+      assert.equal(pubDefault.partyReport.records, undefined);
+      assert.equal(pubDefault.partyReport.summary, undefined);
+      assert.equal(pubDefault.partyReport.artworks, undefined);
+
+      // 2. 自定义只选 records + summary，不选 stats / awards，且验证隐私词条不外泄
+      const customShareRes = await fetch(`${app.baseUrl}/api/shares`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          partySessionId: 'pty_f04_1',
+          shareOptions: {
+            includeStats: false,
+            includeAwards: false,
+            includeRecords: true,
+            includeSummary: true,
+            includeArtworks: false
+          }
+        })
+      });
+      assert.equal(customShareRes.status, 201);
+      const { share: customShare } = (await customShareRes.json()) as { share: ShareLinkItem };
+      const pubCustomRes = await fetch(`${app.baseUrl}/api/s/${customShare.code}`);
+      const pubCustomText = await pubCustomRes.text();
+      assert.ok(!pubCustomText.includes('机密词条不应外泄'));
+      assert.ok(!pubCustomText.includes('绝密自由文本'));
+      const pubCustom = JSON.parse(pubCustomText) as PublicSharePayload;
+      assert.equal(pubCustom.partyReport?.participants, undefined);
+      assert.equal(pubCustom.partyReport?.awards, undefined);
+      assert.equal(pubCustom.partyReport?.records?.length, 2);
+      assert.ok(pubCustom.partyReport?.summary);
+
+      // 3. 撤回分享后立即 404
+      const revokeRes = await fetch(`${app.baseUrl}/api/shares/${customShare.id}`, {
+        method: 'DELETE',
+        headers: { cookie: adminCookie }
+      });
+      assert.equal(revokeRes.status, 200);
+      assert.equal((await fetch(`${app.baseUrl}/api/s/${customShare.code}`)).status, 404);
+
+      // 4. AI 战报总结：发给模型的提示词仅含席位代号不含真实昵称与隐私文本，返回后还原昵称
+      mockMode = 'ok';
+      const aiRes = await fetch(`${app.baseUrl}/api/party-sessions/pty_f04_1/summary`, {
+        method: 'POST',
+        headers: { cookie: adminCookie }
+      });
+      assert.equal(aiRes.status, 200);
+      const aiBody = (await aiRes.json()) as {
+        ok: true;
+        summary: { source: string; headline: string; paragraphs: string[] };
+      };
+      assert.equal(aiBody.summary.source, 'ai');
+      assert.ok(!capturedPromptBody.includes('真实昵称张三'));
+      assert.ok(!capturedPromptBody.includes('机密词条不应外泄'));
+      assert.ok(capturedPromptBody.includes('席位1'));
+      assert.ok(aiBody.summary.headline.includes('真实昵称张三'));
+
+      // 5. 模型失败时自动回退本地模板总结
+      mockMode = 'broken';
+      const fallbackRes = await fetch(`${app.baseUrl}/api/party-sessions/pty_f04_1/summary`, {
+        method: 'POST',
+        headers: { cookie: adminCookie }
+      });
+      assert.equal(fallbackRes.status, 200);
+      const fallbackBody = (await fallbackRes.json()) as {
+        ok: true;
+        summary: { source: string; headline: string };
+      };
+      assert.equal(fallbackBody.summary.source, 'template');
+      assert.ok(fallbackBody.summary.headline.includes('周五老友聚会'));
+    } finally {
+      await app.close();
+    }
+  });
 });

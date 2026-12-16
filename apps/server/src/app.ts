@@ -19,6 +19,7 @@ import { z } from 'zod';
 import type {
   ClientToServerEvents,
   GameId,
+  PartyActionPayload,
   RoomEntryPolicy,
   ServerToClientEvents
 } from '@xigames/shared';
@@ -67,6 +68,7 @@ import {
   type SaveGameRecordInput
 } from './db/gameRecordRepo.js';
 import { ShareLinkRepo } from './db/shareLinkRepo.js';
+import { PartySessionRepo } from './db/partySessionRepo.js';
 import { seedCodenamesWords } from './db/seedCodenamesWords.js';
 import { seedFakeArtistWords } from './db/seedFakeArtistWords.js';
 import { seedTabooCards } from './db/seedTabooCards.js';
@@ -121,6 +123,7 @@ import {
   joinRoomSocketSchema,
   kickSocketSchema,
   loginBodySchema,
+  partyActionSocketSchema,
   reorderAiModelsBodySchema,
   switchGameSocketSchema,
   toggleLockSocketSchema,
@@ -149,6 +152,7 @@ export interface AppInstance {
   roomManager: RoomManager;
   userRepo: UserRepo;
   gameRecordRepo: GameRecordRepo;
+  partySessionRepo: PartySessionRepo;
   shareLinkRepo: ShareLinkRepo;
   wordPairRepo: WordPairRepo;
   truthOrDareRepo: TruthOrDareRepo;
@@ -187,6 +191,7 @@ export async function createApp(options?: {
   const aiConfigRepo = new AiConfigRepo(database);
   const userRepo = new UserRepo(database);
   const gameRecordRepo = new GameRecordRepo(database);
+  const partySessionRepo = new PartySessionRepo(database);
   const shareLinkRepo = new ShareLinkRepo(database);
   userRepo.ensureRootAdmin(env.adminUsername, env.adminPassword);
 
@@ -328,6 +333,9 @@ export async function createApp(options?: {
       startedAt,
       endedAt,
       durationSec,
+      partySessionId: room.currentMatchPartySessionId,
+      partyStepId: room.currentMatchPartyStepId,
+      matchId: room.currentMatchId,
       draft,
       playersMeta
     });
@@ -362,7 +370,10 @@ export async function createApp(options?: {
       clearRoomTimer(room.roomId);
       persistRoomMatchRecord(room);
     },
-    onRoomDeleted: (roomId, socketIds) => {
+    onRoomDeleted: (roomId, socketIds, room) => {
+      if (room?.partySession?.sessionId) {
+        partySessionRepo.markSessionEnded(room.partySession.sessionId, Date.now());
+      }
       clearRoomTimer(roomId);
       aiService.clearRoomQuota(roomId);
       if (!adminClosingRooms.has(roomId) && socketIds.length > 0) {
@@ -1613,6 +1624,85 @@ export async function createApp(options?: {
     return { ok: true };
   });
 
+  // -------------------- 今晚聚会场次战报 --------------------
+
+  fastify.get('/api/party-sessions', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.role) return;
+    const query = req.query as { scope?: string; limit?: string };
+    const scope = query.scope === 'all' ? 'all' : 'mine';
+    const limitRaw = Number.parseInt(query.limit ?? '20', 10);
+    const limit = Number.isFinite(limitRaw) ? Math.min(50, Math.max(1, limitRaw)) : 20;
+    const sessions = partySessionRepo.listSessions({
+      viewerUserId: verified.userId,
+      viewerRole: verified.role,
+      scope,
+      limit
+    });
+    return { ok: true, sessions };
+  });
+
+  fastify.get('/api/party-sessions/:sessionId', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.role) return;
+    const { sessionId } = req.params as { sessionId: string };
+    const result = partySessionRepo.getSessionReport(sessionId, {
+      userId: verified.userId,
+      role: verified.role
+    });
+    if (result.status === 'not_found') {
+      return reply.code(404).send({ ok: false, error: '聚会场次不存在' });
+    }
+    if (result.status === 'forbidden') {
+      return reply.code(403).send({ ok: false, error: '无权查看他人聚会战报' });
+    }
+    return { ok: true, report: result.report };
+  });
+
+  fastify.post('/api/party-sessions/:sessionId/summary', async (req, reply) => {
+    const verified = requireAuthenticated(req, reply);
+    if (!verified || !verified.userId || !verified.role) return;
+    const { sessionId } = req.params as { sessionId: string };
+    const result = partySessionRepo.getSessionReport(sessionId, {
+      userId: verified.userId,
+      role: verified.role
+    });
+    if (result.status === 'not_found') {
+      return reply.code(404).send({ ok: false, error: '聚会场次不存在' });
+    }
+    if (result.status === 'forbidden') {
+      return reply.code(403).send({ ok: false, error: '无权查看他人聚会战报' });
+    }
+
+    const report = result.report;
+    const seatAliasMap = new Map<string, string>();
+    const keyToAlias = new Map<string, string>();
+    report.participants.forEach((p, idx) => {
+      const alias = `席位${idx + 1}`;
+      seatAliasMap.set(alias, p.nickname);
+      keyToAlias.set(p.participantKey, alias);
+    });
+
+    const summary = await aiService.generatePartySummary({
+      sessionId: report.id,
+      title: report.title,
+      playerCount: report.playerCount,
+      matchCount: report.matchCount,
+      sessionDurationSec: report.sessionDurationSec,
+      totalPlayDurationSec: report.totalPlayDurationSec,
+      gameNames: report.gameNames,
+      anonymizedAwards: report.awards.map((a) => ({
+        title: a.title,
+        metricLabel: a.metricLabel,
+        holders: a.holders.map((h) => keyToAlias.get(h.participantKey) ?? '席位0')
+      })),
+      seatAliasMap,
+      fallback: report.templateSummary
+    });
+
+    return { ok: true, summary };
+  });
+
   // -------------------- 战报分享短链 --------------------
 
   fastify.get('/api/shares', async (req, reply) => {
@@ -1637,8 +1727,40 @@ export async function createApp(options?: {
 
     const data = parsed.data;
     const recordId = data.recordId ?? null;
+    const partySessionId = data.partySessionId ?? null;
     let defaultTitle = '聚会战报';
-    if (recordId) {
+    let resolvedShareOptions = data.shareOptions ?? null;
+
+    if (partySessionId) {
+      const partyResult = partySessionRepo.getSessionReport(partySessionId, {
+        userId: verified.userId,
+        role: verified.role
+      });
+      if (partyResult.status === 'not_found') {
+        return reply.code(404).send({ ok: false, error: '聚会场次不存在' });
+      }
+      if (partyResult.status === 'forbidden') {
+        return reply.code(403).send({ ok: false, error: '无权分享他人聚会战报' });
+      }
+      const opts = resolvedShareOptions ?? {
+        includeStats: true,
+        includeAwards: true,
+        includeRecords: false,
+        includeSummary: false,
+        includeArtworks: false
+      };
+      if (
+        !opts.includeStats &&
+        !opts.includeAwards &&
+        !opts.includeRecords &&
+        !opts.includeSummary &&
+        !opts.includeArtworks
+      ) {
+        return reply.code(400).send({ ok: false, error: '请至少勾选一项聚会战报公开模块' });
+      }
+      resolvedShareOptions = opts;
+      defaultTitle = `${partyResult.report.title} · 聚会战报`;
+    } else if (recordId) {
       const detail = gameRecordRepo.getRecordDetail(recordId, {
         userId: verified.userId,
         role: verified.role
@@ -1657,7 +1779,9 @@ export async function createApp(options?: {
       creatorUserId: verified.userId,
       scope,
       period: data.period,
-      recordId,
+      recordId: partySessionId ? null : recordId,
+      partySessionId,
+      shareOptions: resolvedShareOptions,
       includeLeaderboard: data.includeLeaderboard,
       includeRecords: data.includeRecords,
       includeAchievements: data.includeAchievements,
@@ -1699,12 +1823,37 @@ export async function createApp(options?: {
       title: share.title,
       period: share.period,
       recordId: share.recordId,
+      partySessionId: share.partySessionId ?? null,
+      shareOptions: share.shareOptions ?? null,
       includeLeaderboard: share.includeLeaderboard,
       includeRecords: share.includeRecords,
       includeAchievements: share.includeAchievements,
       expiresAt: share.expiresAt,
       createdAt: share.createdAt
     };
+
+    if (share.partySessionId) {
+      const partyResult = partySessionRepo.getSessionReport(share.partySessionId, {
+        userId: share.creatorUserId,
+        role: share.creatorRole
+      });
+      if (partyResult.status !== 'ok') {
+        recordShareFailure(ip, now);
+        return reply.code(404).send({ ok: false, error: '分享的聚会场次已不存在' });
+      }
+      const opts = share.shareOptions ?? {
+        includeStats: true,
+        includeAwards: true,
+        includeRecords: false,
+        includeSummary: false,
+        includeArtworks: false
+      };
+      return {
+        ok: true,
+        share: publicShare,
+        partyReport: partySessionRepo.buildPublicPartyReport(partyResult.report, opts)
+      };
+    }
 
     if (share.recordId) {
       const detail = gameRecordRepo.getRecordDetail(share.recordId, {
@@ -2251,6 +2400,59 @@ export async function createApp(options?: {
         ack({ ok: true, data: undefined });
         broadcastRoomSnapshots(res.room);
         broadcastToast(res.room, res.toast);
+      });
+    });
+
+    socket.on('room:party-action', (payload, rawAck) => {
+      runSafeSocketHandler(rawAck, async (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const parsed = partyActionSocketSchema.safeParse(payload);
+        if (!parsed.success) {
+          ack({ ok: false, error: '聚会操作参数无效', code: 'INVALID_PAYLOAD' });
+          return;
+        }
+        const binding = roomManager.getSocketBinding(socket.id);
+        if (binding && launchingRooms.has(binding.room.roomId)) {
+          ack({ ok: false, error: '正在发牌出词中，请勿重复操作', code: 'LAUNCH_IN_PROGRESS' });
+          return;
+        }
+        const action = parsed.data as PartyActionPayload;
+        if (action.type === 'replay') {
+          const prep = roomManager.preparePartyReplay(
+            socket.id,
+            action.stepId,
+            hasValidHostSession()
+          );
+          if (!prep.ok) {
+            ack({ ok: false, error: prep.error, code: prep.code });
+            return;
+          }
+          await handleLaunchGame(socket.id, true, ack);
+          return;
+        }
+        const res = roomManager.handlePartyAction(socket.id, action, hasValidHostSession());
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        if (res.room.partySession) {
+          partySessionRepo.upsertSession({
+            id: res.room.partySession.sessionId,
+            roomId: res.room.roomId,
+            roomTitle: res.room.title,
+            ownerUserId: res.room.ownerUserId,
+            ownerName: res.room.ownerName,
+            title: res.room.partySession.title,
+            presetId: res.room.partySession.presetId,
+            status: res.room.partySession.status,
+            startedAt: res.room.partySession.startedAt,
+            endedAt: res.room.partySession.endedAt
+          });
+        }
+        ack({ ok: true, data: undefined });
+        broadcastRoomSnapshots(res.room);
+        broadcastToast(res.room, res.toast);
+        syncRoomTimer(res.room);
       });
     });
 
@@ -2893,6 +3095,7 @@ export async function createApp(options?: {
     roomManager,
     userRepo,
     gameRecordRepo,
+    partySessionRepo,
     shareLinkRepo,
     wordPairRepo,
     truthOrDareRepo,

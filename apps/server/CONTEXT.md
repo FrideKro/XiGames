@@ -32,8 +32,8 @@ apps/server/src/
 | AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 多渠道/多模型池热更新、手动与稳健优先自动排序、推理参数合并、熔断冷却、4 款持久化词库游戏任意偏好 50/50 混合分流（本地词库/AI）、卧底出词、一夜狼夜晚复盘战报、真心话/禁忌词出题（`aiHelpers.ts` 校验竞猜题 2～4 个不同选项并提供分档本地题组，竞猜题不写入开放题库）、行动代号主题词板生成与线索检验、卧底画画出词与扩库、波长经典光谱按开局轮数备题与本地补足（`app.ts` 对双人刻度、`know_me` 和全桌 `table` 跳过 AI） |
 | 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0`、`O`、`1`、`I`、`l`）、`roomId`/`playerId`/`userId`/`recordId`/`aiChannelId`/`aiModelId` 与高熵重连令牌 |
 | 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式、`PRAGMA foreign_keys = ON` 与 `user_version` 迁移（v8 含 `ai_channels` 与 `ai_models`） |
-| 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `aiConfigRepo`、`userRepo`、`gameRecordRepo`、`shareLinkRepo`、`wordPairRepo`、`truthOrDareRepo`、`tabooCardRepo`、`codenamesWordRepo`、`fakeArtistWordRepo`、`siteSettingsRepo` |
-| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`one-night-werewolf-flow`、`warmup-tools-flow`、`taboo-head-flow`（秘密狩猎逐人投影与重连）、`codenames-flow`、`fake-artist-flow`、`wavelength-flow`、`expansion-games-flow`（阶段 E 六款原创游戏端到端）、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records`、`records-stats-shares`、`wordbank-expand`、`wordbank-regressions`、`room-regressions` |
+| 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `aiConfigRepo`、`userRepo`、`gameRecordRepo`、`partySessionRepo`、`shareLinkRepo`、`wordPairRepo`、`truthOrDareRepo`、`tabooCardRepo`、`codenamesWordRepo`、`fakeArtistWordRepo`、`siteSettingsRepo` |
+| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`one-night-werewolf-flow`、`warmup-tools-flow`、`taboo-head-flow`（秘密狩猎逐人投影与重连）、`codenames-flow`、`fake-artist-flow`、`wavelength-flow`、`expansion-games-flow`（阶段 E 六款原创游戏端到端）、`party-session-flow`（阶段 F 聚会队列与多人数边界）、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records`、`records-stats-shares`、`wordbank-expand`、`wordbank-regressions`、`room-regressions` |
 
 ## HTTP 路由速查（`src/app.ts`）
 
@@ -58,7 +58,8 @@ apps/server/src/
 | `POST /api/rooms`（别名 `POST /api/admin/rooms`） | 需登录 | 创建房间、指定进房门槛（`guest`/`registered`）并分配邀请码 |
 | `DELETE /api/rooms/:roomId`（别名 `DELETE /api/admin/rooms/:roomId`） | 房主或管理员 | 解散房间并广播 `room:closed` |
 | `GET /api/records`、`GET /api/records/stats`、`GET /api/records/:recordId` | 需登录 | 按权限分页查询对局汇总/详情，或按时段（`today`/`month`/`all`）统计注册玩家排行榜与 4 项趣味成就 |
-| `GET/POST /api/shares`、`DELETE /api/shares/:shareId` | 需登录 | 生成与管理免登录战报分享短链（支持单局或时段汇总、自定义模块与有效期） |
+| `GET /api/party-sessions`、`GET /api/party-sessions/:sessionId`、`POST /api/party-sessions/:sessionId/summary` | 需登录 | 查询今晚聚会场次列表、同场统计与七大趣味称号，支持脱敏聚合 AI 战报总结（失败自动回退模板） |
+| `GET/POST /api/shares`、`DELETE /api/shares/:shareId` | 需登录 | 生成与管理免登录战报分享短链（支持单局、时段汇总或指定聚会场次细粒度公开范围与有效期） |
 | `GET /api/s/:code` | 公开（IP 限流） | 免登录只读获取分享战报详情（无效/过期按 IP 20 次失败锁定） |
 | `DELETE /api/records/:recordId` | 需管理员角色 | 永久删除指定游戏记录 |
 
@@ -74,9 +75,10 @@ apps/server/src/
 | 表名 | 索引 | 对应 Repo / Seed / 服务 |
 | ---- | ---- | ---------------------- |
 | `users` | `idx_users_role_status`、`idx_users_display_name` | `src/db/userRepo.ts`（用户账号、`scrypt` 口令哈希、角色状态与 `token_version`） |
-| `game_records` | `idx_game_records_owner_ended`、`idx_game_records_game_ended`、`idx_game_records_ended` | `src/db/gameRecordRepo.ts`（每局游戏汇总结果与题目/词条摘要） |
+| `party_sessions` | `idx_party_sessions_owner_started`、`idx_party_sessions_room` | `src/db/partySessionRepo.ts`（聚会模式场次元数据、起止时间与状态） |
+| `game_records` | `idx_game_records_owner_ended`、`idx_game_records_game_ended`、`idx_game_records_ended`、`idx_game_records_party_session`、`idx_game_records_match_id` | `src/db/gameRecordRepo.ts`（每局游戏汇总结果、聚会场次归属与 `match_id` 幂等去重） |
 | `game_record_players` | `idx_grp_record`、`idx_grp_user_record` | `src/db/gameRecordRepo.ts`（对局参与玩家席位、身份、胜负与得分明细） |
-| `share_links` | `idx_share_links_creator`、`idx_share_links_expires` | `src/db/shareLinkRepo.ts`（免登录战报分享短链与到期时间） |
+| `share_links` | `idx_share_links_creator`、`idx_share_links_expires` | `src/db/shareLinkRepo.ts`（免登录战报分享短链、聚会场次细粒度公开范围与到期时间） |
 | `word_pairs` | `idx_word_pairs_theme`、`idx_word_pairs_used`、`idx_word_pairs_group_key` | `src/db/wordPairRepo.ts` / `src/db/seedUndercoverWords.ts`（支持多词组随机抽词与词组/词级防重） |
 | `truth_or_dare_prompts` | `idx_tod_lookup`、`idx_tod_lookup_used`、`idx_tod_choice_used` | `src/db/truthOrDareRepo.ts` / `src/db/seedTruthOrDare.ts` |
 | `taboo_cards` | `idx_taboo_cards_lookup`、`idx_taboo_cards_lookup_used`、`idx_taboo_cards_used` | `src/db/tabooCardRepo.ts` / `src/db/seedTabooCards.ts` |

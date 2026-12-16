@@ -83,11 +83,11 @@
 
 | 编号 | 本次交付 | 前置 | 状态 |
 |---|---|---|---|
-| [F01](gameplay/03-expansion.md#f01) | 聚会模式 · 建立场次、编排、跳过、加赛、恢复 | — | 待做 |
-| [F02](gameplay/03-expansion.md#f02) | 六套聚会预设、人数适配与桌间衔接 | F01、B01、B02、B05、C02、D01、D03 | 待做 |
-| [F03](gameplay/03-expansion.md#f03) | 今晚聚会战报 · 同场统计、称号与去重 | F01、B03 | 待做 |
-| [F04](gameplay/03-expansion.md#f04) | 战报 · 分享范围、AI 总结与海报导出 | F03 | 待做 |
-| [F05](gameplay/03-expansion.md#f05) | 全量回归、多人试玩与上线前核对 | A01～F04 全部 | 待做 |
+| [F01](gameplay/03-expansion.md#f01) | 聚会模式 · 建立场次、编排、跳过、加赛、恢复 | — | 完成 |
+| [F02](gameplay/03-expansion.md#f02) | 六套聚会预设、人数适配与桌间衔接 | F01、B01、B02、B05、C02、D01、D03 | 完成 |
+| [F03](gameplay/03-expansion.md#f03) | 今晚聚会战报 · 同场统计、称号与去重 | F01、B03 | 完成 |
+| [F04](gameplay/03-expansion.md#f04) | 战报 · 分享范围、AI 总结与海报导出 | F03 | 完成 |
+| [F05](gameplay/03-expansion.md#f05) | 全量回归、多人试玩与上线前核对 | A01～F04 全部 | 完成 |
 
 ## 执行边界
 
@@ -174,3 +174,9 @@ pnpm build
 | 2026-12-16 | E05 完成 | 新增《少数派之夜》（`minority-night`，4～16 人），支持 24 道四主题二选一题库、表态锁定后预测期禁改、3:1 双倍计分、2:2 与 4:0 无少数派判定、有效选择不足 2 人自动作废及超时推进（`timeout-stage`）。`minority-night/index.test.ts`（2 项）、`expansion-games-flow.test.ts`（E05 端到端）、`ExpansionViews.test.tsx` 通过 | 仅公开聚合分布与个人结算明细。窄屏实测和真人试玩待 F05。下一张 E06 |
 | 2026-12-16 | E06 完成 | 新增《谁说的》（`who-said-it`，4～12 人），支持 24 道四主题匿名短答题、空白/超长拦截与表情支持、少于 2 份有效答案自动重出题、服务端洗牌匿名编号（`anon-N` 跨设备一致且剥离作者/顺序/时间）、锁定后禁改文本、重复文本保留独立编号并合并判对同文作者、超时推进（`timeout-stage`）。`who-said-it/index.test.ts`（2 项）、`expansion-games-flow.test.ts`（E06 端到端）、`ExpansionViews.test.tsx` 通过 | 公开战报不写入原始自由文本。即将进行阶段 E 审查整改、文档同步与全仓验收 |
 | 2026-12-16 | E01～E06 复审整改完成 | 审查整改：1）`secret-missions` 撤销争议时同步记录 `resolvedTaskKeys` 防止旧版本重放；2）清理 5 处未使用的主题类型导入；3）核对 6 款新视图零加粗字重、零 `<12px` 字号、零生硬「管理员」文案；4）同步 `AGENTS.md`、`README.md`、`docs/architecture.md`、`apps/server/CONTEXT.md` 与 `apps/web/CONTEXT.md`。全仓 `format:check`、`lint`、`typecheck`、`build` 与 `test`（games 166 项、web 138 项、server 140 项，共 444 项）全部零错通过 | 受限改动仅限于获批的 `packages/shared/src/game-types.ts` `GameId` 联合类型扩展，未改 SQLite 表结构、Socket 事件名及其他共享协议。窄屏浏览器实测与真人试玩待 F05。下一阶段可执行 F01（需先确认聚会模式协议与存储边界） |
+| 2026-12-16 | F01～F05 阻塞 | 已核对阶段 F 全部前置依赖均已满足（A01～E06 全部完成），但 F01 为本阶段唯一根节点（F02/F03 依赖 F01，F04 依赖 F03，F05 依赖 A01～F04 全部），无绕开受限改动的独立任务 | 需用户确认受限改动授权：1）F01 增量扩展 `packages/shared/src/room-types.ts`（`RoomPublicSnapshot.partySession` 及聚会队列类型）与 `packages/shared/src/socket-events.ts`（`room:party-action` 房控事件）；2）F03/F04 增量扩展 `apps/server/src/db/database.ts`（新增 `party_sessions` 表、`game_records` 增量列 `party_session_id`/`party_step_id`/`match_id`、`share_links` 增量列 `party_session_id`/`share_options_json`）与 `packages/shared/src/record-types.ts`（场次战报、7 项场次称号、细粒度分享选项与公开载荷）。全部改动均为增量可选字段与 `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ADD COLUMN` 幂等迁移，完全向后兼容旧数据。获准后按 F01→F02→F03→F04→F05 逐卡实施 |
+| 2026-12-16 | F01 完成 | 已获用户明确授权阶段 F 增量协议与迁移。扩展 `packages/shared` 聚会快照与 `room:party-action` 事件，服务端 `RoomManager` + `app.ts` 实现建立场次、调序/编辑、插入、跳过、同款加赛、推进、结束、开放局重置结算、非房主私密配置脱敏与关房停推（明确活动队列按房间内存生命周期管理，重启后已结算战报按 F03 持久化）。前端新增 `PartyQueuePanel` 与结算页 `PartyPostMatchBanner` 并接入 `RoomPage`。`party-session-flow.test.ts` 与 `PartyQueuePanel.test.tsx` 及三包类型检查通过 | 窄屏实测和真人试玩待 F05。下一张 F02 |
+| 2026-12-16 | F02 完成 | 新增 `packages/games/src/shared/partyPresets.ts`，交付饭局热身、老友互损、夫妻同场、酒局尽兴、推理专场、深夜畅聊 6 套可编辑预设（含预计用时、人数范围、尺度与独立深拷贝配置快照，不继承上一场高尺度偏好），提供 `evaluatePresetForPlayerCount` 与 `suggestAlternativeGames` 在人数不满足时解释原因并给出当前人数可用替代项而不自动移出玩家；`PartyQueuePanel` 接入六套预设选择与一键替换。`partyPresets.test.ts`（4/6/8/12/16 人覆盖）与 `PartyQueuePanel.test.tsx` 及 `games`/`web` 类型检查通过 | 窄屏实测和真人试玩待 F05。下一张 F03 |
+| 2026-12-16 | F03 完成 | 增量迁移 SQLite（`user_version` 8→9：新增 `party_sessions` 表，`game_records` 增 `party_session_id`/`party_step_id`/`match_id` 与唯一索引，`share_links` 增 `party_session_id`/`share_options_json`）。新增 `PartySessionRepo` 与 `/api/party-sessions` 接口，实现稳定 `match_id` 幂等去重、聚会实际时长与对局累计时长分离、注册按 `user_id`/游客按席位归属（改名不拆人、同名不合并）、7 项场次趣味称号与模板总结。前端新增 `PartyReportSection` 并接入 `GameRecordsPage`「聚会战报」页签。`game-records.test.ts`（5 项全通过）及三包类型检查通过 | 窄屏实测和真人试玩待 F05。下一张 F04 |
+| 2026-12-16 | F04 完成 | 扩展 `ShareLinkRepo`、`schemas.ts` 与 `/api/shares`、`/api/s/:code` 支持指定 `partySessionId` 与细粒度 `shareOptions`（默认仅统计与称号，未勾选字段与隐私自由文本不进公开响应）。新增 `POST /api/party-sessions/:sessionId/summary` 与 `aiService.generatePartySummary`（仅向模型发送脱敏席位代号与聚合事实，关闭 AI/报错/格式错误无缝回退本地模板）。前端新增暖木风海报导出 `partyPoster.ts`，扩展 `ShareReportModal`、`ShareLandingPage` 与 `GameRecordsPage`。`records-stats-shares.test.ts`（2 项）与 `partyPoster.test.ts` 及三包类型检查通过 | 窄屏实测和真人试玩待 F05。下一张 F05 |
+| 2026-12-16 | F05 完成并复审整改 | 完成 A01～F04 全计划对照核验、多人数边界自动化回归（`party-session-flow.test.ts` 覆盖 2 人双人保留、4 人最小局、16 人上限与第 17 人超员拦截）与文档同步（`README.md`、`docs/architecture.md`、`apps/server/CONTEXT.md`、`apps/web/CONTEXT.md`）。阶段 F 审查整改：1）修复 `preparePartyReplay` 跨游戏加赛前先安全重置旧局状态再切换 `gameId`；2）修复 `RoomManager.ts` 冗余赋值 ESLint 报错并统一格式化；3）核对前端新增组件零加粗字重、零 `<12px` 字号与零「管理员」文案。全仓门禁 `pnpm format:check`、`pnpm lint`、`pnpm build`、`pnpm typecheck` 与 `pnpm test`（`games` 169 项、`web` 全量 Vitest、`server` 28 个套件全量端到端）全部零错通过 | 受限改动均在本次授权范围内（增量聚会协议、SQLite `user_version` 8→9 幂等迁移）。**线下待验证项**：一桌 6～8 人真人试玩（首轮规则解释次数、最长等待、参与覆盖、争议判定与主动再玩意愿）及真机窄屏浏览器实测尚未执行，不以自动化模拟替代真人体验结论。上线发布由另行任务执行 |

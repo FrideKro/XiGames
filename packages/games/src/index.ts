@@ -2,6 +2,7 @@ export * from './shared/duoIntimate.js';
 export * from './shared/anonymousVote.js';
 export * from './shared/penaltyPool.js';
 export * from './shared/teamGrouping.js';
+export * from './shared/partyPresets.js';
 export * from './registry.js';
 export * from './undercover/index.js';
 export * from './one-night-werewolf/index.js';

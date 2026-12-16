@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type RefObject } from 'react';
-import type { AckResult, GameId, RoomPublicSnapshot } from '@xigames/shared';
+import type { AckResult, GameId, PartyActionPayload, RoomPublicSnapshot } from '@xigames/shared';
 import type { CodenamesActionOutcome } from '../../games/CodenamesView';
 import { emitAck, type TypedSocket } from '../../lib/socket';
 
@@ -97,5 +97,22 @@ export function useRoomCommands(
     );
   };
 
-  return { setJoined, runSocketCommand, runGameAction, launch, restarting };
+  const runPartyAction = async (payload: PartyActionPayload) => {
+    const isReplay = payload.type === 'replay';
+    const timeout =
+      isReplay && snapshot && AI_LAUNCH_GAMES.has(snapshot.gameId) ? AI_TIMEOUT_MS : undefined;
+    if (isReplay) setRestarting(true);
+    try {
+      const result = await execute(
+        (socket, ack) => socket.emit('room:party-action', payload, ack),
+        timeout,
+        isReplay ? 'launch' : 'action'
+      );
+      return result.ok;
+    } finally {
+      if (isReplay) setRestarting(false);
+    }
+  };
+
+  return { setJoined, runSocketCommand, runGameAction, runPartyAction, launch, restarting };
 }

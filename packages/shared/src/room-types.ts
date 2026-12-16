@@ -2,6 +2,39 @@ import type { GameId } from './game-types.js';
 
 export type RoomPhase = 'lobby' | 'playing' | 'ended';
 
+export type PartySessionStatus = 'active' | 'ended';
+export type PartyStepStatus = 'pending' | 'playing' | 'completed' | 'skipped';
+
+export interface PartyQueueItemInput {
+  gameId: GameId;
+  config?: Record<string, unknown>;
+  label?: string;
+}
+
+export interface PartyQueueStepSnapshot {
+  stepId: string;
+  gameId: GameId;
+  gameName: string;
+  label?: string;
+  config: Record<string, unknown>;
+  status: PartyStepStatus;
+  matchIds: string[];
+  replayCount: number;
+  minPlayers: number;
+  maxPlayers: number;
+}
+
+export interface PartySessionSnapshot {
+  sessionId: string;
+  title: string;
+  presetId: string | null;
+  status: PartySessionStatus;
+  currentStepIndex: number;
+  steps: PartyQueueStepSnapshot[];
+  startedAt: number;
+  endedAt: number | null;
+}
+
 export type UserRole = 'admin' | 'user';
 export type UserStatus = 'active' | 'disabled';
 export type RoomEntryPolicy = 'guest' | 'registered';
@@ -52,6 +85,7 @@ export interface RoomPublicSnapshot<TClientGameState = unknown> {
   isSelfAdmin: boolean;
   inviteCode?: string;
   gameState: TClientGameState | null;
+  partySession?: PartySessionSnapshot | null;
   createdAt: number;
   updatedAt: number;
 }

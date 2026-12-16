@@ -47,8 +47,10 @@ apps/web/src/
 | `CopyFallbackModal` | [src/components/CopyFallbackModal.tsx](src/components/CopyFallbackModal.tsx) | 微信/HTTP 环境自动复制失败时的长按手动复制兜底弹层 |
 | `UserAvatar` | [src/components/UserAvatar.tsx](src/components/UserAvatar.tsx) | 用户头像展示组件（支持自定义 JPEG 头像与表情兜底） |
 | `QrInviteModal` | [src/components/QrInviteModal.tsx](src/components/QrInviteModal.tsx) | 邀请短链复制（带兜底弹窗）与二维码弹窗 |
-| `ShareReportModal` | [src/components/ShareReportModal.tsx](src/components/ShareReportModal.tsx) | 生成与管理战报分享短链弹窗 |
+| `ShareReportModal` | [src/components/ShareReportModal.tsx](src/components/ShareReportModal.tsx) | 生成与管理战报分享短链弹窗（支持聚会场次细粒度公开范围预览） |
 | `StatsBoardSection` | [src/components/StatsBoardSection.tsx](src/components/StatsBoardSection.tsx) | 熟人圈战绩总榜与 4 项趣味成就展示组件 |
+| `PartyQueuePanel` | [src/components/PartyQueuePanel.tsx](src/components/PartyQueuePanel.tsx) | 聚会模式队列编排、六套可编辑预设、人数适配替代与结算页衔接条 |
+| `PartyReportSection` | [src/components/PartyReportSection.tsx](src/components/PartyReportSection.tsx) | 今晚聚会战报场次列表、七大趣味称号、AI/模板总结与暖木风海报导出（`src/lib/partyPoster.ts`） |
 | `AudioControlButton` | [src/components/AudioControlButton.tsx](src/components/AudioControlButton.tsx) | 房内本机公放语音与音效开关及音量/试听抽屉（默认静音防重音） |
 | `StealthLoginView` | [src/components/StealthLoginView.tsx](src/components/StealthLoginView.tsx) | 隐藏站点模式下的极简无信息登录界面 |
 | `FingerChooserPanel` | [src/components/FingerChooserPanel.tsx](src/components/FingerChooserPanel.tsx) | 多指触摸抽签面板（聚会工具箱使用） |
