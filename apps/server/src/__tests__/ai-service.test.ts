@@ -8,8 +8,6 @@ import { makeGroupKey, WordPairRepo } from '../db/wordPairRepo.js';
 import { TruthOrDareRepo } from '../db/truthOrDareRepo.js';
 import { TabooCardRepo } from '../db/tabooCardRepo.js';
 import { seedTabooCards } from '../db/seedTabooCards.js';
-import { CodenamesWordRepo } from '../db/codenamesWordRepo.js';
-import { seedCodenamesWords } from '../db/seedCodenamesWords.js';
 import { FakeArtistWordRepo } from '../db/fakeArtistWordRepo.js';
 import { seedFakeArtistWords } from '../db/seedFakeArtistWords.js';
 import { AiConfigRepo, ENV_CHANNEL_ID, ENV_MODEL_ID } from '../db/aiConfigRepo.js';
@@ -22,7 +20,6 @@ function createTestRepos(db: AppDatabase) {
     wordPairs: new WordPairRepo(db),
     truthOrDarePrompts: new TruthOrDareRepo(db),
     tabooCards: new TabooCardRepo(db),
-    codenamesWords: new CodenamesWordRepo(db),
     fakeArtistWords: new FakeArtistWordRepo(db)
   };
 }
@@ -460,127 +457,7 @@ describe('《谁是卧底》多主题与任意类型出词', () => {
   });
 });
 
-describe('《行动代号》与词库策略', () => {
-  it('AiService 应支持《行动代号》AI 词板生成、降级与线索检验', async () => {
-    const db = new AppDatabase(':memory:');
-    seedCodenamesWords(db);
-
-    try {
-      const mockWords = Array.from({ length: 26 }, (_, idx) => `星际词汇${idx + 1}`);
-      let callCount = 0;
-
-      const env = loadServerEnv({
-        NODE_ENV: 'test',
-        DATABASE_PATH: ':memory:',
-        AI_API_KEY: 'sk-mock-key',
-        AI_MODEL: 'mock-model'
-      });
-
-      const ai = new AiService(env, createTestRepos(db), {
-        fetcher: async () => {
-          callCount += 1;
-          if (callCount === 1) {
-            return new Response(
-              JSON.stringify({
-                choices: [
-                  {
-                    message: {
-                      content: JSON.stringify({
-                        words: mockWords,
-                        themeLabel: '科幻太空'
-                      })
-                    }
-                  }
-                ]
-              }),
-              { status: 200, headers: { 'content-type': 'application/json' } }
-            );
-          }
-          if (callCount === 2) {
-            return new Response(
-              JSON.stringify({
-                choices: [
-                  {
-                    message: {
-                      content: JSON.stringify({
-                        valid: false,
-                        reason: '线索词与牌面存在谐音违规'
-                      })
-                    }
-                  }
-                ]
-              }),
-              { status: 200, headers: { 'content-type': 'application/json' } }
-            );
-          }
-          return new Response(
-            JSON.stringify({
-              choices: [
-                {
-                  message: {
-                    content: JSON.stringify({
-                      valid: true
-                    })
-                  }
-                }
-              ]
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } }
-          );
-        }
-      });
-
-      const board = await ai.resolveCodenamesBoard({
-        roomId: 'cn-room-1',
-        themeRaw: '科幻太空'
-      });
-      assert.equal(board.origin, 'ai');
-      assert.equal(board.words.length, 25);
-      assert.equal(new Set(board.words).size, 25);
-
-      const cards = board.words.map((word) => ({ word, revealed: false }));
-      const rejected = await ai.checkCodenamesClue({
-        roomId: 'cn-room-1',
-        clueWord: '宇宙飞船',
-        boardWords: cards
-      });
-      assert.equal(rejected.valid, false);
-      assert.match(rejected.reason ?? '', /谐音/);
-
-      const accepted = await ai.checkCodenamesClue({
-        roomId: 'cn-room-1',
-        clueWord: '银河',
-        boardWords: cards
-      });
-      assert.equal(accepted.valid, true);
-
-      // 无 Key 时安全降级本地词库与本地线索检验
-      const offlineEnv = loadServerEnv({
-        NODE_ENV: 'test',
-        DATABASE_PATH: ':memory:',
-        AI_API_KEY: ''
-      });
-      const offlineAi = new AiService(offlineEnv, createTestRepos(db));
-      const fallbackBoard = await offlineAi.resolveCodenamesBoard({
-        roomId: 'cn-room-2',
-        themeRaw: '美食餐饮'
-      });
-      assert.equal(fallbackBoard.origin, 'ai-fallback');
-      assert.equal(fallbackBoard.words.length, 25);
-      assert.equal(new Set(fallbackBoard.words).size, 25);
-
-      const degradedCheck = await offlineAi.checkCodenamesClue({
-        roomId: 'cn-room-2',
-        clueWord: '探索',
-        boardWords: fallbackBoard.words.map((w) => ({ word: w, revealed: false }))
-      });
-      assert.equal(degradedCheck.valid, true);
-      assert.equal(degradedCheck.degraded, true);
-    } finally {
-      db.close();
-    }
-  });
-
+describe('词库策略', () => {
   it('WordPairRepo 应支持多词组随机配对、整组防重与已用单词避让', () => {
     const db = new AppDatabase(':memory:');
     try {
@@ -1518,26 +1395,6 @@ describe('AI 出题校验、冷却与词条消耗', () => {
     assert.deepEqual(calls, ['primary', 'backup', 'primary', 'primary', 'backup']);
   });
 
-  it('行动代号只计算上板词，候选余量不消费，本地补齐不重复计数', async (t) => {
-    const { ai, db, replies, count } = setup(t);
-    seedCodenamesWords(db);
-    const words = Array.from({ length: 28 }, (_, i) => `星球${i}`);
-    replies.push({ words });
-    const board = await ai.resolveCodenamesBoard({ roomId: 'first', themeRaw: '星球' });
-    assert.deepEqual(board.words, words.slice(0, 25));
-    for (const [idx, word] of words.entries()) {
-      assert.equal(
-        count('SELECT used_count n FROM codenames_words WHERE word = ?', word),
-        idx < 25 ? 1 : 0
-      );
-    }
-    replies.push({ words: words.slice(0, 5) });
-    const partial = await ai.resolveCodenamesBoard({ roomId: 'second', themeRaw: '星球' });
-    assert.equal(new Set(partial.words).size, 25);
-    assert.equal(count('SELECT SUM(used_count) n FROM codenames_words'), 50);
-    assert.equal(count('SELECT used_count n FROM codenames_words WHERE word = ?', words[0]!), 2);
-  });
-
   it('禁忌卡支持 7、8 人三命局并仅消费发给房间的卡片', async (t) => {
     const { ai, replies, count } = setup(t);
     for (const size of [24, 25, 28]) {
@@ -1561,11 +1418,10 @@ describe('AI 出题校验、冷却与词条消耗', () => {
 });
 
 describe('任意偏好下的 50/50 混合概率分流', () => {
-  it('偏好为任意且随机命中本地分流时，4 款游戏均应直接抽本地词库且不调用 AI', async () => {
+  it('偏好为任意且随机命中本地分流时，3 款游戏均应直接抽本地词库且不调用 AI', async () => {
     const db = new AppDatabase(':memory:');
     seedUndercoverWords(db);
     seedTabooCards(db);
-    seedCodenamesWords(db);
     seedFakeArtistWords(db);
 
     try {
@@ -1609,13 +1465,6 @@ describe('任意偏好下的 50/50 混合概率分流', () => {
       });
       assert.equal(taboo.origin, 'builtin');
       assert.equal(taboo.cards.length, 4);
-
-      const codenames = await ai.resolveCodenamesBoard({
-        roomId: 'split-local-4',
-        themeRaw: '不限主题'
-      });
-      assert.equal(codenames.origin, 'builtin');
-      assert.equal(codenames.words.length, 25);
 
       const fakeArtist = await ai.resolveFakeArtistWord({
         roomId: 'split-local-5',

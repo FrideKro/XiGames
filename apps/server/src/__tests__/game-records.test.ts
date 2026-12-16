@@ -422,16 +422,6 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
         },
         [{ playerSeatId: 'a', roleLabel: '村民→狼人', detail: { eliminated: true } }]
       );
-      save(
-        'codenames',
-        '误触杀手词「苹果」',
-        {
-          clueSummary: [
-            { spymasterName: '苹果', word: '苹果', guesses: [{ playerName: '游客', word: '苹果' }] }
-          ]
-        },
-        tied
-      );
       save('turtle-soup' as GameId, '往日结算', { surface: '苹果' }, tied);
 
       const createLink = async (params: object) => {
@@ -452,7 +442,6 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
         'taboo-head': '苹果、新昵称 胜出',
         wavelength: '游客、新昵称 夺冠',
         'party-toolbox': '记分领跑：新昵称（8 分）',
-        codenames: '误触杀手词「苹果」',
         'turtle-soup': '往日结算'
       };
       const list = app.gameRecordRepo.listRecords({
@@ -504,9 +493,6 @@ describe('游戏对局记录自动落库与权限过滤测试', () => {
         eliminatedNames: ['新昵称'],
         winReason: '被处决者：新昵称（狼人）。好人阵营获胜！'
       });
-      assert.deepEqual(detail('codenames').result.clueSummary, [
-        { spymasterName: '新昵称', word: '苹果', guesses: [{ playerName: '游客', word: '苹果' }] }
-      ]);
       assert.equal(detail('turtle-soup').result.surface, '苹果');
 
       // 历史记录缺少席位 ID 时只认唯一匹配，不能把重名游客也改成注册玩家

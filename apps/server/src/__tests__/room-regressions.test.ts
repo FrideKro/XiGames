@@ -110,12 +110,14 @@ it('限时换边不会续期空房，在线房间也按创建时间硬过期', (
   const advanceHours = (hours: number) => {
     for (let i = 0; i < hours * 60; i++) t.mock.timers.tick(60_000);
   };
-  const idle = createSeats(manager, 'codenames', { turnSeconds: 300, teamAssignMode: 'auto' });
+  const idle = createSeats(manager, 'fake-artist', { turnSeconds: 60 });
   assert.ok(manager.startGame('host').ok);
   scheduler.syncRoomTimer(idle);
   for (const p of idle.players) manager.handleDisconnect(p.socketId!);
   advanceHours(3);
-  assert.ok(manager.getRoom(idle.roomId));
+  const idleAfter = manager.getRoom(idle.roomId);
+  assert.ok(idleAfter);
+  assert.notEqual((idleAfter.gameState as { stage?: string } | null)?.stage, 'drawing');
   advanceHours(1);
   assert.equal(manager.getRoom(idle.roomId), undefined);
   const active = createSeats(manager, 'number-bomb');

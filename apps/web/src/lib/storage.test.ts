@@ -33,11 +33,11 @@ describe('storage', () => {
 
     recordRecentGameId('undercover');
     recordRecentGameId('wavelength');
-    recordRecentGameId('codenames');
+    recordRecentGameId('taboo-head');
     recordRecentGameId('fake-artist');
     recordRecentGameId('number-bomb');
     recordRecentGameId('wavelength');
 
-    expect(getRecentGameIds()).toEqual(['wavelength', 'number-bomb', 'fake-artist', 'codenames']);
+    expect(getRecentGameIds()).toEqual(['wavelength', 'number-bomb', 'fake-artist', 'taboo-head']);
   });
 });

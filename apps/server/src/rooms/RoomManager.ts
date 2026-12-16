@@ -105,7 +105,6 @@ export interface RoomRecord {
   usedUndercoverChallenges: string[];
   usedTruthOrDarePrompts: Set<string>;
   usedTabooCards: Set<string>;
-  usedCodenamesWords: Set<string>;
   usedFakeArtistWords: Set<string>;
   usedWavelengthSpectrums: Set<string>;
   usedPenaltyIds: string[];
@@ -157,7 +156,6 @@ export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>>
   'truth-or-dare': new Set(['set-prompt', 'truth-timeout']),
   'one-night-werewolf': new Set(['advance-night-step', 'set-ai-recap', 'auto-start-voting']),
   'taboo-head': new Set(['timeout-taboo', 'timeout-rescue']),
-  codenames: new Set(['commit-clue', 'timeout-turn']),
   'fake-artist': new Set(['timeout-turn', 'apply-fake-guess-result']),
   wavelength: new Set(['timeout-guess']),
   undercover: new Set(['timeout-elimination-window']),
@@ -500,7 +498,6 @@ export class RoomManager {
       usedUndercoverChallenges: [],
       usedTruthOrDarePrompts: new Set<string>(),
       usedTabooCards: new Set<string>(),
-      usedCodenamesWords: new Set<string>(),
       usedFakeArtistWords: new Set<string>(),
       usedWavelengthSpectrums: new Set<string>(),
       usedPenaltyIds: [],
@@ -1333,15 +1330,6 @@ export class RoomManager {
           for (const card of s.cards) {
             if (typeof card?.content === 'string' && card.content.trim()) {
               addToBoundedSet(room.usedTabooCards, card.content.trim());
-            }
-          }
-        }
-      } else if (room.gameId === 'codenames') {
-        const s = seed as { words?: unknown[] };
-        if (Array.isArray(s.words)) {
-          for (const word of s.words) {
-            if (typeof word === 'string' && word.trim()) {
-              addToBoundedSet(room.usedCodenamesWords, word.trim());
             }
           }
         }

@@ -157,11 +157,6 @@ export interface AdminStatsResponse {
     builtinCount: number;
     aiCount: number;
   };
-  codenamesWords: {
-    total: number;
-    builtinCount: number;
-    aiCount: number;
-  };
   fakeArtistWords: {
     total: number;
     builtinCount: number;
@@ -169,8 +164,7 @@ export interface AdminStatsResponse {
   };
 }
 
-export type WordBankKey =
-  'wordPairs' | 'truthOrDarePrompts' | 'tabooCards' | 'codenamesWords' | 'fakeArtistWords';
+export type WordBankKey = 'wordPairs' | 'truthOrDarePrompts' | 'tabooCards' | 'fakeArtistWords';
 
 export interface ExpandWordBankPayload {
   bank: WordBankKey;

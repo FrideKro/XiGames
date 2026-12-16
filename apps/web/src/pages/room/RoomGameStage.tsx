@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import type {
-  CodenamesClientState,
   DuoSyncClientState,
   FakeArtistClientState,
   MinorityNightClientState,
@@ -18,7 +17,6 @@ import type {
 } from '@xigames/games';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
-import type { CodenamesActionOutcome } from '../../games/CodenamesView';
 import type { StreamListener } from '../../lib/stream';
 import { useAudioStore } from '../../stores/audioStore';
 
@@ -39,9 +37,6 @@ const OneNightWerewolfView = lazy(() =>
 );
 const TabooHeadView = lazy(() =>
   import('../../games/TabooHeadView').then((m) => ({ default: m.TabooHeadView }))
-);
-const CodenamesView = lazy(() =>
-  import('../../games/CodenamesView').then((m) => ({ default: m.CodenamesView }))
 );
 const FakeArtistView = lazy(() =>
   import('../../games/FakeArtistView').then((m) => ({ default: m.FakeArtistView }))
@@ -73,7 +68,6 @@ interface RoomGameStageProps {
   isAdmin: boolean;
   subscribeStream: (listener: StreamListener) => () => void;
   onAction: (type: string, payload?: unknown) => Promise<boolean>;
-  onCodenamesAction: (type: string, payload?: unknown) => Promise<CodenamesActionOutcome>;
   onRestart: () => void;
 }
 
@@ -82,7 +76,6 @@ export function RoomGameStage({
   isAdmin,
   subscribeStream: _subscribeStream,
   onAction,
-  onCodenamesAction,
   onRestart
 }: RoomGameStageProps) {
   const rawState = snapshot.gameState as {
@@ -208,17 +201,6 @@ export function RoomGameStage({
             selfPlayerId={snapshot.selfPlayerId}
             isAdmin={isAdmin}
             onAction={(type, payload) => void onAction(type, payload)}
-            onRestart={onRestart}
-          />
-        )}
-
-        {Boolean(snapshot.gameState) && kind === 'codenames' && (
-          <CodenamesView
-            state={snapshot.gameState as CodenamesClientState}
-            players={snapshot.players}
-            selfPlayerId={snapshot.selfPlayerId}
-            isAdmin={isAdmin}
-            onAction={onCodenamesAction}
             onRestart={onRestart}
           />
         )}

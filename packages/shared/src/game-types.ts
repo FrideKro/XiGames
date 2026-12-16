@@ -8,7 +8,6 @@ export type GameId =
   | 'truth-or-dare'
   | 'party-toolbox'
   | 'taboo-head'
-  | 'codenames'
   | 'fake-artist'
   | 'wavelength'
   | 'most-likely'

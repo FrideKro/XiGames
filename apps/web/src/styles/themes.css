@@ -33,18 +33,6 @@
   --scene-orb-left: rgba(194, 65, 12, 0.11);
   --scene-orb-right: rgba(15, 118, 110, 0.1);
   --scene-vignette: rgba(82, 48, 22, 0.07);
-  --cn-red-bg: rgba(190, 18, 60, 0.14);
-  --cn-red-border: rgba(190, 18, 60, 0.52);
-  --cn-red-text: #881337;
-  --cn-blue-bg: rgba(15, 118, 110, 0.14);
-  --cn-blue-border: rgba(15, 118, 110, 0.52);
-  --cn-blue-text: #115e59;
-  --cn-neutral-bg: rgba(120, 82, 48, 0.12);
-  --cn-neutral-border: rgba(120, 82, 48, 0.4);
-  --cn-neutral-text: #574133;
-  --cn-assassin-bg: #2b1e16;
-  --cn-assassin-border: #b45309;
-  --cn-assassin-text: #fef3c7;
 }
 
 /* 场景氛围光影切换（保持高可读浅色暖木基调，仅柔化周边光晕与暗角） */

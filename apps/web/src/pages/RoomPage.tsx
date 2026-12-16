@@ -1217,7 +1217,6 @@ export function RoomPage() {
                   isAdmin={isAdmin}
                   subscribeStream={subscribeStream}
                   onAction={async (type, payload) => (await runGameAction(type, payload)).ok}
-                  onCodenamesAction={runGameAction}
                   onRestart={() => void launch(true)}
                 />
 

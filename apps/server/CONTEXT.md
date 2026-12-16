@@ -26,14 +26,14 @@ apps/server/src/
 | ---- | ---- | ---------- |
 | 应用装配 | [src/app.ts](src/app.ts) | `createApp()`、HTTP/Socket 注册（Zod 载荷校验与统一 `TRUST_PROXY` 匹配）、异步 AI 协调、房间计时器调度、零依赖 Brotli/Gzip 压缩、`WEB_DIST_DIR` 缓存托管 |
 | 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 卧底挑战卡近期防重、工具箱转盘与分组席位同步、跨游戏房间级统一惩罚池防重与自定义惩罚（工具箱/数字炸弹/真心话共享）、波长实际用题记录与 `know_me` 主角跳过权限、固定席位、离线开局检查、登录用户及原设备恢复席位，`sessionEpoch` 作废旧出题结果，空房 4 小时、创建后 24 小时回收，`buildSnapshotForPlayer` 逐人投影 |
-| 回合计时 | [src/rooms/RoomTimerScheduler.ts](src/rooms/RoomTimerScheduler.ts) | 一夜狼、行动代号、卧底画画、波长的定时推进、聚会工具箱匿名投票超时收票与饭局定时事件（`timeout-vote` / `trigger-event` / `timeout-event`，空房不触发新事件）、真心话竞猜与真假投票按 `version` 和 `deadline` 触发内部 `truth-timeout`、害你在心口难开按反猜 `timeout-rescue` 与畅玩总时限中较早者调度，以及阶段 E 六款原创游戏的定时推进（`most-likely` / `minority-night` / `who-said-it` `timeout-stage`、`tall-tales` `timeout-vote`、`duo-sync` `timeout-round`、`secret-missions` `timeout-game`），空房内部动作不续期 |
+| 回合计时 | [src/rooms/RoomTimerScheduler.ts](src/rooms/RoomTimerScheduler.ts) | 一夜狼、卧底画画、波长的定时推进、聚会工具箱匿名投票超时收票与饭局定时事件（`timeout-vote` / `trigger-event` / `timeout-event`，空房不触发新事件）、真心话竞猜与真假投票按 `version` 和 `deadline` 触发内部 `truth-timeout`、害你在心口难开按反猜 `timeout-rescue` 与畅玩总时限中较早者调度，以及阶段 E 六款原创游戏的定时推进（`most-likely` / `minority-night` / `who-said-it` `timeout-stage`、`tall-tales` `timeout-vote`、`duo-sync` `timeout-round`、`secret-missions` `timeout-game`），空房内部动作不续期 |
 | 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL、支持内置超管与 SQLite 多用户 `scrypt` 校验、假哈希防用户名枚举、`token_version` 即时吊销与 `revoked_admin_tokens` 登出吊销）、账号+IP/账号/纯IP 三维登录限流与改密原密码 5 次失败锁定（抗洪水逐出） |
 | 环境配置 | [src/config/env.ts](src/config/env.ts) | `loadServerEnv()`，含默认 AI 打底配置、`TRUST_PROXY` 解析与生产口令护栏，支持测试期 `envOverrides` |
-| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 多渠道/多模型池热更新、手动与稳健优先自动排序、推理参数合并、熔断冷却、4 款持久化词库游戏任意偏好 50/50 混合分流（本地词库/AI）、卧底出词、一夜狼夜晚复盘战报、真心话/禁忌词出题（`aiHelpers.ts` 校验竞猜题 2～4 个不同选项并提供分档本地题组，竞猜题不写入开放题库）、行动代号主题词板生成与线索检验、卧底画画出词与扩库、波长经典光谱按开局轮数备题与本地补足（`app.ts` 对双人刻度、`know_me` 和全桌 `table` 跳过 AI） |
+| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 多渠道/多模型池热更新、手动与稳健优先自动排序、推理参数合并、熔断冷却、3 款持久化词库游戏任意偏好 50/50 混合分流（本地词库/AI）、卧底出词、一夜狼夜晚复盘战报、真心话/禁忌词出题（`aiHelpers.ts` 校验竞猜题 2～4 个不同选项并提供分档本地题组，竞猜题不写入开放题库）、卧底画画出词与扩库、波长经典光谱按开局轮数备题与本地补足（`app.ts` 对双人刻度、`know_me` 和全桌 `table` 跳过 AI） |
 | 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0`、`O`、`1`、`I`、`l`）、`roomId`/`playerId`/`userId`/`recordId`/`aiChannelId`/`aiModelId` 与高熵重连令牌 |
 | 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式、`PRAGMA foreign_keys = ON` 与 `user_version` 迁移（v8 含 `ai_channels` 与 `ai_models`） |
-| 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `aiConfigRepo`、`userRepo`、`gameRecordRepo`、`partySessionRepo`、`shareLinkRepo`、`wordPairRepo`、`truthOrDareRepo`、`tabooCardRepo`、`codenamesWordRepo`、`fakeArtistWordRepo`、`siteSettingsRepo` |
-| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`one-night-werewolf-flow`、`warmup-tools-flow`、`taboo-head-flow`（秘密狩猎逐人投影与重连）、`codenames-flow`、`fake-artist-flow`、`wavelength-flow`、`expansion-games-flow`（阶段 E 六款原创游戏端到端）、`party-session-flow`（阶段 F 聚会队列与多人数边界）、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records`、`records-stats-shares`、`wordbank-expand`、`wordbank-regressions`、`room-regressions` |
+| 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `aiConfigRepo`、`userRepo`、`gameRecordRepo`、`partySessionRepo`、`shareLinkRepo`、`wordPairRepo`、`truthOrDareRepo`、`tabooCardRepo`、`fakeArtistWordRepo`、`siteSettingsRepo` |
+| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`one-night-werewolf-flow`、`warmup-tools-flow`、`taboo-head-flow`（秘密狩猎逐人投影与重连）、`fake-artist-flow`、`wavelength-flow`、`expansion-games-flow`（阶段 E 六款原创游戏端到端）、`party-session-flow`（阶段 F 聚会队列与多人数边界）、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records`、`records-stats-shares`、`wordbank-expand`、`wordbank-regressions`、`room-regressions` |
 
 ## HTTP 路由速查（`src/app.ts`）
 
@@ -82,7 +82,6 @@ apps/server/src/
 | `word_pairs` | `idx_word_pairs_theme`、`idx_word_pairs_used`、`idx_word_pairs_group_key` | `src/db/wordPairRepo.ts` / `src/db/seedUndercoverWords.ts`（支持多词组随机抽词与词组/词级防重） |
 | `truth_or_dare_prompts` | `idx_tod_lookup`、`idx_tod_lookup_used`、`idx_tod_choice_used` | `src/db/truthOrDareRepo.ts` / `src/db/seedTruthOrDare.ts` |
 | `taboo_cards` | `idx_taboo_cards_lookup`、`idx_taboo_cards_lookup_used`、`idx_taboo_cards_used` | `src/db/tabooCardRepo.ts` / `src/db/seedTabooCards.ts` |
-| `codenames_words` | `idx_codenames_words_theme`、`idx_codenames_words_used` | `src/db/codenamesWordRepo.ts` / `src/db/seedCodenamesWords.ts` |
 | `fake_artist_words` | `idx_fake_artist_words_category`、`idx_fake_artist_words_used` | `src/db/fakeArtistWordRepo.ts` / `src/db/seedFakeArtistWords.ts` |
 | `revoked_admin_tokens` | `idx_revoked_admin_tokens_exp` | `src/auth/adminAuth.ts`（持久化已登出吊销的令牌哈希与过期时间） |
 | `site_settings` | 主键 `key` | `src/db/siteSettingsRepo.ts`、`src/db/aiConfigRepo.ts`（持久化隐藏站点、AI 策略等系统级配置） |

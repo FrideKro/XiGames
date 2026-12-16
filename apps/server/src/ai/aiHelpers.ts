@@ -31,8 +31,7 @@ export interface ResolvedOnuwRecap {
   origin: 'ai' | 'local';
 }
 
-export type WordBankKey =
-  'wordPairs' | 'truthOrDarePrompts' | 'tabooCards' | 'codenamesWords' | 'fakeArtistWords';
+export type WordBankKey = 'wordPairs' | 'truthOrDarePrompts' | 'tabooCards' | 'fakeArtistWords';
 
 export interface ExpandWordBankParams {
   bank: WordBankKey;
@@ -180,16 +179,6 @@ export const MAX_TABOO_CARDS = 28;
 
 export const aiTabooListSchema = z.object({
   cards: z.array(aiTabooCardItemSchema).min(1).max(MAX_TABOO_CARDS)
-});
-
-export const aiCodenamesWordsSchema = z.object({
-  words: z.array(z.string().trim().min(1).max(16)).min(5).max(40),
-  themeLabel: z.string().trim().max(40).optional()
-});
-
-export const aiCodenamesClueCheckSchema = z.object({
-  valid: z.boolean(),
-  reason: z.string().trim().max(120).optional()
 });
 
 export const aiFakeArtistWordSchema = z.object({

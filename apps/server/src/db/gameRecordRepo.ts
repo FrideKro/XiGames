@@ -277,19 +277,6 @@ function mapRecordResult(
       }
       break;
     }
-    case 'codenames': {
-      if (Array.isArray(result.clueSummary)) {
-        for (const clue of result.clueSummary) {
-          if (!isObject(clue)) continue;
-          clue.spymasterName = resolveName(clue.spymasterId, clue.spymasterName);
-          if (!Array.isArray(clue.guesses)) continue;
-          for (const guess of clue.guesses) {
-            if (isObject(guess)) guess.playerName = resolveName(guess.byPlayerId, guess.playerName);
-          }
-        }
-      }
-      break;
-    }
   }
   return result;
 }

@@ -1,17 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  codenamesModule,
   oneNightWerewolfModule,
   partyToolboxModule,
   tabooHeadModule,
   truthOrDareModule,
   type TruthOrDareClientState,
   wavelengthModule,
-  type CodenamesClientState,
   type WavelengthClientState
 } from '@xigames/games';
-import { CodenamesView } from './CodenamesView';
 import { OneNightWerewolfView } from './OneNightWerewolfView';
 import { PartyToolboxView } from './PartyToolboxView';
 import { TabooHeadView } from './TabooHeadView';
@@ -274,54 +271,6 @@ describe('波长', () => {
     expect(screen.getByRole('slider')).toHaveValue('100');
     rerender(view(67));
     expect(screen.getByRole('slider')).toHaveValue('67');
-  });
-});
-
-describe('行动代号', () => {
-  const game = codenamesModule.createInitialState({
-    ...params,
-    config: { ...codenamesModule.defaultConfig, teamAssignMode: 'auto' }
-  });
-  const leader = game.spymasters[game.currentTeam];
-  const state = codenamesModule.projectState(game, leader);
-
-  it('仅出线索时为房主提供强制跳过操作', async () => {
-    const onAction = vi.fn().mockResolvedValue({ ok: true });
-    const view = (isAdmin: boolean, stage: CodenamesClientState['stage']) => (
-      <CodenamesView {...props} isAdmin={isAdmin} state={{ ...state, stage }} onAction={onAction} />
-    );
-    const { rerender } = render(view(false, 'clue'));
-    expect(screen.queryByText('强制跳过本回合')).not.toBeInTheDocument();
-    rerender(view(true, 'clue'));
-    await act(async () => fireEvent.click(screen.getByText('强制跳过本回合')));
-    expect(onAction).toHaveBeenCalledWith('force-skip-turn');
-    rerender(view(true, 'guess'));
-    expect(screen.queryByText('强制跳过本回合')).not.toBeInTheDocument();
-  });
-
-  it('密钥遮罩不影响终局揭示，下一局恢复默认关联词数和空草稿', async () => {
-    const onAction = vi.fn().mockResolvedValue({ ok: true });
-    const view = (current: CodenamesClientState) => (
-      <CodenamesView {...props} selfPlayerId={leader} state={current} onAction={onAction} />
-    );
-    const { rerender } = render(view(state));
-    const assassin = state.cards.find((c) => c.role === 'assassin')!;
-    const card = () => screen.getByText(assassin.word).closest('button');
-    fireEvent.click(screen.getByText('隐藏密钥防窥'));
-    expect(card()?.style.background).toBe('var(--bg-elevated)');
-    fireEvent.click(screen.getByText('0 / ∞'));
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '旧线索' } });
-    rerender(view({ ...state, stage: 'ended', winner: 'red' }));
-    expect(card()?.style.background).toBe('var(--cn-assassin-bg)');
-    rerender(view({ ...state, startedAt: 2 }));
-    expect(card()?.style.background).toBe('var(--cn-assassin-bg)');
-    expect(screen.getByRole('textbox')).toHaveValue('');
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '新线索' } });
-    await act(async () => fireEvent.click(screen.getByText('发送线索')));
-    expect(onAction).toHaveBeenCalledWith(
-      'submit-clue',
-      expect.objectContaining({ count: 2, unlimited: false })
-    );
   });
 });
 

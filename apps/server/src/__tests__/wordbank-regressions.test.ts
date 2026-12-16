@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it, type TestContext } from 'node:test';
-import { CodenamesWordRepo } from '../db/codenamesWordRepo.js';
 import { AppDatabase } from '../db/database.js';
 import { FakeArtistWordRepo } from '../db/fakeArtistWordRepo.js';
-import { BUILTIN_CODENAMES_WORDS, seedCodenamesWords } from '../db/seedCodenamesWords.js';
 import { seedFakeArtistWords } from '../db/seedFakeArtistWords.js';
 import { BUILTIN_TABOO_CARDS, seedTabooCards } from '../db/seedTabooCards.js';
 import { BUILTIN_TRUTH_OR_DARE_PROMPTS, seedTruthOrDarePrompts } from '../db/seedTruthOrDare.js';
@@ -23,7 +21,6 @@ function seedAll(database: AppDatabase): number[] {
     seedUndercoverWords(database),
     seedTruthOrDarePrompts(database),
     seedTabooCards(database),
-    seedCodenamesWords(database),
     seedFakeArtistWords(database)
   ];
 }
@@ -34,12 +31,6 @@ describe('词库种子与抽取回归', () => {
   it('全新库直接抽到末尾主题和场景，重复启动不写库', (t) => {
     const database = memoryDatabase(t);
     assert.ok(seedAll(database).every((n) => n > 0));
-    const board = new CodenamesWordRepo(database).pickBoardWords({ themes: ['婚恋成人'] });
-    const themed = new Set(
-      BUILTIN_CODENAMES_WORDS.filter((item) => item.theme === '婚恋成人').map((item) => item.word)
-    );
-    assert.equal(new Set(board).size, 25);
-    assert.ok(board.every((word) => themed.has(word)));
     const cards = new TabooCardRepo(database).pickCards({
       count: 8,
       sceneRaw: '深夜熟人',
@@ -52,7 +43,7 @@ describe('词库种子与抽取回归', () => {
 
     const changes = database.db.prepare('SELECT total_changes() AS n');
     const before = changes.get()?.n;
-    assert.deepEqual(seedAll(database), [0, 0, 0, 0, 0]);
+    assert.deepEqual(seedAll(database), [0, 0, 0, 0]);
     assert.equal(changes.get()?.n, before);
   });
 
@@ -67,8 +58,6 @@ describe('词库种子与抽取回归', () => {
       (item) => item.scene === 'adult' && item.kind === 'action'
     )!;
     const old = { initialUsedCount: 7 };
-    const codes = new CodenamesWordRepo(database);
-    codes.insertAiWords(['私房钱', '保留的原创词'], '旧主题', old);
     new FakeArtistWordRepo(database).insertAiWords([{ word: '私房钱', category: '旧分类' }], old);
     new TabooCardRepo(database).saveAiCards(
       [{ content: card.content, scene: 'icebreaker', kind: 'word', hint: '旧提示' }],
@@ -91,13 +80,10 @@ describe('词库种子与抽取回归', () => {
     assert.equal(inserted[0], BUILTIN_UNDERCOVER_PAIRS.length - 1);
     assert.equal(inserted[1], BUILTIN_TRUTH_OR_DARE_PROMPTS.length - 1);
     assert.equal(inserted[2], BUILTIN_TABOO_CARDS.length - 1);
-    assert.equal(inserted[3], BUILTIN_CODENAMES_WORDS.length - 1);
     assert.equal(tod.findIntensityByContent(` ${prompt.content} `), prompt.intensity);
     assert.equal(tod.findIntensityByContent('不存在的题目'), undefined);
-    assert.equal(codes.getStats().aiCount, 1);
-    assert.deepEqual(seedAll(database), [0, 0, 0, 0, 0]);
+    assert.deepEqual(seedAll(database), [0, 0, 0, 0]);
     for (const [table, expected] of [
-      ['codenames_words', { theme: '婚恋成人' }],
       ['fake_artist_words', { category: '成年人梗' }],
       ['taboo_cards', { scene: card.scene, kind: card.kind, hint: card.hint }],
       [
@@ -145,14 +131,11 @@ describe('词库种子与抽取回归', () => {
 
   it('先按多主题、场景和大类过滤，再按使用次数抽取，支持大量排除、通用补齐和局内去重', (t) => {
     const database = memoryDatabase(t);
-    const codes = new CodenamesWordRepo(database);
     const artist = new FakeArtistWordRepo(database);
     const taboo = new TabooCardRepo(database);
     const old = Array.from({ length: 720 }, (_, i) => `早期词${i}`);
     const excluded = new Set(old);
     const fresh = ['新词甲', '新词乙'];
-    codes.insertAiWords(old, '早期', prefill);
-    codes.insertAiWords(fresh, '新Jazz局');
     artist.insertAiWords(
       old.map((word) => ({ word, category: '早期' })),
       prefill
@@ -167,18 +150,12 @@ describe('词库种子与抽取回归', () => {
       { content: fresh[1]!, kind: 'word', scene: '新场景' }
     ]);
 
-    const board = codes.pickBoardWords({ themes: ['空主题', ' jazz '], count: 5 });
-    assert.deepEqual(new Set(board.slice(0, 2)), new Set(fresh));
-    assert.equal(new Set(board).size, 5);
     const cards = taboo.pickCards({ count: 4, cardMode: 'action', sceneRaw: '深夜熟人、新场景' });
     assert.equal(cards[0]?.content, fresh[0]);
     assert.ok(cards.every((card) => card.kind === 'action'));
     assert.equal(new Set(cards.map((card) => card.content)).size, 4);
     assert.equal(artist.pickWord({ categories: ['空分类', '新jazz局聚会'] })?.word, fresh[0]);
 
-    const lastBoard = codes.pickBoardWords({ count: 3, excludeWords: excluded });
-    assert.deepEqual(new Set(lastBoard.slice(0, 2)), new Set(fresh));
-    assert.equal(new Set(lastBoard).size, 3);
     const lastCards = taboo.pickCards({
       count: 3,
       cardMode: 'mixed',

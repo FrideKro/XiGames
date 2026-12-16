@@ -15,7 +15,6 @@ import fastifyCookie from '@fastify/cookie';
 import fastifyCors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import { Server as SocketIOServer } from 'socket.io';
-import { z } from 'zod';
 import type {
   ClientToServerEvents,
   GameId,
@@ -31,8 +30,6 @@ import {
   normalizeFakeArtistGuess,
   canRerollTruth,
   resolveTruthOrDareRoundIntensity,
-  type CodenamesConfig,
-  type CodenamesServerState,
   type FakeArtistConfig,
   type FakeArtistServerState,
   type OneNightWerewolfServerState,
@@ -59,7 +56,6 @@ import {
   ENV_CHANNEL_ID,
   ENV_MODEL_ID
 } from './db/aiConfigRepo.js';
-import { CodenamesWordRepo } from './db/codenamesWordRepo.js';
 import { FakeArtistWordRepo } from './db/fakeArtistWordRepo.js';
 import { AppDatabase } from './db/database.js';
 import {
@@ -69,7 +65,6 @@ import {
 } from './db/gameRecordRepo.js';
 import { ShareLinkRepo } from './db/shareLinkRepo.js';
 import { PartySessionRepo } from './db/partySessionRepo.js';
-import { seedCodenamesWords } from './db/seedCodenamesWords.js';
 import { seedFakeArtistWords } from './db/seedFakeArtistWords.js';
 import { seedTabooCards } from './db/seedTabooCards.js';
 import { seedTruthOrDarePrompts } from './db/seedTruthOrDare.js';
@@ -157,7 +152,6 @@ export interface AppInstance {
   wordPairRepo: WordPairRepo;
   truthOrDareRepo: TruthOrDareRepo;
   tabooCardRepo: TabooCardRepo;
-  codenamesWordRepo: CodenamesWordRepo;
   fakeArtistWordRepo: FakeArtistWordRepo;
   siteSettingsRepo: SiteSettingsRepo;
   aiConfigRepo: AiConfigRepo;
@@ -180,12 +174,10 @@ export async function createApp(options?: {
   seedUndercoverWords(database);
   seedTruthOrDarePrompts(database);
   seedTabooCards(database);
-  seedCodenamesWords(database);
   seedFakeArtistWords(database);
   const wordPairRepo = new WordPairRepo(database);
   const truthOrDareRepo = new TruthOrDareRepo(database);
   const tabooCardRepo = new TabooCardRepo(database);
-  const codenamesWordRepo = new CodenamesWordRepo(database);
   const fakeArtistWordRepo = new FakeArtistWordRepo(database);
   const siteSettingsRepo = new SiteSettingsRepo(database);
   const aiConfigRepo = new AiConfigRepo(database);
@@ -202,7 +194,6 @@ export async function createApp(options?: {
       wordPairs: wordPairRepo,
       truthOrDarePrompts: truthOrDareRepo,
       tabooCards: tabooCardRepo,
-      codenamesWords: codenamesWordRepo,
       fakeArtistWords: fakeArtistWordRepo
     },
     {
@@ -1111,7 +1102,6 @@ export async function createApp(options?: {
       wordPairs: wordPairRepo.getStats(),
       truthOrDarePrompts: truthOrDareRepo.getStats(),
       tabooCards: tabooCardRepo.getStats(),
-      codenamesWords: codenamesWordRepo.getStats(),
       fakeArtistWords: fakeArtistWordRepo.getStats()
     };
   });
@@ -2310,13 +2300,6 @@ export async function createApp(options?: {
             cardMode: cfg.cardMode === 'word' || cfg.cardMode === 'action' ? cfg.cardMode : 'mixed',
             excludeContents: check.room.usedTabooCards
           });
-        } else if (expectedGameId === 'codenames') {
-          const cfg = check.room.gameConfig as Partial<CodenamesConfig>;
-          seed = await aiService.resolveCodenamesBoard({
-            roomId,
-            themeRaw: typeof cfg.theme === 'string' ? cfg.theme : '',
-            excludeWords: check.room.usedCodenamesWords
-          });
         } else if (expectedGameId === 'fake-artist') {
           const cfg = check.room.gameConfig as Partial<FakeArtistConfig>;
           seed = await aiService.resolveFakeArtistWord({
@@ -2587,142 +2570,6 @@ export async function createApp(options?: {
       }
     }
 
-    async function handleCodenamesSubmitClue(
-      socketId: string,
-      payload: unknown,
-      ack: SafeAck<void>
-    ) {
-      const ctx = roomManager.getGameActionContext(socketId);
-      if (!ctx.ok) {
-        ack({ ok: false, error: ctx.error, code: ctx.code });
-        return;
-      }
-
-      const { room, player } = ctx;
-      const cnState = room.gameState as CodenamesServerState;
-      const isValidAdmin = player.isAdmin && hasValidHostSession();
-
-      if (cnState.stage !== 'clue') {
-        ack({ ok: false, error: '当前不是出线索阶段', code: 'INVALID_STAGE' });
-        return;
-      }
-
-      if (player.id !== cnState.spymasters[cnState.currentTeam]) {
-        const teamName = cnState.currentTeam === 'red' ? '红队' : '蓝队';
-        ack({ ok: false, error: `当前轮到${teamName}队长给出线索`, code: 'FORBIDDEN' });
-        return;
-      }
-
-      const payloadParsed = z
-        .object({
-          word: z.string(),
-          count: z.number().int().min(0).max(9).default(1),
-          unlimited: z.boolean().optional(),
-          force: z.boolean().optional()
-        })
-        .safeParse(payload);
-
-      if (!payloadParsed.success) {
-        ack({ ok: false, error: '线索参数无效', code: 'INVALID_PAYLOAD' });
-        return;
-      }
-
-      const { word, count, unlimited, force } = payloadParsed.data;
-      const expectedEpoch = room.sessionEpoch;
-      const expectedTurnNumber = cnState.turnNumber;
-
-      if (force) {
-        const applied = roomManager.applyInternalGameAction(
-          room.roomId,
-          player.id,
-          {
-            type: 'commit-clue',
-            payload: { word, count, unlimited: Boolean(unlimited), aiOverride: true }
-          },
-          { expectedEpoch, hasAdminSession: isValidAdmin }
-        );
-        if (!applied.ok) {
-          ack({ ok: false, error: applied.error, code: applied.code });
-          return;
-        }
-        ack({ ok: true, data: undefined });
-        broadcastRoomSnapshots(applied.room);
-        broadcastToast(applied.room, applied.toast);
-        syncRoomTimer(applied.room);
-        return;
-      }
-
-      if (aiBusyRooms.has(room.roomId)) {
-        ack({ ok: false, error: '正在检验线索词，请稍候', code: 'AI_BUSY' });
-        return;
-      }
-
-      aiBusyRooms.add(room.roomId);
-      try {
-        const check = await aiService.checkCodenamesClue({
-          roomId: room.roomId,
-          clueWord: word,
-          boardWords: cnState.cards
-        });
-
-        const latestRoom = roomManager.getRoom(room.roomId);
-        const latestState =
-          latestRoom?.gameId === 'codenames'
-            ? (latestRoom.gameState as CodenamesServerState | null)
-            : null;
-        if (
-          !latestRoom ||
-          latestRoom.phase !== 'playing' ||
-          latestRoom.sessionEpoch !== expectedEpoch ||
-          !latestState ||
-          latestState.stage !== 'clue' ||
-          latestState.turnNumber !== expectedTurnNumber
-        ) {
-          ack({ ok: false, error: '当前回合状态已变更，请重试', code: 'STALE_ACTION' });
-          return;
-        }
-
-        if (!check.valid) {
-          ack({
-            ok: false,
-            error: check.reason ?? '线索词不符合行动代号规则',
-            code: 'CLUE_REJECTED'
-          });
-          return;
-        }
-
-        const applied = roomManager.applyInternalGameAction(
-          latestRoom.roomId,
-          player.id,
-          {
-            type: 'commit-clue',
-            payload: { word, count, unlimited: Boolean(unlimited), aiOverride: false }
-          },
-          { expectedEpoch, hasAdminSession: isValidAdmin }
-        );
-
-        if (!applied.ok) {
-          ack({ ok: false, error: applied.error, code: applied.code });
-          return;
-        }
-        ack({ ok: true, data: undefined });
-        broadcastRoomSnapshots(applied.room);
-        broadcastToast(
-          applied.room,
-          applied.toast ??
-            (check.degraded
-              ? { level: 'info', message: 'AI 校验暂时不可用，已按本地规则通过线索' }
-              : undefined)
-        );
-        syncRoomTimer(applied.room);
-      } catch (err) {
-        console.error('[XiGames] 行动代号线索检验异常:', err);
-        ack({ ok: false, error: '线索检验失败，请重试', code: 'CODENAMES_CLUE_CHECK_FAILED' });
-      } finally {
-        aiBusyRooms.delete(room.roomId);
-      }
-    }
-
     socket.on('game:action', (payload, rawAck) => {
       runSafeSocketHandler(rawAck, async (ack) => {
         if (rejectIfRateLimited(ack)) return;
@@ -2885,15 +2732,6 @@ export async function createApp(options?: {
           (actionType === 'pick-choice' || actionType === 'reroll-prompt')
         ) {
           await handleTruthOrDareAsyncAction(socket.id, actionType, parsed.data.payload, ack);
-          return;
-        }
-
-        if (
-          ctxCheck?.room.gameId === 'codenames' &&
-          actionType === 'submit-clue' &&
-          (ctxCheck.room.gameState as CodenamesServerState | null)?.config.clueCheckMode === 'ai'
-        ) {
-          await handleCodenamesSubmitClue(socket.id, parsed.data.payload, ack);
           return;
         }
 
@@ -3100,7 +2938,6 @@ export async function createApp(options?: {
     wordPairRepo,
     truthOrDareRepo,
     tabooCardRepo,
-    codenamesWordRepo,
     fakeArtistWordRepo,
     siteSettingsRepo,
     aiConfigRepo,

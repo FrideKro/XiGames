@@ -189,13 +189,7 @@ export const partyActionSocketSchema = z.discriminatedUnion('type', [
 ]);
 
 export const expandWordBankBodySchema = z.object({
-  bank: z.enum([
-    'wordPairs',
-    'truthOrDarePrompts',
-    'tabooCards',
-    'codenamesWords',
-    'fakeArtistWords'
-  ]),
+  bank: z.enum(['wordPairs', 'truthOrDarePrompts', 'tabooCards', 'fakeArtistWords']),
   count: z.number().int().min(1).max(35),
   theme: z.string().trim().max(80).optional(),
   questionType: z.enum(['mixed', 'rare-word', 'trivia']).optional(),

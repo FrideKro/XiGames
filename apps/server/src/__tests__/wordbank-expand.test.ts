@@ -103,7 +103,7 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
     }
   });
 
-  it('支持 6 类词库批量扩展、去重（含反向词对）、并发锁与上游异常返回', async () => {
+  it('支持多类词库批量扩展、去重（含反向词对）、并发锁与上游异常返回', async () => {
     let mode: 'normal' | 'duplicate' | 'slow' | 'error' = 'normal';
     let releaseSlow!: () => void;
 
@@ -116,7 +116,10 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
           releaseSlow = resolve;
         });
         return createMockAiJsonResponse({
-          words: ['测试词甲', '测试词乙', '测试词丙', '测试词丁', '测试词戊']
+          cards: [
+            { content: '说“并发测试一”', kind: 'word', scene: 'dinner', hint: '测试引导' },
+            { content: '说“并发测试二”', kind: 'word', scene: 'dinner', hint: '测试引导' }
+          ]
         });
       }
 
@@ -161,18 +164,11 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
         });
       }
 
-      if (sysPrompt.includes('害你在心口难开')) {
-        return createMockAiJsonResponse({
-          cards: [
-            { content: '说“量子波动”', kind: 'word', scene: 'dinner', hint: '聊科幻话题引导' },
-            { content: '比心眨眼三下', kind: 'action', scene: 'dinner', hint: '借口拍照引导' }
-          ]
-        });
-      }
-
       return createMockAiJsonResponse({
-        words: ['星际跃迁', '光年信标', '脉冲星云', '引力透镜', '曲率引擎'],
-        themeLabel: '宇宙探索'
+        cards: [
+          { content: '说“量子波动”', kind: 'word', scene: 'dinner', hint: '聊科幻话题引导' },
+          { content: '比心眨眼三下', kind: 'action', scene: 'dinner', hint: '借口拍照引导' }
+        ]
       });
     };
 
@@ -229,11 +225,6 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
           payload: { bank: 'tabooCards', count: 2, cardMode: 'mixed', theme: '饭局聚餐' },
           bank: 'tabooCards',
           expectedInserted: 2
-        },
-        {
-          payload: { bank: 'codenamesWords', count: 5, theme: '科技互联网' },
-          bank: 'codenamesWords',
-          expectedInserted: 5
         }
       ];
 
@@ -289,7 +280,7 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
           'Content-Type': 'application/json',
           cookie: adminCookie
         },
-        body: JSON.stringify({ bank: 'codenamesWords', count: 5 })
+        body: JSON.stringify({ bank: 'tabooCards', count: 2 })
       });
       await new Promise((r) => setTimeout(r, 30));
       const secondReq = await fetch(`${app.baseUrl}/api/admin/wordbank/expand`, {
@@ -298,7 +289,7 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
           'Content-Type': 'application/json',
           cookie: adminCookie
         },
-        body: JSON.stringify({ bank: 'codenamesWords', count: 5 })
+        body: JSON.stringify({ bank: 'tabooCards', count: 2 })
       });
       assert.equal(secondReq.status, 409);
       releaseSlow();
@@ -313,7 +304,7 @@ describe('沉淀词库 AI 扩展接口集成测试', () => {
           'Content-Type': 'application/json',
           cookie: adminCookie
         },
-        body: JSON.stringify({ bank: 'codenamesWords', count: 5 })
+        body: JSON.stringify({ bank: 'tabooCards', count: 2 })
       });
       assert.equal(errRes.status, 502);
     } finally {

@@ -12,7 +12,7 @@ const FEATURED_GAMES: readonly { id: GameId; name: string }[] = [
   { id: 'undercover', name: '谁是卧底' },
   { id: 'one-night-werewolf', name: '一夜终极狼人' },
   { id: 'fake-artist', name: '卧底画画' },
-  { id: 'codenames', name: '行动代号' },
+  { id: 'most-likely', name: '今晚谁最像' },
   { id: 'wavelength', name: '心灵波长' },
   { id: 'taboo-head', name: '害你在心口难开' }
 ];

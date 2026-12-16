@@ -62,14 +62,6 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     glowHex: '#d97706',
     fallbackGradient: 'linear-gradient(135deg, #512b17 0%, #c2410c 55%, #eab308 100%)'
   },
-  codenames: {
-    coverImage: '/images/games/codenames.webp',
-    mood: 'mystery',
-    sceneTag: '双阵密电',
-    accentHex: '#0f766e',
-    glowHex: '#be123c',
-    fallbackGradient: 'linear-gradient(135deg, #27201c 0%, #881337 46%, #115e59 100%)'
-  },
   'fake-artist': {
     coverImage: '/images/games/fake-artist.webp',
     mood: 'creative',

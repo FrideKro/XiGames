@@ -1,5 +1,4 @@
 import type {
-  CodenamesServerState,
   DuoSyncServerState,
   FakeArtistServerState,
   MinorityNightServerState,
@@ -678,52 +677,6 @@ export class RoomTimerScheduler {
       );
       timer.unref();
       this.roomTimers.set(roomId, timer);
-      return;
-    }
-
-    if (room.gameId === 'codenames') {
-      const cn = room.gameState as CodenamesServerState;
-      if ((cn.stage === 'clue' || cn.stage === 'guess') && typeof cn.turnEndsAt === 'number') {
-        const expectedStage = cn.stage;
-        const expectedTurnNumber = cn.turnNumber;
-        const delayMs = Math.max(20, cn.turnEndsAt - Date.now());
-        const timer = setTimeout(() => {
-          if (this.roomTimers.get(roomId) !== timer) return;
-          this.roomTimers.delete(roomId);
-
-          const latestRoom = this.deps.roomManager.getRoom(roomId);
-          if (
-            !latestRoom ||
-            latestRoom.phase !== 'playing' ||
-            latestRoom.gameId !== 'codenames' ||
-            latestRoom.sessionEpoch !== expectedEpoch
-          ) {
-            return;
-          }
-          const latestState = latestRoom.gameState as CodenamesServerState | null;
-          if (
-            !latestState ||
-            latestState.stage !== expectedStage ||
-            latestState.turnNumber !== expectedTurnNumber
-          ) {
-            return;
-          }
-
-          const actorId = latestRoom.players[0]?.id ?? '';
-          const applied = this.deps.roomManager.applyInternalGameAction(
-            roomId,
-            actorId,
-            {
-              type: 'timeout-turn',
-              payload: { expectedTurnNumber, expectedStage }
-            },
-            { expectedEpoch }
-          );
-          this.handleApplied(applied);
-        }, delayMs);
-        timer.unref();
-        this.roomTimers.set(roomId, timer);
-      }
       return;
     }
 

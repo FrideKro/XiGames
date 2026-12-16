@@ -16,7 +16,7 @@ describe('useRoomCatalog', () => {
   it.each(['手动重试', '网络恢复', '重新连接'])(
     '首次失败后可通过%s恢复，合并并发请求',
     async (trigger) => {
-      const games = [{ meta: { id: 'codenames' } } as GameCatalogItem];
+      const games = [{ meta: { id: 'undercover' } } as GameCatalogItem];
       const getGames = vi
         .spyOn(api, 'getGames')
         .mockRejectedValueOnce(new Error('离线'))
@@ -113,7 +113,7 @@ function roomCommands(gameId: GameId) {
   const emit = vi.fn<(...args: unknown[]) => void>();
   const socket = { connected: true, emit };
   const socketRef = { current: socket as unknown as TypedSocket };
-  const snapshot = { gameId, gameConfig: { clueCheckMode: 'ai' } };
+  const snapshot = { gameId, gameConfig: {} };
   const toast = vi.fn();
   const { result } = renderHook(() => useRoomCommands(socketRef, snapshot, toast));
   act(() => result.current.setJoined(true));
@@ -127,7 +127,7 @@ function roomCommands(gameId: GameId) {
 describe('useRoomCommands', () => {
   it.each([false, true])('AI 开局或重开等待慢回包且阻止连点，restart=%s', async (restart) => {
     vi.useFakeTimers();
-    const { result, emit, toast, ack } = roomCommands('codenames');
+    const { result, emit, toast, ack } = roomCommands('undercover');
     await act(async () => {
       const pending = result.current.launch(restart);
       await vi.advanceTimersByTimeAsync(120_000);
@@ -146,8 +146,7 @@ describe('useRoomCommands', () => {
   it.each([
     ['truth-or-dare', 'pick-choice'],
     ['truth-or-dare', 'reroll-prompt'],
-    ['fake-artist', 'submit-fake-guess'],
-    ['codenames', 'submit-clue']
+    ['fake-artist', 'submit-fake-guess']
   ] as const)('%s 的 %s 等待超过 20 秒仍能收到成功回执', async (gameId, action) => {
     vi.useFakeTimers();
     const { result, emit, toast, ack } = roomCommands(gameId);

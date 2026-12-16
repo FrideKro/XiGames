@@ -1,17 +1,16 @@
 import { useCallback, useRef, useState, type RefObject } from 'react';
 import type { AckResult, GameId, PartyActionPayload, RoomPublicSnapshot } from '@xigames/shared';
-import type { CodenamesActionOutcome } from '../../games/CodenamesView';
 import { emitAck, type TypedSocket } from '../../lib/socket';
+
+export interface RoomActionOutcome {
+  ok: boolean;
+  error?: string;
+  code?: string;
+}
 
 // 服务端模型池最多等待 120 秒，另留 10 秒给降级处理和网络往返
 const AI_TIMEOUT_MS = 130_000;
-const AI_LAUNCH_GAMES = new Set<GameId>([
-  'undercover',
-  'taboo-head',
-  'codenames',
-  'fake-artist',
-  'wavelength'
-]);
+const AI_LAUNCH_GAMES = new Set<GameId>(['undercover', 'taboo-head', 'fake-artist', 'wavelength']);
 
 type Command<T> = (socket: TypedSocket, ack: (result: AckResult<T>) => void) => void;
 
@@ -36,7 +35,7 @@ export function useRoomCommands(
     command: Command<T>,
     timeoutMs?: number,
     lock?: 'launch' | 'action'
-  ): Promise<CodenamesActionOutcome> => {
+  ): Promise<RoomActionOutcome> => {
     const socket = socketRef.current;
     const signal = session.current?.signal;
     if (!socket?.connected || !signal) {
@@ -56,7 +55,7 @@ export function useRoomCommands(
         err instanceof Error && 'code' in err && typeof err.code === 'string'
           ? err.code
           : undefined;
-      if (code !== 'CLUE_REJECTED') showToast('error', error);
+      showToast('error', error);
       return { ok: false, error, code };
     } finally {
       if (lock && !signal.aborted) busy.current = null;
@@ -85,11 +84,7 @@ export function useRoomCommands(
     const aiAction =
       (snapshot?.gameId === 'truth-or-dare' &&
         (type === 'pick-choice' || type === 'reroll-prompt')) ||
-      (snapshot?.gameId === 'fake-artist' && type === 'submit-fake-guess') ||
-      (snapshot?.gameId === 'codenames' &&
-        type === 'submit-clue' &&
-        snapshot.gameConfig.clueCheckMode === 'ai' &&
-        !(payload as { force?: boolean })?.force);
+      (snapshot?.gameId === 'fake-artist' && type === 'submit-fake-guess');
     return execute(
       (socket, ack) => socket.emit('game:action', { type, payload }, ack),
       aiAction ? AI_TIMEOUT_MS : undefined,

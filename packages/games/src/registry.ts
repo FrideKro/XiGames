@@ -5,7 +5,6 @@ import { numberBombModule } from './number-bomb/index.js';
 import { truthOrDareModule } from './truth-or-dare/index.js';
 import { partyToolboxModule } from './party-toolbox/index.js';
 import { tabooHeadModule } from './taboo-head/index.js';
-import { codenamesModule } from './codenames/index.js';
 import { fakeArtistModule } from './fake-artist/index.js';
 import { wavelengthModule } from './wavelength/index.js';
 import { mostLikelyModule } from './most-likely/index.js';
@@ -23,7 +22,6 @@ export const GAME_REGISTRY: Record<GameId, GameModule<any, any, any, any>> = {
   'truth-or-dare': truthOrDareModule,
   'party-toolbox': partyToolboxModule,
   'taboo-head': tabooHeadModule,
-  codenames: codenamesModule,
   'fake-artist': fakeArtistModule,
   wavelength: wavelengthModule,
   'most-likely': mostLikelyModule,
