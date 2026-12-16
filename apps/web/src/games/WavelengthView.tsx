@@ -16,6 +16,7 @@ import {
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import type { WavelengthClientState } from '@xigames/games';
 import { PodiumLeaderboard } from '../components/game';
+import { UserAvatar } from '../components/UserAvatar';
 import { Relationships } from './wavelength/Relationships';
 import { TableView } from './wavelength/TableView';
 import { KnowMeRound } from './wavelength/KnowMeRound';
@@ -158,6 +159,7 @@ export function WavelengthView({
           const p = playerMap.get(g.playerId);
           return {
             playerId: g.playerId,
+            userId: p?.userId,
             name: p?.name ?? '玩家',
             avatar: p?.avatar ?? '🎭',
             value: g.value,
@@ -242,8 +244,22 @@ export function WavelengthView({
             <span style={{ color: 'var(--text-muted)' }}>
               {knowMe ? '本轮主角' : '本轮心灵感应者'}
             </span>
-            <span style={{ color: 'var(--text-primary)' }}>
-              {psychic?.avatar ?? '🎙️'} {psychic?.name ?? '出题人'}
+            <span
+              className="inline-flex items-center gap-1.5"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {psychic ? (
+                <UserAvatar
+                  avatar={psychic.avatar}
+                  userId={psychic.userId}
+                  alt={psychic.name}
+                  inline
+                  className="h-5 w-5 rounded-full text-xs"
+                />
+              ) : (
+                <span>🎙️</span>
+              )}
+              <span>{psychic?.name ?? '出题人'}</span>
             </span>
             {isPsychic && (
               <span
@@ -572,7 +588,14 @@ export function WavelengthView({
                       color: locked ? 'var(--accent-primary)' : 'var(--text-muted)'
                     }}
                   >
-                    {p?.avatar ?? '🎭'} {p?.name ?? pid}
+                    <UserAvatar
+                      avatar={p?.avatar ?? '🎭'}
+                      userId={p?.userId}
+                      alt={p?.name ?? pid}
+                      inline
+                      className="h-4 w-4 rounded-full text-xs"
+                    />
+                    <span>{p?.name ?? pid}</span>
                     {locked && <Check className="h-3 w-3" />}
                   </span>
                 );
@@ -649,7 +672,13 @@ export function WavelengthView({
                       }}
                     >
                       <div className="flex items-center gap-2">
-                        <span>{p?.avatar ?? '🎭'}</span>
+                        <UserAvatar
+                          avatar={p?.avatar ?? '🎭'}
+                          userId={p?.userId}
+                          alt={p?.name ?? g.playerId}
+                          inline
+                          className="h-5 w-5 rounded-full text-xs"
+                        />
                         <span style={{ color: 'var(--text-primary)' }}>
                           {p?.name ?? g.playerId}
                         </span>
@@ -702,6 +731,7 @@ export function WavelengthView({
             const p = playerMap.get(item.playerId);
             return {
               id: item.playerId,
+              userId: p?.userId,
               name: p?.name ?? item.playerId,
               avatar: p?.avatar ?? '🎭',
               scoreLabel: `${item.score} 分`,

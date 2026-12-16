@@ -19,6 +19,7 @@ import type {
   ClientToServerEvents,
   GameId,
   PartyActionPayload,
+  PublicSharePayload,
   RoomEntryPolicy,
   ServerToClientEvents
 } from '@xigames/shared';
@@ -346,6 +347,7 @@ export async function createApp(options?: {
         avatar: matched.avatar
       };
     },
+    getAvatarVersions: (ids) => userRepo.getAvatarVersionsByIds(ids),
     onBeforeRoomReset: (room) => {
       if (room.gameId === 'taboo-head' && room.phase === 'playing' && room.gameState) {
         const state = room.gameState as TabooHeadServerState;
@@ -1523,6 +1525,35 @@ export async function createApp(options?: {
   fastify.delete('/api/rooms/:roomId', handleDeleteRoom);
   fastify.delete('/api/admin/rooms/:roomId', handleDeleteRoom);
 
+  fastify.get('/api/rooms/:roomId/avatars', async (req, reply) => {
+    const ip = req.ip || 'unknown';
+    if (!consumeInviteQuota(ip)) {
+      return reply.code(429).send({ ok: false, error: '查询过于频繁，请稍后再试' });
+    }
+    const { roomId } = req.params as { roomId: string };
+    const room = roomManager.getRoom(roomId);
+    if (!room) {
+      return reply.code(404).send({ ok: false, error: '房间不存在或已解散' });
+    }
+    const rawIds =
+      typeof (req.query as { ids?: unknown })?.ids === 'string'
+        ? String((req.query as { ids: string }).ids)
+        : '';
+    const allowedUserIds = new Set(
+      room.players
+        .filter((p) => !p.isGuest && typeof p.userId === 'string' && p.userId.length > 0)
+        .map((p) => p.userId as string)
+    );
+    const ids = rawIds
+      .split(',')
+      .map((item) => item.trim())
+      .filter((id) => id.length > 0 && allowedUserIds.has(id));
+    return {
+      ok: true,
+      avatars: userRepo.getAvatarsByIds(ids)
+    };
+  });
+
   // -------------------- 游戏记录 --------------------
 
   fastify.get('/api/records/stats', async (req, reply) => {
@@ -1795,17 +1826,18 @@ export async function createApp(options?: {
     return { ok: true };
   });
 
-  fastify.get('/api/s/:code', async (req, reply) => {
-    const ip = req.ip || 'unknown';
+  function resolvePublicShareData(
+    code: string,
+    ip: string
+  ): { ok: true; payload: PublicSharePayload } | { ok: false; status: number; error: string } {
     if (!consumeShareAccessQuota(ip).allowed) {
-      return reply.code(429).send({ ok: false, error: '访问过于频繁，请稍后再试' });
+      return { ok: false, status: 429, error: '访问过于频繁，请稍后再试' };
     }
-    const { code } = req.params as { code: string };
     const now = Date.now();
     const share = shareLinkRepo.findByCode(code);
     if (!share || (share.expiresAt !== null && share.expiresAt <= now)) {
       recordShareFailure(ip, now);
-      return reply.code(404).send({ ok: false, error: '分享链接无效或已过期' });
+      return { ok: false, status: 404, error: '分享链接无效或已过期' };
     }
 
     const publicShare = {
@@ -1829,7 +1861,7 @@ export async function createApp(options?: {
       });
       if (partyResult.status !== 'ok') {
         recordShareFailure(ip, now);
-        return reply.code(404).send({ ok: false, error: '分享的聚会场次已不存在' });
+        return { ok: false, status: 404, error: '分享的聚会场次已不存在' };
       }
       const opts = share.shareOptions ?? {
         includeStats: true,
@@ -1840,8 +1872,11 @@ export async function createApp(options?: {
       };
       return {
         ok: true,
-        share: publicShare,
-        partyReport: partySessionRepo.buildPublicPartyReport(partyResult.report, opts)
+        payload: {
+          ok: true,
+          share: publicShare,
+          partyReport: partySessionRepo.buildPublicPartyReport(partyResult.report, opts)
+        }
       };
     }
 
@@ -1852,12 +1887,15 @@ export async function createApp(options?: {
       });
       if (detail.status !== 'ok') {
         recordShareFailure(ip, now);
-        return reply.code(404).send({ ok: false, error: '分享的对局记录已不存在' });
+        return { ok: false, status: 404, error: '分享的对局记录已不存在' };
       }
       return {
         ok: true,
-        share: publicShare,
-        record: detail.record
+        payload: {
+          ok: true,
+          share: publicShare,
+          record: detail.record
+        }
       };
     }
 
@@ -1885,9 +1923,79 @@ export async function createApp(options?: {
 
     return {
       ok: true,
-      share: publicShare,
-      ...(stats ? { stats } : {}),
-      ...(records ? { records } : {})
+      payload: {
+        ok: true,
+        share: publicShare,
+        ...(stats ? { stats } : {}),
+        ...(records ? { records } : {})
+      }
+    };
+  }
+
+  fastify.get('/api/s/:code', async (req, reply) => {
+    const ip = req.ip || 'unknown';
+    const { code } = req.params as { code: string };
+    const result = resolvePublicShareData(code, ip);
+    if (!result.ok) {
+      return reply.code(result.status).send({ ok: false, error: result.error });
+    }
+    return result.payload;
+  });
+
+  fastify.get('/api/s/:code/avatars', async (req, reply) => {
+    const ip = req.ip || 'unknown';
+    const { code } = req.params as { code: string };
+    const result = resolvePublicShareData(code, ip);
+    if (!result.ok) {
+      return reply.code(result.status).send({ ok: false, error: result.error });
+    }
+    const allowedIds = new Set<string>();
+    const { partyReport, record, stats, records } = result.payload;
+    if (partyReport) {
+      for (const p of partyReport.participants ?? []) {
+        if (!p.isGuest && p.userId) allowedIds.add(p.userId);
+      }
+      for (const a of partyReport.awards ?? []) {
+        for (const h of a.holders) {
+          if (!h.isGuest && h.userId) allowedIds.add(h.userId);
+        }
+      }
+    }
+    if (record) {
+      for (const p of record.players) {
+        if (!p.isGuest && p.userId) allowedIds.add(p.userId);
+      }
+    }
+    if (stats) {
+      for (const p of stats.leaderboard) {
+        if (p.userId) allowedIds.add(p.userId);
+      }
+      for (const a of stats.achievements) {
+        for (const h of a.holders) {
+          if (h.userId) allowedIds.add(h.userId);
+        }
+      }
+    }
+    if (records) {
+      for (const r of records) {
+        for (const p of r.players) {
+          if (!p.isGuest && p.userId) allowedIds.add(p.userId);
+        }
+      }
+    }
+
+    const rawIds =
+      typeof (req.query as { ids?: unknown })?.ids === 'string'
+        ? String((req.query as { ids: string }).ids)
+        : '';
+    const ids = rawIds
+      .split(',')
+      .map((item) => item.trim())
+      .filter((id) => id.length > 0 && allowedIds.has(id));
+
+    return {
+      ok: true,
+      avatars: userRepo.getAvatarsByIds(ids)
     };
   });
 

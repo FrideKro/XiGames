@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import type { GroupingMode, ToolboxGroupingState } from '@xigames/games';
+import { UserAvatar } from '../../components/UserAvatar';
 
 interface TeamGroupingPanelProps {
   grouping: ToolboxGroupingState | undefined;
@@ -293,10 +294,23 @@ export function TeamGroupingPanel({
                     return (
                       <span
                         key={id}
-                        className="rounded-lg px-2 py-1 text-xs"
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs"
                         style={{ background: 'var(--bg-elevated)', color: 'var(--text-primary)' }}
                       >
-                        {pl ? `${pl.avatar} ${pl.name}` : id}
+                        {pl ? (
+                          <>
+                            <UserAvatar
+                              avatar={pl.avatar}
+                              userId={pl.userId}
+                              alt={pl.name}
+                              inline
+                              className="h-4 w-4 rounded-full text-xs"
+                            />
+                            <span>{pl.name}</span>
+                          </>
+                        ) : (
+                          id
+                        )}
                       </span>
                     );
                   })}

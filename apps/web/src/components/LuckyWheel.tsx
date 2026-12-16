@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useAvatarStore } from '../stores/avatarStore';
 
 export interface LuckyWheelItem {
   id: string;
   label: string;
   avatar?: string;
+  userId?: string | null;
 }
 
 interface LuckyWheelProps {
@@ -63,6 +65,8 @@ export function LuckyWheel({
 }: LuckyWheelProps) {
   const count = items.length;
   const sliceDeg = count > 0 ? 360 / count : 360;
+  const avatarCache = useAvatarStore((s) => s.cache);
+  const clipBaseId = useId();
 
   const initialAngle = useMemo(() => {
     if (count < 2 || targetIndex === null || targetIndex < 0 || targetIndex >= count) {
@@ -166,6 +170,10 @@ export function LuckyWheel({
               ? 'color-mix(in srgb, var(--accent-gold) 36%, var(--bg-elevated))'
               : SLICE_FILLS[idx % SLICE_FILLS.length]!;
 
+            const imgSrc = item.userId ? (avatarCache[item.userId]?.src ?? null) : null;
+            const hasImage = Boolean(imgSrc && imgSrc.startsWith('data:image/'));
+            const clipId = `${clipBaseId}-slice-${idx}`;
+
             return (
               <g key={`${item.id}-${idx}`}>
                 <path
@@ -175,20 +183,39 @@ export function LuckyWheel({
                   strokeWidth={isHighlighted ? 2.2 : 1}
                 />
                 <g transform={`rotate(${midDeg} 160 160)`}>
-                  {item.avatar && (
-                    <text
-                      x={160}
-                      y={48}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize={count > 10 ? 13 : 16}
-                    >
-                      {item.avatar}
-                    </text>
+                  {hasImage && imgSrc ? (
+                    <>
+                      <defs>
+                        <clipPath id={clipId}>
+                          <circle cx={160} cy={46} r={count > 10 ? 9 : 11} />
+                        </clipPath>
+                      </defs>
+                      <image
+                        href={imgSrc}
+                        x={160 - (count > 10 ? 9 : 11)}
+                        y={46 - (count > 10 ? 9 : 11)}
+                        width={(count > 10 ? 9 : 11) * 2}
+                        height={(count > 10 ? 9 : 11) * 2}
+                        preserveAspectRatio="xMidYMid slice"
+                        clipPath={`url(#${clipId})`}
+                      />
+                    </>
+                  ) : (
+                    item.avatar && (
+                      <text
+                        x={160}
+                        y={48}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize={count > 10 ? 13 : 16}
+                      >
+                        {item.avatar}
+                      </text>
+                    )
                   )}
                   <text
                     x={160}
-                    y={item.avatar ? 72 : 62}
+                    y={hasImage || item.avatar ? 72 : 62}
                     textAnchor="middle"
                     dominantBaseline="central"
                     fill="var(--text-primary)"

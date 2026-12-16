@@ -23,26 +23,21 @@ import {
   Trophy,
   Users
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CopyFallbackModal } from '../../components/CopyFallbackModal';
 import { RecordResultSnippet } from '../../components/RecordResultSnippet';
 import { ModalSheet } from '../../components/ModalSheet';
 import { ShareReportModal } from '../../components/ShareReportModal';
+import { UserAvatar } from '../../components/UserAvatar';
 import { Button, SegmentedTabs } from '../../components/ui';
 import { StatsBoardSection } from '../../components/StatsBoardSection';
 import { PartyReportSection } from '../../components/PartyReportSection';
 import { downloadPartyPoster } from '../../lib/partyPoster';
 import { useAdminContext } from './AdminLayout';
 import { api } from '../../lib/api';
-import {
-  avatarMapFromCache,
-  diffAvatarVersions,
-  loadAvatarCache,
-  putAvatar,
-  saveAvatarCache
-} from '../../lib/avatarCache';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { formatRecordWechatReport, formatStatsWechatReport } from '../../lib/shareReport';
+import { useSyncAvatars } from '../../stores/avatarStore';
 
 function formatTime(ts: number): string {
   try {
@@ -92,7 +87,6 @@ export function GameRecordsPage() {
   const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>('today');
   const [statsData, setStatsData] = useState<RecordStatsData | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
-  const [avatarImages, setAvatarImages] = useState<Map<string, string>>(new Map());
 
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [sharingRecordId, setSharingRecordId] = useState<string | null>(null);
@@ -103,6 +97,42 @@ export function GameRecordsPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const avatarTargets = useMemo(() => {
+    const list: Array<{ id?: string | null; avatarVersion?: number }> = [];
+    for (const rec of records) {
+      for (const p of rec.players) {
+        if (!p.isGuest && p.userId) list.push({ id: p.userId, avatarVersion: p.avatarVersion });
+      }
+    }
+    if (detail) {
+      for (const p of detail.players) {
+        if (!p.isGuest && p.userId) list.push({ id: p.userId, avatarVersion: p.avatarVersion });
+      }
+    }
+    if (statsData) {
+      for (const p of statsData.leaderboard) {
+        list.push({ id: p.userId, avatarVersion: p.avatarVersion });
+      }
+      for (const a of statsData.achievements) {
+        for (const h of a.holders) {
+          list.push({ id: h.userId, avatarVersion: h.avatarVersion });
+        }
+      }
+    }
+    if (partyReport) {
+      for (const p of partyReport.participants) {
+        if (!p.isGuest && p.userId) list.push({ id: p.userId, avatarVersion: p.avatarVersion });
+      }
+      for (const a of partyReport.awards) {
+        for (const h of a.holders) {
+          if (!h.isGuest && h.userId) list.push({ id: h.userId, avatarVersion: h.avatarVersion });
+        }
+      }
+    }
+    return list;
+  }, [records, detail, statsData, partyReport]);
+  useSyncAvatars(avatarTargets);
 
   const recordsAbortRef = useRef<AbortController | null>(null);
   const statsAbortRef = useRef<AbortController | null>(null);
@@ -213,27 +243,6 @@ export function GameRecordsPage() {
       );
       if (controller.signal.aborted) return;
       setStatsData(res);
-
-      const playersForAvatar = res.leaderboard.map((p) => ({
-        id: p.userId,
-        avatarVersion: p.avatarVersion ?? 0
-      }));
-      let cache = loadAvatarCache();
-      setAvatarImages(avatarMapFromCache(playersForAvatar, cache));
-      const need = diffAvatarVersions(playersForAvatar, cache);
-      if (need.length > 0) {
-        const needIds = need.map((n) => n.id);
-        for (let i = 0; i < needIds.length; i += 50) {
-          const chunk = needIds.slice(i, i + 50);
-          const batch = await api.getUserAvatars(chunk);
-          if (controller.signal.aborted) return;
-          for (const [uid, info] of Object.entries(batch.avatars)) {
-            cache = putAvatar(cache, uid, info.version, info.data);
-          }
-        }
-        saveAvatarCache(cache);
-        setAvatarImages(avatarMapFromCache(playersForAvatar, cache));
-      }
     } catch (err) {
       if (controller.signal.aborted) return;
       setError(err instanceof Error ? err.message : '计算战绩看板失败');
@@ -484,7 +493,6 @@ export function GameRecordsPage() {
               loading={statsLoading}
               period={statsPeriod}
               onChangePeriod={setStatsPeriod}
-              avatarImages={avatarImages}
             />
           </>
         ) : (
@@ -633,7 +641,13 @@ export function GameRecordsPage() {
                               p.isWinner === true ? 'var(--accent-gold)' : 'var(--text-primary)'
                           }}
                         >
-                          <span>{p.avatar}</span>
+                          <UserAvatar
+                            avatar={p.avatar}
+                            userId={p.isGuest ? null : p.userId}
+                            alt={p.nickname}
+                            inline
+                            className="h-4 w-4 rounded-full text-xs"
+                          />
                           <span>{p.nickname}</span>
                           {p.roleLabel && (
                             <span style={{ color: 'var(--text-muted)' }}>· {p.roleLabel}</span>
@@ -772,7 +786,12 @@ export function GameRecordsPage() {
                     }}
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="text-xl">{p.avatar}</span>
+                      <UserAvatar
+                        avatar={p.avatar}
+                        userId={p.isGuest ? null : p.userId}
+                        alt={p.nickname}
+                        className="h-9 w-9 rounded-xl text-xl"
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 text-sm">
                           <span className="truncate">{p.nickname}</span>

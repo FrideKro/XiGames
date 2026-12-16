@@ -40,6 +40,7 @@ export function MostLikelyView({
         const p = playerMap.get(id);
         return {
           id,
+          userId: p?.userId,
           name: p?.name ?? '离席玩家',
           avatar: p?.avatar ?? '🦊',
           online: p?.online ?? false
@@ -107,6 +108,7 @@ export function MostLikelyView({
                 >
                   <UserAvatar
                     avatar={p.avatar}
+                    userId={p.userId}
                     alt={p.name}
                     className="h-9 w-9 rounded-xl text-lg"
                   />
@@ -185,6 +187,7 @@ export function MostLikelyView({
                 >
                   <UserAvatar
                     avatar={p.avatar}
+                    userId={p.userId}
                     alt={p.name}
                     className="h-9 w-9 rounded-xl text-lg"
                   />
@@ -349,6 +352,7 @@ export function MostLikelyView({
           }
           entries={rankedScores.map((p) => ({
             id: p.id,
+            userId: p.userId,
             name: p.name,
             avatar: p.avatar,
             scoreLabel: `${state.scores[p.id] ?? 0} 分`,

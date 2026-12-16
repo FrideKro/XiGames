@@ -18,6 +18,7 @@ import {
 import { useEffect, useState } from 'react';
 import { CountdownBadge } from '../components/CountdownBadge';
 import { SecretCard } from '../components/SecretCard';
+import { UserAvatar } from '../components/UserAvatar';
 
 interface TabooHeadViewProps {
   state: TabooHeadClientState;
@@ -131,6 +132,7 @@ export function TabooHeadView({
   const playerMap = new Map(players.map((p) => [p.id, p]));
   const getName = (id: string) => playerMap.get(id)?.name ?? '玩家';
   const getAvatar = (id: string) => playerMap.get(id)?.avatar ?? '🎭';
+  const getUserId = (id: string) => playerMap.get(id)?.userId;
 
   const mySlot = state.mySlot;
   const otherPlayerIds = state.playerOrder.filter((id) => id !== selfPlayerId);
@@ -212,7 +214,13 @@ export function TabooHeadView({
                     <span>{award.title}</span>
                   </div>
                   <div className="mt-1 flex items-center gap-1.5 text-base">
-                    <span>{getAvatar(award.playerId)}</span>
+                    <UserAvatar
+                      avatar={getAvatar(award.playerId)}
+                      userId={getUserId(award.playerId)}
+                      alt={getName(award.playerId)}
+                      inline
+                      className="h-5 w-5 rounded-full text-xs"
+                    />
                     <span className="truncate">{getName(award.playerId)}</span>
                   </div>
                   <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -265,7 +273,13 @@ export function TabooHeadView({
                             ) + 1
                           : idx + 1}
                       </span>
-                      <span className="text-lg">{getAvatar(id)}</span>
+                      <UserAvatar
+                        avatar={getAvatar(id)}
+                        userId={getUserId(id)}
+                        alt={getName(id)}
+                        inline
+                        className="h-7 w-7 rounded-lg text-base"
+                      />
                       <span className="text-base">
                         {getName(id)}
                         {isMe ? '（我）' : ''}
@@ -735,7 +749,13 @@ export function TabooHeadView({
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
-                        <span className="text-xl">{getAvatar(id)}</span>
+                        <UserAvatar
+                          avatar={getAvatar(id)}
+                          userId={getUserId(id)}
+                          alt={getName(id)}
+                          inline
+                          className="h-7 w-7 rounded-lg text-base"
+                        />
                         <span className="truncate text-base">{getName(id)}</span>
                       </div>
                       <div className="flex shrink-0 items-center gap-2 text-xs">

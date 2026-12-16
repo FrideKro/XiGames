@@ -18,6 +18,7 @@ import { NUMBER_BOMB_SKILLS, type NumberBombClientState } from '@xigames/games';
 import { CountdownBadge } from '../components/CountdownBadge';
 import { PenaltyDrawCard } from '../components/PenaltyDrawCard';
 import { SecretCard } from '../components/SecretCard';
+import { UserAvatar } from '../components/UserAvatar';
 
 function pickNearestLegalNumber(
   target: number,
@@ -355,7 +356,14 @@ export function NumberBombView({
                                     : 'var(--bg-surface)'
                                 }}
                               >
-                                {tp?.avatar} {tp?.name ?? tid}
+                                <UserAvatar
+                                  avatar={tp?.avatar ?? '🎲'}
+                                  userId={tp?.userId}
+                                  alt={tp?.name ?? tid}
+                                  inline
+                                  className="mr-1 h-4 w-4 rounded-full text-xs"
+                                />
+                                {tp?.name ?? tid}
                                 {isOffline ? '（离线）' : ''}
                               </button>
                             );
@@ -453,8 +461,22 @@ export function NumberBombView({
               <div className="font-mono text-5xl" style={{ color: 'var(--accent-gold)' }}>
                 {state.revealedBomb}
               </div>
-              <div className="text-base">
-                {loserPlayer ? `${loserPlayer.avatar} ${loserPlayer.name}` : '倒霉玩家'} 精准踩雷
+              <div className="flex items-center justify-center gap-1.5 text-base">
+                {loserPlayer ? (
+                  <>
+                    <UserAvatar
+                      avatar={loserPlayer.avatar}
+                      userId={loserPlayer.userId}
+                      alt={loserPlayer.name}
+                      inline
+                      className="h-6 w-6 rounded-full text-sm"
+                    />
+                    <span>{loserPlayer.name}</span>
+                  </>
+                ) : (
+                  '倒霉玩家'
+                )}{' '}
+                精准踩雷
               </div>
               {state.stage === 'penalty' && state.activePenalty ? (
                 <div className="mx-auto max-w-md pt-1">
@@ -542,10 +564,24 @@ export function NumberBombView({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span style={{ color: 'var(--text-muted)' }}>
                     当前报数：
-                    <strong className="ml-1" style={{ color: 'var(--text-primary)' }}>
-                      {currentTurnPlayer
-                        ? `${currentTurnPlayer.avatar} ${currentTurnPlayer.name}`
-                        : '待定'}
+                    <strong
+                      className="ml-1 inline-flex items-center gap-1"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {currentTurnPlayer ? (
+                        <>
+                          <UserAvatar
+                            avatar={currentTurnPlayer.avatar}
+                            userId={currentTurnPlayer.userId}
+                            alt={currentTurnPlayer.name}
+                            inline
+                            className="h-5 w-5 rounded-full text-xs"
+                          />
+                          <span>{currentTurnPlayer.name}</span>
+                        </>
+                      ) : (
+                        '待定'
+                      )}
                     </strong>
                     {state.currentTurnPlayerId === selfPlayerId && (
                       <span className="ml-1.5" style={{ color: 'var(--accent-primary)' }}>
@@ -607,7 +643,13 @@ export function NumberBombView({
                           color: active ? 'var(--accent-primary)' : 'var(--text-muted)'
                         }}
                       >
-                        <span>{p.avatar}</span>
+                        <UserAvatar
+                          avatar={p.avatar}
+                          userId={p.userId}
+                          alt={p.name}
+                          inline
+                          className="h-4 w-4 rounded-full text-xs"
+                        />
                         <span>{p.name}</span>
                       </div>
                     );
@@ -768,7 +810,13 @@ export function NumberBombView({
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <span>{p?.avatar ?? '🎲'}</span>
+                    <UserAvatar
+                      avatar={p?.avatar ?? '🎲'}
+                      userId={p?.userId}
+                      alt={p?.name ?? '玩家'}
+                      inline
+                      className="h-5 w-5 rounded-full text-xs"
+                    />
                     <span className="truncate">{p?.name ?? '玩家'}</span>
                     <span
                       className="font-mono text-base"

@@ -58,6 +58,7 @@ interface SessionPlayerRow {
   avatar: string;
   user_display_name?: string | null;
   user_avatar?: string | null;
+  user_avatar_version?: number | null;
   is_guest: number;
   role_label: string | null;
   score: number | null;
@@ -84,6 +85,7 @@ interface ParticipantAccumulator {
   playerSeatId: string;
   nickname: string;
   avatar: string;
+  avatarVersion: number;
   isGuest: boolean;
   gamesPlayed: number;
   decidedGames: number;
@@ -144,6 +146,7 @@ function toHolder(acc: ParticipantAccumulator): PartyAwardHolder {
     userId: acc.userId,
     nickname: acc.nickname,
     avatar: acc.avatar,
+    avatarVersion: acc.avatarVersion,
     isGuest: acc.isGuest
   };
 }
@@ -427,7 +430,8 @@ export class PartySessionRepo {
         SELECT
           grp.record_id, grp.user_id, grp.player_seat_id, grp.nickname, grp.avatar,
           grp.is_guest, grp.role_label, grp.score, grp.is_winner, grp.detail_json,
-          u.display_name AS user_display_name, u.avatar AS user_avatar
+          u.display_name AS user_display_name, u.avatar AS user_avatar,
+          u.avatar_version AS user_avatar_version
         FROM game_record_players grp
         LEFT JOIN users u ON u.id = grp.user_id
         WHERE grp.record_id IN (${placeholders})
@@ -497,6 +501,7 @@ export class PartySessionRepo {
         const key = toParticipantKey(p);
         const displayName = p.is_guest ? p.nickname : (p.user_display_name ?? p.nickname);
         const displayAvatar = p.is_guest ? p.avatar : (p.user_avatar ?? p.avatar);
+        const avatarVersion = p.is_guest ? 0 : (p.user_avatar_version ?? 0);
         const isWinner = p.is_winner === null ? null : p.is_winner === 1;
 
         summaryPlayers.push({
@@ -504,6 +509,7 @@ export class PartySessionRepo {
           userId: p.user_id,
           nickname: displayName,
           avatar: displayAvatar,
+          avatarVersion,
           isGuest: p.is_guest === 1,
           roleLabel: p.role_label,
           score: p.score,
@@ -518,6 +524,7 @@ export class PartySessionRepo {
             playerSeatId: p.player_seat_id,
             nickname: displayName,
             avatar: displayAvatar,
+            avatarVersion,
             isGuest: p.is_guest === 1,
             gamesPlayed: 0,
             decidedGames: 0,
@@ -537,6 +544,7 @@ export class PartySessionRepo {
           // 保留同场最新昵称和头像，改名不拆人
           acc.nickname = displayName;
           acc.avatar = displayAvatar;
+          acc.avatarVersion = avatarVersion;
         }
 
         acc.gamesPlayed += 1;
@@ -601,6 +609,7 @@ export class PartySessionRepo {
         playerSeatId: a.playerSeatId,
         nickname: a.nickname,
         avatar: a.avatar,
+        avatarVersion: a.avatarVersion,
         isGuest: a.isGuest,
         gamesPlayed: a.gamesPlayed,
         decidedGames: a.decidedGames,

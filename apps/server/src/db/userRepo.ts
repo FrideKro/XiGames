@@ -473,6 +473,26 @@ export class UserRepo {
     return result;
   }
 
+  getAvatarVersionsByIds(ids: string[]): Record<string, number> {
+    const cleanIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean))).slice(0, 100);
+    if (cleanIds.length === 0) {
+      return {};
+    }
+    const placeholders = cleanIds.map(() => '?').join(', ');
+    const rows = this.database.db
+      .prepare(`SELECT id, avatar_version FROM users WHERE id IN (${placeholders})`)
+      .all(...cleanIds) as Array<{
+      id: string;
+      avatar_version: number;
+    }>;
+
+    const result: Record<string, number> = {};
+    for (const row of rows) {
+      result[row.id] = row.avatar_version ?? 0;
+    }
+    return result;
+  }
+
   adminUpdateUser(
     userId: string,
     patch: {

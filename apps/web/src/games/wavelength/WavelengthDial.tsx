@@ -1,9 +1,11 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import type { WavelengthSpectrumItem } from '@xigames/games';
+import { useAvatarStore } from '../../stores/avatarStore';
 
 export interface WavelengthDialMarker {
   playerId: string;
+  userId?: string | null;
   name: string;
   avatar: string;
   value: number;
@@ -83,6 +85,8 @@ export function WavelengthDial({
 }: WavelengthDialProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [dragging, setDragging] = useState(false);
+  const avatarCache = useAvatarStore((s) => s.cache);
+  const clipBaseId = useId();
   const [internalMasked, setInternalMasked] = useState(false);
 
   const masked = controlledMasked ?? internalMasked;
@@ -369,15 +373,42 @@ export function WavelengthDial({
                   stroke={badgeColor}
                   strokeWidth="1.5"
                 />
-                <text
-                  x={badgePos.x}
-                  y={badgePos.y + 4}
-                  textAnchor="middle"
-                  fontSize="12"
-                  fill={badgeColor}
-                >
-                  {m.avatar}
-                </text>
+                {(() => {
+                  const imgSrc = m.userId ? (avatarCache[m.userId]?.src ?? null) : null;
+                  const hasImage = Boolean(imgSrc && imgSrc.startsWith('data:image/'));
+                  const clipId = `${clipBaseId}-marker-${m.playerId}`;
+                  if (hasImage && imgSrc) {
+                    return (
+                      <>
+                        <defs>
+                          <clipPath id={clipId}>
+                            <circle cx={badgePos.x} cy={badgePos.y} r="9" />
+                          </clipPath>
+                        </defs>
+                        <image
+                          href={imgSrc}
+                          x={badgePos.x - 9}
+                          y={badgePos.y - 9}
+                          width="18"
+                          height="18"
+                          preserveAspectRatio="xMidYMid slice"
+                          clipPath={`url(#${clipId})`}
+                        />
+                      </>
+                    );
+                  }
+                  return (
+                    <text
+                      x={badgePos.x}
+                      y={badgePos.y + 4}
+                      textAnchor="middle"
+                      fontSize="12"
+                      fill={badgeColor}
+                    >
+                      {m.avatar}
+                    </text>
+                  );
+                })()}
               </g>
             );
           })}

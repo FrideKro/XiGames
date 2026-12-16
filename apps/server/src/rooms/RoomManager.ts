@@ -343,15 +343,18 @@ export class RoomManager {
   private readonly onRoomDeleted?: (roomId: string, socketIds: string[], room: RoomRecord) => void;
   private readonly onBeforeRoomReset?: (room: RoomRecord) => void;
   private readonly resolveRegisteredPlayer?: (nickname: string) => RegisteredPlayerMatch | null;
+  private readonly getAvatarVersions?: (userIds: string[]) => Record<string, number>;
 
   constructor(options?: {
     onRoomDeleted?: (roomId: string, socketIds: string[], room: RoomRecord) => void;
     onBeforeRoomReset?: (room: RoomRecord) => void;
     resolveRegisteredPlayer?: (nickname: string) => RegisteredPlayerMatch | null;
+    getAvatarVersions?: (userIds: string[]) => Record<string, number>;
   }) {
     this.onRoomDeleted = options?.onRoomDeleted;
     this.onBeforeRoomReset = options?.onBeforeRoomReset;
     this.resolveRegisteredPlayer = options?.resolveRegisteredPlayer;
+    this.getAvatarVersions = options?.getAvatarVersions;
     this.cleanupTimer = setInterval(() => {
       this.cleanupIdleRooms();
     }, CLEANUP_INTERVAL_MS);
@@ -2005,10 +2008,20 @@ export class RoomManager {
     const isSelfAdmin = Boolean(target?.isAdmin) && (options?.isAdminSessionValid ?? true);
     const mod = getGameModule(room.gameId);
 
+    const registeredIds = room.players
+      .filter((p) => !p.isGuest && typeof p.userId === 'string' && p.userId.length > 0)
+      .map((p) => p.userId as string);
+    const avatarVersions =
+      registeredIds.length > 0 && this.getAvatarVersions
+        ? this.getAvatarVersions(registeredIds)
+        : {};
+
     const publicPlayers: PlayerPublic[] = room.players.map((p) => ({
       id: p.id,
+      userId: p.isGuest ? null : p.userId,
       name: p.name,
       avatar: p.avatar,
+      avatarVersion: !p.isGuest && p.userId ? (avatarVersions[p.userId] ?? 0) : 0,
       isAdmin: p.isAdmin,
       isGuest: p.isGuest,
       ready: p.ready,

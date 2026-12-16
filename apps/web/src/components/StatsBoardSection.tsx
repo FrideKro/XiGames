@@ -107,13 +107,28 @@ export function StatsBoardSection({
                         <span className="text-base">{ach.emoji}</span>
                       </div>
                       <div
-                        className="mt-1.5 text-sm truncate"
+                        className="mt-1.5 flex flex-wrap items-center gap-1 text-sm"
                         style={{
                           color: hasHolder ? 'var(--accent-gold)' : 'var(--text-muted)'
                         }}
                       >
                         {hasHolder
-                          ? ach.holders.map((h) => `${h.avatar} ${h.nickname}`).join('、')
+                          ? ach.holders.map((h, idx) => (
+                              <span key={h.userId} className="inline-flex items-center gap-1">
+                                <UserAvatar
+                                  avatar={h.avatar}
+                                  userId={h.userId}
+                                  imageSrc={avatarImages?.get(h.userId)}
+                                  alt={h.nickname}
+                                  inline
+                                  className="h-4 w-4 rounded-full text-xs"
+                                />
+                                <span>
+                                  {h.nickname}
+                                  {idx < ach.holders.length - 1 ? '、' : ''}
+                                </span>
+                              </span>
+                            ))
                           : '虚位以待'}
                       </div>
                       <div
@@ -168,7 +183,8 @@ export function StatsBoardSection({
                         </span>
                         <UserAvatar
                           avatar={p.avatar}
-                          imageSrc={avatarImages?.get(p.userId) ?? null}
+                          userId={p.userId}
+                          imageSrc={avatarImages?.get(p.userId)}
                           alt={p.nickname}
                           className="h-9 w-9 rounded-xl text-lg"
                         />

@@ -59,8 +59,10 @@ export interface UserAvatarsBatchResponse {
 
 export interface PlayerPublic {
   id: string;
+  userId?: string | null;
   name: string;
   avatar: string;
+  avatarVersion?: number;
   isAdmin: boolean;
   isGuest: boolean;
   ready: boolean;

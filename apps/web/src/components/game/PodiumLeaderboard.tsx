@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { Crown, RotateCw, Trophy } from 'lucide-react';
 import { Badge, Button } from '../ui';
+import { UserAvatar } from '../UserAvatar';
 
 export interface PodiumEntry {
   id: string;
+  userId?: string | null;
   name: string;
   avatar?: string;
   scoreLabel: string;
@@ -105,10 +107,13 @@ export function PodiumLeaderboard({
                 </div>
 
                 <div className="flex items-center gap-2.5 min-w-0">
-                  {entry.avatar && (
-                    <span className="text-2xl shrink-0" aria-hidden="true">
-                      {entry.avatar}
-                    </span>
+                  {(entry.avatar || entry.userId) && (
+                    <UserAvatar
+                      avatar={entry.avatar ?? '🦊'}
+                      userId={entry.userId}
+                      alt={entry.name}
+                      className="h-10 w-10 rounded-xl text-xl"
+                    />
                   )}
                   <div className="min-w-0 flex-1">
                     <div
@@ -154,10 +159,13 @@ export function PodiumLeaderboard({
                 >
                   #{entry.rank}
                 </span>
-                {entry.avatar && (
-                  <span className="text-lg shrink-0" aria-hidden="true">
-                    {entry.avatar}
-                  </span>
+                {(entry.avatar || entry.userId) && (
+                  <UserAvatar
+                    avatar={entry.avatar ?? '🦊'}
+                    userId={entry.userId}
+                    alt={entry.name}
+                    className="h-8 w-8 rounded-lg text-base"
+                  />
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">

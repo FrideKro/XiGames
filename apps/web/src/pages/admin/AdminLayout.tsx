@@ -22,7 +22,9 @@ import {
   useOutletContext
 } from 'react-router';
 import { StealthLoginView } from '../../components/StealthLoginView';
+import { UserAvatar } from '../../components/UserAvatar';
 import { api, type GameCatalogItem } from '../../lib/api';
+import { useSyncAvatars } from '../../stores/avatarStore';
 import { useSiteStore } from '../../stores/siteStore';
 
 export interface AdminOutletContext {
@@ -73,6 +75,9 @@ export function AdminLayout() {
   const adminUser = useSiteStore((s) => s.username);
   const role = useSiteStore((s) => s.role);
   const currentUser = useSiteStore((s) => s.user);
+  useSyncAvatars(
+    currentUser ? [{ id: currentUser.id, avatarVersion: currentUser.avatarVersion }] : []
+  );
   const hideSite = useSiteStore((s) => s.hideSite);
   const refreshSession = useSiteStore((s) => s.refreshSession);
   const setAuthState = useSiteStore((s) => s.setAuthState);
@@ -358,7 +363,15 @@ export function AdminLayout() {
                 onClick={handleLogout}
                 className="btn-tavern btn-tavern-secondary min-h-11 short-landscape:min-h-9 max-w-44 xs:max-w-none rounded-full px-3.5 py-1.5 text-xs"
               >
-                {currentUser?.avatar && <span>{currentUser.avatar}</span>}
+                {currentUser && (
+                  <UserAvatar
+                    avatar={currentUser.avatar}
+                    userId={currentUser.id}
+                    alt={currentUser.displayName || adminUser || '当前用户'}
+                    inline
+                    className="h-5 w-5 rounded-full text-xs"
+                  />
+                )}
                 <LogOut className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">退出 ({currentUser?.displayName || adminUser})</span>
               </button>

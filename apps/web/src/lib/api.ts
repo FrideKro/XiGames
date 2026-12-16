@@ -275,6 +275,28 @@ export const api = {
     const query = new URLSearchParams({ ids: cleanIds.join(',') }).toString();
     return requestJson(`/api/users/avatars?${query}`);
   },
+  getRoomAvatars(roomId: string, ids: string[]): Promise<UserAvatarsBatchResponse> {
+    const cleanIds = ids
+      .map((id) => id.trim())
+      .filter(Boolean)
+      .slice(0, 50);
+    if (cleanIds.length === 0) {
+      return Promise.resolve({ ok: true, avatars: {} });
+    }
+    const query = new URLSearchParams({ ids: cleanIds.join(',') }).toString();
+    return requestJson(`/api/rooms/${encodeURIComponent(roomId)}/avatars?${query}`);
+  },
+  getPublicShareAvatars(code: string, ids: string[]): Promise<UserAvatarsBatchResponse> {
+    const cleanIds = ids
+      .map((id) => id.trim())
+      .filter(Boolean)
+      .slice(0, 50);
+    if (cleanIds.length === 0) {
+      return Promise.resolve({ ok: true, avatars: {} });
+    }
+    const query = new URLSearchParams({ ids: cleanIds.join(',') }).toString();
+    return requestJson(`/api/s/${encodeURIComponent(code)}/avatars?${query}`);
+  },
   listAdminRooms(
     scope: 'mine' | 'all' = 'mine',
     signal?: AbortSignal

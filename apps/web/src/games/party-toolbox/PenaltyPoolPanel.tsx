@@ -9,6 +9,7 @@ import {
   type ToolboxPenaltyHistoryItem
 } from '@xigames/games';
 import { PenaltyDrawCard } from '../../components/PenaltyDrawCard';
+import { UserAvatar } from '../../components/UserAvatar';
 
 interface PenaltyPoolPanelProps {
   activePenalty: ActivePenaltyDraw | null | undefined;
@@ -193,14 +194,21 @@ export function PenaltyPoolPanel({
                   key={pl.id}
                   type="button"
                   onClick={() => setTargetPlayerId(pl.id)}
-                  className="rounded-lg border px-2 py-1 transition"
+                  className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 transition"
                   style={{
                     borderColor:
                       targetPlayerId === pl.id ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     color: targetPlayerId === pl.id ? 'var(--text-primary)' : 'var(--text-muted)'
                   }}
                 >
-                  {pl.avatar} {pl.name}
+                  <UserAvatar
+                    avatar={pl.avatar}
+                    userId={pl.userId}
+                    alt={pl.name}
+                    inline
+                    className="h-4 w-4 rounded-full text-xs"
+                  />
+                  <span>{pl.name}</span>
                 </button>
               ))}
             </div>

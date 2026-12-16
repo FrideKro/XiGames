@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
+import { UserAvatar } from '../components/UserAvatar';
 import {
   ONUW_NIGHT_ORDER,
   ONUW_ROLE_META,
@@ -631,7 +632,13 @@ export function OneNightWerewolfView({
                   className="flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition active:scale-95"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
                 >
-                  <span>{p.avatar}</span>
+                  <UserAvatar
+                    avatar={p.avatar}
+                    userId={p.userId}
+                    alt={p.name}
+                    inline
+                    className="h-5 w-5 rounded-full text-xs"
+                  />
                   <span className="truncate">{p.name}</span>
                 </button>
               ))}
@@ -731,7 +738,13 @@ export function OneNightWerewolfView({
                 className="flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition active:scale-95"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
               >
-                <span>{p.avatar}</span>
+                <UserAvatar
+                  avatar={p.avatar}
+                  userId={p.userId}
+                  alt={p.name}
+                  inline
+                  className="h-5 w-5 rounded-full text-xs"
+                />
                 <span className="truncate">{p.name}</span>
               </button>
             ))}
@@ -787,7 +800,13 @@ export function OneNightWerewolfView({
                   }}
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    <span>{p.avatar}</span>
+                    <UserAvatar
+                      avatar={p.avatar}
+                      userId={p.userId}
+                      alt={p.name}
+                      inline
+                      className="h-5 w-5 rounded-full text-xs"
+                    />
                     <span className="truncate">{p.name}</span>
                   </span>
                   {active && (
@@ -963,7 +982,13 @@ export function OneNightWerewolfView({
                           color: ready ? 'var(--accent-success)' : 'var(--text-muted)'
                         }}
                       >
-                        <span>{p.avatar}</span>
+                        <UserAvatar
+                          avatar={p.avatar}
+                          userId={p.userId}
+                          alt={p.name}
+                          inline
+                          className="h-4 w-4 rounded-full text-xs"
+                        />
                         <span>{p.name}</span>
                         {ready && <Check className="h-3 w-3" />}
                       </span>
@@ -1310,7 +1335,13 @@ export function OneNightWerewolfView({
                             color: ready ? 'var(--accent-primary)' : 'var(--text-muted)'
                           }}
                         >
-                          <span>{p.avatar}</span>
+                          <UserAvatar
+                            avatar={p.avatar}
+                            userId={p.userId}
+                            alt={p.name}
+                            inline
+                            className="h-4 w-4 rounded-full text-xs"
+                          />
                           <span>{p.name}</span>
                           {ready && <Check className="h-3 w-3" />}
                         </span>
@@ -1425,7 +1456,13 @@ export function OneNightWerewolfView({
                             }}
                           >
                             <span className="flex min-w-0 items-center gap-2">
-                              <span>{p.avatar}</span>
+                              <UserAvatar
+                                avatar={p.avatar}
+                                userId={p.userId}
+                                alt={p.name}
+                                inline
+                                className="h-5 w-5 rounded-full text-xs"
+                              />
                               <span className="truncate">{p.name}</span>
                             </span>
                             {selected && (
@@ -1503,7 +1540,13 @@ export function OneNightWerewolfView({
                           color: voted ? 'var(--accent-success)' : 'var(--text-muted)'
                         }}
                       >
-                        <span>{p.avatar}</span>
+                        <UserAvatar
+                          avatar={p.avatar}
+                          userId={p.userId}
+                          alt={p.name}
+                          inline
+                          className="h-4 w-4 rounded-full text-xs"
+                        />
                         <span>{p.name}</span>
                         {voted && <Check className="h-3 w-3" />}
                       </span>
@@ -1717,7 +1760,13 @@ export function OneNightWerewolfView({
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span>{p?.avatar ?? '🎭'}</span>
+                        <UserAvatar
+                          avatar={p?.avatar ?? '🎭'}
+                          userId={p?.userId}
+                          alt={p?.name ?? '已离席玩家'}
+                          inline
+                          className="h-5 w-5 rounded-full text-xs"
+                        />
                         <span className="text-sm">{p?.name ?? '已离席玩家'}</span>
                         {isWinner && (
                           <span
@@ -1894,8 +1943,15 @@ export function OneNightWerewolfView({
                             background: 'var(--bg-elevated)'
                           }}
                         >
-                          <div className="truncate">
-                            {p?.avatar ?? '🎭'} {p?.name ?? '已离席玩家'}
+                          <div className="flex items-center gap-1 truncate">
+                            <UserAvatar
+                              avatar={p?.avatar ?? '🎭'}
+                              userId={p?.userId}
+                              alt={p?.name ?? '已离席玩家'}
+                              inline
+                              className="h-4 w-4 rounded-full text-xs"
+                            />
+                            <span className="truncate">{p?.name ?? '已离席玩家'}</span>
                           </div>
                           <RoleBadge role={roleAtStep} />
                         </div>

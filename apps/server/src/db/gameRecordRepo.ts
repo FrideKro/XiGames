@@ -62,6 +62,7 @@ interface GameRecordPlayerRow {
   avatar: string;
   user_display_name?: string | null;
   user_avatar?: string | null;
+  user_avatar_version?: number | null;
   is_guest: number;
   role_label: string | null;
   score: number | null;
@@ -115,6 +116,7 @@ function mapSummaryPlayer(row: GameRecordPlayerRow): GameRecordSummary['players'
     playerSeatId: row.player_seat_id,
     nickname: row.is_guest ? row.nickname : (row.user_display_name ?? row.nickname),
     avatar: row.is_guest ? row.avatar : (row.user_avatar ?? row.avatar),
+    avatarVersion: row.is_guest ? 0 : (row.user_avatar_version ?? 0),
     isGuest: row.is_guest === 1,
     roleLabel: row.role_label,
     score: row.score,
@@ -321,7 +323,8 @@ export class GameRecordRepo {
       SELECT
         grp.*,
         u.display_name AS user_display_name,
-        u.avatar AS user_avatar
+        u.avatar AS user_avatar,
+        u.avatar_version AS user_avatar_version
       FROM game_record_players grp
       LEFT JOIN users u ON u.id = grp.user_id
       WHERE grp.record_id = ?
@@ -476,7 +479,8 @@ export class GameRecordRepo {
         `SELECT
            grp.*,
            u.display_name AS user_display_name,
-           u.avatar AS user_avatar
+           u.avatar AS user_avatar,
+           u.avatar_version AS user_avatar_version
          FROM game_record_players grp
          LEFT JOIN users u ON u.id = grp.user_id
          WHERE grp.record_id IN (${placeholders})
@@ -784,7 +788,8 @@ function computeAchievements(
   const toHolder = (item: PlayerLeaderboardItem) => ({
     userId: item.userId,
     nickname: item.nickname,
-    avatar: item.avatar
+    avatar: item.avatar,
+    avatarVersion: item.avatarVersion
   });
 
   // 1. 胜率之王（至少 2 局有效胜负且胜率 > 0）

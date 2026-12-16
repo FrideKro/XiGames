@@ -24,6 +24,7 @@ import type {
   UndercoverRoleDisplay
 } from '@xigames/games';
 import { SecretCard } from '../components/SecretCard';
+import { UserAvatar } from '../components/UserAvatar';
 
 interface UndercoverViewProps {
   state: UndercoverClientState;
@@ -202,7 +203,14 @@ export function UndercoverView({
                               : 'var(--bg-elevated)'
                           }}
                         >
-                          {p?.avatar} {p?.name}
+                          <UserAvatar
+                            avatar={p?.avatar ?? '🎭'}
+                            userId={p?.userId}
+                            alt={p?.name ?? '玩家'}
+                            inline
+                            className="mr-1 h-4 w-4 rounded-full text-xs"
+                          />
+                          {p?.name}
                         </button>
                       );
                     })}
@@ -235,7 +243,14 @@ export function UndercoverView({
                               : 'var(--bg-elevated)'
                           }}
                         >
-                          {p?.avatar} {p?.name}
+                          <UserAvatar
+                            avatar={p?.avatar ?? '🎭'}
+                            userId={p?.userId}
+                            alt={p?.name ?? '玩家'}
+                            inline
+                            className="mr-1 h-4 w-4 rounded-full text-xs"
+                          />
+                          {p?.name}
                         </button>
                       );
                     })}
@@ -303,7 +318,17 @@ export function UndercoverView({
                     当前请这位玩家用一句话描述自己的词（不能包含词里的字）
                   </div>
                   <div className="mt-1.5 flex items-center gap-2 text-lg">
-                    <span>{currentSpeaker?.avatar ?? '🎙️'}</span>
+                    {currentSpeaker ? (
+                      <UserAvatar
+                        avatar={currentSpeaker.avatar}
+                        userId={currentSpeaker.userId}
+                        alt={currentSpeaker.name}
+                        inline
+                        className="h-7 w-7 rounded-lg text-base"
+                      />
+                    ) : (
+                      <span>🎙️</span>
+                    )}
                     <span className="min-w-0 break-all" style={{ color: 'var(--accent-gold)' }}>
                       {currentSpeaker?.name ?? '待指定'}
                     </span>
@@ -326,7 +351,13 @@ export function UndercoverView({
                           color: isCurrent ? 'var(--accent-primary)' : 'var(--text-muted)'
                         }}
                       >
-                        <span>{p?.avatar}</span>
+                        <UserAvatar
+                          avatar={p?.avatar ?? '🎭'}
+                          userId={p?.userId}
+                          alt={p?.name ?? '玩家'}
+                          inline
+                          className="h-4 w-4 rounded-full text-xs"
+                        />
                         <span className="truncate">{p?.name}</span>
                       </span>
                     );
@@ -463,7 +494,12 @@ export function UndercoverView({
                             <Check className="h-3 w-3" />
                           </span>
                         )}
-                        <span className="text-2xl">{candidate?.avatar ?? '🎭'}</span>
+                        <UserAvatar
+                          avatar={candidate?.avatar ?? '🎭'}
+                          userId={candidate?.userId}
+                          alt={candidate?.name ?? '玩家'}
+                          className="h-10 w-10 rounded-xl text-xl"
+                        />
                         <span className="mt-1 truncate text-sm">{candidate?.name}</span>
                         <span className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                           {!state.isSelfAlive
@@ -721,8 +757,15 @@ export function UndercoverView({
                       background: 'var(--bg-elevated)'
                     }}
                   >
-                    <span className="truncate">
-                      {p.avatar} {p.name}
+                    <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                      <UserAvatar
+                        avatar={p.avatar}
+                        userId={p.userId}
+                        alt={p.name}
+                        inline
+                        className="h-5 w-5 rounded-full text-xs"
+                      />
+                      <span className="truncate">{p.name}</span>
                     </span>
                     <span
                       className="shrink-0"
@@ -769,8 +812,15 @@ export function UndercoverView({
                           background: 'var(--bg-elevated)'
                         }}
                       >
-                        <span className="truncate">
-                          {p?.avatar} {p?.name ?? item.playerId}
+                        <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                          <UserAvatar
+                            avatar={p?.avatar ?? '🎭'}
+                            userId={p?.userId}
+                            alt={p?.name ?? item.playerId}
+                            inline
+                            className="h-5 w-5 rounded-full text-xs"
+                          />
+                          <span className="truncate">{p?.name ?? item.playerId}</span>
                         </span>
                         <div className="flex flex-wrap items-center gap-2 text-xs">
                           {item.hits.remainingUndercover && (
@@ -863,12 +913,38 @@ function RoundSummaryBlock({
           第 {result.round} 轮{result.isPk ? ' · PK 投票' : ''}结果
         </span>
         {result.eliminatedPlayerId && displayRole ? (
-          <span className="text-sm" style={{ color: 'var(--accent-secondary)' }}>
-            {eliminated?.avatar} {eliminated?.name} 出局（{roleLabel(displayRole)}）
+          <span
+            className="inline-flex items-center gap-1 text-sm"
+            style={{ color: 'var(--accent-secondary)' }}
+          >
+            {eliminated && (
+              <UserAvatar
+                avatar={eliminated.avatar}
+                userId={eliminated.userId}
+                alt={eliminated.name}
+                inline
+                className="h-5 w-5 rounded-full text-xs"
+              />
+            )}
+            <span>
+              {eliminated?.name} 出局（{roleLabel(displayRole)}）
+            </span>
           </span>
         ) : result.eliminatedPlayerId ? (
-          <span className="text-sm" style={{ color: 'var(--accent-secondary)' }}>
-            {eliminated?.avatar} {eliminated?.name} 出局
+          <span
+            className="inline-flex items-center gap-1 text-sm"
+            style={{ color: 'var(--accent-secondary)' }}
+          >
+            {eliminated && (
+              <UserAvatar
+                avatar={eliminated.avatar}
+                userId={eliminated.userId}
+                alt={eliminated.name}
+                inline
+                className="h-5 w-5 rounded-full text-xs"
+              />
+            )}
+            <span>{eliminated?.name} 出局</span>
           </span>
         ) : result.tiedPlayerIds.length >= 2 ? (
           <span className="text-sm" style={{ color: 'var(--accent-gold)' }}>
@@ -887,10 +963,21 @@ function RoundSummaryBlock({
           return (
             <span
               key={pid}
-              className="rounded-lg border px-2 py-0.5 text-xs"
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-xs"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
-              {p?.avatar} {p?.name}：{count} 票
+              {p && (
+                <UserAvatar
+                  avatar={p.avatar}
+                  userId={p.userId}
+                  alt={p.name}
+                  inline
+                  className="h-4 w-4 rounded-full text-xs"
+                />
+              )}
+              <span>
+                {p?.name}：{count} 票
+              </span>
             </span>
           );
         })}

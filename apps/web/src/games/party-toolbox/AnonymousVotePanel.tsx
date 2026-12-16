@@ -7,6 +7,7 @@ import {
   type ToolboxVoteHistoryItem
 } from '@xigames/games';
 import { CountdownBadge } from '../../components/CountdownBadge';
+import { UserAvatar } from '../../components/UserAvatar';
 
 interface AnonymousVotePanelProps {
   vote: ToolboxVoteClientState | null | undefined;
@@ -33,6 +34,7 @@ export function AnonymousVotePanel({
 }: AnonymousVotePanelProps) {
   const [questionDraft, setQuestionDraft] = useState('');
   const [allowSelfVote, setAllowSelfVote] = useState(false);
+  const playerMap = new Map(players.map((p) => [p.id, p]));
   const [durationSec, setDurationSec] = useState(0);
   const [busy, setBusy] = useState(false);
 
@@ -274,7 +276,13 @@ export function AnonymousVotePanel({
                         color: 'var(--text-primary)'
                       }}
                     >
-                      <span className="shrink-0 text-base">{seat.avatar}</span>
+                      <UserAvatar
+                        avatar={seat.avatar}
+                        userId={playerMap.get(seat.id)?.userId}
+                        alt={seat.name}
+                        inline
+                        className="h-5 w-5 rounded-full text-xs"
+                      />
                       <span className="min-w-0 flex-1 truncate">{seat.name}</span>
                       {selected && (
                         <CheckCircle2
@@ -396,7 +404,13 @@ export function AnonymousVotePanel({
                 >
                   <div className="flex items-center justify-between gap-2 text-sm">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="shrink-0">{item.avatar}</span>
+                      <UserAvatar
+                        avatar={item.avatar}
+                        userId={playerMap.get(item.playerId)?.userId}
+                        alt={item.name}
+                        inline
+                        className="h-5 w-5 rounded-full text-xs"
+                      />
                       <span className="truncate" style={{ color: 'var(--text-primary)' }}>
                         {item.name}
                       </span>

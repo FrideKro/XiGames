@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { CheckCircle2, Clock } from 'lucide-react';
 import type { PlayerPublic } from '@xigames/shared';
+import { UserAvatar } from '../UserAvatar';
 
 export interface WaitingPlayersBarProps {
   players: readonly PlayerPublic[];
@@ -78,18 +79,24 @@ export function WaitingPlayersBar({
           <span style={{ color: 'var(--text-muted)' }}>还在等：</span>
           {pendingIds.slice(0, 6).map((pid) => {
             const p = playerMap.get(pid);
-            const label = `${p?.avatar ?? '🎲'} ${p?.name ?? '离席玩家'}`;
             return (
               <span
                 key={pid}
-                className="max-w-28 truncate rounded-full border px-2 py-0.5 text-xs"
+                className="inline-flex max-w-28 items-center gap-1 truncate rounded-full border px-2 py-0.5 text-xs"
                 style={{
                   borderColor: 'var(--border-subtle)',
                   background: 'var(--bg-soft)',
                   color: 'var(--text-secondary)'
                 }}
               >
-                {label}
+                <UserAvatar
+                  avatar={p?.avatar ?? '🎲'}
+                  userId={p?.userId}
+                  alt={p?.name ?? '离席玩家'}
+                  inline
+                  className="h-4 w-4 rounded-full text-xs"
+                />
+                <span className="truncate">{p?.name ?? '离席玩家'}</span>
               </span>
             );
           })}

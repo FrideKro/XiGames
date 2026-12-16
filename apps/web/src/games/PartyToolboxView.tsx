@@ -21,6 +21,7 @@ import type { RoomPublicSnapshot } from '@xigames/shared';
 import type { PartyToolboxClientState, PartyToolboxTab } from '@xigames/games';
 import { FingerChooserPanel } from '../components/FingerChooserPanel';
 import { LuckyWheel, type LuckyWheelItem } from '../components/LuckyWheel';
+import { UserAvatar } from '../components/UserAvatar';
 import { AnonymousVotePanel } from './party-toolbox/AnonymousVotePanel';
 import { DinnerEventBanner, DualWheelPanel } from './party-toolbox/DualWheelAndEventPanel';
 import { PenaltyPoolPanel } from './party-toolbox/PenaltyPoolPanel';
@@ -95,6 +96,7 @@ export function PartyToolboxView({
 }: PartyToolboxViewProps) {
   const [activeTab, setActiveTab] = useState<PartyToolboxTab>(state.defaultTab);
   const [busy, setBusy] = useState(false);
+  const playerMap = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
 
   // 自定义转盘输入
   const [newWheelItem, setNewWheelItem] = useState('');
@@ -200,7 +202,7 @@ export function PartyToolboxView({
   // 转盘项构建
   const wheelItems: LuckyWheelItem[] = useMemo(() => {
     if (state.wheelMode === 'players') {
-      return players.map((p) => ({ id: p.id, label: p.name, avatar: p.avatar }));
+      return players.map((p) => ({ id: p.id, userId: p.userId, label: p.name, avatar: p.avatar }));
     }
     return state.customWheelItems.map((label, idx) => ({
       id: `custom-${idx}`,
@@ -800,7 +802,13 @@ export function PartyToolboxView({
                       >
                         {isLeader ? <Crown className="h-3.5 w-3.5" /> : idx + 1}
                       </span>
-                      <span className="text-xl shrink-0">{entry.avatar}</span>
+                      <UserAvatar
+                        avatar={entry.avatar}
+                        userId={entry.playerId ? playerMap.get(entry.playerId)?.userId : null}
+                        alt={entry.name}
+                        inline
+                        className="h-7 w-7 rounded-lg text-base"
+                      />
                       <span className="truncate text-sm">{entry.name}</span>
                     </div>
 

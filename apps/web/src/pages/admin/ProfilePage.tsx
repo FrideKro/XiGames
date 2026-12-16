@@ -3,20 +3,19 @@ import { Check, ImagePlus, KeyRound, Lock, RotateCcw } from 'lucide-react';
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
 import { UserAvatar } from '../../components/UserAvatar';
 import { api } from '../../lib/api';
-import {
-  diffAvatarVersions,
-  loadAvatarCache,
-  putAvatar,
-  saveAvatarCache
-} from '../../lib/avatarCache';
 import { fileToAvatarDataUrl } from '../../lib/avatarImage';
+import { useAvatarStore, useSyncAvatars } from '../../stores/avatarStore';
 import { useSiteStore } from '../../stores/siteStore';
 
 export function ProfilePage() {
   const user = useSiteStore((s) => s.user);
   const role = useSiteStore((s) => s.role);
   const setUser = useSiteStore((s) => s.setUser);
+  const avatarCache = useAvatarStore((s) => s.cache);
+  const setAvatarCache = useAvatarStore((s) => s.setAvatar);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useSyncAvatars(user ? [{ id: user.id, avatarVersion: user.avatarVersion }] : []);
 
   const isProfileLocked = role !== 'admin';
 
@@ -37,33 +36,12 @@ export function ProfilePage() {
     setDisplayName(user.displayName);
     setAvatar(user.avatar);
     setAvatarDataDirty(false);
-
-    const cache = loadAvatarCache();
-    const cachedSrc = cache[user.id]?.src ?? null;
-    setAvatarData(cachedSrc);
-
-    const need = diffAvatarVersions([{ id: user.id, avatarVersion: user.avatarVersion }], cache);
-    if (need.length === 0) return;
-
-    let active = true;
-    void api
-      .getUserAvatars([user.id])
-      .then((res) => {
-        if (!active) return;
-        const item = res.avatars[user.id];
-        if (!item) return;
-        const nextCache = putAvatar(loadAvatarCache(), user.id, item.version, item.data);
-        saveAvatarCache(nextCache);
-        setAvatarData(item.data);
-      })
-      .catch(() => {
-        // 忽略网络拉取失败，保留表情头像兜底
-      });
-
-    return () => {
-      active = false;
-    };
   }, [user]);
+
+  useEffect(() => {
+    if (!user || avatarDataDirty) return;
+    setAvatarData(avatarCache[user.id]?.src ?? null);
+  }, [user, avatarCache, avatarDataDirty]);
 
   const handleSelectImage = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -116,9 +94,7 @@ export function ProfilePage() {
             }
       );
       if (!isProfileLocked && avatarDataDirty) {
-        const nextVersion = res.user.avatarVersion ?? 0;
-        const nextCache = putAvatar(loadAvatarCache(), res.user.id, nextVersion, avatarData);
-        saveAvatarCache(nextCache);
+        setAvatarCache(res.user.id, res.user.avatarVersion ?? 0, avatarData);
       }
       setUser(res.user);
       setAvatarDataDirty(false);

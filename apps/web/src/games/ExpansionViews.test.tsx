@@ -50,7 +50,7 @@ describe('阶段 E 原创游戏视图交互回归', () => {
     expect(screen.getByText(serverState.currentPrompt.text)).toBeInTheDocument();
     expect(screen.getByText('不可自投')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('超长昵称测试朋友乙号'));
+    fireEvent.click(screen.getByRole('button', { name: /超长昵称测试朋友乙号/ }));
     expect(onAction).toHaveBeenCalledWith('cast-vote', { targetId: 'p2' });
 
     fireEvent.click(screen.getByText('更换题目'));
@@ -71,7 +71,7 @@ describe('阶段 E 原创游戏视图交互回归', () => {
         onRestart={vi.fn()}
       />
     );
-    fireEvent.click(screen.getByText('玩家1'));
+    fireEvent.click(screen.getByRole('button', { name: /玩家1/ }));
     expect(onAction).toHaveBeenCalledWith('submit-prediction', { targetId: 'p1' });
   });
 

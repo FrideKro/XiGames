@@ -745,7 +745,13 @@ export function FakeArtistView({
                   className="h-3 w-3 shrink-0 rounded-full border border-white/40"
                   style={{ background: colorInfo?.hex ?? '#b8620a' }}
                 />
-                {p && <UserAvatar avatar={p.avatar} className="h-5 w-5 rounded-md text-xs" />}
+                {p && (
+                  <UserAvatar
+                    avatar={p.avatar}
+                    userId={p.userId}
+                    className="h-5 w-5 rounded-md text-xs"
+                  />
+                )}
                 <span className="break-all">
                   {idx + 1}. {p?.name ?? '未知'}
                   {pid === selfPlayerId ? '（我）' : ''}
@@ -1432,7 +1438,13 @@ export function FakeArtistView({
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ background: colorInfo?.hex ?? '#b8620a' }}
                       />
-                      {p && <UserAvatar avatar={p.avatar} className="h-5 w-5 rounded-md text-xs" />}
+                      {p && (
+                        <UserAvatar
+                          avatar={p.avatar}
+                          userId={p.userId}
+                          className="h-5 w-5 rounded-md text-xs"
+                        />
+                      )}
                       <span className="truncate">{p?.name ?? '未知'}</span>
                       {isSelected && <Check className="h-4 w-4 shrink-0" />}
                     </button>
@@ -1718,8 +1730,21 @@ export function FakeArtistView({
                           {award.source === 'vote' ? '玩家票选' : '系统评定'}
                         </span>
                       </div>
-                      <div className="text-sm">
-                        {winner ? `${winner.avatar} ${winner.name}` : '全桌'}
+                      <div className="flex items-center gap-1.5 text-sm">
+                        {winner ? (
+                          <>
+                            <UserAvatar
+                              avatar={winner.avatar}
+                              userId={winner.userId}
+                              alt={winner.name}
+                              inline
+                              className="h-5 w-5 rounded-full text-xs"
+                            />
+                            <span>{winner.name}</span>
+                          </>
+                        ) : (
+                          '全桌'
+                        )}
                       </div>
                       <div style={{ color: 'var(--text-muted)' }}>{award.detail}</div>
                     </div>

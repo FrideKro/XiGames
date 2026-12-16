@@ -1,11 +1,12 @@
 import type { PublicSharePayload } from '@xigames/shared';
 import { Check, Clock, Copy, Download, ShieldAlert, Trophy, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { BrandLogo } from '../components/BrandLogo';
 import { CopyFallbackModal } from '../components/CopyFallbackModal';
 import { RecordResultSnippet } from '../components/RecordResultSnippet';
 import { StatsBoardSection } from '../components/StatsBoardSection';
+import { UserAvatar } from '../components/UserAvatar';
 import { Badge, Button } from '../components/ui';
 import { useTransientFlag } from '../hooks/useTransientFlag';
 import { api } from '../lib/api';
@@ -16,6 +17,7 @@ import {
   formatStatsWechatReport,
   getPeriodLabel
 } from '../lib/shareReport';
+import { useSyncAvatars } from '../stores/avatarStore';
 import { useSiteStore } from '../stores/siteStore';
 
 function formatTime(ts: number): string {
@@ -49,6 +51,50 @@ export function ShareLandingPage() {
   const hideSite = useSiteStore((s) => s.hideSite);
   const authenticated = useSiteStore((s) => s.authenticated);
   const stealthActive = !siteInitialized || (hideSite && !authenticated);
+
+  const shareAvatarUsers = useMemo(() => {
+    const list: Array<{ id?: string | null; avatarVersion?: number }> = [];
+    if (!payload) return list;
+    if (payload.partyReport) {
+      for (const p of payload.partyReport.participants ?? []) {
+        if (!p.isGuest && p.userId) list.push({ id: p.userId, avatarVersion: p.avatarVersion });
+      }
+      for (const a of payload.partyReport.awards ?? []) {
+        for (const h of a.holders) {
+          if (!h.isGuest && h.userId) list.push({ id: h.userId, avatarVersion: h.avatarVersion });
+        }
+      }
+    }
+    if (payload.record) {
+      for (const p of payload.record.players) {
+        if (!p.isGuest && p.userId) list.push({ id: p.userId, avatarVersion: p.avatarVersion });
+      }
+    }
+    if (payload.stats) {
+      for (const p of payload.stats.leaderboard) {
+        list.push({ id: p.userId, avatarVersion: p.avatarVersion });
+      }
+      for (const a of payload.stats.achievements) {
+        for (const h of a.holders) {
+          list.push({ id: h.userId, avatarVersion: h.avatarVersion });
+        }
+      }
+    }
+    if (payload.records) {
+      for (const r of payload.records) {
+        for (const p of r.players) {
+          if (!p.isGuest && p.userId) list.push({ id: p.userId, avatarVersion: p.avatarVersion });
+        }
+      }
+    }
+    return list;
+  }, [payload]);
+
+  const shareAvatarFetcher = useCallback(
+    (ids: string[]) => api.getPublicShareAvatars(code, ids),
+    [code]
+  );
+  useSyncAvatars(code ? shareAvatarUsers : [], shareAvatarFetcher);
 
   useEffect(() => {
     if (!code) {
@@ -246,11 +292,31 @@ export function ShareLandingPage() {
                         </span>
                         <span style={{ color: 'var(--accent-primary)' }}>{award.metricLabel}</span>
                       </div>
-                      <p style={{ color: 'var(--text-primary)' }}>
+                      <div
+                        className="flex flex-wrap items-center gap-1.5"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
                         {award.holders.length > 0
-                          ? award.holders.map((h) => `${h.avatar || '🦊'} ${h.nickname}`).join('、')
+                          ? award.holders.map((h, idx) => (
+                              <span
+                                key={h.participantKey}
+                                className="inline-flex items-center gap-1"
+                              >
+                                <UserAvatar
+                                  avatar={h.avatar || '🦊'}
+                                  userId={h.isGuest ? null : h.userId}
+                                  alt={h.nickname}
+                                  inline
+                                  className="h-4 w-4 rounded-full text-xs"
+                                />
+                                <span>
+                                  {h.nickname}
+                                  {idx < award.holders.length - 1 ? '、' : ''}
+                                </span>
+                              </span>
+                            ))
                           : '本场暂无人解锁'}
-                      </p>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -268,8 +334,15 @@ export function ShareLandingPage() {
                     className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs"
                     style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
                   >
-                    <span className="truncate">
-                      {p.avatar || '🦊'} {p.nickname}
+                    <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                      <UserAvatar
+                        avatar={p.avatar || '🦊'}
+                        userId={p.isGuest ? null : p.userId}
+                        alt={p.nickname}
+                        inline
+                        className="h-5 w-5 rounded-full text-xs"
+                      />
+                      <span className="truncate">{p.nickname}</span>
                     </span>
                     <span
                       className="shrink-0 tabular-nums"
@@ -361,7 +434,12 @@ export function ShareLandingPage() {
                   }}
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="text-xl">{p.avatar}</span>
+                    <UserAvatar
+                      avatar={p.avatar}
+                      userId={p.isGuest ? null : p.userId}
+                      alt={p.nickname}
+                      className="h-9 w-9 rounded-xl text-xl"
+                    />
                     <div className="min-w-0">
                       <div className="truncate text-sm">{p.nickname}</div>
                       <div className="text-xs" style={{ color: 'var(--text-muted)' }}>

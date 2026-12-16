@@ -18,10 +18,12 @@ import {
 } from '@xigames/shared';
 import { BrandLogo } from '../components/BrandLogo';
 import { GameCoverBanner } from '../components/GameCoverBanner';
+import { UserAvatar } from '../components/UserAvatar';
 import { Badge, Button } from '../components/ui';
 import { api } from '../lib/api';
 import { getGameVisual } from '../lib/gameVisuals';
 import { getRoomToken, getSavedProfile, saveProfile } from '../lib/storage';
+import { useSyncAvatars } from '../stores/avatarStore';
 import { useSceneStore } from '../stores/sceneStore';
 import { useSiteStore } from '../stores/siteStore';
 
@@ -33,6 +35,9 @@ export function JoinPage() {
   const authenticated = useSiteStore((s) => s.authenticated);
   const role = useSiteStore((s) => s.role);
   const authUser = useSiteStore((s) => s.user);
+  useSyncAvatars(
+    authenticated && authUser ? [{ id: authUser.id, avatarVersion: authUser.avatarVersion }] : []
+  );
   const stealthActive = !siteInitialized || (hideSite && !authenticated);
   const isProfileLocked = authenticated && role !== 'admin';
 
@@ -305,12 +310,12 @@ export function JoinPage() {
                   className="hidden fold:flex short-landscape:flex flex-col items-center justify-center rounded-2xl border p-4 short-landscape:rounded-xl short-landscape:p-3 text-center"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
                 >
-                  <div
-                    className="mb-2 short-landscape:mb-1.5 flex h-16 w-16 short-landscape:h-12 short-landscape:w-12 items-center justify-center rounded-2xl border text-4xl short-landscape:text-2xl"
-                    style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-input)' }}
-                  >
-                    {effectiveAvatar}
-                  </div>
+                  <UserAvatar
+                    avatar={effectiveAvatar}
+                    userId={authenticated ? authUser?.id : null}
+                    alt={displayName}
+                    className="mb-2 short-landscape:mb-1.5 h-16 w-16 short-landscape:h-12 short-landscape:w-12 rounded-2xl text-4xl short-landscape:text-2xl"
+                  />
                   <div className="max-w-full truncate text-base short-landscape:text-sm">
                     {displayName}
                   </div>
@@ -334,12 +339,12 @@ export function JoinPage() {
                     }}
                   >
                     <div className="flex items-center gap-3">
-                      <div
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-2xl fold:hidden short-landscape:hidden"
-                        style={{ borderColor: 'var(--border-glow)', background: 'var(--bg-input)' }}
-                      >
-                        {effectiveAvatar}
-                      </div>
+                      <UserAvatar
+                        avatar={effectiveAvatar}
+                        userId={authenticated ? authUser?.id : null}
+                        alt={displayName}
+                        className="h-11 w-11 shrink-0 rounded-xl text-2xl fold:hidden short-landscape:hidden"
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <Lock
@@ -388,16 +393,12 @@ export function JoinPage() {
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <div
-                          aria-hidden="true"
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-2xl fold:hidden short-landscape:hidden"
-                          style={{
-                            borderColor: 'var(--border-glow)',
-                            background: 'var(--bg-elevated)'
-                          }}
-                        >
-                          {effectiveAvatar}
-                        </div>
+                        <UserAvatar
+                          avatar={effectiveAvatar}
+                          userId={authenticated ? authUser?.id : null}
+                          alt={displayName}
+                          className="h-11 w-11 shrink-0 rounded-xl text-2xl fold:hidden short-landscape:hidden"
+                        />
                         <input
                           id="join-nickname-input"
                           type="text"

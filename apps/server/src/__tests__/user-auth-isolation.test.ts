@@ -976,4 +976,119 @@ describe('多用户管理、房间隔离与进房门槛测试', () => {
       await app.close();
     }
   });
+
+  it('房间快照下发注册玩家 userId/avatarVersion，游客可通过 /api/rooms/:roomId/avatars 拉取同房头像且隔离房外用户', async () => {
+    const app = await createApp({ envOverrides: createTestEnv() });
+    await app.start();
+    const pool = createSocketPool();
+
+    try {
+      const adminCookie = await loginAs(app.baseUrl, 'admin', 'admin-password-123');
+      const sampleJpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/';
+
+      // 创建房内注册玩家与房外注册玩家，并分别上传自定义头像
+      const inUserRes = await fetch(`${app.baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          username: 'inroom',
+          displayName: '房内玩家',
+          password: 'pass-inroom-1'
+        })
+      });
+      const inUser = ((await inUserRes.json()) as { user: AuthUserPublic }).user;
+
+      const outUserRes = await fetch(`${app.baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          username: 'outroom',
+          displayName: '房外玩家',
+          password: 'pass-outroom-1'
+        })
+      });
+      const outUser = ((await outUserRes.json()) as { user: AuthUserPublic }).user;
+
+      await fetch(`${app.baseUrl}/api/admin/users/${inUser.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ avatarData: sampleJpeg })
+      });
+      await fetch(`${app.baseUrl}/api/admin/users/${outUser.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ avatarData: sampleJpeg })
+      });
+
+      const roomRes = await fetch(`${app.baseUrl}/api/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          title: '头像隔离测试房',
+          gameId: 'undercover',
+          entryPolicy: 'guest',
+          password: '123456'
+        })
+      });
+      assert.equal(roomRes.status, 201);
+      const roomBody = (await roomRes.json()) as { room: { roomId: string; inviteCode: string } };
+
+      const inCookie = await loginAs(app.baseUrl, 'inroom', 'pass-inroom-1');
+      const inSocket = await pool.connect(app.baseUrl, inCookie);
+      const inJoined = await emitAck<JoinRoomSuccess>((ack) =>
+        inSocket.emit(
+          'room:join',
+          { inviteCode: roomBody.room.inviteCode, roomPassword: '123456' },
+          ack
+        )
+      );
+      assert.equal(inJoined.ok, true);
+
+      const guestSocket = await pool.connect(app.baseUrl);
+      const guestJoined = await emitAck<JoinRoomSuccess>((ack) =>
+        guestSocket.emit(
+          'room:join',
+          {
+            inviteCode: roomBody.room.inviteCode,
+            name: '游客甲',
+            avatar: '🦊',
+            roomPassword: '123456'
+          },
+          ack
+        )
+      );
+      assert.equal(guestJoined.ok, true);
+      if (!guestJoined.ok) throw new Error('guest join failed');
+
+      const regSeat = guestJoined.data.snapshot.players.find((p) => p.name === inUser.displayName);
+      const guestSeat = guestJoined.data.snapshot.players.find((p) => p.name === '游客甲');
+      assert.ok(regSeat);
+      assert.equal(regSeat.userId, inUser.id);
+      assert.equal(regSeat.avatarVersion, 1);
+      assert.equal(guestSeat?.userId, null);
+      assert.equal(guestSeat?.avatarVersion, 0);
+
+      // 未登录游客可拉取同房注册玩家头像，但不会返回房外玩家头像
+      const roomAvatarsRes = await fetch(
+        `${app.baseUrl}/api/rooms/${roomBody.room.roomId}/avatars?ids=${inUser.id},${outUser.id}`
+      );
+      assert.equal(roomAvatarsRes.status, 200);
+      const roomAvatars = (await roomAvatarsRes.json()) as {
+        ok: boolean;
+        avatars: Record<string, { version: number; data: string | null }>;
+      };
+      assert.equal(roomAvatars.avatars[inUser.id]?.version, 1);
+      assert.equal(roomAvatars.avatars[inUser.id]?.data, sampleJpeg);
+      assert.equal(roomAvatars.avatars[outUser.id], undefined);
+
+      // 不存在的房间返回 404
+      const notFoundRes = await fetch(
+        `${app.baseUrl}/api/rooms/room_not_exists/avatars?ids=${inUser.id}`
+      );
+      assert.equal(notFoundRes.status, 404);
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
 });

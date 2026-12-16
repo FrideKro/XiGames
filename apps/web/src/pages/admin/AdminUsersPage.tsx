@@ -23,14 +23,8 @@ import { Navigate } from 'react-router';
 import { ModalSheet } from '../../components/ModalSheet';
 import { UserAvatar } from '../../components/UserAvatar';
 import { type AdminUserPublic, api } from '../../lib/api';
-import {
-  avatarMapFromCache,
-  diffAvatarVersions,
-  loadAvatarCache,
-  putAvatar,
-  saveAvatarCache
-} from '../../lib/avatarCache';
 import { fileToAvatarDataUrl } from '../../lib/avatarImage';
+import { useAvatarStore, useSyncAvatars } from '../../stores/avatarStore';
 import { useSiteStore } from '../../stores/siteStore';
 import { useAdminContext } from './AdminLayout';
 
@@ -39,9 +33,11 @@ const ROOT_ADMIN_USER_ID = 'usr_root_admin';
 export function AdminUsersPage() {
   const { role, user: selfUser } = useAdminContext();
   const setSiteUser = useSiteStore((s) => s.setUser);
+  const avatarCache = useAvatarStore((s) => s.cache);
+  const setAvatarCache = useAvatarStore((s) => s.setAvatar);
 
   const [users, setUsers] = useState<AdminUserPublic[]>([]);
-  const [avatarMap, setAvatarMap] = useState<Map<string, string>>(() => new Map());
+  useSyncAvatars(users);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
@@ -74,27 +70,6 @@ export function AdminUsersPage() {
   // 二次确认删除
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  const syncAvatarMap = useCallback(async (list: AuthUserPublic[]) => {
-    let cache = loadAvatarCache();
-    setAvatarMap(avatarMapFromCache(list, cache));
-    const need = diffAvatarVersions(list, cache);
-    if (need.length === 0) return;
-
-    try {
-      for (let i = 0; i < need.length; i += 50) {
-        const chunkIds = need.slice(i, i + 50).map((item) => item.id);
-        const res = await api.getUserAvatars(chunkIds);
-        for (const [uid, item] of Object.entries(res.avatars)) {
-          cache = putAvatar(cache, uid, item.version, item.data);
-        }
-      }
-      saveAvatarCache(cache);
-      setAvatarMap(avatarMapFromCache(list, cache));
-    } catch {
-      // 忽略头像批量拉取失败，保留表情头像兜底
-    }
-  }, []);
-
   const listSeqRef = useRef(0);
 
   const loadUsers = useCallback(async () => {
@@ -105,7 +80,6 @@ export function AdminUsersPage() {
       const res = await api.listUsers();
       if (seq !== listSeqRef.current) return;
       setUsers(res.users);
-      void syncAvatarMap(res.users);
     } catch (err) {
       if (seq !== listSeqRef.current) return;
       setError(err instanceof Error ? err.message : '加载用户列表失败');
@@ -114,7 +88,7 @@ export function AdminUsersPage() {
         setLoading(false);
       }
     }
-  }, [syncAvatarMap]);
+  }, []);
 
   useEffect(() => {
     if (role === 'admin') {
@@ -188,7 +162,7 @@ export function AdminUsersPage() {
     setEditTarget(target);
     setEditNickname(target.displayName || target.username);
     setEditAvatar(target.avatar);
-    setEditAvatarData(avatarMap.get(target.id) ?? null);
+    setEditAvatarData(avatarCache[target.id]?.src ?? null);
     setEditAvatarDataDirty(false);
     setEditError('');
     setEditNotice('');
@@ -233,22 +207,7 @@ export function AdminUsersPage() {
       });
       setUsers((prev) => prev.map((u) => (u.id === res.user.id ? res.user : u)));
       if (editAvatarDataDirty) {
-        const nextCache = putAvatar(
-          loadAvatarCache(),
-          res.user.id,
-          res.user.avatarVersion ?? 0,
-          editAvatarData
-        );
-        saveAvatarCache(nextCache);
-        setAvatarMap((prev) => {
-          const next = new Map(prev);
-          if (editAvatarData) {
-            next.set(res.user.id, editAvatarData);
-          } else {
-            next.delete(res.user.id);
-          }
-          return next;
-        });
+        setAvatarCache(res.user.id, res.user.avatarVersion ?? 0, editAvatarData);
       }
       if (res.user.id === selfUser?.id) {
         setSiteUser(res.user);
@@ -516,7 +475,7 @@ export function AdminUsersPage() {
                 <div className="flex min-w-0 items-center gap-3">
                   <UserAvatar
                     avatar={u.avatar}
-                    imageSrc={avatarMap.get(u.id) ?? null}
+                    userId={u.id}
                     alt={u.displayName}
                     className="h-11 w-11 shrink-0 rounded-xl text-2xl"
                   />

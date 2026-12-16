@@ -18,6 +18,7 @@ import { CountdownBadge } from '../components/CountdownBadge';
 import { ConsentUnlockGate } from '../components/ConsentUnlockGate';
 import { LuckyWheel, type LuckyWheelItem } from '../components/LuckyWheel';
 import { PenaltyDrawCard } from '../components/PenaltyDrawCard';
+import { UserAvatar } from '../components/UserAvatar';
 
 interface TruthOrDareViewProps {
   state: TruthOrDareClientState;
@@ -101,12 +102,12 @@ export function TruthOrDareView({
     for (const id of orderedIds) {
       const p = playerMap.get(id);
       if (p) {
-        list.push({ id: p.id, label: p.name, avatar: p.avatar });
+        list.push({ id: p.id, userId: p.userId, label: p.name, avatar: p.avatar });
       }
     }
     return list.length >= 2
       ? list
-      : players.map((p) => ({ id: p.id, label: p.name, avatar: p.avatar }));
+      : players.map((p) => ({ id: p.id, userId: p.userId, label: p.name, avatar: p.avatar }));
   }, [players, playerMap, state.wheelPlayerIds, state.stage]);
 
   const selectedPlayer = state.selectedPlayerId ? playerMap.get(state.selectedPlayerId) : undefined;
@@ -332,10 +333,17 @@ export function TruthOrDareView({
                   <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
                     本轮选中幸运玩家
                   </div>
-                  <div className="text-xl">
-                    {selectedPlayer.avatar} {selectedPlayer.name}
+                  <div className="flex items-center justify-center gap-2 text-xl">
+                    <UserAvatar
+                      avatar={selectedPlayer.avatar}
+                      userId={selectedPlayer.userId}
+                      alt={selectedPlayer.name}
+                      inline
+                      className="h-8 w-8 rounded-xl text-lg"
+                    />
+                    <span>{selectedPlayer.name}</span>
                     {selectedPlayer.id === selfPlayerId && (
-                      <span className="ml-1.5 text-base" style={{ color: 'var(--accent-primary)' }}>
+                      <span className="text-base" style={{ color: 'var(--accent-primary)' }}>
                         （就是你）
                       </span>
                     )}
@@ -401,7 +409,13 @@ export function TruthOrDareView({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-xl">{selectedPlayer.avatar}</span>
+                <UserAvatar
+                  avatar={selectedPlayer.avatar}
+                  userId={selectedPlayer.userId}
+                  alt={selectedPlayer.name}
+                  inline
+                  className="h-7 w-7 rounded-lg text-base"
+                />
                 <span className="text-base">{selectedPlayer.name}</span>
                 <span
                   className="rounded-full px-2.5 py-0.5 text-xs"
@@ -624,8 +638,15 @@ export function TruthOrDareView({
                         background: 'var(--bg-elevated)'
                       }}
                     >
-                      <div className="truncate text-base">
-                        {p.avatar} {p.name}
+                      <div className="flex items-center gap-1.5 truncate text-base">
+                        <UserAvatar
+                          avatar={p.avatar}
+                          userId={p.userId}
+                          alt={p.name}
+                          inline
+                          className="h-6 w-6 rounded-full text-xs"
+                        />
+                        <span className="truncate">{p.name}</span>
                       </div>
                       <div
                         className="mt-1 flex gap-2 text-xs"
@@ -659,13 +680,23 @@ export function TruthOrDareView({
                         }}
                       >
                         <div className="flex items-center justify-between gap-2 text-xs">
-                          <span>
-                            第{h.round}轮 · {p?.avatar ?? '🎭'} {p?.name ?? '玩家'} ·{' '}
-                            {h.choice === null
-                              ? '未选题'
-                              : h.choice === 'truth'
-                                ? '真心话'
-                                : '大冒险'}
+                          <span className="inline-flex items-center gap-1">
+                            <span>第{h.round}轮 ·</span>
+                            <UserAvatar
+                              avatar={p?.avatar ?? '🎭'}
+                              userId={p?.userId}
+                              alt={p?.name ?? '玩家'}
+                              inline
+                              className="h-4 w-4 rounded-full text-xs"
+                            />
+                            <span>
+                              {p?.name ?? '玩家'} ·{' '}
+                              {h.choice === null
+                                ? '未选题'
+                                : h.choice === 'truth'
+                                  ? '真心话'
+                                  : '大冒险'}
+                            </span>
                           </span>
                           <span
                             style={{

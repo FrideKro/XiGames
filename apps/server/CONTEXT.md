@@ -56,11 +56,13 @@ apps/server/src/
 | `POST /api/admin/wordbank/expand` | 需管理员角色 | 通过 AI 批量生成并去重预沉淀指定游戏的本地词库 |
 | `GET /api/admin/settings`、`PATCH /api/admin/settings` | 需管理员角色 | 读取与更新系统级设置（含 `hideSite` 开关） |
 | `POST /api/rooms`（别名 `POST /api/admin/rooms`） | 需登录 | 创建房间、指定进房门槛（`guest`/`registered`）并分配邀请码 |
+| `GET /api/rooms/:roomId/avatars` | 公开（房间作用域隔离） | 获取指定活跃房间内已注册玩家的自定义头像图片与版本号 |
 | `DELETE /api/rooms/:roomId`（别名 `DELETE /api/admin/rooms/:roomId`） | 房主或管理员 | 解散房间并广播 `room:closed` |
 | `GET /api/records`、`GET /api/records/stats`、`GET /api/records/:recordId` | 需登录 | 按权限分页查询对局汇总/详情，或按时段（`today`/`month`/`all`）统计注册玩家排行榜与 4 项趣味成就 |
 | `GET /api/party-sessions`、`GET /api/party-sessions/:sessionId`、`POST /api/party-sessions/:sessionId/summary` | 需登录 | 查询今晚聚会场次列表、同场统计与七大趣味称号，支持脱敏聚合 AI 战报总结（失败自动回退模板） |
 | `GET/POST /api/shares`、`DELETE /api/shares/:shareId` | 需登录 | 生成与管理免登录战报分享短链（支持单局、时段汇总或指定聚会场次细粒度公开范围与有效期） |
 | `GET /api/s/:code` | 公开（IP 限流） | 免登录只读获取分享战报详情（无效/过期按 IP 20 次失败锁定） |
+| `GET /api/s/:code/avatars` | 公开（分享作用域隔离） | 获取指定分享战报内已注册玩家的自定义头像图片与版本号 |
 | `DELETE /api/records/:recordId` | 需管理员角色 | 永久删除指定游戏记录 |
 
 ## Socket.IO 事件与异步 AI 钩子

@@ -23,6 +23,7 @@ export interface GameRecordPlayerItem {
   playerSeatId: string;
   nickname: string;
   avatar: string;
+  avatarVersion?: number;
   isGuest: boolean;
   roleLabel: string | null;
   score: number | null;
@@ -53,6 +54,7 @@ export interface GameRecordSummary {
     userId: string | null;
     nickname: string;
     avatar: string;
+    avatarVersion?: number;
     isGuest: boolean;
     roleLabel: string | null;
     score: number | null;
@@ -91,6 +93,7 @@ export interface AchievementBadgeItem {
     userId: string;
     nickname: string;
     avatar: string;
+    avatarVersion?: number;
   }>;
 }
 
@@ -120,6 +123,7 @@ export interface PartyAwardHolder {
   userId: string | null;
   nickname: string;
   avatar: string;
+  avatarVersion?: number;
   isGuest: boolean;
 }
 
@@ -138,6 +142,7 @@ export interface PartyParticipantSummary {
   playerSeatId: string;
   nickname: string;
   avatar: string;
+  avatarVersion?: number;
   isGuest: boolean;
   gamesPlayed: number;
   decidedGames: number;

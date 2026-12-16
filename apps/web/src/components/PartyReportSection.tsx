@@ -4,6 +4,7 @@ import type {
   PartySessionSummaryItem,
   PartySummaryResult
 } from '@xigames/shared';
+import { UserAvatar } from './UserAvatar';
 
 interface PartyReportSectionProps {
   sessions: PartySessionSummaryItem[];
@@ -305,11 +306,28 @@ export function PartyReportSection({
                       </span>
                     </div>
                     <p style={{ color: 'var(--text-muted)' }}>{award.description}</p>
-                    <p style={{ color: 'var(--text-primary)' }}>
+                    <div
+                      className="flex flex-wrap items-center gap-1.5"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
                       {award.holders.length > 0
-                        ? award.holders.map((h) => `${h.avatar} ${h.nickname}`).join('、')
+                        ? award.holders.map((h, idx) => (
+                            <span key={h.participantKey} className="inline-flex items-center gap-1">
+                              <UserAvatar
+                                avatar={h.avatar}
+                                userId={h.isGuest ? null : h.userId}
+                                alt={h.nickname}
+                                inline
+                                className="h-4 w-4 rounded-full text-xs"
+                              />
+                              <span>
+                                {h.nickname}
+                                {idx < award.holders.length - 1 ? '、' : ''}
+                              </span>
+                            </span>
+                          ))
                         : '本场暂无人解锁'}
-                    </p>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -333,7 +351,13 @@ export function PartyReportSection({
                     }}
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <span>{p.avatar}</span>
+                      <UserAvatar
+                        avatar={p.avatar}
+                        userId={p.isGuest ? null : p.userId}
+                        alt={p.nickname}
+                        inline
+                        className="h-6 w-6 rounded-full text-sm"
+                      />
                       <span className="truncate" style={{ color: 'var(--text-primary)' }}>
                         {p.nickname}
                       </span>

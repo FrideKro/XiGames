@@ -415,4 +415,96 @@ describe('战绩统计、趣味成就与免登录分享短链测试', () => {
       await app.close();
     }
   });
+
+  it('匿名访客可通过 /api/s/:code/avatars 获取分享内玩家自定义头像且不泄露分享外用户', async () => {
+    const app = await createApp({ envOverrides: createTestEnv() });
+    await app.start();
+    try {
+      const adminCookie = await loginAs(app.baseUrl, 'admin', 'admin-password-123');
+      const sampleJpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/';
+
+      const createAlice = await fetch(`${app.baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          username: 'share_alice',
+          displayName: '分享爱丽丝',
+          password: 'pass-alice-1'
+        })
+      });
+      const alice = ((await createAlice.json()) as { user: { id: string } }).user;
+
+      const createOutsider = await fetch(`${app.baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          username: 'share_outsider',
+          displayName: '局外人',
+          password: 'pass-out-1'
+        })
+      });
+      const outsider = ((await createOutsider.json()) as { user: { id: string } }).user;
+
+      await fetch(`${app.baseUrl}/api/admin/users/${alice.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ avatarData: sampleJpeg })
+      });
+      await fetch(`${app.baseUrl}/api/admin/users/${outsider.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ avatarData: sampleJpeg })
+      });
+
+      const now = Date.now();
+      app.gameRecordRepo.saveRecord({
+        id: 'rec_share_avatar_1',
+        roomId: 'room_share_avatar_1',
+        roomTitle: '头像分享房',
+        ownerUserId: alice.id,
+        ownerName: '分享爱丽丝',
+        gameId: 'undercover',
+        gameName: '谁是卧底',
+        entryPolicy: 'guest',
+        startedAt: now - 30_000,
+        endedAt: now,
+        durationSec: 30,
+        draft: {
+          winnerSummary: '平民阵营获胜',
+          topicSummary: '苹果 vs 梨',
+          result: {},
+          players: [{ playerSeatId: 'p1', isWinner: true }]
+        },
+        playersMeta: new Map([
+          ['p1', { userId: alice.id, nickname: '分享爱丽丝', avatar: '🦊', isGuest: false }]
+        ])
+      });
+
+      const shareRes = await fetch(`${app.baseUrl}/api/shares`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({ title: '头像分享测试', recordId: 'rec_share_avatar_1' })
+      });
+      const shareBody = (await shareRes.json()) as { share: { code: string } };
+
+      const publicAvatarsRes = await fetch(
+        `${app.baseUrl}/api/s/${shareBody.share.code}/avatars?ids=${alice.id},${outsider.id}`
+      );
+      assert.equal(publicAvatarsRes.status, 200);
+      const publicAvatars = (await publicAvatarsRes.json()) as {
+        ok: boolean;
+        avatars: Record<string, { version: number; data: string | null }>;
+      };
+      assert.equal(publicAvatars.avatars[alice.id]?.version, 1);
+      assert.equal(publicAvatars.avatars[alice.id]?.data, sampleJpeg);
+      assert.equal(publicAvatars.avatars[outsider.id], undefined);
+
+      const invalidShareRes = await fetch(
+        `${app.baseUrl}/api/s/INVALIDCODE/avatars?ids=${alice.id}`
+      );
+      assert.equal(invalidShareRes.status, 404);
+    } finally {
+      await app.close();
+    }
+  });
 });

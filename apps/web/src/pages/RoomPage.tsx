@@ -36,9 +36,12 @@ import { GamePicker } from '../components/GamePicker';
 import { PartyPostMatchBanner, PartyQueuePanel } from '../components/PartyQueuePanel';
 import { ModalSheet } from '../components/ModalSheet';
 import { AudioControlButton } from '../components/AudioControlButton';
+import { UserAvatar } from '../components/UserAvatar';
 import { Badge, Button, StickyActionDock, Switch } from '../components/ui';
+import { api } from '../lib/api';
 import { getGameVisual } from '../lib/gameVisuals';
 import { useAudioStore } from '../stores/audioStore';
+import { useSyncAvatars } from '../stores/avatarStore';
 import { useSceneStore } from '../stores/sceneStore';
 import { useSiteStore } from '../stores/siteStore';
 import type { ActiveStreamState, StreamListener } from '../lib/stream';
@@ -92,6 +95,20 @@ export function RoomPage() {
 
   const [connected, setConnected] = useState(false);
   const [snapshot, setSnapshot] = useState<RoomPublicSnapshot | null>(null);
+
+  const activeRoomId = snapshot?.roomId ?? '';
+  const roomAvatarUsers = useMemo(
+    () =>
+      (snapshot?.players ?? [])
+        .filter((p) => !p.isGuest && p.userId)
+        .map((p) => ({ id: p.userId, avatarVersion: p.avatarVersion })),
+    [snapshot?.players]
+  );
+  const roomAvatarFetcher = useCallback(
+    (ids: string[]) => api.getRoomAvatars(activeRoomId, ids),
+    [activeRoomId]
+  );
+  useSyncAvatars(activeRoomId ? roomAvatarUsers : [], roomAvatarFetcher);
 
   useEffect(() => {
     const phase = snapshot?.phase ?? null;
@@ -682,7 +699,13 @@ export function RoomPage() {
                         opacity: p.online ? 1 : 0.55
                       }}
                     >
-                      <span>{p.avatar}</span>
+                      <UserAvatar
+                        avatar={p.avatar}
+                        userId={p.userId}
+                        alt={p.name}
+                        inline
+                        className="h-5 w-5 rounded-full text-xs"
+                      />
                       <span className="max-w-20 truncate">
                         {p.name}
                         {isMe ? '(我)' : ''}
@@ -754,9 +777,12 @@ export function RoomPage() {
                       />
                     )}
 
-                    <div className="mt-1 text-2xl short-landscape:mt-0 short-landscape:shrink-0 short-landscape:text-lg">
-                      {p.avatar}
-                    </div>
+                    <UserAvatar
+                      avatar={p.avatar}
+                      userId={p.userId}
+                      alt={p.name}
+                      className="mt-1 h-11 w-11 rounded-2xl text-2xl short-landscape:mt-0 short-landscape:h-8 short-landscape:w-8 short-landscape:rounded-xl short-landscape:text-lg"
+                    />
 
                     <div className="mt-1 w-full min-w-0 short-landscape:mt-0 short-landscape:flex-1">
                       <div className="flex items-center justify-center gap-1 short-landscape:justify-start">

@@ -336,6 +336,7 @@ export function DuoSyncView({
             const p = playerMap.get(pid);
             return {
               id: pid,
+              userId: p?.userId,
               name: p?.name ?? '离席玩家',
               avatar: p?.avatar ?? '🦊',
               scoreLabel: `${state.scores[pid] ?? 0} 分`,
