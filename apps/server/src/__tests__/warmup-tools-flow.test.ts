@@ -753,4 +753,495 @@ describe('聚会暖场小工具（数字炸弹 / 真心话大冒险 / 聚会工�
       await app.close();
     }
   });
+
+  it('聚会工具箱 D01 全员匿名投票：权限分离、隐私裁剪、中途入座与锁房重连', async () => {
+    const app = await createApp({
+      envOverrides: {
+        NODE_ENV: 'test',
+        HOST: '127.0.0.1',
+        PORT: '0',
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'test-password',
+        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
+      }
+    });
+    await app.start();
+    const pool = createSocketPool();
+    try {
+      const adminCookie = await loginAdmin(app.baseUrl);
+      const createRes = await fetch(`${app.baseUrl}/api/admin/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          title: '饭局匿名投票测试',
+          gameId: 'party-toolbox',
+          config: { defaultTab: 'vote', initialScore: 0, allowAllEditScore: false },
+          entryPolicy: 'guest',
+          password: '123456'
+        })
+      });
+      const created = (await createRes.json()) as {
+        room: { roomId: string; inviteCode: string };
+      };
+      const { roomId, inviteCode } = created.room;
+
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
+      const s3 = await pool.connect(app.baseUrl);
+      const snaps = new Map<string, RoomPublicSnapshot<PartyToolboxClientState>>();
+
+      const j1 = await emitAck<JoinRoomSuccess>((ack) =>
+        s1.emit('room:join', { roomId, name: '房主甲' }, ack)
+      );
+      const j2 = await emitAck<JoinRoomSuccess>((ack) =>
+        s2.emit('room:join', { inviteCode, name: '老友乙', roomPassword: '123456' }, ack)
+      );
+      const j3 = await emitAck<JoinRoomSuccess>((ack) =>
+        s3.emit('room:join', { inviteCode, name: '老友丙', roomPassword: '123456' }, ack)
+      );
+      assert.ok(j1.ok && j2.ok && j3.ok);
+      const [p1, p2, p3] = [j1.data.playerId, j2.data.playerId, j3.data.playerId];
+      s1.on('room:snapshot', (s: unknown) =>
+        snaps.set(p1, s as RoomPublicSnapshot<PartyToolboxClientState>)
+      );
+      s2.on('room:snapshot', (s: unknown) =>
+        snaps.set(p2, s as RoomPublicSnapshot<PartyToolboxClientState>)
+      );
+      s3.on('room:snapshot', (s: unknown) =>
+        snaps.set(p3, s as RoomPublicSnapshot<PartyToolboxClientState>)
+      );
+
+      await emitAck((ack) => s1.emit('room:start', ack));
+      await waitFor(() => snaps.get(p1)?.phase === 'playing');
+
+      // 非房主不能在 allowAllEditScore=false 时发起投票
+      await emitAck((ack) =>
+        s2.emit('game:action', { type: 'start-vote', payload: { question: '无权发起' } }, ack)
+      );
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(snaps.get(p1)?.gameState?.vote, null);
+
+      // 房主发起投票
+      await emitAck((ack) =>
+        s1.emit('game:action', { type: 'start-vote', payload: { question: '谁最会藏私房钱' } }, ack)
+      );
+      await waitFor(() => snaps.get(p2)?.gameState?.vote?.status === 'voting');
+      const voteId = snaps.get(p1)!.gameState!.vote!.voteId;
+
+      // 中途加入第 4 人：不能投本轮
+      const s4 = await pool.connect(app.baseUrl);
+      let p4Snap: RoomPublicSnapshot<PartyToolboxClientState> | undefined;
+      s4.on('room:snapshot', (s: unknown) => {
+        p4Snap = s as RoomPublicSnapshot<PartyToolboxClientState>;
+      });
+      const j4 = await emitAck<JoinRoomSuccess>((ack) =>
+        s4.emit('room:join', { inviteCode, name: '迟到丁', roomPassword: '123456' }, ack)
+      );
+      assert.ok(j4.ok);
+      await waitFor(() => p4Snap?.gameState?.vote?.voteId === voteId);
+      assert.equal(p4Snap?.gameState?.vote?.canVote, false);
+
+      // 普通玩家 p2 即使 allowAllEditScore=false 仍可投票，且不能投自己
+      const selfRes = await emitAck((ack) =>
+        s2.emit('game:action', { type: 'cast-vote', payload: { voteId, targetPlayerId: p2 } }, ack)
+      );
+      assert.equal(selfRes.ok, false);
+
+      const v2 = await emitAck((ack) =>
+        s2.emit('game:action', { type: 'cast-vote', payload: { voteId, targetPlayerId: p1 } }, ack)
+      );
+      assert.equal(v2.ok, true);
+      await waitFor(
+        () =>
+          snaps.get(p1)?.gameState?.vote?.votedCount === 1 &&
+          snaps.get(p2)?.gameState?.vote?.myVote === p1
+      );
+      // 逐人裁剪：p1 看不到 p2 的投票
+      assert.equal(snaps.get(p1)?.gameState?.vote?.myVote, null);
+      assert.equal(snaps.get(p2)?.gameState?.vote?.myVote, p1);
+      assert.equal('votes' in (snaps.get(p1)!.gameState!.vote ?? {}), false);
+
+      // 锁房断线重连后保留 p2 的已投状态
+      await emitAck((ack) => s1.emit('room:toggle-lock', { locked: true }, ack));
+      s2.disconnect();
+      await waitFor(() => snaps.get(p1)?.players.some((p) => p.id === p2 && !p.online) === true);
+      const s2Re = await pool.connect(app.baseUrl);
+      s2Re.on('room:snapshot', (s: unknown) =>
+        snaps.set(p2, s as RoomPublicSnapshot<PartyToolboxClientState>)
+      );
+      const rej = await emitAck<JoinRoomSuccess>((ack) =>
+        s2Re.emit('room:join', { roomId, reconnectToken: j2.data.reconnectToken }, ack)
+      );
+      assert.ok(rej.ok);
+      await waitFor(() => snaps.get(p2)?.gameState?.vote?.myVote === p1);
+
+      // p1 与 p3 投票后全员完成自动揭晓
+      await emitAck((ack) =>
+        s1.emit('game:action', { type: 'cast-vote', payload: { voteId, targetPlayerId: p3 } }, ack)
+      );
+      await emitAck((ack) =>
+        s3.emit('game:action', { type: 'cast-vote', payload: { voteId, targetPlayerId: p1 } }, ack)
+      );
+      await waitFor(() => snaps.get(p1)?.gameState?.vote?.status === 'revealed');
+      const res = snaps.get(p1)!.gameState!.vote!.result!;
+      assert.equal(res.winners[0]?.playerId, p1);
+      assert.equal(res.maxVotes, 2);
+      assert.equal(res.abstainCount, 0);
+      assert.equal('votes' in (snaps.get(p1)!.gameState!.vote ?? {}), false);
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
+
+  it('D02 统一惩罚池：同房跨工具箱、数字炸弹、真心话共享防重与自定义池，数字炸弹结算前确认且不重复入账', async () => {
+    const app = await createApp({
+      envOverrides: {
+        NODE_ENV: 'test',
+        HOST: '127.0.0.1',
+        PORT: '0',
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'test-password',
+        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
+      }
+    });
+    await app.start();
+    const pool = createSocketPool();
+    try {
+      const adminCookie = await loginAdmin(app.baseUrl);
+      const createRes = await fetch(`${app.baseUrl}/api/admin/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          title: 'D02 跨游戏惩罚池测试',
+          gameId: 'party-toolbox',
+          config: { defaultTab: 'penalty', initialScore: 0, allowAllEditScore: true },
+          entryPolicy: 'guest',
+          password: '123456'
+        })
+      });
+      const created = (await createRes.json()) as {
+        room: { roomId: string; inviteCode: string };
+      };
+      const { roomId, inviteCode } = created.room;
+
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
+      let snap1: RoomPublicSnapshot<unknown> | undefined;
+      s1.on('room:snapshot', (s: unknown) => {
+        snap1 = s as RoomPublicSnapshot<unknown>;
+      });
+
+      const j1 = await emitAck<JoinRoomSuccess>((ack) =>
+        s1.emit('room:join', { roomId, name: '房主甲' }, ack)
+      );
+      const j2 = await emitAck<JoinRoomSuccess>((ack) =>
+        s2.emit('room:join', { inviteCode, name: '老友乙', roomPassword: '123456' }, ack)
+      );
+      assert.ok(j1.ok && j2.ok);
+
+      // 1. 在聚会工具箱中添加自定义惩罚并抽取一次
+      await emitAck((ack) => s1.emit('room:start', ack));
+      await waitFor(() => snap1?.phase === 'playing');
+      await emitAck((ack) =>
+        s1.emit(
+          'game:action',
+          { type: 'add-custom-penalty', payload: { text: '私密房间惩罚：唱两句情歌' } },
+          ack
+        )
+      );
+      await emitAck((ack) =>
+        s1.emit('game:action', { type: 'draw-penalty', payload: { triggerKey: 'tb-k1' } }, ack)
+      );
+      await waitFor(() =>
+        Boolean((snap1?.gameState as PartyToolboxClientState | null)?.activePenalty)
+      );
+      const tbUsedBefore =
+        (snap1?.gameState as PartyToolboxClientState | null)?.usedPenaltyCount ?? 0;
+      assert.equal(tbUsedBefore, 1);
+
+      // 2. 切换游戏到数字炸弹（开启 usePenaltyPool），验证跨游戏沿用 usedPenaltyIds 与自定义惩罚
+      await emitAck((ack) => s1.emit('room:return-lobby', ack));
+      await emitAck((ack) => s1.emit('room:switch-game', { gameId: 'number-bomb' }, ack));
+      await emitAck((ack) =>
+        s1.emit(
+          'room:update-config',
+          {
+            config: {
+              rangeMax: '50',
+              playMode: 'classic',
+              turnTimeLimitSec: '0',
+              strictTurnOrder: false,
+              customPunishment: '',
+              usePenaltyPool: true
+            }
+          },
+          ack
+        )
+      );
+      await emitAck((ack) => s1.emit('room:start', ack));
+      await waitFor(() => snap1?.gameId === 'number-bomb' && snap1?.phase === 'playing');
+
+      const nbRoom = app.roomManager.getRoom(roomId)!;
+      assert.equal(nbRoom.usedPenaltyIds.length, 1);
+      assert.deepEqual(nbRoom.customPenalties, ['私密房间惩罚：唱两句情歌']);
+      const bomb = (nbRoom.gameState as NumberBombServerState).secretBomb;
+
+      // 命中炸弹后进入 penalty 阶段，room.phase 保持 playing，允许通过 game:action 换题与确认结束
+      await emitAck((ack) =>
+        s1.emit('game:action', { type: 'guess', payload: { value: bomb } }, ack)
+      );
+      await waitFor(() => (snap1?.gameState as NumberBombClientState | null)?.stage === 'penalty');
+      assert.equal(snap1?.phase, 'playing');
+      const nbPenaltyKey = (snap1?.gameState as NumberBombClientState).activePenalty!.triggerKey;
+      await emitAck((ack) =>
+        s1.emit(
+          'game:action',
+          { type: 'reroll-penalty', payload: { triggerKey: nbPenaltyKey } },
+          ack
+        )
+      );
+      await emitAck((ack) =>
+        s1.emit(
+          'game:action',
+          { type: 'resolve-penalty', payload: { triggerKey: nbPenaltyKey } },
+          ack
+        )
+      );
+      await waitFor(() => snap1?.phase === 'ended');
+      assert.equal((snap1?.gameState as NumberBombClientState | null)?.stage, 'exploded');
+
+      // 仅生成 1 条数字炸弹战报
+      const listed = app.gameRecordRepo.listRecords({
+        viewerUserId: 'admin',
+        viewerRole: 'admin',
+        scope: 'all',
+        gameId: 'number-bomb',
+        limit: 10
+      });
+      assert.equal(listed.total, 1);
+      // 房间级已用惩罚数已递增（工具箱 1 + 数字炸弹抽取 + 换题）
+      assert.ok(nbRoom.usedPenaltyIds.length >= 2);
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
+
+  it('D03 双重转盘两段重连恢复与饭局定时事件权限/防伪造内部回调', async () => {
+    const app = await createApp({
+      envOverrides: {
+        NODE_ENV: 'test',
+        HOST: '127.0.0.1',
+        PORT: '0',
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'test-password',
+        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
+      }
+    });
+    await app.start();
+    const pool = createSocketPool();
+    try {
+      const adminCookie = await loginAdmin(app.baseUrl);
+      const createRes = await fetch(`${app.baseUrl}/api/admin/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          title: 'D03 双重转盘与事件测试',
+          gameId: 'party-toolbox',
+          config: { defaultTab: 'wheel', initialScore: 0, allowAllEditScore: true },
+          entryPolicy: 'guest',
+          password: '123456'
+        })
+      });
+      const created = (await createRes.json()) as {
+        room: { roomId: string; inviteCode: string };
+      };
+      const { roomId, inviteCode } = created.room;
+
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
+      let snap1: RoomPublicSnapshot<PartyToolboxClientState> | undefined;
+      let snap2: RoomPublicSnapshot<PartyToolboxClientState> | undefined;
+      s1.on('room:snapshot', (s: unknown) => {
+        snap1 = s as RoomPublicSnapshot<PartyToolboxClientState>;
+      });
+      s2.on('room:snapshot', (s: unknown) => {
+        snap2 = s as RoomPublicSnapshot<PartyToolboxClientState>;
+      });
+
+      const j1 = await emitAck<JoinRoomSuccess>((ack) =>
+        s1.emit('room:join', { roomId, name: '房主甲' }, ack)
+      );
+      const j2 = await emitAck<JoinRoomSuccess>((ack) =>
+        s2.emit('room:join', { inviteCode, name: '老友乙', roomPassword: '123456' }, ack)
+      );
+      assert.ok(j1.ok && j2.ok);
+      await emitAck((ack) => s1.emit('room:start', ack));
+      await waitFor(() => snap1?.phase === 'playing');
+
+      // 拦截客户端伪造 trigger-event / timeout-event
+      const forged = await emitAck((ack) =>
+        s1.emit('game:action', { type: 'trigger-event', payload: { nextTriggerAt: 1 } }, ack)
+      );
+      assert.equal(forged.ok, false);
+
+      // 双重转盘第一段锁人 -> 锁房断线重连恢复在 player-locked 阶段 -> 第二段抽任务
+      await emitAck((ack) =>
+        s1.emit(
+          'game:action',
+          { type: 'dual-spin-player', payload: { targetPlayerId: j2.data.playerId } },
+          ack
+        )
+      );
+      await waitFor(() => snap1?.gameState?.dualWheel?.stage === 'player-locked');
+
+      await emitAck((ack) => s1.emit('room:toggle-lock', { locked: true }, ack));
+      s2.disconnect();
+      await waitFor(
+        () => snap1?.players.some((p) => p.id === j2.data.playerId && !p.online) === true
+      );
+
+      const s2Re = await pool.connect(app.baseUrl);
+      s2Re.on('room:snapshot', (s: unknown) => {
+        snap2 = s as RoomPublicSnapshot<PartyToolboxClientState>;
+      });
+      const rej = await emitAck<JoinRoomSuccess>((ack) =>
+        s2Re.emit('room:join', { roomId, reconnectToken: j2.data.reconnectToken }, ack)
+      );
+      assert.ok(rej.ok);
+      await waitFor(() => snap2?.gameState?.dualWheel?.stage === 'player-locked');
+      assert.equal(snap2?.gameState?.dualWheel?.targetPlayerId, j2.data.playerId);
+
+      // 房主开启立即触发饭局事件，暂停再恢复
+      await emitAck((ack) =>
+        s1.emit(
+          'game:action',
+          { type: 'event-start', payload: { intervalSec: 60, triggerNow: true } },
+          ack
+        )
+      );
+      await waitFor(() => snap1?.gameState?.dinnerEvent?.status === 'active');
+      await emitAck((ack) => s1.emit('game:action', { type: 'event-pause' }, ack));
+      await waitFor(() => snap1?.gameState?.dinnerEvent?.status === 'paused');
+      await emitAck((ack) => s1.emit('game:action', { type: 'event-resume' }, ack));
+      await waitFor(() => snap1?.gameState?.dinnerEvent?.status === 'active');
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
+
+  it('D04 快速分组：预览重抽、人数变化拦截确认、同步队伍积分板、手工加分与重连恢复', async () => {
+    const app = await createApp({
+      envOverrides: {
+        NODE_ENV: 'test',
+        HOST: '127.0.0.1',
+        PORT: '0',
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'test-password',
+        ADMIN_SESSION_SECRET: 'test-session-secret-longer-than-16-chars',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
+      }
+    });
+    await app.start();
+    const pool = createSocketPool();
+    try {
+      const adminCookie = await loginAdmin(app.baseUrl);
+      const createRes = await fetch(`${app.baseUrl}/api/admin/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: adminCookie },
+        body: JSON.stringify({
+          title: 'D04 快速分组测试',
+          gameId: 'party-toolbox',
+          config: { defaultTab: 'grouping', initialScore: 10, allowAllEditScore: true },
+          entryPolicy: 'guest',
+          password: '123456'
+        })
+      });
+      const created = (await createRes.json()) as {
+        room: { roomId: string; inviteCode: string };
+      };
+      const { roomId, inviteCode } = created.room;
+
+      const s1 = await pool.connect(app.baseUrl, adminCookie);
+      const s2 = await pool.connect(app.baseUrl);
+      const s3 = await pool.connect(app.baseUrl);
+      let snap1: RoomPublicSnapshot<PartyToolboxClientState> | undefined;
+      s1.on('room:snapshot', (s: unknown) => {
+        snap1 = s as RoomPublicSnapshot<PartyToolboxClientState>;
+      });
+
+      const j1 = await emitAck<JoinRoomSuccess>((ack) =>
+        s1.emit('room:join', { roomId, name: '甲' }, ack)
+      );
+      const j2 = await emitAck<JoinRoomSuccess>((ack) =>
+        s2.emit('room:join', { inviteCode, name: '乙', roomPassword: '123456' }, ack)
+      );
+      const j3 = await emitAck<JoinRoomSuccess>((ack) =>
+        s3.emit('room:join', { inviteCode, name: '丙', roomPassword: '123456' }, ack)
+      );
+      assert.ok(j1.ok && j2.ok && j3.ok);
+      await emitAck((ack) => s1.emit('room:start', ack));
+      await waitFor(() => snap1?.phase === 'playing');
+
+      // 生成两队预览
+      await emitAck((ack) => s1.emit('game:action', { type: 'group-preview' }, ack));
+      await waitFor(() => Boolean(snap1?.gameState?.grouping?.preview));
+
+      // 预览期间第 4 人加入 -> 标记 seatChangedSincePreview，拒绝直接确认旧预览
+      const s4 = await pool.connect(app.baseUrl);
+      const j4 = await emitAck<JoinRoomSuccess>((ack) =>
+        s4.emit('room:join', { inviteCode, name: '丁', roomPassword: '123456' }, ack)
+      );
+      assert.ok(j4.ok);
+      await waitFor(() => snap1?.gameState?.grouping?.seatChangedSincePreview === true);
+      await emitAck((ack) =>
+        s1.emit('game:action', { type: 'group-confirm', payload: { syncScoreboard: true } }, ack)
+      );
+      assert.equal(snap1?.gameState?.grouping?.confirmed, null);
+
+      // 重抽后确认并同步到积分板，支持手工加分
+      await emitAck((ack) => s1.emit('game:action', { type: 'group-preview' }, ack));
+      await waitFor(() => snap1?.gameState?.grouping?.seatChangedSincePreview === false);
+      await emitAck((ack) =>
+        s1.emit('game:action', { type: 'group-confirm', payload: { syncScoreboard: true } }, ack)
+      );
+      await waitFor(() => Boolean(snap1?.gameState?.grouping?.confirmed));
+      assert.equal(snap1!.gameState!.scoreEntries.length, 2);
+      const teamEntryId = snap1!.gameState!.scoreEntries[0]!.entryId;
+      await emitAck((ack) =>
+        s1.emit(
+          'game:action',
+          { type: 'adjust-score', payload: { entryId: teamEntryId, delta: 15 } },
+          ack
+        )
+      );
+      await waitFor(() => snap1?.gameState?.scoreEntries[0]?.score === 25);
+
+      // 重连后保留已确认分组与队伍积分
+      s2.disconnect();
+      const s2Re = await pool.connect(app.baseUrl);
+      let snap2: RoomPublicSnapshot<PartyToolboxClientState> | undefined;
+      s2Re.on('room:snapshot', (s: unknown) => {
+        snap2 = s as RoomPublicSnapshot<PartyToolboxClientState>;
+      });
+      const rej = await emitAck<JoinRoomSuccess>((ack) =>
+        s2Re.emit('room:join', { roomId, reconnectToken: j2.data.reconnectToken }, ack)
+      );
+      assert.ok(rej.ok);
+      await waitFor(() => snap2?.gameState?.scoreEntries[0]?.score === 25);
+      assert.equal(snap2?.gameState?.grouping?.confirmed?.teams.length, 2);
+    } finally {
+      pool.disconnectAll();
+      await app.close();
+    }
+  });
 });

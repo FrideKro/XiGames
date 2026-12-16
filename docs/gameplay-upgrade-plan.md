@@ -61,10 +61,10 @@
 
 | 编号 | 本次交付 | 前置 | 状态 |
 |---|---|---|---|
-| [D01](gameplay/02-modes.md#d01) | 聚会工具箱 · 全员匿名投票 | — | 待做 |
-| [D02](gameplay/02-modes.md#d02) | 统一惩罚池 · 跨游戏抽取、换题与防重 | — | 待做 |
-| [D03](gameplay/02-modes.md#d03) | 聚会工具箱 · 双重转盘与随机事件 | A05、D02 | 待做 |
-| [D04](gameplay/02-modes.md#d04) | 聚会工具箱 · 快速分组、配对与约束 | — | 待做 |
+| [D01](gameplay/02-modes.md#d01) | 聚会工具箱 · 全员匿名投票 | — | 完成 |
+| [D02](gameplay/02-modes.md#d02) | 统一惩罚池 · 跨游戏抽取、换题与防重 | — | 完成 |
+| [D03](gameplay/02-modes.md#d03) | 聚会工具箱 · 双重转盘与随机事件 | A05、D02 | 完成 |
+| [D04](gameplay/02-modes.md#d04) | 聚会工具箱 · 快速分组、配对与约束 | — | 完成 |
 
 ### 阶段 E · 六款原创游戏
 
@@ -161,3 +161,8 @@ pnpm build
 | 2026-12-15 | C05 完成 | 新增 `canvasStyle: 'simultaneous-blind'` 全员同时盲画（服务端限制单幅 16 笔、单笔 120 点、总 900 点，锁定前仅本人可见，截止打乱生成稳定匿名编号 `作品 A..` 并按作品投票），缺稿统一补时 30 秒且关键缺稿判无效不泄露卧底；支持五大奖项（系统计算+玩家票选最佳艺术品）与多图盲画海报（可选署名）及接力关键笔海报。`fake-artist/index.test.ts`（17 项）、`fake-artist-flow.test.ts`（2 项）、`FakeArtistView.test.tsx`（11 项）及三包类型检查通过 | 窄屏实测和真人试玩待 F05。下一张 C06 |
 | 2026-12-15 | C06 完成 | 新增白天可选身份宣称区（`submit-claim`，可宣称牌池角色或拒绝透露，标明「自称」并记录轮内顺序与改口，不影响真实身份/准备/倒计时，投票开始冻结）与终局结构化本地夜晚回放（`nightReplay` 逐席逐张中央底牌重放查看与强盗/捣蛋鬼/酒鬼连续换牌，禁用 AI 仍完整，结算前不暴露他人轨迹）。`one-night-werewolf-flow.test.ts`（6 项）、`OneNightWerewolfView.test.tsx` 及三包类型检查通过 | 阶段 C 全部 6 张卡（C01～C06）完成。全仓 `pnpm build`、`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test`（server 128 项及 games/web 全量 Vitest）全部零错通过；未改动共享协议、Socket 事件名与数据库表结构。窄屏浏览器实测与真人试玩待 F05；未提交、未推送。下一张可执行 D01 |
 | 2026-12-16 | C01～C06 复审整改完成 | 封堵全部高/中/低审查问题：C01 消除隐藏模式白板猜错与出局竞猜的全房快照广播/`updatedAt` 侧信道、修复多轮竞猜跨轮继承与全空不上榜、0 白板局不空等窗口、补旧状态兜底；C02/C03 修复甩锅刷新限时、加班+甩锅归还原席位、偷看缩圈清理、开启限时双端强制严格轮流、全员离线暂停/单人离线超时跳过与离线技能目标拦截、`SecretCard` 防窥与私有报错、`CountdownBadge` 改用 `--accent-danger`、双目标边界收紧及首雷结算/战报回显；C04/C05 修复盲画投票防 `playerId` 反查、作画期隐藏他人交稿/缺席名单并统一无效文案+重画重洗卧底、统一画笔改深墨 `#2B2118`、补齐 `RoomTimerScheduler`/`timeout-turn` 截止守卫、拦截盲画接力动作、修复盲画多图画展/空态/草稿清理/900 点预算降采样、关键笔先看后确认、最佳艺术品禁自投缺席、海报防重叠与战报 `RecordResultSnippet` 适配；C06 补齐单人 10 次/全局 64 条宣称上限、投票期只读冻结宣称、结算页改口轨迹与顺序、重开重置回放步数与离席兼容。补齐 `undercover-flow` 侧信道、`fake-artist-flow` 盲画端到端及三包回归测试 | 无受限改动，未改共享协议、Socket 事件名与 SQLite 表结构。全仓 `format:check`、`lint`、`typecheck`、`test`（games 143 项、web 126 项、server 130 项）与 `build` 全部通过。窄屏浏览器实测与真人试玩待 F05；未提交、未推送。下一张可执行 D01 |
+| 2026-12-16 | D01 完成 | 聚会工具箱新增全员匿名投票页签（`AnonymousVotePanel`）与可供 E01 复用的 `tallyAnonymousVotes`/`validateAnonymousVote` 纯函数；满 3 人开票冻结席位、新进成员下轮参加、操作权限与投票权分离、未截止可改票/撤回、支持限时自动收票（`timeout-vote`），快照/历史/战报彻底隐藏个人票向。`party-toolbox/index.test.ts`（9 项）、`warmup-tools-flow.test.ts`（6 项）、`PartyToolboxView.test.tsx`（8 项）及三包类型检查通过 | 无受限改动。窄屏实测与真人试玩待 F05。下一张 D02 |
+| 2026-12-16 | D02 完成 | 新增共享统一惩罚池（`packages/games/src/shared/penaltyPool.ts`）与通用前端组件 `PenaltyDrawCard`，覆盖 6 类主题、非饮酒替代、原位抽真心话、池耗尽洗牌、`triggerKey` 幂等与自定义私密惩罚脱敏；房间级内存 `usedPenaltyIds`/`customPenalties`/`penaltyNonAlcohol` 跨 `party-toolbox`、`number-bomb`（新增 `usePenaltyPool` 结算前 `penalty` 阶段，保留经典默认与旧自定义优先）与 `truth-or-dare`（跳过抽取与确认）共享防重，不改共享协议、Socket 事件与 SQLite 表。`penaltyPool.test.ts`（3 项）、`warmup-tools-flow.test.ts`（7 项）、`PartyToolboxView.test.tsx`（9 项）及三包类型检查通过 | 无受限改动。窄屏实测与真人试玩待 F05。下一张 D03 |
+| 2026-12-16 | D03 完成 | 聚会工具箱新增两段式双重转盘（`DualWheelPanel`，先锁人防连点重选、再从 D02 抽任务、换任务保留被抽人、目标离场独立标记、成员与惩罚池防重独立）及跨页签常驻饭局定时事件（`DinnerEventBanner` 与 `dinnerEvents.ts`，不叠加、暂停恢复精准保留剩余时间、空房不自发卡、`RoomTimerScheduler` 统一取最早截止并拦截客户端伪造 `trigger-event`/`timeout-event`）。`party-toolbox/index.test.ts`（11 项）、`warmup-tools-flow.test.ts`（8 项）、`PartyToolboxView.test.tsx`（10 项）及三包类型检查通过 | 无受限改动。窄屏实测与真人试玩待 F05。下一张 D04 |
+| 2026-12-16 | D04 完成 | 新增共享快速分组求解器（`packages/games/src/shared/teamGrouping.ts`，供 E03 复用）与 `TeamGroupingPanel`，支持两队/三队/随机配对（奇数轮空下轮优先）、自愿同队与分开约束的直接/传递/超容量冲突精准提示、预览重抽与人数变更拦截、确认后清空临时约束并可选同步到队伍积分板（未确认不覆盖旧队伍与积分余额）。`teamGrouping.test.ts`（3 项）、`warmup-tools-flow.test.ts`（9 项）、`PartyToolboxView.test.tsx`（11 项）及三包类型检查通过 | 无受限改动。即将进行阶段 D 审查整改、文档同步与全仓验证 |
+| 2026-12-16 | D01～D04 复审整改完成 | 审查修复 3 项细节：1）`party-toolbox` 切换非饮酒模式时同步刷新 `dualWheel.task` 替代文案；2）修复 `warmup-tools-flow.test.ts` D01 快照竞态等待条件；3）修复 `penaltyPool.test.ts` `prefer-const` 与同步更新 `apps/server/CONTEXT.md`、`apps/web/CONTEXT.md`。全仓 `format:check`、`lint`、`typecheck`、`build` 与 `test`（games 153 项、web 全量 Vitest、server 134 项）全部零错通过 | 无受限改动，未改共享协议、Socket 事件名与 SQLite 表结构。窄屏浏览器实测与真人试玩待 F05；未提交、未推送。下一阶段可进入 E01（前置 D01 已满足，需确认 `GameId` 扩展授权） |

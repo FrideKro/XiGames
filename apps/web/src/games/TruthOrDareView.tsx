@@ -17,6 +17,7 @@ import { SecretCard } from '../components/SecretCard';
 import { CountdownBadge } from '../components/CountdownBadge';
 import { ConsentUnlockGate } from '../components/ConsentUnlockGate';
 import { LuckyWheel, type LuckyWheelItem } from '../components/LuckyWheel';
+import { PenaltyDrawCard } from '../components/PenaltyDrawCard';
 
 interface TruthOrDareViewProps {
   state: TruthOrDareClientState;
@@ -444,9 +445,47 @@ export function TruthOrDareView({
               />
             )}
 
+            {state.activeSkipPenalty && (
+              <PenaltyDrawCard
+                penalty={state.activeSkipPenalty}
+                nonAlcohol={state.penaltyNonAlcohol ?? false}
+                canAct={canActCurrent}
+                busy={busy}
+                confirmLabel="认罚并结束本轮"
+                skipLabel="直接跳过本轮"
+                onReroll={() =>
+                  void runAction('reroll-skip-penalty', {
+                    triggerKey: state.activeSkipPenalty!.triggerKey
+                  })
+                }
+                onDrawTruth={() =>
+                  void runAction('draw-skip-truth', {
+                    triggerKey: state.activeSkipPenalty!.triggerKey
+                  })
+                }
+                onToggleNonAlcohol={() =>
+                  void runAction('toggle-skip-nonalcohol', {
+                    nonAlcohol: !(state.penaltyNonAlcohol ?? false)
+                  })
+                }
+                onConfirm={() =>
+                  void runAction('confirm-skip-penalty', {
+                    triggerKey: state.activeSkipPenalty!.triggerKey,
+                    skipped: false
+                  })
+                }
+                onSkip={() =>
+                  void runAction('confirm-skip-penalty', {
+                    triggerKey: state.activeSkipPenalty!.triggerKey,
+                    skipped: true
+                  })
+                }
+              />
+            )}
+
             {canActCurrent ? (
               <div className="flex flex-wrap gap-2">
-                {canReroll && (
+                {canReroll && !state.activeSkipPenalty && (
                   <button
                     type="button"
                     disabled={busy}
@@ -462,25 +501,44 @@ export function TruthOrDareView({
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void runAction('complete-round', {
-                      status: 'skipped',
-                      softPenalty: true
-                    })
-                  }
-                  className="flex min-h-11 flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-sm transition active:scale-98 disabled:opacity-50"
-                  style={{
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--accent-gold)',
-                    background: 'var(--bg-elevated)'
-                  }}
-                >
-                  <SkipForward className="h-3.5 w-3.5" />
-                  <span>{state.isDuoMode ? '自罚一杯代过' : '跳过认罚'}</span>
-                </button>
+                {!state.activeSkipPenalty && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void runAction('draw-skip-penalty')}
+                    className="flex min-h-11 flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-sm transition active:scale-98 disabled:opacity-50"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--accent-gold)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <SkipForward className="h-3.5 w-3.5" />
+                    <span>抽惩罚代过</span>
+                  </button>
+                )}
+
+                {!state.activeSkipPenalty && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void runAction('complete-round', {
+                        status: 'skipped',
+                        softPenalty: true
+                      })
+                    }
+                    className="flex min-h-11 flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-2xl border py-2.5 px-3 text-sm transition active:scale-98 disabled:opacity-50"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--accent-gold)',
+                      background: 'var(--bg-elevated)'
+                    }}
+                  >
+                    <SkipForward className="h-3.5 w-3.5" />
+                    <span>{state.isDuoMode ? '自罚一杯代过' : '跳过认罚'}</span>
+                  </button>
+                )}
 
                 {(!state.interaction || revealed) && (
                   <button

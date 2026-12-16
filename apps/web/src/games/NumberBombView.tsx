@@ -16,6 +16,7 @@ import { motion } from 'motion/react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import { NUMBER_BOMB_SKILLS, type NumberBombClientState } from '@xigames/games';
 import { CountdownBadge } from '../components/CountdownBadge';
+import { PenaltyDrawCard } from '../components/PenaltyDrawCard';
 import { SecretCard } from '../components/SecretCard';
 
 function pickNearestLegalNumber(
@@ -191,11 +192,15 @@ export function NumberBombView({
                 className="h-4 w-4"
                 style={{
                   color:
-                    state.stage === 'exploded' ? 'var(--accent-danger)' : 'var(--accent-primary)'
+                    state.stage !== 'playing' ? 'var(--accent-danger)' : 'var(--accent-primary)'
                 }}
               />
               <span className="text-base">
-                {state.stage === 'exploded' ? '炸弹已引爆' : '当前安全区间'}
+                {state.stage === 'exploded'
+                  ? '炸弹已引爆'
+                  : state.stage === 'penalty'
+                    ? '踩雷惩罚确认'
+                    : '当前安全区间'}
               </span>
               {state.playMode === 'skills' && (
                 <span
@@ -451,13 +456,53 @@ export function NumberBombView({
               <div className="text-base">
                 {loserPlayer ? `${loserPlayer.avatar} ${loserPlayer.name}` : '倒霉玩家'} 精准踩雷
               </div>
-              <div
-                className="mx-auto max-w-sm rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed"
-                style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
-              >
-                <span style={{ color: 'var(--text-muted)' }}>接受小惩罚：</span>
-                <strong style={{ color: 'var(--accent-gold)' }}>{state.punishment}</strong>
-              </div>
+              {state.stage === 'penalty' && state.activePenalty ? (
+                <div className="mx-auto max-w-md pt-1">
+                  <PenaltyDrawCard
+                    penalty={state.activePenalty}
+                    nonAlcohol={state.penaltyNonAlcohol ?? false}
+                    canAct={isAdmin || state.loserPlayerId === selfPlayerId}
+                    busy={submitting}
+                    confirmLabel="确认惩罚并结束"
+                    skipLabel="跳过并结束"
+                    onReroll={() =>
+                      void onAction('reroll-penalty', {
+                        triggerKey: state.activePenalty!.triggerKey
+                      })
+                    }
+                    onDrawTruth={() =>
+                      void onAction('draw-penalty-truth', {
+                        triggerKey: state.activePenalty!.triggerKey
+                      })
+                    }
+                    onToggleNonAlcohol={() =>
+                      void onAction('toggle-penalty-nonalcohol', {
+                        nonAlcohol: !(state.penaltyNonAlcohol ?? false)
+                      })
+                    }
+                    onConfirm={() =>
+                      void onAction('resolve-penalty', {
+                        triggerKey: state.activePenalty!.triggerKey,
+                        skipped: false
+                      })
+                    }
+                    onSkip={() =>
+                      void onAction('resolve-penalty', {
+                        triggerKey: state.activePenalty!.triggerKey,
+                        skipped: true
+                      })
+                    }
+                  />
+                </div>
+              ) : (
+                <div
+                  className="mx-auto max-w-sm rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
+                >
+                  <span style={{ color: 'var(--text-muted)' }}>接受小惩罚：</span>
+                  <strong style={{ color: 'var(--accent-gold)' }}>{state.punishment}</strong>
+                </div>
+              )}
 
               {state.firstHit && (
                 <div
@@ -474,7 +519,7 @@ export function NumberBombView({
                 </div>
               )}
 
-              {isAdmin && (
+              {state.stage === 'exploded' && isAdmin && (
                 <button
                   type="button"
                   onClick={onRestart}

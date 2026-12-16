@@ -3,6 +3,7 @@ import type {
   FakeArtistServerState,
   NumberBombServerState,
   OneNightWerewolfServerState,
+  PartyToolboxServerState,
   TabooHeadServerState,
   TruthOrDareServerState,
   UndercoverServerState,
@@ -64,6 +65,136 @@ export class RoomTimerScheduler {
 
     const expectedEpoch = room.sessionEpoch;
     const roomId = room.roomId;
+
+    if (room.gameId === 'party-toolbox') {
+      const tb = room.gameState as PartyToolboxServerState;
+      const candidates: Array<{
+        deadline: number;
+        kind: 'vote' | 'event-trigger' | 'event-timeout';
+        payload: Record<string, unknown>;
+      }> = [];
+      if (tb.vote && tb.vote.status === 'voting' && typeof tb.vote.endsAt === 'number') {
+        candidates.push({
+          deadline: tb.vote.endsAt,
+          kind: 'vote',
+          payload: { voteId: tb.vote.voteId, endsAt: tb.vote.endsAt }
+        });
+      }
+      const ev = tb.dinnerEvent;
+      if (ev) {
+        if (
+          ev.status === 'waiting' &&
+          ev.activeEvent === null &&
+          typeof ev.nextTriggerAt === 'number'
+        ) {
+          candidates.push({
+            deadline: ev.nextTriggerAt,
+            kind: 'event-trigger',
+            payload: { nextTriggerAt: ev.nextTriggerAt }
+          });
+        } else if (
+          ev.status === 'active' &&
+          ev.activeEvent &&
+          typeof ev.activeEvent.endsAt === 'number'
+        ) {
+          candidates.push({
+            deadline: ev.activeEvent.endsAt,
+            kind: 'event-timeout',
+            payload: { eventId: ev.activeEvent.eventId, endsAt: ev.activeEvent.endsAt }
+          });
+        }
+      }
+
+      if (candidates.length === 0) return;
+      candidates.sort((a, b) => a.deadline - b.deadline);
+      const next = candidates[0]!;
+      const delayMs = Math.max(20, next.deadline - Date.now());
+      const timer = setTimeout(() => {
+        if (this.roomTimers.get(roomId) !== timer) return;
+        this.roomTimers.delete(roomId);
+
+        const latestRoom = this.deps.roomManager.getRoom(roomId);
+        if (
+          !latestRoom ||
+          latestRoom.phase !== 'playing' ||
+          latestRoom.gameId !== 'party-toolbox' ||
+          latestRoom.sessionEpoch !== expectedEpoch
+        ) {
+          return;
+        }
+        const latestState = latestRoom.gameState as PartyToolboxServerState | null;
+        if (!latestState) return;
+
+        if (next.kind === 'vote') {
+          if (
+            !latestState.vote ||
+            latestState.vote.status !== 'voting' ||
+            latestState.vote.voteId !== next.payload.voteId ||
+            latestState.vote.endsAt !== next.payload.endsAt
+          ) {
+            return;
+          }
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            { type: 'timeout-vote', payload: next.payload },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+          return;
+        }
+
+        if (next.kind === 'event-trigger') {
+          // 空房不触发新事件，避免空房自发卡或延长寿命
+          if (!latestRoom.players.some((p) => p.online)) {
+            return;
+          }
+          const latestEv = latestState.dinnerEvent;
+          if (
+            !latestEv ||
+            latestEv.status !== 'waiting' ||
+            latestEv.activeEvent !== null ||
+            latestEv.nextTriggerAt !== next.payload.nextTriggerAt
+          ) {
+            return;
+          }
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            { type: 'trigger-event', payload: next.payload },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+          return;
+        }
+
+        if (next.kind === 'event-timeout') {
+          const latestEv = latestState.dinnerEvent;
+          if (
+            !latestEv ||
+            latestEv.status !== 'active' ||
+            !latestEv.activeEvent ||
+            latestEv.activeEvent.eventId !== next.payload.eventId ||
+            latestEv.activeEvent.endsAt !== next.payload.endsAt
+          ) {
+            return;
+          }
+          const actorId = latestRoom.players[0]?.id ?? '';
+          const applied = this.deps.roomManager.applyInternalGameAction(
+            roomId,
+            actorId,
+            { type: 'timeout-event', payload: next.payload },
+            { expectedEpoch }
+          );
+          this.handleApplied(applied);
+        }
+      }, delayMs);
+      timer.unref();
+      this.roomTimers.set(roomId, timer);
+      return;
+    }
 
     if (room.gameId === 'number-bomb') {
       const nb = room.gameState as NumberBombServerState;

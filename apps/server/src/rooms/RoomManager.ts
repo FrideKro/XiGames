@@ -73,6 +73,9 @@ export interface RoomRecord {
   usedCodenamesWords: Set<string>;
   usedFakeArtistWords: Set<string>;
   usedWavelengthSpectrums: Set<string>;
+  usedPenaltyIds: string[];
+  customPenalties: string[];
+  penaltyNonAlcohol: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -123,7 +126,8 @@ export const INTERNAL_ONLY_ACTIONS: Partial<Record<GameId, ReadonlySet<string>>>
   'fake-artist': new Set(['timeout-turn', 'apply-fake-guess-result']),
   wavelength: new Set(['timeout-guess']),
   undercover: new Set(['timeout-elimination-window']),
-  'number-bomb': new Set(['timeout-turn'])
+  'number-bomb': new Set(['timeout-turn']),
+  'party-toolbox': new Set(['timeout-vote', 'trigger-event', 'timeout-event'])
 };
 
 export function isInternalOnlyAction(gameId: GameId, actionType: string): boolean {
@@ -167,6 +171,35 @@ function syncToolboxSeats(room: RoomRecord) {
       room.gameState as PartyToolboxServerState,
       room.players
     );
+  }
+}
+
+function syncRoomPenaltyPool(room: RoomRecord) {
+  if (
+    (room.gameId === 'party-toolbox' ||
+      room.gameId === 'number-bomb' ||
+      room.gameId === 'truth-or-dare') &&
+    room.gameState &&
+    typeof room.gameState === 'object'
+  ) {
+    const st = room.gameState as {
+      usedPenaltyIds?: unknown;
+      customPenalties?: unknown;
+      penaltyNonAlcohol?: unknown;
+    };
+    if (Array.isArray(st.usedPenaltyIds)) {
+      room.usedPenaltyIds = st.usedPenaltyIds
+        .filter((id): id is string => typeof id === 'string')
+        .slice(-200);
+    }
+    if (Array.isArray(st.customPenalties)) {
+      room.customPenalties = st.customPenalties
+        .filter((t): t is string => typeof t === 'string')
+        .slice(0, 30);
+    }
+    if (typeof st.penaltyNonAlcohol === 'boolean') {
+      room.penaltyNonAlcohol = st.penaltyNonAlcohol;
+    }
   }
 }
 
@@ -328,6 +361,9 @@ export class RoomManager {
       usedCodenamesWords: new Set<string>(),
       usedFakeArtistWords: new Set<string>(),
       usedWavelengthSpectrums: new Set<string>(),
+      usedPenaltyIds: [],
+      customPenalties: [],
+      penaltyNonAlcohol: false,
       createdAt: now,
       updatedAt: now
     };
@@ -1113,6 +1149,21 @@ export class RoomManager {
       };
     }
 
+    if (
+      room.gameId === 'party-toolbox' ||
+      room.gameId === 'number-bomb' ||
+      room.gameId === 'truth-or-dare'
+    ) {
+      seed = {
+        ...(seed && typeof seed === 'object' ? seed : {}),
+        penaltyPool: {
+          usedPenaltyIds: room.usedPenaltyIds,
+          customPenalties: room.customPenalties,
+          nonAlcohol: room.penaltyNonAlcohol
+        }
+      };
+    }
+
     if (seed && typeof seed === 'object') {
       if (room.gameId === 'undercover') {
         const s = seed as { civilianWord?: unknown; undercoverWord?: unknown; groupKey?: unknown };
@@ -1290,6 +1341,7 @@ export class RoomManager {
     });
 
     room.gameState = res.state;
+    syncRoomPenaltyPool(room);
     if (res.ended) {
       room.phase = 'ended';
     }
@@ -1384,7 +1436,9 @@ export class RoomManager {
             action.type === 'submit-suspect-stroke' ||
             action.type === 'pick-best-artwork')) ||
         (ctx.room.gameId === 'number-bomb' && action.type === 'use-skill') ||
-        (ctx.room.gameId === 'one-night-werewolf' && action.type === 'submit-claim');
+        (ctx.room.gameId === 'one-night-werewolf' && action.type === 'submit-claim') ||
+        (ctx.room.gameId === 'party-toolbox' &&
+          (action.type === 'cast-vote' || action.type === 'retract-vote'));
       if (
         privateReject &&
         res.toast &&
@@ -1418,6 +1472,7 @@ export class RoomManager {
             (action.type === 'submit-blank-guess' &&
               (res.state as UndercoverServerState).stage === 'elimination-window'))));
     ctx.room.gameState = res.state;
+    syncRoomPenaltyPool(ctx.room);
     if (res.ended) {
       ctx.room.phase = 'ended';
     }

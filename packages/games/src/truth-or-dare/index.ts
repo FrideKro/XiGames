@@ -1,5 +1,13 @@
 import { z } from 'zod';
 import type { GameConfigField, GameModule } from '@xigames/shared';
+import {
+  buildRoomPenaltyPool,
+  drawFromPenaltyPool,
+  drawInPlaceTruth,
+  resolvePenaltyDisplayText,
+  type ActivePenaltyDraw,
+  type PenaltyPoolSeed
+} from '../shared/penaltyPool.js';
 import { duoSceneSchema, type DuoScene } from '../shared/duoIntimate.js';
 
 import {
@@ -104,6 +112,10 @@ export interface TruthOrDareServerState {
   stats: Record<string, TruthOrDarePlayerStat>;
   consentConfirmedIds: string[];
   consentUnlocked: boolean;
+  usedPenaltyIds?: string[];
+  customPenalties?: string[];
+  penaltyNonAlcohol?: boolean;
+  activeSkipPenalty?: ActivePenaltyDraw | null;
   startedAt: number;
 }
 
@@ -133,6 +145,8 @@ export interface TruthOrDareClientState {
   consentUnlocked: boolean;
   canSpin: boolean;
   canActCurrent: boolean;
+  penaltyNonAlcohol?: boolean;
+  activeSkipPenalty?: ActivePenaltyDraw | null;
 }
 
 export type TruthOrDareAction =
@@ -154,6 +168,11 @@ export type TruthOrDareAction =
       type: 'complete-round';
       payload?: { version?: unknown; status?: unknown; softPenalty?: unknown; reason?: unknown };
     }
+  | { type: 'draw-skip-penalty'; payload?: { triggerKey?: unknown; nonAlcohol?: unknown } }
+  | { type: 'reroll-skip-penalty'; payload?: { triggerKey?: unknown } }
+  | { type: 'draw-skip-truth'; payload?: { triggerKey?: unknown } }
+  | { type: 'toggle-skip-nonalcohol'; payload?: { nonAlcohol?: unknown } }
+  | { type: 'confirm-skip-penalty'; payload?: { triggerKey?: unknown; skipped?: unknown } }
   | { type: 'reselect-player'; payload?: { version?: unknown } }
   | { type: 'confirm-consent'; payload?: unknown };
 
@@ -303,8 +322,12 @@ export const truthOrDareModule: GameModule<
     }
   ] satisfies GameConfigField[],
 
-  createInitialState({ players, config, now }) {
+  createInitialState({ players, config, now, seed }) {
     const parsed = truthOrDareConfigSchema.parse(config);
+    const penaltySeed =
+      seed && typeof seed === 'object' && 'penaltyPool' in seed
+        ? ((seed as { penaltyPool?: PenaltyPoolSeed }).penaltyPool ?? {})
+        : {};
     const stats: Record<string, TruthOrDarePlayerStat> = {};
     for (const p of players) {
       stats[p.id] = { truthCount: 0, dareCount: 0, skipCount: 0 };
@@ -332,6 +355,14 @@ export const truthOrDareModule: GameModule<
       stats,
       consentConfirmedIds: [],
       consentUnlocked: false,
+      usedPenaltyIds: Array.isArray(penaltySeed.usedPenaltyIds)
+        ? [...penaltySeed.usedPenaltyIds]
+        : [],
+      customPenalties: Array.isArray(penaltySeed.customPenalties)
+        ? [...penaltySeed.customPenalties]
+        : [],
+      penaltyNonAlcohol: penaltySeed.nonAlcohol === true,
+      activeSkipPenalty: null,
       startedAt: now
     };
   },
@@ -531,6 +562,7 @@ export const truthOrDareModule: GameModule<
             currentChoice: null,
             currentPrompt: null,
             rerollCount: 0,
+            activeSkipPenalty: null,
             history: [...state.history, item].slice(-30),
             choiceTotals: choice
               ? { ...state.choiceTotals, [choice]: state.choiceTotals[choice] + 1 }
@@ -554,6 +586,194 @@ export const truthOrDareModule: GameModule<
         };
       }
 
+      case 'draw-skip-penalty': {
+        if (state.stage !== 'prompt' || !state.selectedPlayerId || !state.currentPrompt) {
+          return { state, toast: { level: 'warn', message: '当前没有可跳过的题目' } };
+        }
+        if (!context.isAdmin && context.playerId !== state.selectedPlayerId) {
+          return { state, toast: { level: 'error', message: '仅当前玩家或房主可抽取跳过惩罚' } };
+        }
+        const p = (action.payload ?? {}) as { triggerKey?: unknown; nonAlcohol?: unknown };
+        const triggerKey =
+          typeof p.triggerKey === 'string' && p.triggerKey.trim()
+            ? p.triggerKey.trim()
+            : `tod-${state.startedAt}-r${state.roundNumber}`;
+        if (state.activeSkipPenalty?.triggerKey === triggerKey) {
+          return { state };
+        }
+        const nonAlcoholOnly =
+          typeof p.nonAlcohol === 'boolean' ? p.nonAlcohol : state.penaltyNonAlcohol === true;
+        const pool = buildRoomPenaltyPool(state.customPenalties ?? []);
+        const drawn = drawFromPenaltyPool(pool, state.usedPenaltyIds ?? [], {
+          filter: {
+            playerCount: context.players.length,
+            nonAlcoholOnly
+          }
+        });
+        if (drawn.exhausted || !drawn.item) {
+          return { state, toast: { level: 'warn', message: '暂无可用惩罚，可直接跳过本轮' } };
+        }
+        const targetName = context.players.find((pl) => pl.id === state.selectedPlayerId)?.name;
+        const active: ActivePenaltyDraw = {
+          triggerKey,
+          source: 'pool',
+          itemId: drawn.item.id,
+          category: drawn.item.category,
+          text: drawn.displayText,
+          originalText: drawn.item.text,
+          ...(drawn.item.nonAlcoholAlternative
+            ? { nonAlcoholAlternative: drawn.item.nonAlcoholAlternative }
+            : {}),
+          involvesAlcohol: drawn.item.involvesAlcohol,
+          nonAlcoholApplied: drawn.nonAlcoholApplied,
+          isCustom: Boolean(drawn.item.isCustom),
+          targetPlayerId: state.selectedPlayerId,
+          ...(targetName ? { targetPlayerName: targetName } : {}),
+          rerollCount: 0,
+          poolRotated: drawn.rotated,
+          createdAt: context.now
+        };
+        return {
+          state: {
+            ...state,
+            penaltyNonAlcohol: nonAlcoholOnly,
+            usedPenaltyIds: drawn.usedIds,
+            activeSkipPenalty: active
+          },
+          toast: drawn.rotated
+            ? { level: 'info', message: '本场惩罚池已轮完重新洗牌，已抽取跳过惩罚' }
+            : { level: 'info', message: '已从统一惩罚池抽取跳过惩罚' }
+        };
+      }
+
+      case 'reroll-skip-penalty': {
+        const cur = state.activeSkipPenalty;
+        if (state.stage !== 'prompt' || !cur) return { state };
+        if (!context.isAdmin && context.playerId !== state.selectedPlayerId) {
+          return { state, toast: { level: 'error', message: '仅当前玩家或房主可更换惩罚' } };
+        }
+        const p = (action.payload ?? {}) as { triggerKey?: unknown };
+        if (typeof p.triggerKey === 'string' && p.triggerKey && p.triggerKey !== cur.triggerKey) {
+          return { state };
+        }
+        const pool = buildRoomPenaltyPool(state.customPenalties ?? []);
+        const drawn = drawFromPenaltyPool(pool, state.usedPenaltyIds ?? [], {
+          filter: {
+            playerCount: context.players.length,
+            nonAlcoholOnly: state.penaltyNonAlcohol === true
+          },
+          excludeId: cur.itemId
+        });
+        if (drawn.exhausted || !drawn.item) {
+          return { state, toast: { level: 'warn', message: '暂无其他可用惩罚' } };
+        }
+        return {
+          state: {
+            ...state,
+            usedPenaltyIds: drawn.usedIds,
+            activeSkipPenalty: {
+              ...cur,
+              source: 'pool',
+              itemId: drawn.item.id,
+              category: drawn.item.category,
+              text: drawn.displayText,
+              originalText: drawn.item.text,
+              ...(drawn.item.nonAlcoholAlternative
+                ? { nonAlcoholAlternative: drawn.item.nonAlcoholAlternative }
+                : { nonAlcoholAlternative: undefined }),
+              involvesAlcohol: drawn.item.involvesAlcohol,
+              nonAlcoholApplied: drawn.nonAlcoholApplied,
+              isCustom: Boolean(drawn.item.isCustom),
+              rerollCount: cur.rerollCount + 1,
+              poolRotated: drawn.rotated
+            }
+          },
+          toast: { level: 'info', message: '已更换一条跳过惩罚' }
+        };
+      }
+
+      case 'draw-skip-truth': {
+        const cur = state.activeSkipPenalty;
+        if (state.stage !== 'prompt' || !cur) return { state };
+        if (!context.isAdmin && context.playerId !== state.selectedPlayerId) {
+          return { state, toast: { level: 'error', message: '仅当前玩家或房主可切换真心话' } };
+        }
+        const p = (action.payload ?? {}) as { triggerKey?: unknown };
+        if (typeof p.triggerKey === 'string' && p.triggerKey && p.triggerKey !== cur.triggerKey) {
+          return { state };
+        }
+        const truth = drawInPlaceTruth(state.usedPenaltyIds ?? [], cur.itemId);
+        return {
+          state: {
+            ...state,
+            usedPenaltyIds: truth.usedIds,
+            activeSkipPenalty: {
+              ...cur,
+              source: 'truth',
+              itemId: truth.id,
+              category: 'truth',
+              text: truth.text,
+              originalText: truth.text,
+              involvesAlcohol: false,
+              nonAlcoholApplied: false,
+              isCustom: false,
+              rerollCount: cur.rerollCount + 1,
+              poolRotated: truth.rotated
+            }
+          },
+          toast: { level: 'info', message: '已切换为原位真心话替代跳过惩罚' }
+        };
+      }
+
+      case 'toggle-skip-nonalcohol': {
+        if (!context.isAdmin && context.playerId !== state.selectedPlayerId) return { state };
+        const p = (action.payload ?? {}) as { nonAlcohol?: unknown };
+        const nextNonAlcohol =
+          typeof p.nonAlcohol === 'boolean' ? p.nonAlcohol : !(state.penaltyNonAlcohol === true);
+        let nextActive = state.activeSkipPenalty ?? null;
+        if (nextActive && nextActive.source === 'pool' && nextActive.involvesAlcohol) {
+          const pool = buildRoomPenaltyPool(state.customPenalties ?? []);
+          const item = pool.find((x) => x.id === nextActive!.itemId);
+          if (item) {
+            const resolved = resolvePenaltyDisplayText(item, nextNonAlcohol);
+            nextActive = {
+              ...nextActive,
+              text: resolved.displayText,
+              nonAlcoholApplied: resolved.nonAlcoholApplied
+            };
+          }
+        }
+        return {
+          state: {
+            ...state,
+            penaltyNonAlcohol: nextNonAlcohol,
+            activeSkipPenalty: nextActive
+          }
+        };
+      }
+
+      case 'confirm-skip-penalty': {
+        const cur = state.activeSkipPenalty;
+        if (state.stage !== 'prompt' || !state.selectedPlayerId || !state.currentPrompt || !cur) {
+          return { state };
+        }
+        if (!context.isAdmin && context.playerId !== state.selectedPlayerId) {
+          return { state, toast: { level: 'error', message: '仅当前玩家或房主可确认惩罚' } };
+        }
+        const p = (action.payload ?? {}) as { triggerKey?: unknown; skipped?: unknown };
+        if (typeof p.triggerKey === 'string' && p.triggerKey && p.triggerKey !== cur.triggerKey) {
+          return { state };
+        }
+        return truthOrDareModule.reduce(
+          { ...state, activeSkipPenalty: null },
+          {
+            type: 'complete-round',
+            payload: { status: 'skipped', softPenalty: p.skipped !== true }
+          },
+          context
+        );
+      }
+
       case 'reselect-player': {
         if (!context.isAdmin) {
           return {
@@ -574,6 +794,7 @@ export const truthOrDareModule: GameModule<
             selectedPlayerIndex: null,
             currentChoice: null,
             currentPrompt: null,
+            activeSkipPenalty: null,
             rerollCount: 0
           },
           toast: { level: 'info', message: '已重置本轮抽选，请重新转动转盘' }
@@ -639,7 +860,9 @@ export const truthOrDareModule: GameModule<
       consentConfirmedIds: state.consentConfirmedIds,
       consentUnlocked: state.consentUnlocked,
       canSpin: state.stage === 'idle' && state.config.allowAnySpin,
-      canActCurrent: state.selectedPlayerId === playerId
+      canActCurrent: state.selectedPlayerId === playerId,
+      penaltyNonAlcohol: state.penaltyNonAlcohol ?? false,
+      activeSkipPenalty: state.activeSkipPenalty ?? null
     };
   },
 

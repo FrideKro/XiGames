@@ -55,6 +55,7 @@ apps/web/src/
 | `LuckyWheel` | [src/components/LuckyWheel.tsx](src/components/LuckyWheel.tsx) | 幸运转盘组件（聚会工具箱使用） |
 | `ErrorBoundary` | [src/components/ErrorBoundary.tsx](src/components/ErrorBoundary.tsx) | 全局与游戏级错误边界兜底组件 |
 | `CountdownBadge` | [src/components/CountdownBadge.tsx](src/components/CountdownBadge.tsx) | 独立倒计时徽章组件（避免触发游戏大组件整页重渲染） |
+| `PenaltyDrawCard` | [src/components/PenaltyDrawCard.tsx](src/components/PenaltyDrawCard.tsx) | 统一惩罚池交互卡片（支持换题、非饮酒替代、改抽原位真心话、确认与跳过，供工具箱/数字炸弹/真心话复用） |
 | `RecordResultSnippet` | [src/components/RecordResultSnippet.tsx](src/components/RecordResultSnippet.tsx) | 对局结果摘要渲染组件（供后台记录与公开分享页复用） |
 | `FakeArtistArtwork` | [src/components/FakeArtistArtwork.tsx](src/components/FakeArtistArtwork.tsx) | 《卧底画画》矢量画作渲染、单步/逐笔回放与暖木风 PNG 海报导出组件 |
 | `AdminAiConfigSection` | [src/components/AdminAiConfigSection.tsx](src/components/AdminAiConfigSection.tsx) | 后台 AI 多渠道/多模型池配置面板（支持 ENV 只读启停/排序、自定义渠道与模型 CRUD、JSON 推理参数、手动/自动择优切换与连通性探测） |
@@ -71,7 +72,7 @@ apps/web/src/
 | `one-night-werewolf` | [src/games/OneNightWerewolfView.tsx](src/games/OneNightWerewolfView.tsx) | `packages/games/src/one-night-werewolf/index.ts` |
 | `number-bomb` | [src/games/NumberBombView.tsx](src/games/NumberBombView.tsx) | `packages/games/src/number-bomb/index.ts` |
 | `truth-or-dare` | [src/games/TruthOrDareView.tsx](src/games/TruthOrDareView.tsx)（抽选模式、本圈进度、升温预览、暂离处理、全员竞猜、选择题与口头补刀、真假回答及积分结算） | `packages/games/src/truth-or-dare/index.ts` |
-| `party-toolbox` | [src/games/PartyToolboxView.tsx](src/games/PartyToolboxView.tsx)（转盘分圈、重置与积分板） | `packages/games/src/party-toolbox/index.ts` |
+| `party-toolbox` | [src/games/PartyToolboxView.tsx](src/games/PartyToolboxView.tsx)、[匿名投票](src/games/party-toolbox/AnonymousVotePanel.tsx)、[统一惩罚池](src/games/party-toolbox/PenaltyPoolPanel.tsx)、[双重转盘与饭局事件](src/games/party-toolbox/DualWheelAndEventPanel.tsx)、[快速分组](src/games/party-toolbox/TeamGroupingPanel.tsx) | `packages/games/src/party-toolbox/index.ts` |
 | `taboo-head` | [src/games/TabooHeadView.tsx](src/games/TabooHeadView.tsx)（经典生命值、积分畅玩、倒计时和长按查看秘密狩猎任务、陷阱条件与反猜裁定） | `packages/games/src/taboo-head/index.ts` |
 | `codenames` | [src/games/CodenamesView.tsx](src/games/CodenamesView.tsx) | `packages/games/src/codenames/index.ts` |
 | `fake-artist` | [src/games/FakeArtistView.tsx](src/games/FakeArtistView.tsx)（实际词牌与首位保护） | `packages/games/src/fake-artist/index.ts` |

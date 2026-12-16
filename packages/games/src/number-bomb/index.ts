@@ -1,5 +1,13 @@
 import { z } from 'zod';
 import type { GameConfigField, GameModule, GamePlayerSeed } from '@xigames/shared';
+import {
+  buildRoomPenaltyPool,
+  drawFromPenaltyPool,
+  drawInPlaceTruth,
+  resolvePenaltyDisplayText,
+  type ActivePenaltyDraw,
+  type PenaltyPoolSeed
+} from '../shared/penaltyPool.js';
 
 export type NumberBombPlayMode = 'classic' | 'skills' | 'dual';
 
@@ -71,11 +79,12 @@ export const numberBombConfigSchema = z.object({
   playMode: z.enum(['classic', 'skills', 'dual']).default('classic'),
   turnTimeLimitSec: z.enum(['0', '5', '10']).default('0'),
   strictTurnOrder: z.boolean().default(true),
-  customPunishment: z.string().trim().max(40).default('')
+  customPunishment: z.string().trim().max(40).default(''),
+  usePenaltyPool: z.boolean().default(false)
 });
 
 export type NumberBombConfig = z.infer<typeof numberBombConfigSchema>;
-export type NumberBombStage = 'playing' | 'exploded';
+export type NumberBombStage = 'playing' | 'penalty' | 'exploded';
 export type NumberBombGuessResult = 'too-low' | 'too-high' | 'first-boom' | 'boom';
 
 export interface NumberBombInitSeed {
@@ -86,6 +95,7 @@ export interface NumberBombInitSeed {
   turnOrder?: string[];
   skillsByPlayer?: Record<string, NumberBombSkillType>;
   turnTimeLimitMs?: number;
+  penaltyPool?: PenaltyPoolSeed;
 }
 
 export interface NumberBombFirstHit {
@@ -163,6 +173,12 @@ export interface NumberBombServerState {
   history: NumberBombGuessEntry[];
   loserPlayerId: string | null;
   punishment: string;
+  customPunishmentText?: string;
+  usePenaltyPool?: boolean;
+  usedPenaltyIds?: string[];
+  customPenalties?: string[];
+  penaltyNonAlcohol?: boolean;
+  activePenalty?: ActivePenaltyDraw | null;
   startedAt: number;
   endedAt?: number;
 }
@@ -203,6 +219,9 @@ export interface NumberBombClientState {
   history: NumberBombGuessEntry[];
   loserPlayerId: string | null;
   punishment: string;
+  usePenaltyPool?: boolean;
+  penaltyNonAlcohol?: boolean;
+  activePenalty?: ActivePenaltyDraw | null;
   startedAt: number;
   endedAt?: number;
 }
@@ -211,6 +230,10 @@ export type NumberBombAction =
   | { type: 'guess'; payload?: { value?: unknown } }
   | { type: 'skip-turn'; payload?: unknown }
   | { type: 'use-skill'; payload?: { targetPlayerId?: unknown } }
+  | { type: 'reroll-penalty'; payload?: { triggerKey?: unknown } }
+  | { type: 'draw-penalty-truth'; payload?: { triggerKey?: unknown } }
+  | { type: 'toggle-penalty-nonalcohol'; payload?: { nonAlcohol?: unknown } }
+  | { type: 'resolve-penalty'; payload?: { triggerKey?: unknown; skipped?: unknown } }
   | {
       type: 'timeout-turn';
       payload?: {
@@ -458,6 +481,108 @@ function applyResolvedGuess(
       ...(bombPhase ? { bombPhase } : {})
     };
     const nextRevealed = Array.from(new Set([...(state.revealedBombs ?? []), activeBomb]));
+    if (state.usePenaltyPool) {
+      const triggerKey = `nb-${state.startedAt}-boom`;
+      const legacyCustom = (state.customPunishmentText ?? '').trim();
+      let activePenalty: ActivePenaltyDraw;
+      let nextUsedPenaltyIds = state.usedPenaltyIds ?? [];
+      let nextPunishment = state.punishment;
+
+      if (legacyCustom) {
+        activePenalty = {
+          triggerKey,
+          source: 'legacy-custom',
+          itemId: `legacy-${state.startedAt}`,
+          category: 'custom',
+          text: legacyCustom,
+          originalText: legacyCustom,
+          involvesAlcohol: false,
+          nonAlcoholApplied: false,
+          isCustom: true,
+          targetPlayerId: actorId,
+          targetPlayerName: actorName,
+          rerollCount: 0,
+          poolRotated: false,
+          createdAt: now
+        };
+        nextPunishment = legacyCustom;
+      } else {
+        const pool = buildRoomPenaltyPool(state.customPenalties ?? []);
+        const drawn = drawFromPenaltyPool(pool, nextUsedPenaltyIds, {
+          filter: {
+            playerCount: players.length,
+            nonAlcoholOnly: state.penaltyNonAlcohol === true
+          }
+        });
+        if (!drawn.exhausted && drawn.item) {
+          nextUsedPenaltyIds = drawn.usedIds;
+          nextPunishment = drawn.displayText;
+          activePenalty = {
+            triggerKey,
+            source: 'pool',
+            itemId: drawn.item.id,
+            category: drawn.item.category,
+            text: drawn.displayText,
+            originalText: drawn.item.text,
+            ...(drawn.item.nonAlcoholAlternative
+              ? { nonAlcoholAlternative: drawn.item.nonAlcoholAlternative }
+              : {}),
+            involvesAlcohol: drawn.item.involvesAlcohol,
+            nonAlcoholApplied: drawn.nonAlcoholApplied,
+            isCustom: Boolean(drawn.item.isCustom),
+            targetPlayerId: actorId,
+            targetPlayerName: actorName,
+            rerollCount: 0,
+            poolRotated: drawn.rotated,
+            createdAt: now
+          };
+        } else {
+          activePenalty = {
+            triggerKey,
+            source: 'legacy-custom',
+            itemId: `fallback-${state.startedAt}`,
+            category: 'drinking',
+            text: state.punishment,
+            originalText: state.punishment,
+            involvesAlcohol: false,
+            nonAlcoholApplied: false,
+            isCustom: false,
+            targetPlayerId: actorId,
+            targetPlayerName: actorName,
+            rerollCount: 0,
+            poolRotated: false,
+            createdAt: now
+          };
+        }
+      }
+
+      return {
+        state: {
+          ...state,
+          stage: 'penalty',
+          minBound: guess,
+          maxBound: guess,
+          revealedBombs: nextRevealed,
+          loserPlayerId: actorId,
+          borrowedTurnPlayerId: null,
+          extraGuessesRemaining: 0,
+          pendingReverse: false,
+          pendingOvertime: false,
+          skillUsedThisTurn: false,
+          turnSeq: nextTurnSeq,
+          turnEndsAt: null,
+          punishment: nextPunishment,
+          usedPenaltyIds: nextUsedPenaltyIds,
+          activePenalty,
+          history: [...state.history, boomEntry]
+        },
+        toast: {
+          level: 'warn',
+          message: `${timedOut ? '超时自动报数！' : ''}BOOM！${actorName} 踩中了炸弹 ${activeBomb}，请确认惩罚后结束本局`
+        }
+      };
+    }
+
     return {
       state: {
         ...state,
@@ -824,7 +949,8 @@ export const numberBombModule: GameModule<
     playMode: 'classic',
     turnTimeLimitSec: '0',
     strictTurnOrder: true,
-    customPunishment: ''
+    customPunishment: '',
+    usePenaltyPool: false
   },
 
   configFields: [
@@ -869,9 +995,16 @@ export const numberBombModule: GameModule<
       type: 'boolean'
     },
     {
+      key: 'usePenaltyPool',
+      label: '命中后使用统一惩罚池',
+      description:
+        '开启后踩雷进入结算前惩罚确认步骤，支持换题、非饮酒替代或改抽真心话，关闭保持经典即刻结算',
+      type: 'boolean'
+    },
+    {
       key: 'customPunishment',
       label: '自定义踩雷惩罚',
-      description: '留空则由系统随机抽选趣味小惩罚',
+      description: '留空则由系统随机抽选趣味小惩罚；填写时优先于统一惩罚池',
       type: 'text',
       placeholder: '例如：自罚满杯 / 招供一个私房钱秘密',
       maxLength: 40
@@ -977,11 +1110,163 @@ export const numberBombModule: GameModule<
       history: [],
       loserPlayerId: null,
       punishment,
+      customPunishmentText: parsed.customPunishment.trim(),
+      usePenaltyPool: parsed.usePenaltyPool,
+      usedPenaltyIds: Array.isArray(seedObj.penaltyPool?.usedPenaltyIds)
+        ? [...seedObj.penaltyPool.usedPenaltyIds]
+        : [],
+      customPenalties: Array.isArray(seedObj.penaltyPool?.customPenalties)
+        ? [...seedObj.penaltyPool.customPenalties]
+        : [],
+      penaltyNonAlcohol: seedObj.penaltyPool?.nonAlcohol === true,
+      activePenalty: null,
       startedAt: now
     };
   },
 
   reduce(state, action, context) {
+    if (state.stage === 'penalty') {
+      const canActPenalty = context.isAdmin || context.playerId === state.loserPlayerId;
+      if (!canActPenalty) {
+        return {
+          state,
+          toast: { level: 'error', message: '仅踩雷玩家或房主可处理本轮惩罚' }
+        };
+      }
+      const cur = state.activePenalty;
+      if (!cur) {
+        return {
+          state: { ...state, stage: 'exploded', endedAt: context.now },
+          ended: true
+        };
+      }
+
+      if (action.type === 'toggle-penalty-nonalcohol') {
+        const p = (action.payload ?? {}) as { nonAlcohol?: unknown };
+        const nextNonAlcohol =
+          typeof p.nonAlcohol === 'boolean' ? p.nonAlcohol : !(state.penaltyNonAlcohol === true);
+        let nextActive = cur;
+        if (cur.source === 'pool' && cur.involvesAlcohol) {
+          const pool = buildRoomPenaltyPool(state.customPenalties ?? []);
+          const item = pool.find((x) => x.id === cur.itemId);
+          if (item) {
+            const resolved = resolvePenaltyDisplayText(item, nextNonAlcohol);
+            nextActive = {
+              ...cur,
+              text: resolved.displayText,
+              nonAlcoholApplied: resolved.nonAlcoholApplied
+            };
+          }
+        }
+        return {
+          state: {
+            ...state,
+            penaltyNonAlcohol: nextNonAlcohol,
+            activePenalty: nextActive,
+            punishment: nextActive.text
+          }
+        };
+      }
+
+      if (action.type === 'reroll-penalty') {
+        const p = (action.payload ?? {}) as { triggerKey?: unknown };
+        if (typeof p.triggerKey === 'string' && p.triggerKey && p.triggerKey !== cur.triggerKey) {
+          return { state };
+        }
+        const pool = buildRoomPenaltyPool(state.customPenalties ?? []);
+        const drawn = drawFromPenaltyPool(pool, state.usedPenaltyIds ?? [], {
+          filter: {
+            playerCount: context.players.length,
+            nonAlcoholOnly: state.penaltyNonAlcohol === true
+          },
+          excludeId: cur.itemId
+        });
+        if (drawn.exhausted || !drawn.item) {
+          return { state, toast: { level: 'warn', message: '暂无其他可用惩罚，可直接确认或跳过' } };
+        }
+        const nextActive: ActivePenaltyDraw = {
+          ...cur,
+          source: 'pool',
+          itemId: drawn.item.id,
+          category: drawn.item.category,
+          text: drawn.displayText,
+          originalText: drawn.item.text,
+          ...(drawn.item.nonAlcoholAlternative
+            ? { nonAlcoholAlternative: drawn.item.nonAlcoholAlternative }
+            : { nonAlcoholAlternative: undefined }),
+          involvesAlcohol: drawn.item.involvesAlcohol,
+          nonAlcoholApplied: drawn.nonAlcoholApplied,
+          isCustom: Boolean(drawn.item.isCustom),
+          rerollCount: cur.rerollCount + 1,
+          poolRotated: drawn.rotated
+        };
+        return {
+          state: {
+            ...state,
+            usedPenaltyIds: drawn.usedIds,
+            activePenalty: nextActive,
+            punishment: nextActive.text
+          },
+          toast: drawn.rotated
+            ? { level: 'info', message: '本场惩罚池已轮完洗牌，已换一题' }
+            : { level: 'info', message: '已换一条惩罚' }
+        };
+      }
+
+      if (action.type === 'draw-penalty-truth') {
+        const p = (action.payload ?? {}) as { triggerKey?: unknown };
+        if (typeof p.triggerKey === 'string' && p.triggerKey && p.triggerKey !== cur.triggerKey) {
+          return { state };
+        }
+        const truth = drawInPlaceTruth(state.usedPenaltyIds ?? [], cur.itemId);
+        const nextActive: ActivePenaltyDraw = {
+          ...cur,
+          source: 'truth',
+          itemId: truth.id,
+          category: 'truth',
+          text: truth.text,
+          originalText: truth.text,
+          involvesAlcohol: false,
+          nonAlcoholApplied: false,
+          isCustom: false,
+          rerollCount: cur.rerollCount + 1,
+          poolRotated: truth.rotated
+        };
+        return {
+          state: {
+            ...state,
+            usedPenaltyIds: truth.usedIds,
+            activePenalty: nextActive,
+            punishment: nextActive.text
+          },
+          toast: { level: 'info', message: '已切换为原位真心话' }
+        };
+      }
+
+      if (action.type === 'resolve-penalty') {
+        const p = (action.payload ?? {}) as { triggerKey?: unknown; skipped?: unknown };
+        if (typeof p.triggerKey === 'string' && p.triggerKey && p.triggerKey !== cur.triggerKey) {
+          return { state };
+        }
+        const skipped = p.skipped === true;
+        return {
+          state: {
+            ...state,
+            stage: 'exploded',
+            punishment: skipped ? '已跳过惩罚' : cur.text,
+            endedAt: context.now
+          },
+          ended: true,
+          toast: {
+            level: 'success',
+            message: skipped ? '已跳过惩罚，本局结算完成' : '惩罚已确认，本局结算完成'
+          }
+        };
+      }
+
+      return { state, toast: { level: 'info', message: '请先确认或跳过当前惩罚以结束本局' } };
+    }
+
     if (state.stage !== 'playing') {
       return {
         state,
@@ -1426,8 +1711,8 @@ export const numberBombModule: GameModule<
       legalMinBound: bounds.min,
       legalMaxBound: bounds.max,
       remainingCount: countRemainingCandidates(state.minBound, state.maxBound, excludedNumbers),
-      revealedBomb: state.stage === 'exploded' ? getActiveBomb(state) : null,
-      revealedBombs: state.revealedBombs ?? (state.stage === 'exploded' ? [state.secretBomb] : []),
+      revealedBomb: state.stage !== 'playing' ? getActiveBomb(state) : null,
+      revealedBombs: state.revealedBombs ?? (state.stage !== 'playing' ? [state.secretBomb] : []),
       activeBombIndex: state.activeBombIndex ?? 0,
       totalBombs,
       excludedNumbers,
@@ -1462,6 +1747,9 @@ export const numberBombModule: GameModule<
       history: state.history,
       loserPlayerId: state.loserPlayerId,
       punishment: state.punishment,
+      usePenaltyPool: state.usePenaltyPool ?? false,
+      penaltyNonAlcohol: state.penaltyNonAlcohol ?? false,
+      activePenalty: state.activePenalty ?? null,
       startedAt: state.startedAt,
       ...(state.endedAt !== undefined ? { endedAt: state.endedAt } : {})
     };
@@ -1515,7 +1803,8 @@ export const numberBombModule: GameModule<
           : {}),
         guessCount: state.history.length,
         loserPlayerId: state.loserPlayerId,
-        punishment: state.punishment
+        // 房主自定义私密惩罚不写入公开战报
+        punishment: state.activePenalty?.isCustom ? '房主自定义惩罚' : state.punishment
       },
       players: playerRows
     };

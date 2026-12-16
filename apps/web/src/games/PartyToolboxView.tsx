@@ -7,22 +7,29 @@ import {
   Crown,
   Dices,
   Fingerprint,
+  Flame,
   Plus,
   RotateCcw,
   Trash2,
   Undo2,
   UserPlus,
   Users,
+  Vote,
   X
 } from 'lucide-react';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import type { PartyToolboxClientState, PartyToolboxTab } from '@xigames/games';
 import { FingerChooserPanel } from '../components/FingerChooserPanel';
 import { LuckyWheel, type LuckyWheelItem } from '../components/LuckyWheel';
+import { AnonymousVotePanel } from './party-toolbox/AnonymousVotePanel';
+import { DinnerEventBanner, DualWheelPanel } from './party-toolbox/DualWheelAndEventPanel';
+import { PenaltyPoolPanel } from './party-toolbox/PenaltyPoolPanel';
+import { TeamGroupingPanel } from './party-toolbox/TeamGroupingPanel';
 
 interface PartyToolboxViewProps {
   state: PartyToolboxClientState;
   players: RoomPublicSnapshot['players'];
+  selfPlayerId?: string;
   isAdmin: boolean;
   onAction: (type: string, payload?: unknown) => Promise<boolean>;
 }
@@ -79,7 +86,13 @@ function sameItems(left: string[], right: string[]) {
   return left.length === right.length && left.every((item, i) => item === right[i]);
 }
 
-export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToolboxViewProps) {
+export function PartyToolboxView({
+  state,
+  players,
+  selfPlayerId,
+  isAdmin,
+  onAction
+}: PartyToolboxViewProps) {
   const [activeTab, setActiveTab] = useState<PartyToolboxTab>(state.defaultTab);
   const [busy, setBusy] = useState(false);
 
@@ -264,23 +277,28 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
 
   return (
     <div className="space-y-4 short-landscape:space-y-3">
-      {/* 顶部 3 段式页签 */}
-      <div className="cyber-card grid grid-cols-3 gap-1.5 rounded-2xl p-1.5 text-sm">
+      {/* 顶部工具页签 */}
+      <div className="cyber-card flex flex-wrap gap-1.5 rounded-2xl p-1.5 text-sm">
         {(
           [
             { key: 'wheel', label: '随机转盘', icon: Dices },
+            { key: 'vote', label: '匿名投票', icon: Vote },
+            { key: 'penalty', label: '惩罚池', icon: Flame },
+            { key: 'grouping', label: '快速分组', icon: Users },
             { key: 'touch', label: '手指抽选', icon: Fingerprint },
             { key: 'scoreboard', label: '通用积分板', icon: Coins }
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.key;
+          const hasLiveVote = tab.key === 'vote' && state.vote?.status === 'voting';
+          const hasActivePenalty = tab.key === 'penalty' && Boolean(state.activePenalty);
           return (
             <button
               key={tab.key}
               type="button"
               onClick={() => setActiveTab(tab.key)}
-              className="flex min-h-11 short-landscape:min-h-10 items-center justify-center gap-1 rounded-xl px-1.5 text-xs sm:text-sm transition active:scale-98"
+              className="relative flex min-h-11 short-landscape:min-h-10 flex-1 min-w-[76px] items-center justify-center gap-1 rounded-xl px-2 text-xs sm:text-sm transition active:scale-98"
               style={{
                 background: active ? 'var(--accent-primary)' : 'transparent',
                 color: active ? 'var(--text-inverse)' : 'var(--text-muted)'
@@ -288,244 +306,308 @@ export function PartyToolboxView({ state, players, isAdmin, onAction }: PartyToo
             >
               <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
               <span className="truncate">{tab.label}</span>
+              {(hasLiveVote || hasActivePenalty) && !active && (
+                <span
+                  aria-label="有进行中的内容"
+                  className="h-2 w-2 rounded-full shrink-0"
+                  style={{ background: 'var(--accent-gold)' }}
+                />
+              )}
             </button>
           );
         })}
       </div>
 
+      {/* 跨页签常驻：饭局定时事件横幅 */}
+      <DinnerEventBanner dinnerEvent={state.dinnerEvent} isAdmin={isAdmin} onAction={onAction} />
+
+      {/* 0. 全员匿名投票 */}
+      {activeTab === 'vote' && (
+        <AnonymousVotePanel
+          vote={state.vote}
+          voteHistory={state.voteHistory ?? []}
+          players={players}
+          selfPlayerId={selfPlayerId}
+          canMutate={canMutate}
+          onAction={onAction}
+        />
+      )}
+
+      {/* 0.5 统一惩罚池 */}
+      {activeTab === 'penalty' && (
+        <PenaltyPoolPanel
+          activePenalty={state.activePenalty}
+          customPenalties={state.customPenalties ?? []}
+          penaltyNonAlcohol={state.penaltyNonAlcohol ?? false}
+          penaltyCategory={state.penaltyCategory ?? 'all'}
+          penaltyMaxIntensity={state.penaltyMaxIntensity ?? 4}
+          penaltyHistory={state.penaltyHistory ?? []}
+          usedPenaltyCount={state.usedPenaltyCount ?? 0}
+          players={players}
+          canMutate={canMutate}
+          onAction={onAction}
+        />
+      )}
+
+      {/* 0.7 快速分组 */}
+      {activeTab === 'grouping' && (
+        <TeamGroupingPanel
+          grouping={state.grouping}
+          players={players}
+          canMutate={canMutate}
+          onAction={onAction}
+        />
+      )}
+
       {/* 1. 随机转盘 */}
       {activeTab === 'wheel' && (
-        <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-4 space-y-5 short-landscape:space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              className="flex flex-wrap rounded-xl border p-1 text-xs"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-            >
-              <button
-                type="button"
-                disabled={!canMutate}
-                onClick={() => void wheelAction('set-wheel-mode', { mode: 'players' })}
-                className="min-h-9 rounded-lg px-3 py-1.5 transition disabled:opacity-60"
-                style={{
-                  background:
-                    state.wheelMode === 'players' ? 'var(--accent-primary)' : 'transparent',
-                  color: state.wheelMode === 'players' ? 'var(--text-inverse)' : 'var(--text-muted)'
-                }}
-              >
-                房内玩家 ({players.length})
-              </button>
-              <button
-                type="button"
-                disabled={!canMutate}
-                onClick={() => void wheelAction('set-wheel-mode', { mode: 'custom' })}
-                className="min-h-9 rounded-lg px-3 py-1.5 transition disabled:opacity-60"
-                style={{
-                  background:
-                    state.wheelMode === 'custom' ? 'var(--accent-primary)' : 'transparent',
-                  color: state.wheelMode === 'custom' ? 'var(--text-inverse)' : 'var(--text-muted)'
-                }}
-              >
-                自定义选项 ({state.customWheelItems.length})
-              </button>
-            </div>
-
-            {state.wheelLastResult && (
-              <div className="text-xs break-all" style={{ color: 'var(--accent-gold)' }}>
-                最新结果：{state.wheelLastResult.label}
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-2 text-sm">
-            {supportsProgress && (
-              <div className="flex flex-wrap items-center gap-2">
-                {(['cycle', 'random'] as const).map((rule) => (
-                  <button
-                    key={rule}
-                    type="button"
-                    aria-pressed={state.wheelRule === rule}
-                    disabled={!canMutate || busy}
-                    className="min-h-10 rounded-xl border px-3 disabled:opacity-60"
-                    style={{
-                      borderColor:
-                        state.wheelRule === rule ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                      background: state.wheelRule === rule ? 'var(--bg-elevated)' : 'transparent'
-                    }}
-                    onClick={() => void wheelAction('set-wheel-rule', { rule })}
-                  >
-                    {rule === 'cycle' ? '抽完再洗' : '普通随机'}
-                  </button>
-                ))}
-                {canMutate && cycle && (
-                  <button
-                    type="button"
-                    disabled={busy || remaining === wheelItems.length}
-                    className="min-h-10 px-2 text-xs disabled:opacity-50"
-                    onClick={() =>
-                      resetRevision === wheelRevision
-                        ? void wheelAction('reset-wheel')
-                        : setResetRevision(wheelRevision)
-                    }
-                  >
-                    {resetRevision === wheelRevision ? '确认重置本圈' : '重置本圈'}
-                  </button>
-                )}
-              </div>
-            )}
-            <p role="status" className="text-xs break-all" style={{ color: 'var(--text-muted)' }}>
-              {canMutate ? '点击中心开转' : '等待房主开转'} ·{' '}
-              {wheelItems.length < 2
-                ? '选项不足，可切换转盘'
-                : !supportsProgress
-                  ? '普通随机，可重复抽中'
-                  : !cycle
-                    ? '可重复抽中，按圈进度暂停'
-                    : remaining === 1
-                      ? '本圈仅剩 1 项，抽完自动洗牌'
-                      : `本圈剩余 ${remaining} / ${wheelItems.length} 项`}
-            </p>
-            {cycle && remaining < wheelItems.length && (
-              <p className="text-xs break-all">
-                本圈已抽：
-                {wheelItems
-                  .flatMap((item, i) => (drawn[i] ? [`${i + 1}. ${item.label}`] : []))
-                  .join('、')}
-              </p>
-            )}
-          </div>
-
-          <div
-            className={
-              state.wheelMode === 'custom'
-                ? 'grid grid-cols-1 gap-4 short-landscape:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] short-landscape:items-start'
-                : ''
-            }
-          >
-            <LuckyWheel
-              key={JSON.stringify([
-                state.wheelMode,
-                state.wheelMode === 'players' ? state.wheelPlayerIds : state.customWheelItems
-              ])}
-              items={wheelItems}
-              spinSeq={state.wheelSpinSeq}
-              targetIndex={state.wheelLastResult?.targetIndex ?? null}
-              canSpin={canMutate && !busy && wheelItems.length >= 2}
-              centerLabel="开转"
-              onSpin={() => void wheelAction('spin-wheel')}
-            />
-
-            {state.wheelMode === 'custom' && (
+        <div className="space-y-4">
+          <DualWheelPanel
+            dualWheel={state.dualWheel}
+            penaltyNonAlcohol={state.penaltyNonAlcohol ?? false}
+            players={players}
+            canMutate={canMutate}
+            onAction={onAction}
+          />
+          <section className="cyber-card-glow rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-4 space-y-5 short-landscape:space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div
-                className="space-y-3 rounded-2xl border p-3.5"
+                className="flex flex-wrap rounded-xl border p-1 text-xs"
                 style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
               >
-                {supportsProgress && (
-                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    增删选项或更换模板会重置自定义进度，列表不变则保留
-                  </p>
-                )}
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span style={{ color: 'var(--text-muted)' }}>快捷模板：</span>
-                  {WHEEL_TEMPLATES.map((tpl) => (
+                <button
+                  type="button"
+                  disabled={!canMutate}
+                  onClick={() => void wheelAction('set-wheel-mode', { mode: 'players' })}
+                  className="min-h-9 rounded-lg px-3 py-1.5 transition disabled:opacity-60"
+                  style={{
+                    background:
+                      state.wheelMode === 'players' ? 'var(--accent-primary)' : 'transparent',
+                    color:
+                      state.wheelMode === 'players' ? 'var(--text-inverse)' : 'var(--text-muted)'
+                  }}
+                >
+                  房内玩家 ({players.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={!canMutate}
+                  onClick={() => void wheelAction('set-wheel-mode', { mode: 'custom' })}
+                  className="min-h-9 rounded-lg px-3 py-1.5 transition disabled:opacity-60"
+                  style={{
+                    background:
+                      state.wheelMode === 'custom' ? 'var(--accent-primary)' : 'transparent',
+                    color:
+                      state.wheelMode === 'custom' ? 'var(--text-inverse)' : 'var(--text-muted)'
+                  }}
+                >
+                  自定义选项 ({state.customWheelItems.length})
+                </button>
+              </div>
+
+              {state.wheelLastResult && (
+                <div className="text-xs break-all" style={{ color: 'var(--accent-gold)' }}>
+                  最新结果：{state.wheelLastResult.label}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2 text-sm">
+              {supportsProgress && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {(['cycle', 'random'] as const).map((rule) => (
                     <button
-                      key={tpl.label}
+                      key={rule}
                       type="button"
-                      disabled={!canMutate || editing}
-                      onClick={() => void submitWheelItems(tpl.items)}
-                      className="min-h-9 rounded-lg border px-2.5 py-1 transition active:scale-95 disabled:opacity-50"
+                      aria-pressed={state.wheelRule === rule}
+                      disabled={!canMutate || busy}
+                      className="min-h-10 rounded-xl border px-3 disabled:opacity-60"
                       style={{
-                        borderColor: 'var(--border-subtle)',
-                        background: 'var(--bg-surface)'
+                        borderColor:
+                          state.wheelRule === rule
+                            ? 'var(--accent-primary)'
+                            : 'var(--border-subtle)',
+                        background: state.wheelRule === rule ? 'var(--bg-elevated)' : 'transparent'
                       }}
+                      onClick={() => void wheelAction('set-wheel-rule', { rule })}
                     >
-                      {tpl.label}
+                      {rule === 'cycle' ? '抽完再洗' : '普通随机'}
                     </button>
                   ))}
+                  {canMutate && cycle && (
+                    <button
+                      type="button"
+                      disabled={busy || remaining === wheelItems.length}
+                      className="min-h-10 px-2 text-xs disabled:opacity-50"
+                      onClick={() =>
+                        resetRevision === wheelRevision
+                          ? void wheelAction('reset-wheel')
+                          : setResetRevision(wheelRevision)
+                      }
+                    >
+                      {resetRevision === wheelRevision ? '确认重置本圈' : '重置本圈'}
+                    </button>
+                  )}
                 </div>
+              )}
+              <p role="status" className="text-xs break-all" style={{ color: 'var(--text-muted)' }}>
+                {canMutate ? '点击中心开转' : '等待房主开转'} ·{' '}
+                {wheelItems.length < 2
+                  ? '选项不足，可切换转盘'
+                  : !supportsProgress
+                    ? '普通随机，可重复抽中'
+                    : !cycle
+                      ? '可重复抽中，按圈进度暂停'
+                      : remaining === 1
+                        ? '本圈仅剩 1 项，抽完自动洗牌'
+                        : `本圈剩余 ${remaining} / ${wheelItems.length} 项`}
+              </p>
+              {cycle && remaining < wheelItems.length && (
+                <p className="text-xs break-all">
+                  本圈已抽：
+                  {wheelItems
+                    .flatMap((item, i) => (drawn[i] ? [`${i + 1}. ${item.label}`] : []))
+                    .join('、')}
+                </p>
+              )}
+            </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {state.customWheelItems.map((item, idx) => (
+            <div
+              className={
+                state.wheelMode === 'custom'
+                  ? 'grid grid-cols-1 gap-4 short-landscape:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] short-landscape:items-start'
+                  : ''
+              }
+            >
+              <LuckyWheel
+                key={JSON.stringify([
+                  state.wheelMode,
+                  state.wheelMode === 'players' ? state.wheelPlayerIds : state.customWheelItems
+                ])}
+                items={wheelItems}
+                spinSeq={state.wheelSpinSeq}
+                targetIndex={state.wheelLastResult?.targetIndex ?? null}
+                canSpin={canMutate && !busy && wheelItems.length >= 2}
+                centerLabel="开转"
+                onSpin={() => void wheelAction('spin-wheel')}
+              />
+
+              {state.wheelMode === 'custom' && (
+                <div
+                  className="space-y-3 rounded-2xl border p-3.5"
+                  style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
+                >
+                  {supportsProgress && (
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      增删选项或更换模板会重置自定义进度，列表不变则保留
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span style={{ color: 'var(--text-muted)' }}>快捷模板：</span>
+                    {WHEEL_TEMPLATES.map((tpl) => (
+                      <button
+                        key={tpl.label}
+                        type="button"
+                        disabled={!canMutate || editing}
+                        onClick={() => void submitWheelItems(tpl.items)}
+                        className="min-h-9 rounded-lg border px-2.5 py-1 transition active:scale-95 disabled:opacity-50"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-surface)'
+                        }}
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {state.customWheelItems.map((item, idx) => (
+                      <span
+                        key={`${item}-${idx}`}
+                        className="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
+                        style={{
+                          borderColor: 'var(--border-subtle)',
+                          background: 'var(--bg-surface)'
+                        }}
+                      >
+                        <span className="break-all">
+                          {idx + 1}. {item}
+                        </span>
+                        {canMutate && state.customWheelItems.length > 2 && (
+                          <button
+                            type="button"
+                            aria-label={`删除第 ${idx + 1} 项 ${item}`}
+                            disabled={editing}
+                            onClick={() => handleRemoveWheelItem(idx)}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-full opacity-75 hover:opacity-100"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+
+                  {canMutate && (
+                    <form onSubmit={handleAddWheelItem} className="flex gap-2">
+                      <input
+                        type="text"
+                        maxLength={20}
+                        value={newWheelItem}
+                        onChange={(e) => setNewWheelItem(e.target.value)}
+                        placeholder="添加转盘选项（最多 20 字）"
+                        className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3 py-2 text-sm"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!newWheelItem.trim() || editing || customWheelItems.length >= 16}
+                        className="inline-flex min-h-11 short-landscape:min-h-10 shrink-0 items-center gap-1 rounded-xl px-3.5 py-2 text-sm transition active:scale-95 disabled:opacity-45"
+                        style={{
+                          background: 'var(--accent-primary)',
+                          color: 'var(--text-inverse)'
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>添加</span>
+                      </button>
+                    </form>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {editError && (
+              <p role="alert" className="text-sm" style={{ color: 'var(--accent-danger)' }}>
+                {editError}
+                {newWheelItem && '，输入已保留'}
+              </p>
+            )}
+            {state.wheelHistory.length > 0 && (
+              <div
+                className="flex flex-wrap items-center gap-1.5 text-xs"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <span>近期记录：</span>
+                {[...state.wheelHistory]
+                  .reverse()
+                  .slice(0, 6)
+                  .map((h) => (
                     <span
-                      key={`${item}-${idx}`}
-                      className="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
+                      key={h.id}
+                      className="break-all rounded-md border px-2 py-0.5"
                       style={{
                         borderColor: 'var(--border-subtle)',
-                        background: 'var(--bg-surface)'
+                        background: 'var(--bg-elevated)'
                       }}
                     >
-                      <span className="break-all">
-                        {idx + 1}. {item}
-                      </span>
-                      {canMutate && state.customWheelItems.length > 2 && (
-                        <button
-                          type="button"
-                          aria-label={`删除第 ${idx + 1} 项 ${item}`}
-                          disabled={editing}
-                          onClick={() => handleRemoveWheelItem(idx)}
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-full opacity-75 hover:opacity-100"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      )}
+                      {h.label}
                     </span>
                   ))}
-                </div>
-
-                {canMutate && (
-                  <form onSubmit={handleAddWheelItem} className="flex gap-2">
-                    <input
-                      type="text"
-                      maxLength={20}
-                      value={newWheelItem}
-                      onChange={(e) => setNewWheelItem(e.target.value)}
-                      placeholder="添加转盘选项（最多 20 字）"
-                      className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3 py-2 text-sm"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!newWheelItem.trim() || editing || customWheelItems.length >= 16}
-                      className="inline-flex min-h-11 short-landscape:min-h-10 shrink-0 items-center gap-1 rounded-xl px-3.5 py-2 text-sm transition active:scale-95 disabled:opacity-45"
-                      style={{ background: 'var(--accent-primary)', color: 'var(--text-inverse)' }}
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>添加</span>
-                    </button>
-                  </form>
-                )}
               </div>
             )}
-          </div>
-
-          {editError && (
-            <p role="alert" className="text-sm" style={{ color: 'var(--accent-danger)' }}>
-              {editError}
-              {newWheelItem && '，输入已保留'}
-            </p>
-          )}
-          {state.wheelHistory.length > 0 && (
-            <div
-              className="flex flex-wrap items-center gap-1.5 text-xs"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <span>近期记录：</span>
-              {[...state.wheelHistory]
-                .reverse()
-                .slice(0, 6)
-                .map((h) => (
-                  <span
-                    key={h.id}
-                    className="break-all rounded-md border px-2 py-0.5"
-                    style={{
-                      borderColor: 'var(--border-subtle)',
-                      background: 'var(--bg-elevated)'
-                    }}
-                  >
-                    {h.label}
-                  </span>
-                ))}
-            </div>
-          )}
-        </section>
+          </section>
+        </div>
       )}
 
       {/* 2. 多指触屏抽选 */}

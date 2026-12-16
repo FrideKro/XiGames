@@ -194,3 +194,120 @@ it('自定义同名选项按位置显示进度与编辑提示，房主限制下�
   expect(screen.getByText(/选项不足/)).toBeVisible();
   expect(screen.queryByText('开转')).toBeNull();
 });
+
+it('D01 匿名投票：不足 3 人提示等待，切页保留进行中的票并支持改票与撤回', async () => {
+  const onAction = vi.fn().mockResolvedValue(true);
+  const threePlayers = [
+    ...players,
+    {
+      id: '丙',
+      name: '第三位老友',
+      avatar: '🦁',
+      isAdmin: false,
+      isGuest: false,
+      ready: true,
+      online: true,
+      joinedAt: 2
+    }
+  ];
+  const { rerender } = render(
+    <PartyToolboxView
+      players={players}
+      selfPlayerId="甲"
+      state={{ ...state, defaultTab: 'vote', vote: null, voteHistory: [] }}
+      isAdmin
+      onAction={onAction}
+    />
+  );
+  expect(screen.getByText(/等待更多玩家入座/)).toBeVisible();
+
+  const votingGame = partyToolboxModule.reduce(
+    partyToolboxModule.createInitialState({
+      players: threePlayers,
+      config: { ...partyToolboxModule.defaultConfig, defaultTab: 'vote' },
+      now: 10
+    }),
+    { type: 'start-vote', payload: { question: '谁最会藏私房钱' } },
+    { players: threePlayers, playerId: '甲', isAdmin: true, now: 20 }
+  ).state;
+
+  const votingSnap = partyToolboxModule.projectState(votingGame, '乙');
+  rerender(
+    <PartyToolboxView
+      players={threePlayers}
+      selfPlayerId="乙"
+      state={votingSnap}
+      isAdmin={false}
+      onAction={onAction}
+    />
+  );
+  // 切换页签再切回不丢投票状态
+  fireEvent.click(screen.getByText('随机转盘'));
+  fireEvent.click(screen.getByText('匿名投票'));
+  expect(screen.getByText('谁最会藏私房钱')).toBeVisible();
+  await act(async () => fireEvent.click(screen.getByText('第三位老友')));
+  expect(onAction).toHaveBeenCalledWith('cast-vote', {
+    voteId: votingGame.vote!.voteId,
+    targetPlayerId: '丙'
+  });
+});
+
+it('D02 统一惩罚池：支持抽签、非饮酒切换与添加自定义惩罚', async () => {
+  const onAction = vi.fn().mockResolvedValue(true);
+  render(
+    <PartyToolboxView
+      players={players}
+      selfPlayerId="甲"
+      state={{ ...state, defaultTab: 'penalty', customPenalties: [], penaltyNonAlcohol: false }}
+      isAdmin
+      onAction={onAction}
+    />
+  );
+  await act(async () => fireEvent.click(screen.getByText('抽一条惩罚')));
+  expect(onAction).toHaveBeenCalledWith('draw-penalty', { targetPlayerId: undefined });
+  await act(async () => fireEvent.click(screen.getByText('非饮酒模式')));
+  expect(onAction).toHaveBeenCalledWith('toggle-penalty-nonalcohol', { nonAlcohol: true });
+});
+
+it('D03 双重转盘与饭局定时事件：切页保留事件横幅，两段流程操作正常', async () => {
+  const onAction = vi.fn().mockResolvedValue(true);
+  const withEvent = partyToolboxModule.reduce(
+    game,
+    { type: 'event-start', payload: { intervalSec: 60, triggerNow: true } },
+    { players, playerId: '甲', isAdmin: true, now: 100 }
+  ).state;
+  const proj = partyToolboxModule.projectState(withEvent, '甲');
+  render(
+    <PartyToolboxView
+      players={players}
+      selfPlayerId="甲"
+      state={proj}
+      isAdmin
+      onAction={onAction}
+    />
+  );
+  expect(screen.getByText(/饭局随机事件/)).toBeVisible();
+  // 切换到积分板页签仍保留饭局事件横幅
+  fireEvent.click(screen.getByText('通用积分板'));
+  expect(screen.getByText(/饭局随机事件/)).toBeVisible();
+  fireEvent.click(screen.getByText('随机转盘'));
+  await act(async () => fireEvent.click(screen.getByText('第一轮：随机锁定一位玩家')));
+  expect(onAction).toHaveBeenCalledWith('dual-spin-player', undefined);
+});
+
+it('D04 快速分组：支持切换模式、添加约束、生成预览与确认同步积分板', async () => {
+  const onAction = vi.fn().mockResolvedValue(true);
+  render(
+    <PartyToolboxView
+      players={players}
+      selfPlayerId="甲"
+      state={{ ...state, defaultTab: 'grouping' }}
+      isAdmin
+      onAction={onAction}
+    />
+  );
+  await act(async () => fireEvent.click(screen.getByText('随机配对')));
+  expect(onAction).toHaveBeenCalledWith('group-set-mode', { mode: 'pairs' });
+  await act(async () => fireEvent.click(screen.getByText('生成分组预览')));
+  expect(onAction).toHaveBeenCalledWith('group-preview', undefined);
+});

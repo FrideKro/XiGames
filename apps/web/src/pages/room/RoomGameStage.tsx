@@ -171,6 +171,7 @@ export function RoomGameStage({
           <PartyToolboxView
             state={snapshot.gameState as PartyToolboxClientState}
             players={snapshot.players}
+            selfPlayerId={snapshot.selfPlayerId}
             isAdmin={isAdmin}
             onAction={onAction}
           />
