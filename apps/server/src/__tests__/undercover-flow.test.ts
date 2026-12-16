@@ -662,7 +662,11 @@ describe('《谁是卧底》AI 词库与完整对局流程', () => {
         );
       }
 
-      await waitFor(() => snaps.get(blankId)?.gameState?.stage === 'elimination-window');
+      await waitFor(
+        () =>
+          snaps.get(blankId)?.gameState?.stage === 'elimination-window' &&
+          snaps.get(observerId)?.gameState?.stage === 'elimination-window'
+      );
 
       // 旁观者看不到白板身份、看不到 pendingBlankPlayerId、看不到 blankGuess
       const obsState = snaps.get(observerId)!.gameState!;
