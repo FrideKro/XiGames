@@ -85,6 +85,9 @@ export interface RoomPublicSnapshot<TClientGameState = unknown> {
   players: PlayerPublic[];
   selfPlayerId: string;
   isSelfAdmin: boolean;
+  isPublicScreen?: boolean;
+  screenCount?: number;
+  screenToken?: string;
   inviteCode?: string;
   gameState: TClientGameState | null;
   partySession?: PartySessionSnapshot | null;

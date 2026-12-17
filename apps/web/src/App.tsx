@@ -38,6 +38,9 @@ const CreateRoomConfigPage = lazy(() =>
 );
 const JoinPage = lazy(() => import('./pages/JoinPage').then((m) => ({ default: m.JoinPage })));
 const RoomPage = lazy(() => import('./pages/RoomPage').then((m) => ({ default: m.RoomPage })));
+const PublicScreenPage = lazy(() =>
+  import('./pages/PublicScreenPage').then((m) => ({ default: m.PublicScreenPage }))
+);
 const ShareLandingPage = lazy(() =>
   import('./pages/ShareLandingPage').then((m) => ({ default: m.ShareLandingPage }))
 );
@@ -176,6 +179,8 @@ export function App() {
             </Route>
             <Route path="/j/:code" element={<JoinPage />} />
             <Route path="/s/:code" element={<ShareLandingPage />} />
+            <Route path="/screen/:code" element={<PublicScreenPage />} />
+            <Route path="/room/:roomId/screen" element={<PublicScreenPage />} />
             <Route path="/room/:roomId" element={<RoomPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

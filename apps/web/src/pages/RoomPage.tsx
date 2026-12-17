@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Settings2,
   ShieldCheck,
+  Tv,
   Users,
   UserX,
   Wifi,
@@ -53,6 +54,9 @@ import { useRoomCommands } from './room/useRoomCommands';
 
 const QrInviteModal = lazy(() =>
   import('../components/QrInviteModal').then((m) => ({ default: m.QrInviteModal }))
+);
+const PublicScreenModal = lazy(() =>
+  import('../components/PublicScreenModal').then((m) => ({ default: m.PublicScreenModal }))
 );
 
 const FINISHED_GAME_STAGES = new Set(['finished', 'ended', 'ending', 'revealed', 'exploded']);
@@ -131,6 +135,7 @@ export function RoomPage() {
   } = useRoomCatalog();
   const [switching, setSwitching] = useState(false);
   const [qrOpen, setQrOpen] = useState(initialShowQrRef.current);
+  const [screenModalOpen, setScreenModalOpen] = useState(false);
   const [switchModalOpen, setSwitchModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [passwordDraft, setPasswordDraft] = useState('');
@@ -569,6 +574,19 @@ export function RoomPage() {
             <AudioControlButton compactOnNarrow />
             {isAdmin && snapshot.inviteCode && (
               <Button
+                variant="secondary"
+                size="md"
+                onClick={() => setScreenModalOpen(true)}
+                className="min-h-11 short-landscape:min-h-9 rounded-full px-3 py-1.5 text-xs"
+              >
+                <Tv className="h-3.5 w-3.5" />
+                <span>
+                  公屏{(snapshot.screenCount ?? 0) > 0 ? `(${snapshot.screenCount})` : ''}
+                </span>
+              </Button>
+            )}
+            {isAdmin && snapshot.inviteCode && (
+              <Button
                 variant="primary"
                 size="md"
                 onClick={() => setQrOpen(true)}
@@ -614,6 +632,23 @@ export function RoomPage() {
             : 'safe-pb-lg short-landscape:pb-4'
         }`}
       >
+        {(snapshot.screenCount ?? 0) > 0 && (
+          <div
+            className="mb-3 flex items-center justify-between gap-2 rounded-2xl border px-4 py-2 text-xs"
+            style={{
+              borderColor: 'var(--border-glow)',
+              background: 'color-mix(in srgb, var(--accent-gold) 10%, var(--bg-elevated))',
+              color: 'var(--text-primary)'
+            }}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Tv className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-gold)' }} />
+              <span>
+                聚会公屏已在线（{snapshot.screenCount} 块），建议由公屏接管声音，手机保持静音即可
+              </span>
+            </span>
+          </div>
+        )}
         {!connected && (
           <div
             role="alert"
@@ -1320,6 +1355,26 @@ export function RoomPage() {
           </div>
         </div>
       </div>
+
+      {/* 聚会公屏投屏弹窗 */}
+      {isAdmin && snapshot.inviteCode && screenModalOpen && (
+        <Suspense fallback={null}>
+          <PublicScreenModal
+            open={screenModalOpen}
+            onClose={() => setScreenModalOpen(false)}
+            inviteCode={snapshot.inviteCode}
+            screenToken={snapshot.screenToken}
+            screenCount={snapshot.screenCount ?? 0}
+            onResetScreenToken={() =>
+              void runSocketCommand<{ screenToken: string }>((s, ack) =>
+                s.emit('room:reset-screen-token', ack)
+              ).then((ok) => {
+                if (ok) showToast('success', '已重置公屏令牌并断开旧投屏');
+              })
+            }
+          />
+        </Suspense>
+      )}
 
       {/* 邀请二维码弹窗 */}
       {isAdmin && snapshot.inviteCode && qrOpen && (

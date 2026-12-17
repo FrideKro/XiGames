@@ -7,6 +7,8 @@ import {
   type InviteCheckResponse,
   type JoinRoomPayload,
   type JoinRoomSuccess,
+  type JoinScreenPayload,
+  type JoinScreenSuccess,
   type PartyActionPayload,
   type PartyQueueItemInput,
   type PartyQueueStepSnapshot,
@@ -89,6 +91,8 @@ export interface RoomRecord {
   phase: RoomPhase;
   locked: boolean;
   inviteCode: string;
+  screenToken: string;
+  screenSockets: Set<string>;
   gameId: GameId;
   gameConfig: Record<string, unknown>;
   players: PlayerRecord[];
@@ -135,6 +139,41 @@ const ROOM_HARD_TTL_MS = 24 * 60 * 60 * 1000;
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 const MAX_ROOMS = 200;
 const MAX_ROOMS_PER_USER = 5;
+const MAX_SCREENS_PER_ROOM = 8;
+export const PUBLIC_SCREEN_VIEWER_ID = '__public_screen__';
+
+function sanitizeProjectedStateForPublicScreen(gameId: GameId, projected: unknown): unknown {
+  if (!projected || typeof projected !== 'object') {
+    return projected;
+  }
+  if (gameId === 'taboo-head') {
+    const state = projected as Record<string, unknown>;
+    const isFinished = state.stage === 'finished';
+    const rawPlayers = state.players as Record<string, Record<string, unknown>> | undefined;
+    const safePlayers: Record<string, Record<string, unknown>> = {};
+    if (rawPlayers && typeof rawPlayers === 'object') {
+      for (const [id, slot] of Object.entries(rawPlayers)) {
+        safePlayers[id] = {
+          ...slot,
+          currentCard: isFinished ? (slot.currentCard ?? null) : null
+        };
+      }
+    }
+    return {
+      ...state,
+      players: safePlayers,
+      myHunterTask: null
+    };
+  }
+  if (gameId === 'secret-missions') {
+    const state = projected as Record<string, unknown>;
+    return {
+      ...state,
+      myMission: null
+    };
+  }
+  return projected;
+}
 
 export function addToBoundedSet<T>(set: Set<T>, value: T, maxSize = 500): void {
   if (maxSize <= 0) {
@@ -339,6 +378,7 @@ export class RoomManager {
   private readonly rooms = new Map<string, RoomRecord>();
   private readonly inviteIndex = new Map<string, string>();
   private readonly socketToPlayer = new Map<string, { roomId: string; playerId: string }>();
+  private readonly socketToScreen = new Map<string, string>();
   private readonly cleanupTimer: NodeJS.Timeout;
   private readonly onRoomDeleted?: (roomId: string, socketIds: string[], room: RoomRecord) => void;
   private readonly onBeforeRoomReset?: (room: RoomRecord) => void;
@@ -386,13 +426,20 @@ export class RoomManager {
       room.partySession.endedAt = Date.now();
     }
     room.sessionEpoch += 1;
-    const socketIds = room.players.map((p) => p.socketId).filter((id): id is string => Boolean(id));
+    const socketIds = [
+      ...room.players.map((p) => p.socketId).filter((id): id is string => Boolean(id)),
+      ...room.screenSockets
+    ];
     this.inviteIndex.delete(room.inviteCode);
     for (const player of room.players) {
       if (player.socketId) {
         this.socketToPlayer.delete(player.socketId);
       }
     }
+    for (const sid of room.screenSockets) {
+      this.socketToScreen.delete(sid);
+    }
+    room.screenSockets.clear();
     this.rooms.delete(roomId);
     this.onRoomDeleted?.(roomId, socketIds, room);
     return room;
@@ -485,6 +532,8 @@ export class RoomManager {
       phase: 'lobby',
       locked: false,
       inviteCode,
+      screenToken: generateReconnectToken(),
+      screenSockets: new Set<string>(),
       gameId: params.gameId,
       gameConfig: parsedConfig.data as Record<string, unknown>,
       players: [],
@@ -951,6 +1000,17 @@ export class RoomManager {
   }
 
   private detachSocket(socketId: string): RoomRecord | null {
+    const screenRoomId = this.socketToScreen.get(socketId);
+    if (screenRoomId) {
+      this.socketToScreen.delete(socketId);
+      const screenRoom = this.rooms.get(screenRoomId);
+      if (screenRoom) {
+        screenRoom.screenSockets.delete(socketId);
+        return screenRoom;
+      }
+      return null;
+    }
+
     const binding = this.socketToPlayer.get(socketId);
     if (!binding) return null;
     this.socketToPlayer.delete(socketId);
@@ -965,6 +1025,131 @@ export class RoomManager {
       room.updatedAt = Date.now();
     }
     return room;
+  }
+
+  joinScreen(params: {
+    payload: JoinScreenPayload;
+    socketId: string;
+    session?: RoomSessionContext;
+    siteHidden?: boolean;
+  }):
+    | {
+        ok: true;
+        room: RoomRecord;
+        detachedRoom?: RoomRecord | null;
+        result: JoinScreenSuccess;
+      }
+    | RoomOperationError {
+    const { payload, socketId, session, siteHidden = false } = params;
+
+    let targetRoom: RoomRecord | undefined;
+    if (payload.roomId) {
+      targetRoom = this.rooms.get(payload.roomId);
+    } else if (payload.inviteCode) {
+      const rid = this.inviteIndex.get(payload.inviteCode.trim());
+      if (rid) targetRoom = this.rooms.get(rid);
+    }
+
+    if (!targetRoom) {
+      return { ok: false, error: '房间不存在或已解散', code: 'ROOM_NOT_FOUND' };
+    }
+
+    const isOwnerSession = Boolean(
+      session?.valid && session.userId && session.userId === targetRoom.ownerUserId
+    );
+    const providedToken = typeof payload.screenToken === 'string' ? payload.screenToken.trim() : '';
+    const hasValidScreenToken =
+      providedToken.length > 0 && verifyRoomPassword(targetRoom.screenToken, providedToken);
+
+    if (!isOwnerSession && !hasValidScreenToken) {
+      if (providedToken.length > 0) {
+        return {
+          ok: false,
+          error: '公屏直连令牌已失效，请重新扫码投屏',
+          code: 'INVALID_SCREEN_TOKEN'
+        };
+      }
+      if (siteHidden && !session?.valid) {
+        return {
+          ok: false,
+          error: '请使用房主提供的公屏直连二维码或先登录账号',
+          code: 'AUTH_REQUIRED'
+        };
+      }
+      if (targetRoom.roomPassword) {
+        const providedPwd =
+          typeof payload.roomPassword === 'string' ? payload.roomPassword.trim() : '';
+        if (!providedPwd) {
+          return {
+            ok: false,
+            error: '该房间已开启密码保护，请输入房间密码后连接公屏',
+            code: 'PASSWORD_REQUIRED'
+          };
+        }
+        if (!verifyRoomPassword(targetRoom.roomPassword, providedPwd)) {
+          return {
+            ok: false,
+            error: '房间密码不正确，请核对后重试',
+            code: 'INVALID_ROOM_PASSWORD'
+          };
+        }
+      }
+    }
+
+    const prevRoom = this.detachSocket(socketId);
+    const detachedRoom = prevRoom && prevRoom.roomId !== targetRoom.roomId ? prevRoom : null;
+
+    if (
+      !targetRoom.screenSockets.has(socketId) &&
+      targetRoom.screenSockets.size >= MAX_SCREENS_PER_ROOM
+    ) {
+      return {
+        ok: false,
+        error: `单个房间最多同时连接 ${MAX_SCREENS_PER_ROOM} 块公屏`,
+        code: 'TOO_MANY_SCREENS'
+      };
+    }
+
+    targetRoom.screenSockets.add(socketId);
+    this.socketToScreen.set(socketId, targetRoom.roomId);
+    targetRoom.updatedAt = Date.now();
+
+    return {
+      ok: true,
+      room: targetRoom,
+      detachedRoom,
+      result: {
+        roomId: targetRoom.roomId,
+        screenId: socketId,
+        snapshot: this.buildSnapshotForScreen(targetRoom)
+      }
+    };
+  }
+
+  resetScreenToken(
+    socketId: string,
+    hasOwnerSession = true
+  ):
+    | { ok: true; room: RoomRecord; screenToken: string; revokedSocketIds: string[] }
+    | RoomOperationError {
+    const ctx = this.requireAdmin(socketId, hasOwnerSession);
+    if ('ok' in ctx) return ctx;
+
+    const nextToken = generateReconnectToken();
+    ctx.room.screenToken = nextToken;
+    const revokedSocketIds = [...ctx.room.screenSockets];
+    for (const sid of revokedSocketIds) {
+      this.socketToScreen.delete(sid);
+    }
+    ctx.room.screenSockets.clear();
+    ctx.room.updatedAt = Date.now();
+
+    return {
+      ok: true,
+      room: ctx.room,
+      screenToken: nextToken,
+      revokedSocketIds
+    };
   }
 
   handleDisconnect(socketId: string): RoomRecord | null {
@@ -2068,8 +2253,88 @@ export class RoomManager {
       players: publicPlayers,
       selfPlayerId: playerId,
       isSelfAdmin,
-      ...(isSelfAdmin ? { inviteCode: room.inviteCode } : {}),
+      screenCount: room.screenSockets.size,
+      ...(isSelfAdmin ? { inviteCode: room.inviteCode, screenToken: room.screenToken } : {}),
       gameState: room.gameState ? mod.projectState(room.gameState, playerId) : null,
+      partySession,
+      createdAt: room.createdAt,
+      updatedAt: room.updatedAt
+    };
+  }
+
+  buildSnapshotForScreen(room: RoomRecord): RoomPublicSnapshot {
+    const mod = getGameModule(room.gameId);
+
+    const registeredIds = room.players
+      .filter((p) => !p.isGuest && typeof p.userId === 'string' && p.userId.length > 0)
+      .map((p) => p.userId as string);
+    const avatarVersions =
+      registeredIds.length > 0 && this.getAvatarVersions
+        ? this.getAvatarVersions(registeredIds)
+        : {};
+
+    const publicPlayers: PlayerPublic[] = room.players.map((p) => ({
+      id: p.id,
+      userId: p.isGuest ? null : p.userId,
+      name: p.name,
+      avatar: p.avatar,
+      avatarVersion: !p.isGuest && p.userId ? (avatarVersions[p.userId] ?? 0) : 0,
+      isAdmin: p.isAdmin,
+      isGuest: p.isGuest,
+      ready: p.ready,
+      online: p.online,
+      joinedAt: p.joinedAt
+    }));
+
+    const partySession: PartySessionSnapshot | null = room.partySession
+      ? {
+          sessionId: room.partySession.sessionId,
+          title: room.partySession.title,
+          presetId: room.partySession.presetId,
+          status: room.partySession.status,
+          currentStepIndex: room.partySession.currentStepIndex,
+          steps: room.partySession.steps.map((step): PartyQueueStepSnapshot => ({
+            stepId: step.stepId,
+            gameId: step.gameId,
+            gameName: step.gameName,
+            ...(step.label ? { label: step.label } : {}),
+            config: sanitizeGameConfigForPlayer(step.gameId, step.config, false),
+            status: step.status,
+            matchIds: [...step.matchIds],
+            replayCount: step.replayCount,
+            minPlayers: step.minPlayers,
+            maxPlayers: step.maxPlayers
+          })),
+          startedAt: room.partySession.startedAt,
+          endedAt: room.partySession.endedAt
+        }
+      : null;
+
+    const projected = room.gameState
+      ? sanitizeProjectedStateForPublicScreen(
+          room.gameId,
+          mod.projectState(room.gameState, PUBLIC_SCREEN_VIEWER_ID)
+        )
+      : null;
+
+    return {
+      roomId: room.roomId,
+      title: room.title,
+      phase: room.phase,
+      locked: room.locked,
+      hasPassword: Boolean(room.roomPassword),
+      entryPolicy: room.entryPolicy,
+      ownerUserId: room.ownerUserId,
+      ownerName: room.ownerName,
+      gameId: room.gameId,
+      gameConfig: sanitizeGameConfigForPlayer(room.gameId, room.gameConfig, false),
+      players: publicPlayers,
+      selfPlayerId: '',
+      isSelfAdmin: false,
+      isPublicScreen: true,
+      screenCount: room.screenSockets.size,
+      ...(room.phase === 'lobby' ? { inviteCode: room.inviteCode } : {}),
+      gameState: projected,
       partySession,
       createdAt: room.createdAt,
       updatedAt: room.updatedAt

@@ -33,7 +33,7 @@ apps/server/src/
 | 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除 `0`、`O`、`1`、`I`、`l`）、`roomId`/`playerId`/`userId`/`recordId`/`aiChannelId`/`aiModelId` 与高熵重连令牌 |
 | 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL 模式、`PRAGMA foreign_keys = ON` 与 `user_version` 迁移（v8 含 `ai_channels` 与 `ai_models`） |
 | 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `aiConfigRepo`、`userRepo`、`gameRecordRepo`、`partySessionRepo`、`shareLinkRepo`、`wordPairRepo`、`truthOrDareRepo`、`tabooCardRepo`、`fakeArtistWordRepo`、`siteSettingsRepo` |
-| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`one-night-werewolf-flow`、`warmup-tools-flow`、`taboo-head-flow`（秘密狩猎逐人投影与重连）、`fake-artist-flow`、`wavelength-flow`、`expansion-games-flow`（阶段 E 六款原创游戏端到端）、`party-session-flow`（阶段 F 聚会队列与多人数边界）、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records`、`records-stats-shares`、`wordbank-expand`、`wordbank-regressions`、`room-regressions` |
+| 集成测试 | `src/__tests__/*.test.ts` | `room-flow`、`undercover-flow`、`one-night-werewolf-flow`、`warmup-tools-flow`、`taboo-head-flow`（秘密狩猎逐人投影与重连）、`fake-artist-flow`、`wavelength-flow`、`expansion-games-flow`（阶段 E 六款原创游戏端到端）、`party-session-flow`（阶段 F 聚会队列与多人数边界）、`public-screen-flow`（公屏免入座连接、令牌鉴权与 14 款游戏防泄密校验）、`ai-service`、`security-hardening`、`site-settings`、`user-auth-isolation`、`game-records`、`records-stats-shares`、`wordbank-expand`、`wordbank-regressions`、`room-regressions` |
 
 ## HTTP 路由速查（`src/app.ts`）
 
@@ -67,7 +67,7 @@ apps/server/src/
 
 ## Socket.IO 事件与异步 AI 钩子
 
-- **客户端 → 服务端（14 个 + 断连）**：`room:join`、`room:update-profile`、`room:toggle-ready`、`room:update-config`、`room:update-entry-policy`、`room:update-password`、`room:switch-game`、`room:toggle-lock`、`room:reset-invite`、`room:kick`、`room:start`、`room:restart`、`room:return-lobby`、`game:action`、`disconnect`
+- **客户端 → 服务端（16 个 + 断连）**：`room:join`、`room:join-screen`（公屏免入座只读接入）、`room:reset-screen-token`、`room:update-profile`、`room:toggle-ready`、`room:update-config`、`room:update-entry-policy`、`room:update-password`、`room:switch-game`、`room:toggle-lock`、`room:reset-invite`、`room:kick`、`room:start`、`room:restart`、`room:return-lobby`、`game:action`、`disconnect`
 - **服务端 → 客户端（5 个）**：`room:snapshot`、`room:kicked`、`room:closed`、`room:toast`、`game:stream`
 - **异步 AI 钩子与定时调度（`src/app.ts`）**：`handleLaunchGame` 校验出题期间的席位和配置版本，`handleTruthOrDareAsyncAction` 按当前轮次和已完成圈数计算出题档位，所有非经典模式下 `pick-choice` 和 `reroll-prompt` 必须携带 `version`，换题前及异步回写时调用 `canRerollTruth`。`guess` 和 `proxy` 共用选择题，`oral` 和 `bluff` 使用开放题，补刀追问与真假揭晓由游戏包处理，不向 AI 发送口述内容。`syncRoomTimer` 调度回合，`triggerOnuwAiRecap` 生成一夜狼战报
 - **战报存取**：`persistRoomMatchRecord` 固定结算快照，`saveMatch` 按对局编号写入并对失败记录做有限重试。`src/db/gameRecordRepo.ts` 的 `mapRecordSummary` 和 `mapRecordResult` 从席位还原可确认的最新昵称

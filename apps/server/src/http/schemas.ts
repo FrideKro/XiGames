@@ -101,6 +101,13 @@ export const joinRoomSocketSchema = z.object({
   reconnectToken: z.string().max(128).optional()
 });
 
+export const joinScreenSocketSchema = z.object({
+  inviteCode: z.string().max(64).optional(),
+  roomId: z.string().max(64).optional(),
+  roomPassword: z.string().max(32).optional(),
+  screenToken: z.string().max(128).optional()
+});
+
 export const verifyInviteBodySchema = z.object({
   name: z.string().max(64).optional(),
   roomPassword: z.string().max(32).optional()

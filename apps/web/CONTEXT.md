@@ -33,7 +33,8 @@ apps/web/src/
 | /admin/settings | [src/pages/admin/AdminSettingsPage.tsx](src/pages/admin/AdminSettingsPage.tsx) | 系统设置（隐藏站点开关、AI 多渠道/多模型池实时配置与沉淀词库统计，仅管理员可见） |
 | /j/:code | [src/pages/JoinPage.tsx](src/pages/JoinPage.tsx) | 校验邀请码、输入玩家昵称（不允许游客时匹配已注册玩家）与房间密码、预校验并入房 |
 | /s/:code | [src/pages/ShareLandingPage.tsx](src/pages/ShareLandingPage.tsx) | 免登录只读战报分享落地页（展示单局复盘或时段总榜、趣味成就与对局流水） |
-| /room/:roomId | [src/pages/RoomPage.tsx](src/pages/RoomPage.tsx) | 大厅准备、房主控制面板（含允许游客与房间密码设置）、断线重连与游戏视图分发 |
+| /room/:roomId | [src/pages/RoomPage.tsx](src/pages/RoomPage.tsx) | 大厅准备、房主控制面板（含允许游客、房间密码与公屏投屏入口）、断线重连与游戏视图分发 |
+| /screen/:code、/room/:roomId/screen | [src/pages/PublicScreenPage.tsx](src/pages/PublicScreenPage.tsx) | 电视/平板聚会公屏（免入座只读大屏、大厅扫码舞台、全屏与音频公放接管、全 14 款游戏公屏视图分发） |
 
 ## 公共组件清单（`src/components/`）
 
@@ -49,6 +50,7 @@ apps/web/src/
 | `CopyFallbackModal` | [src/components/CopyFallbackModal.tsx](src/components/CopyFallbackModal.tsx) | 微信/HTTP 环境自动复制失败时的长按手动复制兜底弹层 |
 | `UserAvatar` | [src/components/UserAvatar.tsx](src/components/UserAvatar.tsx) | 用户头像展示组件（支持自定义 JPEG 头像与表情兜底） |
 | `QrInviteModal` | [src/components/QrInviteModal.tsx](src/components/QrInviteModal.tsx) | 邀请短链复制（带兜底弹窗）与二维码弹窗 |
+| `PublicScreenModal` | [src/components/PublicScreenModal.tsx](src/components/PublicScreenModal.tsx) | 房主端聚会公屏直连二维码/短链弹窗与公屏令牌重置 |
 | `ShareReportModal` | [src/components/ShareReportModal.tsx](src/components/ShareReportModal.tsx) | 生成与管理战报分享短链弹窗（支持聚会场次细粒度公开范围预览） |
 | `StatsBoardSection` | [src/components/StatsBoardSection.tsx](src/components/StatsBoardSection.tsx) | 熟人圈战绩总榜与 4 项趣味成就展示组件 |
 | `PartyQueuePanel` | [src/components/PartyQueuePanel.tsx](src/components/PartyQueuePanel.tsx) | 聚会模式队列编排、六套可编辑预设、人数适配替代与结算页衔接条 |

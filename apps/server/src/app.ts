@@ -117,6 +117,7 @@ import {
   expandWordBankBodySchema,
   gameActionSocketSchema,
   joinRoomSocketSchema,
+  joinScreenSocketSchema,
   kickSocketSchema,
   loginBodySchema,
   partyActionSocketSchema,
@@ -580,6 +581,15 @@ export async function createApp(options?: {
   function broadcastRoomSnapshots(room: RoomRecord): void {
     for (const player of room.players) {
       emitSnapshotToPlayer(room, player.id);
+    }
+    if (room.screenSockets.size > 0) {
+      const screenSnapshot = roomManager.buildSnapshotForScreen(room);
+      for (const screenSocketId of room.screenSockets) {
+        const screenSocket = io.sockets.sockets.get(screenSocketId);
+        if (screenSocket) {
+          screenSocket.emit('room:snapshot', screenSnapshot);
+        }
+      }
     }
   }
 
@@ -2178,6 +2188,51 @@ export async function createApp(options?: {
       });
     });
 
+    socket.on('room:join-screen', (payload, rawAck) => {
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const parsed = joinScreenSocketSchema.safeParse(payload ?? {});
+        if (!parsed.success) {
+          ack({ ok: false, error: '请求参数无效', code: 'INVALID_PAYLOAD' });
+          return;
+        }
+        if (!consumeInviteQuota(clientIp)) {
+          ack({ ok: false, error: '公屏连接请求过于频繁，请稍后再试', code: 'RATE_LIMITED' });
+          return;
+        }
+
+        const s = getSocketSession();
+        const joined = roomManager.joinScreen({
+          payload: parsed.data,
+          socketId: socket.id,
+          siteHidden: siteSettingsRepo.isSiteHidden(),
+          session: s.valid
+            ? {
+                valid: true,
+                userId: s.userId,
+                displayName: s.user?.displayName,
+                avatar: s.user?.avatar,
+                role: s.role
+              }
+            : { valid: false }
+        });
+
+        if (!joined.ok) {
+          ack({ ok: false, error: joined.error, code: joined.code });
+          return;
+        }
+
+        if (joined.detachedRoom) {
+          socket.leave(joined.detachedRoom.roomId);
+          broadcastRoomSnapshots(joined.detachedRoom);
+        }
+
+        socket.join(joined.room.roomId);
+        ack({ ok: true, data: joined.result });
+        broadcastRoomSnapshots(joined.room);
+      });
+    });
+
     socket.on('room:update-profile', (payload, rawAck) => {
       runSafeSocketHandler(rawAck, (ack) => {
         if (rejectIfRateLimited(ack)) return;
@@ -2336,6 +2391,28 @@ export async function createApp(options?: {
           return;
         }
         ack({ ok: true, data: { inviteCode: res.inviteCode } });
+        broadcastRoomSnapshots(res.room);
+      });
+    });
+
+    socket.on('room:reset-screen-token', (...args) => {
+      const rawAck = (args as unknown[])[(args as unknown[]).length - 1];
+      runSafeSocketHandler(rawAck, (ack) => {
+        if (rejectIfRateLimited(ack)) return;
+        const res = roomManager.resetScreenToken(socket.id, hasValidHostSession());
+        if (!res.ok) {
+          ack({ ok: false, error: res.error, code: res.code });
+          return;
+        }
+        for (const sid of res.revokedSocketIds) {
+          const oldScreen = io.sockets.sockets.get(sid);
+          if (oldScreen) {
+            oldScreen.emit('room:kicked', { reason: '房主已重置公屏连接令牌，请重新扫码投屏' });
+            oldScreen.leave(res.room.roomId);
+            oldScreen.disconnect(true);
+          }
+        }
+        ack({ ok: true, data: { screenToken: res.screenToken } });
         broadcastRoomSnapshots(res.room);
       });
     });
