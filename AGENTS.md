@@ -57,7 +57,7 @@ pnpm build                            # 按 shared → games → server → web 
 
 | 变更 | 同步目标 |
 | ---- | -------- |
-| 新增/下线游戏或核心特性 | [README.md](README.md)、[docs/architecture.md](docs/architecture.md)、对应子项目模块导航（`apps/*/CONTEXT.md`） |
+| 新增/下线游戏或核心特性 | [README.md](README.md)、[docs/games.md](docs/games.md)、[docs/architecture.md](docs/architecture.md)、对应子项目模块导航（`apps/*/CONTEXT.md`） |
 | 环境变量或默认配置 | [.env.example](.env.example)、[README.md](README.md)、[docs/deployment.md](docs/deployment.md) |
 | HTTP/Socket 接口、DB 表或核心模块 | [apps/server/CONTEXT.md](apps/server/CONTEXT.md)、[docs/architecture.md](docs/architecture.md) |
 | 前端路由、公共组件或主题 Token | [apps/web/CONTEXT.md](apps/web/CONTEXT.md) |

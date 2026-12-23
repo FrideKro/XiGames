@@ -6,7 +6,7 @@ Fastify 5 + Socket.IO 4 + Node 24 原生 `node:sqlite` 权威游戏服务端，�
 
 - **分层入口**：`src/app.ts`（HTTP 路由、Socket 分发、AI 异步协调与 `apps/web/dist` 生产静态托管）→ `src/rooms/RoomManager.ts`（内存房间状态机）→ `src/auth/adminAuth.ts`（HMAC-SHA256 Cookie 鉴权与 IP 限流）→ `src/ai/aiService.ts`（OpenAI 兼容 HTTP/SSE + 限流降级）→ `src/db/`（WAL SQLite + Repo + Seed）
 - **权威状态裁剪（安全红线）**：完整游戏状态仅存服务端内存；推送快照必须经 `broadcastRoomSnapshots` → `roomManager.buildSnapshotForPlayer(room, player.id)` → `mod.projectState(state, playerId)` 逐人裁剪，严禁广播未裁剪的完整 `gameState`
-- **鉴权与锁房兼容**：建房与房控 HTTP 接口必须走 `auth.verifyRequest(req)`，Socket 房控事件必须走 `roomManager.requireAdmin`；玩家凭 `reconnectToken` 即使在锁房状态下也必须能恢复原座位
+- **鉴权与锁房兼容**：建房与房控 HTTP 接口必须走 `auth.verifyRequest(req)`；房控 Socket 事件必须经 `app.ts` 的 `hasValidHostSession()` 校验房主登录态，并在 `RoomManager` 内通过 `requireAdmin` 二次校验；玩家凭 `reconnectToken` 即使在锁房状态下也必须能恢复原座位
 - **零公开大厅**：禁止新增暴露房间列表或在线人数的公开接口
 
 ## 检查（修改后必须执行）
