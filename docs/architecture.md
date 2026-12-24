@@ -59,7 +59,7 @@
 ## 4. 视觉样式与防窥体系
 
 - 全站视觉色板、表面层级、阴影、边框、斜纹肌理与场景氛围光影 Token（`--bg-canvas`、`--bg-sunken`、`--bg-soft`、`--bg-surface`、`--bg-elevated`、`--bg-wood-dark`、`--scene-orb-*`、`--scene-vignette`、`--spotlight-color`）统一抽象为语义 CSS Variables，固定于 `:root` 并按 `data-scene-mood` 柔化氛围
-- **暖木酒馆 · 烫金牌桌风格**：五阶暖木羊皮表面（`#ede3d3` 画布底色搭配火漆朱砂 `#b93815`、琥珀烫金 `#b8620a` 与松石黛青 `#0f6e66` 强调色）配合深胡桃木重点操作坞（`#2a1a11`）、细铜角饰（`.gilded-corner-frame`）、触感按钮体系（`src/components/ui/`）、全局光晕粒子背景（`AmbientSceneBackdrop`）、结算礼花（`CelebrationBurst`）与游戏封面画幅（`GameCoverBanner`），营造沉浸式线下聚会牌桌氛围
+- **暖木酒馆 · 烫金牌桌风格**：五阶暖木羊皮表面（`#ede3d3` 画布底色搭配火漆朱砂 `#b93815`、琥珀烫金 `#b8620a` 与松石黛青 `#0f6e66` 强调色）配合深胡桃木重点操作坞（`#2a1a11`）、细铜角饰（`.gilded-corner-frame`）、中心铜菱分割线（`.tavern-divider`）、触感按钮体系（`src/components/ui/`）、全局光晕粒子背景（`AmbientSceneBackdrop`）、结算礼花（`CelebrationBurst`）、14 款独立专属游戏封面画幅（`GameCoverBanner`，1280×720 WebP）、镶铜珐琅棋子徽章头像（`TabletopAvatarSvg`）、全出血 RGB PWA 图标及游戏纹章/空状态矢量插画（`GameIcons`），营造沉浸式线下聚会牌桌氛围
 - **防窥交互组件 (`SecretCard`)**：默认加密遮罩，支持移动端长按查看、松手自动隐藏与揭秘暖金光环
 
 ---

@@ -5,6 +5,7 @@ import { motion } from 'motion/react';
 import { useEffect, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router';
 import { BrandLogo } from '../components/BrandLogo';
+import { GameEmblem } from '../components/GameIcons';
 import { Badge } from '../components/ui';
 import { GAME_VISUALS, HERO_TABLETOP_IMAGE } from '../lib/gameVisuals';
 import { useSceneStore } from '../stores/sceneStore';
@@ -259,10 +260,14 @@ export function HomePage() {
                           }}
                         />
                         <div
-                          className="absolute inset-x-1.5 bottom-1 truncate text-xs"
+                          className="absolute inset-x-1.5 bottom-1 flex items-center gap-1 text-xs"
                           style={{ color: 'var(--text-on-wood)' }}
                         >
-                          {game.name}
+                          <GameEmblem
+                            gameId={game.id}
+                            className="h-3.5 w-3.5 shrink-0 opacity-90"
+                          />
+                          <span className="truncate">{game.name}</span>
                         </div>
                       </div>
                     );

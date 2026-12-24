@@ -216,7 +216,7 @@ export function ScreenLeaderboard({
                 <span
                   className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm tabular-nums"
                   style={{
-                    background: isTop ? 'var(--accent-gold)' : 'var(--bg-panel)',
+                    background: isTop ? 'var(--accent-gold)' : 'var(--bg-sunken)',
                     color: isTop ? 'var(--text-inverse)' : 'var(--text-secondary)'
                   }}
                 >

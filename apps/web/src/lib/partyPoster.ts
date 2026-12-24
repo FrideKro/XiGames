@@ -62,20 +62,53 @@ export function renderPartyPosterDataUrl(input: PartyPosterInput): string | null
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  // 暖木风背景与卡片底纹
-  ctx.fillStyle = '#FAF6F0';
+  // 暖木酒馆羊皮纸背景与双层鎏金画框
+  ctx.fillStyle = '#EDE3D3';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.fillStyle = '#F3ECE2';
+  ctx.fillStyle = '#FAF4EA';
   ctx.fillRect(28, 28, width - 56, canvas.height - 56);
-  ctx.strokeStyle = '#DFD2C0';
+  ctx.strokeStyle = 'rgba(116, 76, 42, 0.34)';
   ctx.lineWidth = 2;
   ctx.strokeRect(28, 28, width - 56, canvas.height - 56);
 
+  ctx.strokeStyle = 'rgba(184, 98, 10, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(38, 38, width - 76, canvas.height - 76);
+
+  // 四角鎏金折角装饰线
+  ctx.strokeStyle = '#B8620A';
+  ctx.lineWidth = 2.5;
+  const c = 18;
+  const x1 = 44;
+  const y1 = 44;
+  const x2 = width - 44;
+  const y2 = canvas.height - 44;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1 + c);
+  ctx.lineTo(x1, y1);
+  ctx.lineTo(x1 + c, y1);
+  ctx.moveTo(x2 - c, y1);
+  ctx.lineTo(x2, y1);
+  ctx.lineTo(x2, y1 + c);
+  ctx.moveTo(x1, y2 - c);
+  ctx.lineTo(x1, y2);
+  ctx.lineTo(x1 + c, y2);
+  ctx.moveTo(x2 - c, y2);
+  ctx.lineTo(x2, y2);
+  ctx.lineTo(x2, y2 - c);
+  ctx.stroke();
+
   let y = 84;
-  ctx.fillStyle = '#C4573A';
-  ctx.font = '400 20px "Noto Sans SC", system-ui, sans-serif';
-  ctx.fillText('嘻游宝盒 · 今晚聚会战报', 56, y);
+  // 深胡桃木烫金眉题铭牌（自适应文本宽度，保持左右 14px 对称内边距）
+  const eyebrowText = '嘻游宝盒 · 今晚聚会战报';
+  ctx.font = '400 18px "Noto Sans SC", system-ui, sans-serif';
+  const measuredEyebrowWidth =
+    typeof ctx.measureText === 'function' ? ctx.measureText(eyebrowText).width : 198;
+  ctx.fillStyle = '#2A1A11';
+  ctx.fillRect(56, y - 26, Math.ceil(measuredEyebrowWidth) + 28, 34);
+  ctx.fillStyle = '#FBBF24';
+  ctx.fillText(eyebrowText, 70, y - 3);
 
   y += 46;
   ctx.fillStyle = '#2C221A';

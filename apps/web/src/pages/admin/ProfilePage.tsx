@@ -1,6 +1,7 @@
 import { AVATAR_PRESETS } from '@xigames/shared';
 import { Check, ImagePlus, KeyRound, Lock, RotateCcw } from 'lucide-react';
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
+import { getPresetAvatarLabel, TabletopAvatarSvg } from '../../components/TabletopAvatarSvg';
 import { UserAvatar } from '../../components/UserAvatar';
 import { api } from '../../lib/api';
 import { fileToAvatarDataUrl } from '../../lib/avatarImage';
@@ -178,7 +179,7 @@ export function ProfilePage() {
                     }}
                   >
                     <RotateCcw className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
-                    <span>恢复表情头像</span>
+                    <span>恢复默认徽章</span>
                   </button>
                 )}
               </div>
@@ -198,15 +199,18 @@ export function ProfilePage() {
                         setAvatarDataDirty(true);
                       }
                     }}
-                    className="flex min-h-11 h-11 items-center justify-center rounded-xl border text-xl transition active:scale-95"
+                    className="flex min-h-11 h-11 items-center justify-center rounded-xl border p-1 transition active:scale-95"
                     style={{
                       borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
                       background: selected
                         ? 'color-mix(in srgb, var(--accent-primary) 16%, var(--bg-elevated))'
-                        : 'var(--bg-elevated)'
+                        : 'var(--bg-elevated)',
+                      boxShadow: selected ? '0 0 0 1px var(--accent-primary)' : undefined
                     }}
+                    title={getPresetAvatarLabel(av)}
+                    aria-label={`选择头像：${getPresetAvatarLabel(av)}`}
                   >
-                    {av}
+                    <TabletopAvatarSvg avatar={av} className="h-8 w-8 rounded-lg" />
                   </button>
                 );
               })}

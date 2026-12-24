@@ -1,7 +1,7 @@
 import { useId } from 'react';
 
 interface BrandLogoProps {
-  /** badge: 深暖胡桃木圆角徽标底板；mark: 透明底纯图形标 */
+  /** badge: 深焙胡桃木圆角徽标底板；mark: 透明底纯图形标 */
   variant?: 'badge' | 'mark';
   className?: string;
 }
@@ -9,46 +9,73 @@ interface BrandLogoProps {
 export function BrandLogo({ variant = 'badge', className = 'h-10 w-10' }: BrandLogoProps) {
   const uid = useId().replace(/:/g, '');
   const bgId = `xigames-bg-${uid}`;
-  const topId = `xigames-top-${uid}`;
+  const lidId = `xigames-lid-${uid}`;
+  const rimId = `xigames-rim-${uid}`;
+  const seamId = `xigames-seam-${uid}`;
   const leftId = `xigames-left-${uid}`;
   const rightId = `xigames-right-${uid}`;
 
   const mark = (
     <>
+      {variant === 'mark' && (
+        <path d="M31 44.5 L64 63.2 L97 44.5 L64 58.6 Z" fill={`url(#${seamId})`} />
+      )}
       <g>
         <path
-          d="M59.2 16.4 Q64 13.6 68.8 16.4 L101.2 35.1 Q106 37.9 101.2 40.7 L68.8 59.4 Q64 62.2 59.2 59.4 L26.8 40.7 Q22 37.9 26.8 35.1 Z"
-          fill={`url(#${topId})`}
+          d="M59.4 16.2 Q64 13.5 68.6 16.2 L100.8 34.8 Q105.4 37.5 100.8 40.2 L68.6 58.8 Q64 61.5 59.4 58.8 L27.2 40.2 Q22.6 37.5 27.2 34.8 Z"
+          fill={`url(#${lidId})`}
         />
+        {variant === 'mark' && (
+          <path
+            d="M61.1 20.6 Q64 18.9 66.9 20.6 L93.2 35.8 Q96.1 37.5 93.2 39.2 L66.9 54.4 Q64 56.1 61.1 54.4 L34.8 39.2 Q31.9 37.5 34.8 35.8 Z"
+            stroke={`url(#${rimId})`}
+            strokeWidth="1.4"
+            fill="none"
+          />
+        )}
         <path
-          d="M64 27.5 Q65.8 35.6 77.5 37.9 Q65.8 40.2 64 48.3 Q62.2 40.2 50.5 37.9 Q62.2 35.6 64 27.5 Z"
-          fill="#fffaf5"
+          d="M64 26.8 L67.1 35.7 L79 37.5 L67.1 39.3 L64 48.2 L60.9 39.3 L49 37.5 L60.9 35.7 Z"
+          fill="#fffaf2"
         />
       </g>
       <g>
         <path
-          d="M23.5 49.4 Q23.5 44.2 28.1 46.8 L57.4 63.8 Q61.2 66 61.2 70.4 L61.2 106.8 Q61.2 111.8 56.8 109.2 L27.7 92.4 Q23.5 90 23.5 85.2 Z"
+          d="M23.5 50.6 Q23.5 45.4 28 48 L57.5 65 Q61.2 67.2 61.2 71.5 L61.2 106.4 Q61.2 111.2 57 108.8 L27.8 91.9 Q23.5 89.4 23.5 84.6 Z"
           fill={`url(#${leftId})`}
         />
+        {variant === 'mark' && (
+          <path
+            d="M27.8 49.8 L56.8 66.5 Q59.6 68.1 59.6 71.3 L59.6 105.4"
+            stroke="#fde68a"
+            strokeOpacity="0.32"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+            fill="none"
+          />
+        )}
         <path
-          d="M34.8 64.5 L50 91.5 M33.4 84.5 L51.4 71.5"
-          stroke="#fffaf5"
-          strokeWidth={variant === 'badge' ? 5.6 : 5.2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          d="M32.4 63.3 L37.3 66.1 L42.4 76.2 L47.5 72 L52.4 74.8 L45.3 80.5 L52.8 94.3 L47.7 91.4 L42.4 81.1 L37 85.4 L32 82.5 L39.4 76.7 Z"
+          fill="#fffaf2"
         />
       </g>
       <g>
         <path
-          d="M66.8 70.4 Q66.8 66 70.6 63.8 L99.9 46.8 Q104.5 44.2 104.5 49.4 L104.5 85.2 Q104.5 90 100.3 92.4 L71.2 109.2 Q66.8 111.8 66.8 106.8 Z"
+          d="M66.8 71.5 Q66.8 67.2 70.5 65 L100 48 Q104.5 45.4 104.5 50.6 L104.5 84.6 Q104.5 89.4 100.2 91.9 L71 108.8 Q66.8 111.2 66.8 106.4 Z"
           fill={`url(#${rightId})`}
         />
+        {variant === 'mark' && (
+          <path
+            d="M68.4 105.4 L68.4 71.3 Q68.4 68.1 71.2 66.5 L100.2 49.8"
+            stroke="#ccfbf1"
+            strokeOpacity="0.28"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+            fill="none"
+          />
+        )}
         <path
-          d="M79.8 70.9 L91.4 64.2 M85.6 67.6 L85.6 88.4 M79.8 91.8 L91.4 85.1"
-          stroke="#fffaf5"
-          strokeWidth={variant === 'badge' ? 5.6 : 5.2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
+          d="M79 68.7 L92.2 61.1 L92.2 65.5 L88 67.9 L88 85.4 L92.2 83 L92.2 87.4 L79 95 L79 90.6 L83.2 88.2 L83.2 70.7 L79 73.1 Z"
+          fill="#fffaf2"
         />
       </g>
     </>
@@ -64,47 +91,77 @@ export function BrandLogo({ variant = 'badge', className = 'h-10 w-10' }: BrandL
     >
       <defs>
         {variant === 'badge' && (
-          <linearGradient id={bgId} x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#3a271c" />
-            <stop offset="100%" stopColor="#1f140e" />
+          <linearGradient id={bgId} x1="10" y1="6" x2="118" y2="122" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#321f15" />
+            <stop offset="100%" stopColor="#170e09" />
           </linearGradient>
         )}
-        <linearGradient id={topId} x1="28" y1="18" x2="100" y2="58" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#fbbf24" />
-          <stop offset="55%" stopColor="#e58a14" />
-          <stop offset="100%" stopColor="#c25e0a" />
+        <linearGradient id={lidId} x1="26" y1="15" x2="102" y2="57" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fde68a" />
+          <stop offset="50%" stopColor="#e58a14" />
+          <stop offset="100%" stopColor="#9a4a06" />
         </linearGradient>
-        <linearGradient id={leftId} x1="22" y1="44" x2="64" y2="112" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ea580c" />
-          <stop offset="100%" stopColor="#b43509" />
+        {variant === 'mark' && (
+          <>
+            <linearGradient
+              id={rimId}
+              x1="26"
+              y1="36"
+              x2="102"
+              y2="58"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#fff8eb" stopOpacity="0.72" />
+              <stop offset="50%" stopColor="#fbbf24" stopOpacity="0.92" />
+              <stop offset="100%" stopColor="#b45309" stopOpacity="0.55" />
+            </linearGradient>
+            <linearGradient
+              id={seamId}
+              x1="28"
+              y1="45"
+              x2="100"
+              y2="63"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.2" />
+              <stop offset="50%" stopColor="#fef3c7" stopOpacity="0.92" />
+              <stop offset="100%" stopColor="#fbbf24" stopOpacity="0.2" />
+            </linearGradient>
+          </>
+        )}
+        <linearGradient id={leftId} x1="22" y1="45" x2="62" y2="112" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#d9481a" />
+          <stop offset="58%" stopColor="#b43210" />
+          <stop offset="100%" stopColor="#8a2209" />
         </linearGradient>
         <linearGradient
           id={rightId}
-          x1="64"
-          y1="64"
-          x2="106"
-          y2="96"
+          x1="66"
+          y1="48"
+          x2="105"
+          y2="110"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0%" stopColor="#14b8a6" />
-          <stop offset="100%" stopColor="#0f766e" />
+          <stop offset="0%" stopColor="#15968a" />
+          <stop offset="58%" stopColor="#0f6e66" />
+          <stop offset="100%" stopColor="#0b524c" />
         </linearGradient>
       </defs>
 
       {variant === 'badge' ? (
         <>
-          <rect x="2" y="2" width="124" height="124" rx="28" fill={`url(#${bgId})`} />
+          <rect x="2" y="2" width="124" height="124" rx="30" fill={`url(#${bgId})`} />
           <rect
-            x="4"
-            y="4"
-            width="120"
-            height="120"
-            rx="26"
+            x="5"
+            y="5"
+            width="118"
+            height="118"
+            rx="27"
             stroke="#e58a14"
-            strokeOpacity="0.38"
-            strokeWidth="2.5"
+            strokeOpacity="0.45"
+            strokeWidth="2.2"
           />
-          <g transform="translate(64 65) scale(0.88) translate(-64 -64)">{mark}</g>
+          <g transform="translate(64 65) scale(0.86) translate(-64 -64)">{mark}</g>
         </>
       ) : (
         mark

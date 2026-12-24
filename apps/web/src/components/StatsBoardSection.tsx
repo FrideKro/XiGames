@@ -1,5 +1,6 @@
 import type { RecordStatsData, StatsPeriod } from '@xigames/shared';
 import { Award, Flame, Trophy } from 'lucide-react';
+import { RankMedalIcon } from './GameIcons';
 import { UserAvatar } from './UserAvatar';
 
 interface StatsBoardSectionProps {
@@ -174,12 +175,16 @@ export function StatsBoardSection({
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span
-                          className="w-6 shrink-0 text-center text-sm tabular-nums"
+                          className="flex w-6 shrink-0 items-center justify-center text-sm tabular-nums"
                           style={{
                             color: idx < 3 ? 'var(--accent-gold)' : 'var(--text-muted)'
                           }}
                         >
-                          {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}`}
+                          {idx === 0 || idx === 1 || idx === 2 ? (
+                            <RankMedalIcon rank={(idx + 1) as 1 | 2 | 3} className="h-6 w-6" />
+                          ) : (
+                            `${idx + 1}`
+                          )}
                         </span>
                         <UserAvatar
                           avatar={p.avatar}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Crown, RotateCw, Trophy } from 'lucide-react';
+import { RotateCw, Trophy } from 'lucide-react';
+import { RankMedalIcon } from '../GameIcons';
 import { Badge, Button } from '../ui';
 import { UserAvatar } from '../UserAvatar';
 
@@ -92,12 +93,16 @@ export function PodiumLeaderboard({
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <Badge tone={isChampion ? 'gold' : entry.rank === 2 ? 'teal' : 'neutral'}>
-                    {isChampion && <Crown className="h-3 w-3 shrink-0" />}
-                    <span>
-                      #{entry.rank} {rankTitle}
-                    </span>
-                  </Badge>
+                  <div className="flex items-center gap-1.5">
+                    {(entry.rank === 1 || entry.rank === 2 || entry.rank === 3) && (
+                      <RankMedalIcon rank={entry.rank} className="h-5 w-5 shrink-0" />
+                    )}
+                    <Badge tone={isChampion ? 'gold' : entry.rank === 2 ? 'teal' : 'neutral'}>
+                      <span>
+                        #{entry.rank} {rankTitle}
+                      </span>
+                    </Badge>
+                  </div>
                   <span
                     className="font-mono text-base tabular-nums"
                     style={{ color: isChampion ? 'var(--accent-primary)' : 'var(--text-primary)' }}

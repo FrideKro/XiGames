@@ -105,7 +105,7 @@ export function MinorityNightScreenView({
                     {summary && (
                       <div
                         className="h-3 overflow-hidden rounded-full"
-                        style={{ background: 'var(--bg-panel)' }}
+                        style={{ background: 'var(--bg-sunken)' }}
                       >
                         <div
                           className="h-full rounded-full transition-all duration-500"

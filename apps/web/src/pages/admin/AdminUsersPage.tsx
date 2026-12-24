@@ -21,6 +21,7 @@ import {
 } from 'react';
 import { Navigate } from 'react-router';
 import { ModalSheet } from '../../components/ModalSheet';
+import { getPresetAvatarLabel, TabletopAvatarSvg } from '../../components/TabletopAvatarSvg';
 import { UserAvatar } from '../../components/UserAvatar';
 import { type AdminUserPublic, api } from '../../lib/api';
 import { fileToAvatarDataUrl } from '../../lib/avatarImage';
@@ -364,17 +365,20 @@ export function AdminUsersPage() {
                     key={av}
                     type="button"
                     onClick={() => setNewAvatar(av)}
-                    className="flex h-10 w-10 short-landscape:h-9 short-landscape:w-9 items-center justify-center rounded-xl border text-lg transition active:scale-95"
+                    className="flex h-10 w-10 short-landscape:h-9 short-landscape:w-9 items-center justify-center rounded-xl border p-1 transition active:scale-95"
                     style={{
                       borderColor:
                         newAvatar === av ? 'var(--accent-primary)' : 'var(--border-subtle)',
                       background:
                         newAvatar === av
                           ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
-                          : 'var(--bg-surface)'
+                          : 'var(--bg-surface)',
+                      boxShadow: newAvatar === av ? '0 0 0 1px var(--accent-primary)' : undefined
                     }}
+                    title={getPresetAvatarLabel(av)}
+                    aria-label={`选择头像：${getPresetAvatarLabel(av)}`}
                   >
-                    {av}
+                    <TabletopAvatarSvg avatar={av} className="h-7 w-7 rounded-lg" />
                   </button>
                 ))}
               </div>
@@ -637,7 +641,7 @@ export function AdminUsersPage() {
                       }}
                     >
                       <RotateCcw className="h-3.5 w-3.5" style={{ color: 'var(--accent-gold)' }} />
-                      <span>恢复表情头像</span>
+                      <span>恢复默认徽章</span>
                     </button>
                   )}
                 </div>
@@ -658,15 +662,18 @@ export function AdminUsersPage() {
                           setEditAvatarDataDirty(true);
                         }
                       }}
-                      className="flex h-10 items-center justify-center rounded-xl border text-lg transition active:scale-95 disabled:opacity-50"
+                      className="flex h-10 items-center justify-center rounded-xl border p-1 transition active:scale-95 disabled:opacity-50"
                       style={{
                         borderColor: selected ? 'var(--accent-primary)' : 'var(--border-subtle)',
                         background: selected
                           ? 'color-mix(in srgb, var(--accent-primary) 16%, transparent)'
-                          : 'var(--bg-elevated)'
+                          : 'var(--bg-elevated)',
+                        boxShadow: selected ? '0 0 0 1px var(--accent-primary)' : undefined
                       }}
+                      title={getPresetAvatarLabel(av)}
+                      aria-label={`选择头像：${getPresetAvatarLabel(av)}`}
                     >
-                      {av}
+                      <TabletopAvatarSvg avatar={av} className="h-7 w-7 rounded-lg" />
                     </button>
                   );
                 })}

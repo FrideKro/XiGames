@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { UserCircle } from 'lucide-react';
 import { useAvatarStore } from '../stores/avatarStore';
+import { hasPresetAvatarSvg, TabletopAvatarSvg } from './TabletopAvatarSvg';
 
 interface UserAvatarProps {
   avatar: string;
@@ -43,6 +44,22 @@ export function UserAvatar({
   }
 
   const Tag = inline ? 'span' : 'div';
+  if (hasPresetAvatarSvg(avatar)) {
+    return (
+      <Tag
+        role="img"
+        aria-label={alt}
+        className={`${flexClass} shrink-0 items-center justify-center overflow-hidden border ${className}`}
+        style={{
+          borderColor: 'var(--border-glow)',
+          boxShadow: 'inset 0 1px 0 rgba(255, 248, 232, 0.25)'
+        }}
+      >
+        <TabletopAvatarSvg avatar={avatar} className="h-full w-full" />
+      </Tag>
+    );
+  }
+
   return (
     <Tag
       className={`${flexClass} shrink-0 items-center justify-center border ${className}`}

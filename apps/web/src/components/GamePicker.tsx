@@ -23,6 +23,7 @@ import {
   type GamePickerViewMode
 } from '../lib/storage';
 import { GameCoverBanner } from './GameCoverBanner';
+import { EmptyTabletopIllustration, GameEmblem } from './GameIcons';
 
 function handleCardSpotlightMove(e: PointerEvent<HTMLButtonElement>) {
   if (e.pointerType !== 'mouse') return;
@@ -583,6 +584,7 @@ export function GamePicker({
           className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-4 py-8 text-center"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
+          <EmptyTabletopIllustration variant="search" className="h-20 w-32" />
           <div className="text-sm sm:text-base" style={{ color: 'var(--text-muted)' }}>
             没有找到符合当前筛选条件的游戏
           </div>
@@ -656,6 +658,7 @@ export function GamePicker({
 
                   <div className="relative z-10 min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-1.5">
+                      <GameEmblem gameId={meta.id} className="h-3.5 w-3.5 shrink-0 opacity-85" />
                       <span
                         className="truncate text-sm sm:text-base"
                         style={{ color: 'var(--text-primary)' }}
@@ -793,11 +796,15 @@ export function GamePicker({
                     topRight={statusBadge}
                     interactiveZoom
                   >
-                    <div className="flex items-end justify-between gap-2">
-                      <span
-                        className="truncate text-base leading-6 drop-shadow-sm"
-                        style={{ color: 'var(--text-on-wood)' }}
-                      >
+                    <div
+                      className="flex items-center gap-1.5"
+                      style={{ color: 'var(--text-on-wood)' }}
+                    >
+                      <GameEmblem
+                        gameId={meta.id}
+                        className="h-4 w-4 shrink-0 opacity-90 drop-shadow-sm"
+                      />
+                      <span className="truncate text-base leading-6 drop-shadow-sm">
                         {meta.name}
                       </span>
                     </div>

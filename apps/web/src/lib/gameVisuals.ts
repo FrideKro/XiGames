@@ -79,7 +79,7 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     fallbackGradient: 'linear-gradient(135deg, #2b231e 0%, #0f766e 48%, #d97706 100%)'
   },
   'most-likely': {
-    coverImage: '/images/games/party-toolbox.webp',
+    coverImage: '/images/games/most-likely.webp',
     mood: 'party',
     sceneTag: '熟人票选',
     accentHex: '#c2410c',
@@ -87,7 +87,7 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     fallbackGradient: 'linear-gradient(135deg, #4b2317 0%, #b45309 50%, #c2410c 100%)'
   },
   'tall-tales': {
-    coverImage: '/images/games/truth-or-dare.webp',
+    coverImage: '/images/games/tall-tales.webp',
     mood: 'night',
     sceneTag: '真假难辨',
     accentHex: '#b45309',
@@ -95,7 +95,7 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     fallbackGradient: 'linear-gradient(135deg, #3c1b22 0%, #7c2d12 50%, #b45309 100%)'
   },
   'duo-sync': {
-    coverImage: '/images/games/wavelength.webp',
+    coverImage: '/images/games/duo-sync.webp',
     mood: 'creative',
     sceneTag: '默契撞车',
     accentHex: '#0f766e',
@@ -103,7 +103,7 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     fallbackGradient: 'linear-gradient(135deg, #1b3130 0%, #0f766e 48%, #b45309 100%)'
   },
   'secret-missions': {
-    coverImage: '/images/games/taboo-head.webp',
+    coverImage: '/images/games/secret-missions.webp',
     mood: 'mystery',
     sceneTag: '潜行任务',
     accentHex: '#b45309',
@@ -111,7 +111,7 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     fallbackGradient: 'linear-gradient(135deg, #2a2118 0%, #7c2d12 48%, #0f766e 100%)'
   },
   'minority-night': {
-    coverImage: '/images/games/one-night-werewolf.webp',
+    coverImage: '/images/games/minority-night.webp',
     mood: 'night',
     sceneTag: '小众博弈',
     accentHex: '#0f766e',
@@ -119,7 +119,7 @@ export const GAME_VISUALS: Record<GameId, GameVisualMeta> = {
     fallbackGradient: 'linear-gradient(135deg, #1b2832 0%, #0f766e 48%, #881337 100%)'
   },
   'who-said-it': {
-    coverImage: '/images/games/fake-artist.webp',
+    coverImage: '/images/games/who-said-it.webp',
     mood: 'creative',
     sceneTag: '匿名语癖',
     accentHex: '#c2410c',

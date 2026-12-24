@@ -1,9 +1,10 @@
-import { Clock, Download, Share2, Sparkles, Trophy, Users } from 'lucide-react';
+import { Clock, Download, Share2, Sparkles, Users } from 'lucide-react';
 import type {
   PartySessionReport,
   PartySessionSummaryItem,
   PartySummaryResult
 } from '@xigames/shared';
+import { EmptyTabletopIllustration } from './GameIcons';
 import { UserAvatar } from './UserAvatar';
 
 interface PartyReportSectionProps {
@@ -63,7 +64,7 @@ export function PartyReportSection({
   if (sessions.length === 0) {
     return (
       <div className="cyber-card rounded-2xl p-8 text-center space-y-2">
-        <Trophy className="mx-auto h-7 w-7" style={{ color: 'var(--accent-gold)' }} />
+        <EmptyTabletopIllustration variant="records" className="mx-auto h-24 w-36" />
         <p className="text-sm" style={{ color: 'var(--text-primary)' }}>
           还没有已结算的聚会场次
         </p>

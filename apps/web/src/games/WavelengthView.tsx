@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Clock,
   Eye,
+  Mic,
   Minus,
   Play,
   Plus,
@@ -257,7 +258,7 @@ export function WavelengthView({
                   className="h-5 w-5 rounded-full text-xs"
                 />
               ) : (
-                <span>🎙️</span>
+                <Mic className="h-3.5 w-3.5 shrink-0" />
               )}
               <span>{psychic?.name ?? '出题人'}</span>
             </span>

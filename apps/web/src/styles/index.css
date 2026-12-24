@@ -151,11 +151,32 @@
     border-bottom-right-radius: 4px;
   }
 
-  /* 细铜渐变分割线 */
+  /* 细铜渐变菱星分割线 */
   .tavern-divider {
     height: 1px;
     width: 100%;
-    background: linear-gradient(90deg, transparent, var(--border-strong), transparent);
+    position: relative;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      var(--border-strong) 42%,
+      transparent 48%,
+      transparent 52%,
+      var(--border-strong) 58%,
+      transparent
+    );
+  }
+
+  .tavern-divider::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    transform: translate(-50%, -50%) rotate(45deg);
+    background: var(--accent-gold);
+    opacity: 0.65;
   }
 
   /* 桌游触感按钮体系（微拱高光 + 实体压边 + 按下下沉） */
@@ -526,6 +547,10 @@
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
+  box-shadow: inset 0 1px 2px rgba(58, 34, 16, 0.08);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
 }
 
 .cyber-input:focus {

@@ -2,6 +2,7 @@ import type { GameId } from '@xigames/shared';
 import { Sparkles } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { getGameVisual } from '../lib/gameVisuals';
+import { GameEmblem } from './GameIcons';
 
 interface GameCoverBannerProps {
   gameId: GameId;
@@ -30,23 +31,41 @@ export function GameCoverBanner({
 }: GameCoverBannerProps) {
   const visual = getGameVisual(gameId);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const showImage = failedSrc !== visual.coverImage;
+  const isLoaded = loadedSrc === visual.coverImage;
 
   return (
     <div
       className={`relative w-full overflow-hidden ${heightClass} ${roundedClass}`}
       style={{ background: visual.fallbackGradient }}
     >
+      {!showImage && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-20"
+          style={{ color: '#fffaf2' }}
+        >
+          <GameEmblem gameId={gameId} className="h-16 w-16" />
+        </div>
+      )}
+
       {showImage && (
         <img
+          ref={(el) => {
+            if (el && el.complete && el.naturalWidth > 0 && loadedSrc !== visual.coverImage) {
+              setLoadedSrc(visual.coverImage);
+            }
+          }}
           src={visual.coverImage}
           alt={`${gameName} 桌游场景插画`}
           loading={priority ? 'eager' : 'lazy'}
           decoding="async"
+          onLoad={() => setLoadedSrc(visual.coverImage)}
           onError={() => setFailedSrc(visual.coverImage)}
-          className={`h-full w-full object-cover object-center transition-transform duration-500 ease-out ${
-            interactiveZoom ? 'group-hover:scale-105' : ''
-          }`}
+          className={`h-full w-full object-cover object-center transition-all duration-500 ease-out ${
+            isLoaded || priority ? 'opacity-100' : 'opacity-0'
+          } ${interactiveZoom ? 'group-hover:scale-105' : ''}`}
         />
       )}
 

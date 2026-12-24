@@ -1,67 +1,68 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="xigames-fav-bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#3a271c" />
-      <stop offset="100%" stop-color="#1f140e" />
+    <linearGradient id="xigames-fav-bg" x1="10" y1="6" x2="118" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#342015" />
+      <stop offset="100%" stop-color="#170e09" />
     </linearGradient>
-    <linearGradient id="xigames-fav-top" x1="34" y1="24" x2="94" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#fbbf24" />
-      <stop offset="55%" stop-color="#e58a14" />
-      <stop offset="100%" stop-color="#c25e0a" />
+    <linearGradient id="xigames-fav-lid" x1="28" y1="16" x2="100" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde68a" />
+      <stop offset="52%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#b45309" />
     </linearGradient>
-    <linearGradient id="xigames-fav-left" x1="28" y1="48" x2="64" y2="106" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ea580c" />
-      <stop offset="100%" stop-color="#b43509" />
+    <linearGradient id="xigames-fav-left" x1="24" y1="46" x2="62" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e04f1e" />
+      <stop offset="100%" stop-color="#9a270b" />
     </linearGradient>
-    <linearGradient id="xigames-fav-right" x1="64" y1="64" x2="100" y2="92" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#14b8a6" />
-      <stop offset="100%" stop-color="#0f766e" />
+    <linearGradient id="xigames-fav-right" x1="66" y1="46" x2="104" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#17a598" />
+      <stop offset="100%" stop-color="#0b5c55" />
     </linearGradient>
   </defs>
 
-  <!-- 深暖胡桃木圆角底板与琥珀金细描边 -->
-  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#xigames-fav-bg)" />
-  <rect x="4" y="4" width="120" height="120" rx="26" stroke="#e58a14" stroke-opacity="0.38" stroke-width="2.5" />
+  <!-- 深焙胡桃木圆角徽章底板（预留 4px 外缘防贴边） -->
+  <g id="xigames-fav-plate">
+    <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#xigames-fav-bg)" />
+    <rect
+      x="7"
+      y="7"
+      width="114"
+      height="114"
+      rx="25"
+      stroke="#f59e0b"
+      stroke-opacity="0.42"
+      stroke-width="2"
+    />
+  </g>
 
-  <!-- 居中缩放的立体宝盒标志 -->
-  <g id="xigames-fav-mark" transform="translate(64 65) scale(0.88) translate(-64 -64)">
-    <g id="xigames-fav-lid">
-      <path
-        d="M59.2 16.4 Q64 13.6 68.8 16.4 L101.2 35.1 Q106 37.9 101.2 40.7 L68.8 59.4 Q64 62.2 59.2 59.4 L26.8 40.7 Q22 37.9 26.8 35.1 Z"
-        fill="url(#xigames-fav-top)"
-      />
-      <path
-        d="M64 27.5 Q65.8 35.6 77.5 37.9 Q65.8 40.2 64 48.3 Q62.2 40.2 50.5 37.9 Q62.2 35.6 64 27.5 Z"
-        fill="#fffaf5"
-      />
-    </g>
-
-    <g id="xigames-fav-left-face">
-      <path
-        d="M23.5 49.4 Q23.5 44.2 28.1 46.8 L57.4 63.8 Q61.2 66 61.2 70.4 L61.2 106.8 Q61.2 111.8 56.8 109.2 L27.7 92.4 Q23.5 90 23.5 85.2 Z"
-        fill="url(#xigames-fav-left)"
-      />
-      <path
-        d="M34.8 64.5 L50 91.5 M33.4 84.5 L51.4 71.5"
-        stroke="#fffaf5"
-        stroke-width="5.6"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    </g>
-
-    <g id="xigames-fav-right-face">
-      <path
-        d="M66.8 70.4 Q66.8 66 70.6 63.8 L99.9 46.8 Q104.5 44.2 104.5 49.4 L104.5 85.2 Q104.5 90 100.3 92.4 L71.2 109.2 Q66.8 111.8 66.8 106.8 Z"
-        fill="url(#xigames-fav-right)"
-      />
-      <path
-        d="M79.8 70.9 L91.4 64.2 M85.6 67.6 L85.6 88.4 M79.8 91.8 L91.4 85.1"
-        stroke="#fffaf5"
-        stroke-width="5.6"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    </g>
+  <!-- 针对 16px-32px 极小尺寸光学校正的高对比粗笔画立体宝盒 -->
+  <g id="xigames-fav-mark" transform="translate(64 65) scale(0.9) translate(-64 -64)">
+    <path
+      d="M59.4 15.5 Q64 12.8 68.6 15.5 L101.4 34.4 Q106 37.1 101.4 39.8 L68.6 58.7 Q64 61.4 59.4 58.7 L26.6 39.8 Q22 37.1 26.6 34.4 Z"
+      fill="url(#xigames-fav-lid)"
+    />
+    <path
+      d="M64 25.2 L67.8 34.8 L80.5 37.1 L67.8 39.4 L64 49 L60.2 39.4 L47.5 37.1 L60.2 34.8 Z"
+      fill="#fffaf2"
+    />
+    <path
+      d="M23 50.2 Q23 45 27.6 47.6 L57.2 64.6 Q60.8 66.8 60.8 71.2 L60.8 106.6 Q60.8 111.4 56.6 109 L27.2 92 Q23 89.5 23 84.8 Z"
+      fill="url(#xigames-fav-left)"
+    />
+    <path
+      d="M33.5 64 L50.5 92.5 M32.5 84.5 L51.5 72"
+      stroke="#fffaf2"
+      stroke-width="7.2"
+      stroke-linecap="round"
+    />
+    <path
+      d="M67.2 71.2 Q67.2 66.8 70.8 64.6 L100.4 47.6 Q105 45 105 50.2 L105 84.8 Q105 89.5 100.8 92 L71.4 109 Q67.2 111.4 67.2 106.6 Z"
+      fill="url(#xigames-fav-right)"
+    />
+    <path
+      d="M86 64.5 L86 91.5"
+      stroke="#fffaf2"
+      stroke-width="7.6"
+      stroke-linecap="round"
+    />
   </g>
 </svg>

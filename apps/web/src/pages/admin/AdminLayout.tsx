@@ -21,6 +21,7 @@ import {
   useNavigate,
   useOutletContext
 } from 'react-router';
+import { BrandLogo } from '../../components/BrandLogo';
 import { StealthLoginView } from '../../components/StealthLoginView';
 import { UserAvatar } from '../../components/UserAvatar';
 import { api, type GameCatalogItem } from '../../lib/api';
@@ -350,9 +351,10 @@ export function AdminLayout() {
         <div className="mx-auto flex w-full max-w-2xl fold:max-w-4xl short-landscape:max-w-4xl lg:max-w-6xl items-center justify-between gap-2 safe-x pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 short-landscape:py-2">
           <Link
             to="/"
-            className="inline-flex min-h-11 short-landscape:min-h-9 items-center gap-1.5 text-sm transition hover:opacity-85"
+            className="inline-flex min-h-11 short-landscape:min-h-9 items-center gap-2 text-sm transition hover:opacity-85"
             style={{ color: 'var(--text-secondary)' }}
           >
+            <BrandLogo className="h-7 w-7 shrink-0 rounded-lg shadow-xs" />
             <ArrowLeft className="h-4 w-4 shrink-0" />
             <span>返回首页</span>
           </Link>

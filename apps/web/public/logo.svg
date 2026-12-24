@@ -1,60 +1,101 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="xigames-logo-top" x1="28" y1="18" x2="100" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#fbbf24" />
-      <stop offset="55%" stop-color="#e58a14" />
-      <stop offset="100%" stop-color="#c25e0a" />
+    <linearGradient id="xigames-logo-lid-grad" x1="26" y1="15" x2="102" y2="57" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde68a" />
+      <stop offset="48%" stop-color="#e58a14" />
+      <stop offset="100%" stop-color="#9a4a06" />
     </linearGradient>
-    <linearGradient id="xigames-logo-left" x1="22" y1="44" x2="64" y2="112" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ea580c" />
-      <stop offset="100%" stop-color="#b43509" />
+    <linearGradient id="xigames-logo-rim-grad" x1="26" y1="36" x2="102" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fff8eb" stop-opacity="0.72" />
+      <stop offset="50%" stop-color="#fbbf24" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#b45309" stop-opacity="0.55" />
     </linearGradient>
-    <linearGradient id="xigames-logo-right" x1="64" y1="64" x2="106" y2="96" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#14b8a6" />
-      <stop offset="100%" stop-color="#0f766e" />
+    <linearGradient id="xigames-logo-seam-glow" x1="28" y1="45" x2="100" y2="63" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.2" />
+      <stop offset="50%" stop-color="#fef3c7" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.2" />
+    </linearGradient>
+    <linearGradient id="xigames-logo-left-grad" x1="22" y1="45" x2="62" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d9481a" />
+      <stop offset="58%" stop-color="#b43210" />
+      <stop offset="100%" stop-color="#8a2209" />
+    </linearGradient>
+    <linearGradient id="xigames-logo-right-grad" x1="66" y1="48" x2="105" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#15968a" />
+      <stop offset="58%" stop-color="#0f6e66" />
+      <stop offset="100%" stop-color="#0b524c" />
     </linearGradient>
   </defs>
 
-  <!-- 宝盒顶盖（微启上浮，形成开盒负空间缝隙） -->
-  <g id="xigames-lid">
+  <!-- 盒盖与盒体微启负空间内发光带 -->
+  <g id="xigames-logo-inner-glow">
     <path
-      d="M59.2 16.4 Q64 13.6 68.8 16.4 L101.2 35.1 Q106 37.9 101.2 40.7 L68.8 59.4 Q64 62.2 59.2 59.4 L26.8 40.7 Q22 37.9 26.8 35.1 Z"
-      fill="url(#xigames-logo-top)"
-    />
-    <!-- 盒盖中央四芒星（贴合等轴测透视） -->
-    <path
-      d="M64 27.5 Q65.8 35.6 77.5 37.9 Q65.8 40.2 64 48.3 Q62.2 40.2 50.5 37.9 Q62.2 35.6 64 27.5 Z"
-      fill="#fffaf5"
+      d="M31 44.5 L64 63.2 L97 44.5 L64 58.6 Z"
+      fill="url(#xigames-logo-seam-glow)"
     />
   </g>
 
-  <!-- 宝盒左前侧面（陶土暖橙 + 光学校正的透视 X 刻纹） -->
-  <g id="xigames-left-face">
+  <!-- 鎏金暗扣盒盖（等轴测微启上浮） -->
+  <g id="xigames-logo-lid">
     <path
-      d="M23.5 49.4 Q23.5 44.2 28.1 46.8 L57.4 63.8 Q61.2 66 61.2 70.4 L61.2 106.8 Q61.2 111.8 56.8 109.2 L27.7 92.4 Q23.5 90 23.5 85.2 Z"
-      fill="url(#xigames-logo-left)"
+      d="M59.4 16.2 Q64 13.5 68.6 16.2 L100.8 34.8 Q105.4 37.5 100.8 40.2 L68.6 58.8 Q64 61.5 59.4 58.8 L27.2 40.2 Q22.6 37.5 27.2 34.8 Z"
+      fill="url(#xigames-logo-lid-grad)"
     />
+    <!-- 盒盖内嵌斜切细金线 -->
     <path
-      d="M34.8 64.5 L50 91.5 M33.4 84.5 L51.4 71.5"
-      stroke="#fffaf5"
-      stroke-width="5.2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
+      d="M61.1 20.6 Q64 18.9 66.9 20.6 L93.2 35.8 Q96.1 37.5 93.2 39.2 L66.9 54.4 Q64 56.1 61.1 54.4 L34.8 39.2 Q31.9 37.5 34.8 35.8 Z"
+      stroke="url(#xigames-logo-rim-grad)"
+      stroke-width="1.4"
+      fill="none"
+    />
+    <!-- 盒盖中央四芒星罗盘嵌饰 -->
+    <path
+      d="M64 26.8 L67.1 35.7 L79 37.5 L67.1 39.3 L64 48.2 L60.9 39.3 L49 37.5 L60.9 35.7 Z"
+      fill="#fffaf2"
     />
   </g>
 
-  <!-- 宝盒右前侧面（墨青 + 透视 I 刻纹） -->
-  <g id="xigames-right-face">
+  <!-- 左前侧面：火漆朱砂漆木 + 几何斜切透视 X 纹章 -->
+  <g id="xigames-logo-left-face">
     <path
-      d="M66.8 70.4 Q66.8 66 70.6 63.8 L99.9 46.8 Q104.5 44.2 104.5 49.4 L104.5 85.2 Q104.5 90 100.3 92.4 L71.2 109.2 Q66.8 111.8 66.8 106.8 Z"
-      fill="url(#xigames-logo-right)"
+      d="M23.5 50.6 Q23.5 45.4 28 48 L57.5 65 Q61.2 67.2 61.2 71.5 L61.2 106.4 Q61.2 111.2 57 108.8 L27.8 91.9 Q23.5 89.4 23.5 84.6 Z"
+      fill="url(#xigames-logo-left-grad)"
     />
+    <!-- 左侧面受光斜边高光 -->
     <path
-      d="M79.8 70.9 L91.4 64.2 M85.6 67.6 L85.6 88.4 M79.8 91.8 L91.4 85.1"
-      stroke="#fffaf5"
-      stroke-width="5.2"
+      d="M27.8 49.8 L56.8 66.5 Q59.6 68.1 59.6 71.3 L59.6 105.4"
+      stroke="#fde68a"
+      stroke-opacity="0.32"
+      stroke-width="1.2"
       stroke-linecap="round"
-      stroke-linejoin="round"
+      fill="none"
+    />
+    <!-- 利落几何斜切透视 X 纹章 -->
+    <path
+      d="M32.4 63.3 L37.3 66.1 L42.4 76.2 L47.5 72 L52.4 74.8 L45.3 80.5 L52.8 94.3 L47.7 91.4 L42.4 81.1 L37 85.4 L32 82.5 L39.4 76.7 Z"
+      fill="#fffaf2"
+    />
+  </g>
+
+  <!-- 右前侧面：松石黛青漆木 + 古典罗马柱透视 I 纹章 -->
+  <g id="xigames-logo-right-face">
+    <path
+      d="M66.8 71.5 Q66.8 67.2 70.5 65 L100 48 Q104.5 45.4 104.5 50.6 L104.5 84.6 Q104.5 89.4 100.2 91.9 L71 108.8 Q66.8 111.2 66.8 106.4 Z"
+      fill="url(#xigames-logo-right-grad)"
+    />
+    <!-- 右侧面顶棱高光 -->
+    <path
+      d="M68.4 105.4 L68.4 71.3 Q68.4 68.1 71.2 66.5 L100.2 49.8"
+      stroke="#ccfbf1"
+      stroke-opacity="0.28"
+      stroke-width="1.2"
+      stroke-linecap="round"
+      fill="none"
+    />
+    <!-- 利落古典罗马柱透视 I 纹章 -->
+    <path
+      d="M79 68.7 L92.2 61.1 L92.2 65.5 L88 67.9 L88 85.4 L92.2 83 L92.2 87.4 L79 95 L79 90.6 L83.2 88.2 L83.2 70.7 L79 73.1 Z"
+      fill="#fffaf2"
     />
   </g>
 </svg>

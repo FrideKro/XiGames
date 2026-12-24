@@ -327,7 +327,7 @@ export function UndercoverView({
                         className="h-7 w-7 rounded-lg text-base"
                       />
                     ) : (
-                      <span>🎙️</span>
+                      <Mic className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-gold)' }} />
                     )}
                     <span className="min-w-0 break-all" style={{ color: 'var(--accent-gold)' }}>
                       {currentSpeaker?.name ?? '待指定'}

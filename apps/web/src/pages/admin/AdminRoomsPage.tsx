@@ -1,6 +1,7 @@
 import { KeyRound, Lock, PlusCircle, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { EmptyTabletopIllustration } from '../../components/GameIcons';
 import { Button, SegmentedTabs } from '../../components/ui';
 import { useAdminContext } from './AdminLayout';
 
@@ -93,6 +94,7 @@ export function AdminRoomsPage() {
             className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-4 py-10 text-center"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
+            <EmptyTabletopIllustration variant="rooms" className="h-24 w-36" />
             <div className="text-sm sm:text-base" style={{ color: 'var(--text-muted)' }}>
               暂无活跃房间，选择一款游戏即可发起聚会
             </div>

@@ -17,6 +17,7 @@ import {
   WifiOff
 } from 'lucide-react';
 import { AudioControlButton } from '../components/AudioControlButton';
+import { BrandLogo } from '../components/BrandLogo';
 import { GameCoverBanner } from '../components/GameCoverBanner';
 import { ModalSheet } from '../components/ModalSheet';
 import { UserAvatar } from '../components/UserAvatar';
@@ -497,7 +498,8 @@ export function PublicScreenPage() {
 
             {/* 右侧：扫码入房大看板 */}
             <div className="cyber-card-glow flex flex-col items-center justify-center rounded-3xl p-7 text-center space-y-5">
-              <div className="space-y-1">
+              <div className="flex flex-col items-center space-y-2">
+                <BrandLogo className="h-10 w-10 rounded-xl shadow-xs" />
                 <h2 className="text-2xl sm:text-3xl" style={{ color: 'var(--text-primary)' }}>
                   手机扫码加入房间
                 </h2>

@@ -33,6 +33,7 @@ import { createRoomSocket, emitAck, type TypedSocket } from '../lib/socket';
 import { clearRoomToken, getRoomToken, getSavedProfile, saveRoomToken } from '../lib/storage';
 import { DynamicConfigForm } from '../components/DynamicConfigForm';
 import { GameCoverBanner } from '../components/GameCoverBanner';
+import { GameEmblem } from '../components/GameIcons';
 import { GamePicker } from '../components/GamePicker';
 import { PartyPostMatchBanner, PartyQueuePanel } from '../components/PartyQueuePanel';
 import { ModalSheet } from '../components/ModalSheet';
@@ -565,7 +566,14 @@ export function RoomPage() {
                   )}
                   {connected ? '实时在线' : '重连中...'}
                 </span>
-                <span className="min-w-0 truncate">· {gameMeta?.name ?? snapshot.gameId}</span>
+                <span className="inline-flex min-w-0 items-center gap-1 overflow-hidden">
+                  <span>·</span>
+                  <GameEmblem
+                    gameId={snapshot.gameId}
+                    className="h-3.5 w-3.5 shrink-0 opacity-85"
+                  />
+                  <span className="truncate">{gameMeta?.name ?? snapshot.gameId}</span>
+                </span>
               </div>
             </div>
           </div>

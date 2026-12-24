@@ -1,14 +1,14 @@
 /* global self, caches, URL, fetch, Response */
 const CACHE_PREFIX = 'xigames-';
-const SHELL_CACHE = `${CACHE_PREFIX}shell-v1`;
-const ASSETS_CACHE = `${CACHE_PREFIX}assets-v1`;
+const SHELL_CACHE = `${CACHE_PREFIX}shell-v2`;
+const ASSETS_CACHE = `${CACHE_PREFIX}assets-v2`;
 
 const OFFLINE_HTML = `<!doctype html>
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#f5efe6" />
+    <meta name="theme-color" content="#ede3d3" />
     <title>嘻游宝盒 · 离线</title>
     <style>
       body {
@@ -16,8 +16,8 @@ const OFFLINE_HTML = `<!doctype html>
         min-height: 100dvh;
         display: grid;
         place-items: center;
-        background: #f5efe6;
-        color: #2b1e16;
+        background: #ede3d3;
+        color: #241710;
         font-family: system-ui, -apple-system, sans-serif;
         text-align: center;
         padding: 24px;
@@ -26,9 +26,9 @@ const OFFLINE_HTML = `<!doctype html>
         margin-top: 16px;
         padding: 10px 20px;
         border-radius: 10px;
-        border: 1px solid rgba(180, 83, 9, 0.42);
-        background: rgba(194, 65, 12, 0.12);
-        color: #c2410c;
+        border: 1px solid rgba(184, 98, 10, 0.42);
+        background: rgba(185, 56, 21, 0.12);
+        color: #b93815;
         font-size: 14px;
         cursor: pointer;
       }

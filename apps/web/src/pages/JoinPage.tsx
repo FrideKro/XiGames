@@ -18,6 +18,7 @@ import {
 } from '@xigames/shared';
 import { BrandLogo } from '../components/BrandLogo';
 import { GameCoverBanner } from '../components/GameCoverBanner';
+import { getPresetAvatarLabel, TabletopAvatarSvg } from '../components/TabletopAvatarSvg';
 import { UserAvatar } from '../components/UserAvatar';
 import { Badge, Button } from '../components/ui';
 import { api } from '../lib/api';
@@ -448,7 +449,7 @@ export function JoinPage() {
                                 type="button"
                                 onClick={() => setAvatar(item)}
                                 aria-pressed={selected}
-                                className="flex min-h-11 short-landscape:min-h-10 items-center justify-center rounded-xl border text-xl short-landscape:text-lg transition active:scale-95"
+                                className="flex min-h-11 short-landscape:min-h-10 items-center justify-center rounded-xl border p-1 transition active:scale-95"
                                 style={{
                                   borderColor: selected
                                     ? 'var(--accent-primary)'
@@ -460,8 +461,13 @@ export function JoinPage() {
                                     ? '0 0 0 1px var(--accent-primary)'
                                     : undefined
                                 }}
+                                title={getPresetAvatarLabel(item)}
+                                aria-label={`选择头像：${getPresetAvatarLabel(item)}`}
                               >
-                                {item}
+                                <TabletopAvatarSvg
+                                  avatar={item}
+                                  className="h-8 w-8 short-landscape:h-7 short-landscape:w-7 rounded-lg"
+                                />
                               </button>
                             );
                           })}

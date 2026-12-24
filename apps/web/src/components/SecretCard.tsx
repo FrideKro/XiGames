@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { Eye, EyeOff, ShieldAlert, Sparkles } from 'lucide-react';
+import { Eye, EyeOff, Lock, ShieldAlert, Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
 
 interface SecretCardProps {
@@ -99,6 +99,16 @@ export function SecretCard({
       />
 
       {peeking && <div aria-hidden="true" className="secret-peek-halo" />}
+      {!peeking && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.06]"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(45deg, var(--accent-gold) 0, var(--accent-gold) 1px, transparent 1px, transparent 16px), repeating-linear-gradient(-45deg, var(--accent-gold) 0, var(--accent-gold) 1px, transparent 1px, transparent 16px)'
+          }}
+        />
+      )}
 
       <div
         className="relative z-10 mb-3 short-landscape:mb-2 flex items-center justify-center gap-2 text-xs uppercase tracking-widest"
@@ -123,9 +133,21 @@ export function SecretCard({
             <span>{secretText ?? emptyPlaceholder}</span>
           </motion.div>
         ) : (
-          <div className="flex flex-col items-center gap-2">
+          <div className="flex flex-col items-center gap-2.5">
             <div
-              className="tavern-wood-dock shimmer-surface rounded-xl px-5 xs:px-6 py-3 short-landscape:py-2 text-sm sm:text-base tracking-wider"
+              aria-hidden="true"
+              className="flex h-10 w-10 items-center justify-center rounded-full border"
+              style={{
+                borderColor: 'rgba(251, 191, 36, 0.55)',
+                background: 'linear-gradient(155deg, #c2410c 0%, #8a2209 100%)',
+                boxShadow: '0 4px 14px -4px rgba(138, 34, 9, 0.55)',
+                color: '#fffaf2'
+              }}
+            >
+              <Lock className="h-4 w-4" />
+            </div>
+            <div
+              className="tavern-wood-dock shimmer-surface rounded-xl px-5 xs:px-6 py-2.5 short-landscape:py-2 text-sm sm:text-base tracking-wider"
               style={{
                 borderColor: 'rgba(251, 191, 36, 0.32)',
                 color: 'var(--text-on-wood)'
