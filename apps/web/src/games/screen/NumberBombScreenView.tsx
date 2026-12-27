@@ -88,6 +88,29 @@ export function NumberBombScreenView({
       ) : (
         <div className="space-y-5">
           <ScreenStageCard glow className="space-y-6 py-8">
+            {state.lastDangerCue && (
+              <div
+                className="mx-auto max-w-3xl rounded-2xl border px-5 py-3 text-lg sm:text-xl animate-pulse"
+                style={{
+                  borderColor:
+                    state.lastDangerCue.kind === 'lockdown'
+                      ? 'var(--accent-danger)'
+                      : 'var(--accent-gold)',
+                  background:
+                    state.lastDangerCue.kind === 'lockdown'
+                      ? 'color-mix(in srgb, var(--accent-danger) 16%, var(--bg-elevated))'
+                      : 'color-mix(in srgb, var(--accent-gold) 16%, var(--bg-elevated))',
+                  color:
+                    state.lastDangerCue.kind === 'lockdown'
+                      ? 'var(--accent-danger)'
+                      : 'var(--accent-gold)'
+                }}
+              >
+                {state.lastDangerCue.kind === 'lockdown'
+                  ? '🔥 封门绝杀！安全数已清零，下家直面唯一炸弹！'
+                  : '⚡ 擦边惊魂！上一枪贴着炸弹引线划过！'}
+              </div>
+            )}
             <div className="flex items-baseline justify-between px-2 tabular-nums">
               <div className="text-5xl sm:text-7xl" style={{ color: 'var(--accent-primary)' }}>
                 {state.minBound}

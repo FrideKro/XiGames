@@ -1592,4 +1592,124 @@ describe('任意偏好下的 50/50 混合概率分流', () => {
       db.close();
     }
   });
+
+  it('6 款轻聚会 AI 批量出题：未配置 AI 优雅降级 builtin，配置后解析并回填 origin=ai', async () => {
+    const dbNoAi = new AppDatabase(':memory:');
+    try {
+      const envNoAi = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: ''
+      });
+      const aiNoAi = new AiService(envNoAi, createTestRepos(dbNoAi));
+      const mlFallback = await aiNoAi.resolveMostLikelySeed({
+        roomId: 'r0',
+        theme: 'dinner',
+        count: 4
+      });
+      assert.equal(mlFallback.origin, 'builtin');
+      assert.equal(mlFallback.items, undefined);
+      const mnFallback = await aiNoAi.resolveMinorityNightSeed({
+        roomId: 'r0',
+        theme: 'friends',
+        count: 4
+      });
+      assert.equal(mnFallback.origin, 'builtin');
+      const dsFallback = await aiNoAi.resolveDuoSyncSeed({
+        roomId: 'r0',
+        theme: 'couple',
+        count: 4
+      });
+      assert.equal(dsFallback.origin, 'builtin');
+      const wsiFallback = await aiNoAi.resolveWhoSaidItSeed({
+        roomId: 'r0',
+        theme: 'late-night',
+        count: 4
+      });
+      assert.equal(wsiFallback.origin, 'builtin');
+      const ttFallback = await aiNoAi.resolveTallTalesSeed({
+        roomId: 'r0',
+        theme: 'dinner',
+        count: 4
+      });
+      assert.equal(ttFallback.origin, 'builtin');
+      const smFallback = await aiNoAi.resolveSecretMissionsSeed({
+        roomId: 'r0',
+        category: 'friends',
+        count: 4
+      });
+      assert.equal(smFallback.origin, 'builtin');
+    } finally {
+      dbNoAi.close();
+    }
+
+    const db = new AppDatabase(':memory:');
+    try {
+      const env = loadServerEnv({
+        NODE_ENV: 'test',
+        DATABASE_PATH: ':memory:',
+        AI_API_KEY: 'sk-mock-key',
+        AI_MODEL: 'mock-model'
+      });
+      const ai = new AiService(env, createTestRepos(db), {
+        fetcher: async (_input, init) => {
+          const body = JSON.parse(String(init?.body ?? '{}')) as {
+            messages?: Array<{ role?: string; content?: string }>;
+          };
+          const sys = body.messages?.find((m) => m.role === 'system')?.content ?? '';
+          let payload: unknown = {};
+          if (sys.includes('今晚谁最像')) {
+            payload = { items: [{ text: '酒过三巡最爱抢麦唱跑调的人' }] };
+          } else if (sys.includes('少数派之夜')) {
+            payload = {
+              items: [{ prompt: '散场后你选？', optionA: '续摊', optionB: '回家' }]
+            };
+          } else if (sys.includes('默契拷问')) {
+            payload = {
+              items: [{ text: '吃火锅选什么蘸料？', options: ['麻酱', '香油蒜泥'] }]
+            };
+          } else if (sys.includes('谁说的')) {
+            payload = { items: [{ text: '写一句你喝醉后的口头禅' }] };
+          } else if (sys.includes('全桌撒谎局')) {
+            payload = { items: [{ text: '讲一次你在酒局装醉被当场拆穿的经历' }] };
+          } else if (sys.includes('秘密任务')) {
+            payload = {
+              items: [{ title: '敬酒接力', condition: '让两位朋友主动跟你碰一次杯' }]
+            };
+          }
+          return new Response(
+            JSON.stringify({
+              choices: [{ message: { content: JSON.stringify(payload) } }]
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          );
+        }
+      });
+
+      const ml = await ai.resolveMostLikelySeed({ roomId: 'r1', theme: 'dinner', count: 2 });
+      assert.equal(ml.origin, 'ai');
+      assert.equal(ml.items?.[0]?.origin, 'ai');
+      const mn = await ai.resolveMinorityNightSeed({ roomId: 'r1', theme: 'friends', count: 2 });
+      assert.equal(mn.origin, 'ai');
+      assert.equal(mn.items?.[0]?.optionA, '续摊');
+      const ds = await ai.resolveDuoSyncSeed({ roomId: 'r1', theme: 'dinner', count: 2 });
+      assert.equal(ds.origin, 'ai');
+      assert.equal(ds.items?.[0]?.options.length, 2);
+      const wsi = await ai.resolveWhoSaidItSeed({ roomId: 'r1', theme: 'dinner', count: 2 });
+      assert.equal(wsi.origin, 'ai');
+      assert.equal(wsi.items?.[0]?.origin, 'ai');
+      const tt = await ai.resolveTallTalesSeed({ roomId: 'r1', theme: 'friends', count: 2 });
+      assert.equal(tt.origin, 'ai');
+      assert.equal(tt.items?.[0]?.origin, 'ai');
+      const sm = await ai.resolveSecretMissionsSeed({
+        roomId: 'r1',
+        category: 'dinner',
+        count: 2
+      });
+      assert.equal(sm.origin, 'ai');
+      assert.equal(sm.items?.[0]?.title, '敬酒接力');
+    } finally {
+      db.close();
+    }
+  });
 });

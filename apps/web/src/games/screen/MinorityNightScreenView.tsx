@@ -122,6 +122,21 @@ export function MinorityNightScreenView({
             </div>
           </ScreenStageCard>
 
+          {summary?.loneWolfPlayerId && (
+            <ScreenStageCard glow className="py-6 text-center space-y-2">
+              <div className="text-2xl sm:text-3xl" style={{ color: 'var(--accent-gold)' }}>
+                🐺 独狼暴击！
+                {pMap.get(summary.loneWolfPlayerId)?.name ?? '玩家'} 独享唯一少数派且预测命中，暴击
+                +4 分！
+              </div>
+              {summary.loneWolfTargetId && (
+                <div className="text-lg sm:text-xl" style={{ color: 'var(--text-primary)' }}>
+                  独狼点名受罚：{pMap.get(summary.loneWolfTargetId)?.name ?? '玩家'}
+                </div>
+              )}
+            </ScreenStageCard>
+          )}
+
           {(state.stage === 'choosing' || state.stage === 'predicting') && (
             <ScreenStageCard>
               <ScreenProgressPills

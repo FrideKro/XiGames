@@ -11,11 +11,11 @@
 | 模块 | 路径 | 职责 |
 | ---- | ---- | ---- |
 | 应用装配 | [src/app.ts](src/app.ts) | `createApp()`、HTTP/Socket 注册（Zod + `TRUST_PROXY`）、AI 异步协调、计时调度、Brotli/Gzip 与 `WEB_DIST_DIR` 托管；REST 路由见下表 |
-| 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 房间生命周期、换游戏、席位/重连、统一惩罚池、固定席位与离线检查、`sessionEpoch` 作废旧出题、4h/24h 回收、`buildSnapshotForPlayer` 逐人投影与 `buildSnapshotForScreen` 公屏裁剪 |
+| 房间状态机 | [src/rooms/RoomManager.ts](src/rooms/RoomManager.ts) | 房间生命周期、换游戏、席位/重连、统一惩罚池与 11 款玩法通用舞台惩罚池联动（`stage-penalty:*` 支持 `playing`/`ended` 双阶段及玩家/公屏投影）、固定席位与离线检查、`sessionEpoch` 作废旧出题、4h/24h 回收、`buildSnapshotForPlayer` 逐人投影与 `buildSnapshotForScreen` 公屏裁剪 |
 | 回合计时 | [src/rooms/RoomTimerScheduler.ts](src/rooms/RoomTimerScheduler.ts) | 一夜狼、卧底画画、波长、工具箱投票/事件、真心话竞猜/真假、害你在心口难开反猜与 6 款扩展游戏定时推进；空房不续期 |
 | 鉴权服务 | [src/auth/adminAuth.ts](src/auth/adminAuth.ts) | `xigames_admin` Cookie（7 天 TTL、多用户 `scrypt`、假哈希防枚举、`token_version` 与 `revoked_admin_tokens` 吊销）、三维登录限流与改密 5 次失败锁定 |
 | 环境配置 | [src/config/env.ts](src/config/env.ts) | `loadServerEnv()`，含默认 AI 配置、`TRUST_PROXY` 解析、生产口令护栏与 `envOverrides` |
-| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 多渠道/多模型池热更新、自动排序、推理参数合并、熔断冷却、3 款词库游戏 50/50 混合分流、各游戏出题/扩库与波长本地补足；`aiHelpers.ts` 校验题库结构 |
+| AI 编排 | [src/ai/aiService.ts](src/ai/aiService.ts) | 多渠道/多模型池热更新、自动排序、推理参数合并、熔断冷却、3 款词库游戏 50/50 混合分流、波长与 6 款扩展轻聚会玩法批量出题、各游戏出题/扩库；`aiHelpers.ts` 校验题库结构 |
 | 标识工具 | [src/utils/id.ts](src/utils/id.ts) | `generateInviteCode(10)`（剔除易混淆字符）、`roomId`/`playerId`/`userId`/`recordId`/`aiChannelId`/`aiModelId` 与高熵重连令牌 |
 | 数据库基座 | [src/db/database.ts](src/db/database.ts) | `AppDatabase`，WAL、`foreign_keys = ON`、`busy_timeout = 5000` 与 `user_version` 迁移（当前 v9，含 `ai_channels`/`ai_models` 及 `users` 头像增量列） |
 | 数据仓储与种子 | `src/db/*Repo.ts`、`src/db/seed*.ts` | `aiConfigRepo`、`userRepo`、`gameRecordRepo`、`partySessionRepo`、`shareLinkRepo`、`wordPairRepo`、`truthOrDareRepo`、`tabooCardRepo`、`fakeArtistWordRepo`、`siteSettingsRepo` |

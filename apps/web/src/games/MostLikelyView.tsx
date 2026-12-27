@@ -1,7 +1,12 @@
-import { useMemo } from 'react';
-import { MOST_LIKELY_THEME_LABELS, type MostLikelyClientState } from '@xigames/games';
+import { useMemo, useState } from 'react';
+import {
+  MOST_LIKELY_THEME_LABELS,
+  type MostLikelyClientState,
+  type MostLikelyKingReaction
+} from '@xigames/games';
 import type { PlayerPublic } from '@xigames/shared';
 import {
+  CustomPromptSubmitSheet,
   HostStageBar,
   PhaseHeader,
   PodiumLeaderboard,
@@ -9,6 +14,7 @@ import {
 } from '../components/game';
 import { Button } from '../components/ui';
 import { UserAvatar } from '../components/UserAvatar';
+import { useAudioStore } from '../stores/audioStore';
 
 interface MostLikelyViewProps {
   state: MostLikelyClientState;
@@ -33,6 +39,7 @@ export function MostLikelyView({
   onAction,
   onRestart
 }: MostLikelyViewProps) {
+  const [kingReaction, setKingReaction] = useState<MostLikelyKingReaction>('accept');
   const playerMap = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const seatedPlayers = useMemo(
     () =>
@@ -63,7 +70,7 @@ export function MostLikelyView({
       <PhaseHeader
         round={state.round}
         totalRounds={state.totalRounds}
-        themeLabel={MOST_LIKELY_THEME_LABELS[state.currentPrompt.theme]}
+        themeLabel={`${MOST_LIKELY_THEME_LABELS[state.currentPrompt.theme]}${state.currentPrompt.origin === 'ai' ? ' · AI 定制' : state.currentPrompt.origin === 'custom' ? ' · 本桌内梗' : ''}`}
         steps={state.stage === 'finished' ? undefined : STEPS}
         activeStepKey={state.stage}
         endsAt={
@@ -74,6 +81,15 @@ export function MostLikelyView({
         promptEyebrow={state.stage !== 'finished' ? '今晚在座各位中，谁最像……' : undefined}
         prompt={state.stage !== 'finished' ? state.currentPrompt.text : undefined}
       />
+
+      {state.stage !== 'finished' && isSeated && (
+        <CustomPromptSubmitSheet
+          mode="single-text"
+          queueCount={state.customQueueCount ?? 0}
+          remaining={state.myCustomRemaining ?? 0}
+          onSubmit={onAction}
+        />
+      )}
 
       {state.stage === 'voting' && (
         <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">
@@ -301,6 +317,104 @@ export function MostLikelyView({
                 : '无人猜中'}
             </div>
           )}
+
+          {state.config.enableVoteKingChallenge &&
+            !state.lastRoundResult.isAllAbstain &&
+            state.lastRoundResult.winnerIds.length > 0 && (
+              <div
+                className="rounded-2xl border p-3.5 space-y-3"
+                style={{
+                  borderColor: 'var(--border-accent)',
+                  background: 'var(--bg-soft)'
+                }}
+              >
+                <div className="text-xs" style={{ color: 'var(--accent-gold)' }}>
+                  👑 票王反击时刻：盲抓一位投你的真凶（猜中 +1 分，不泄露他人票向）
+                </div>
+                {state.lastRoundResult.winnerIds.includes(selfPlayerId) &&
+                  !state.lastRoundResult.kingChallenges?.[selfPlayerId] && (
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            { id: 'accept', label: '认栽不狡辩' },
+                            { id: 'appeal', label: '纯属污蔑' },
+                            { id: 'toast', label: '来都来了干一杯' }
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setKingReaction(opt.id)}
+                            className="rounded-full border px-2.5 py-1 text-xs transition"
+                            style={{
+                              borderColor:
+                                kingReaction === opt.id
+                                  ? 'var(--accent-gold)'
+                                  : 'var(--border-subtle)',
+                              background:
+                                kingReaction === opt.id
+                                  ? 'color-mix(in srgb, var(--accent-gold) 16%, var(--bg-elevated))'
+                                  : 'var(--bg-elevated)',
+                              color:
+                                kingReaction === opt.id
+                                  ? 'var(--accent-gold)'
+                                  : 'var(--text-secondary)'
+                            }}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {seatedPlayers
+                          .filter((p) => p.id !== selfPlayerId)
+                          .map((p) => (
+                            <Button
+                              key={p.id}
+                              variant="secondary"
+                              size="sm"
+                              onClick={async () => {
+                                const ok = await onAction('king-revenge-guess', {
+                                  suspectId: p.id,
+                                  reaction: kingReaction
+                                });
+                                if (ok !== false) {
+                                  useAudioStore.getState().playSfx('reveal');
+                                }
+                              }}
+                            >
+                              指认 {p.name}
+                            </Button>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+
+                {Object.values(state.lastRoundResult.kingChallenges ?? {}).map((ch) => {
+                  const kingName = playerMap.get(ch.kingId)?.name ?? '票王';
+                  const suspectName = playerMap.get(ch.suspectId)?.name ?? '玩家';
+                  const reactionText =
+                    ch.reaction === 'appeal'
+                      ? '「纯属污蔑！」'
+                      : ch.reaction === 'toast'
+                        ? '「来都来了干一杯！」'
+                        : '「行吧我认栽！」';
+                  return (
+                    <div
+                      key={ch.kingId}
+                      className="text-xs leading-relaxed"
+                      style={{
+                        color: ch.hit ? 'var(--accent-success)' : 'var(--text-secondary)'
+                      }}
+                    >
+                      {kingName} {reactionText} 盲抓 {suspectName} ——{' '}
+                      {ch.hit ? '🎯 命中真凶，反杀 +1 分！' : '😅 抓错了，冤枉好人！'}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
           <HostStageBar isAdmin={isAdmin} waitingText="等待房主开启下一轮…">
             {state.round < state.totalRounds && (

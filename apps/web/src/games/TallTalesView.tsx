@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { TALL_TALES_THEME_LABELS, type TallTalesClientState } from '@xigames/games';
 import type { PlayerPublic } from '@xigames/shared';
 import {
+  CustomPromptSubmitSheet,
   HostStageBar,
   PhaseHeader,
   PodiumLeaderboard,
@@ -56,7 +57,7 @@ export function TallTalesView({
       <PhaseHeader
         round={state.round}
         totalRounds={state.totalRounds}
-        themeLabel={TALL_TALES_THEME_LABELS[state.currentPrompt.theme]}
+        themeLabel={`${TALL_TALES_THEME_LABELS[state.currentPrompt.theme]}${state.currentPrompt.origin === 'ai' ? ' · AI 定制' : state.currentPrompt.origin === 'custom' ? ' · 本桌内梗' : ''}`}
         steps={state.stage === 'finished' ? undefined : STEPS}
         activeStepKey={state.stage}
         endsAt={state.voteEndsAt && state.stage === 'voting' ? state.voteEndsAt : null}
@@ -67,6 +68,15 @@ export function TallTalesView({
         }
         prompt={state.stage !== 'finished' ? `灵感题：${state.currentPrompt.text}` : undefined}
       />
+
+      {state.stage !== 'finished' && isSeated && (
+        <CustomPromptSubmitSheet
+          mode="single-text"
+          queueCount={state.customQueueCount ?? 0}
+          remaining={state.myCustomRemaining ?? 0}
+          onSubmit={onAction}
+        />
+      )}
 
       {state.stage === 'prepare' && (
         <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">

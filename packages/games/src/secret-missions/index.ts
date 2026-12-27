@@ -9,12 +9,27 @@ import type {
   GameReduceResult
 } from '@xigames/shared';
 import {
+  canSubmitCustomEntry,
+  getMyCustomRemaining,
+  interleaveSeedPool,
+  isValidCustomTheme,
+  popCustomQueueExcludingAuthor,
+  type CustomQueueEntry
+} from '../shared/customQueue.js';
+import {
+  SECRET_MISSIONS,
   SECRET_MISSION_CATEGORY_LABELS,
   pickSecretMission,
+  type SecretMissionCategory,
   type SecretMissionItem
 } from './missions.js';
 
 export * from './missions.js';
+
+export interface SecretMissionsInitSeed {
+  items?: SecretMissionItem[];
+  origin?: 'builtin' | 'ai' | 'ai-fallback';
+}
 
 export const secretMissionsConfigSchema = z.object({
   durationMinutes: z.enum(['0', '15', '30', '60', '90']).default('30'),
@@ -53,6 +68,7 @@ export interface SecretMissionHistoryEntry {
   targetPlayerId: string;
   missionTitle: string;
   missionCondition: string;
+  missionOrigin?: 'builtin' | 'ai' | 'custom';
   guessText: string;
   outcome: 'approved' | 'rejected' | 'cancelled';
   scorerId: string | null;
@@ -65,7 +81,11 @@ export interface SecretMissionsServerState {
   seatOrder: string[];
   stage: SecretMissionsStage;
   missions: Record<string, PlayerMissionSlot>;
+  missionPool?: SecretMissionItem[];
   usedMissionIds: string[];
+  customQueue?: CustomQueueEntry<SecretMissionItem>[];
+  customSubmitCounts?: Record<string, number>;
+  customSeq?: number;
   resolvedTaskKeys: string[];
   activeClaim: SecretMissionClaim | null;
   claimSeq: number;
@@ -83,6 +103,8 @@ export interface SecretMissionsClientState {
   seatOrder: string[];
   stage: SecretMissionsStage;
   myMission: PlayerMissionSlot | null;
+  customQueueCount?: number;
+  myCustomRemaining?: number;
   activeClaim: {
     claimId: string;
     kind: 'complete' | 'accuse';
@@ -108,6 +130,7 @@ export interface SecretMissionsClientState {
 
 export type SecretMissionsAction =
   | { type: 'swap-mission' }
+  | { type: 'submit-custom-mission'; payload?: { title?: string; condition?: string } }
   | { type: 'claim-complete'; payload?: { missionVersion?: number } }
   | { type: 'accuse-player'; payload?: { targetPlayerId?: string; guessText?: string } }
   | { type: 'vote-claim'; payload?: { claimId?: string; decision?: 'approve' | 'reject' } }
@@ -126,7 +149,7 @@ const META: GameMeta = {
   maxPlayers: 16,
   estimatedMinutes: '30-60 分钟',
   tags: ['饭局伴玩', '秘密任务', '现场识破'],
-  aiPowered: false,
+  aiPowered: true,
   status: 'ready'
 };
 
@@ -175,24 +198,36 @@ function taskKey(playerId: string, version: number): string {
 function replaceTargetMission(
   state: SecretMissionsServerState,
   targetPlayerId: string
-): { missions: Record<string, PlayerMissionSlot>; usedMissionIds: string[] } {
-  const currentActiveIds = Object.values(state.missions).map((slot) => slot.mission.id);
-  const excludeIds = Array.from(new Set([...state.usedMissionIds, ...currentActiveIds]));
-  const nextMission = pickSecretMission({
-    category: state.config.category,
-    playerCount: state.seatOrder.length,
-    excludeIds
-  });
+): {
+  missions: Record<string, PlayerMissionSlot>;
+  usedMissionIds: string[];
+  customQueue: CustomQueueEntry<SecretMissionItem>[];
+} {
+  const popped = popCustomQueueExcludingAuthor(state.customQueue ?? [], targetPlayerId);
+  let nextMission: SecretMissionItem;
+  if (popped.item) {
+    nextMission = popped.item;
+  } else {
+    const currentActiveIds = Object.values(state.missions).map((slot) => slot.mission.id);
+    const excludeIds = Array.from(new Set([...state.usedMissionIds, ...currentActiveIds]));
+    nextMission = pickSecretMission({
+      category: state.config.category,
+      playerCount: state.seatOrder.length,
+      excludeIds,
+      pool: state.missionPool
+    });
+  }
   const oldSlot = state.missions[targetPlayerId];
   const nextSlot: PlayerMissionSlot = {
     mission: nextMission,
     version: (oldSlot?.version ?? 0) + 1,
     swapsLeft: oldSlot?.swapsLeft ?? state.config.maxSwapsPerPlayer
   };
-  const nextUsed = [...state.usedMissionIds, nextMission.id].slice(-40);
+  const nextUsed = [...state.usedMissionIds, nextMission.id].slice(-60);
   return {
     missions: { ...state.missions, [targetPlayerId]: nextSlot },
-    usedMissionIds: nextUsed
+    usedMissionIds: nextUsed,
+    customQueue: popped.rest
   };
 }
 
@@ -207,9 +242,33 @@ export const secretMissionsModule: GameModule<
   defaultConfig: secretMissionsConfigSchema.parse({}),
   configFields: CONFIG_FIELDS,
 
-  createInitialState({ players, config, now }) {
+  createInitialState({ players, config, now, seed }) {
     const parsed = secretMissionsConfigSchema.parse(config);
     const seatOrder = players.map((p) => p.id);
+    const seedObj = (seed && typeof seed === 'object' ? seed : {}) as SecretMissionsInitSeed;
+    const validAiItems: SecretMissionItem[] = Array.isArray(seedObj.items)
+      ? seedObj.items
+          .filter(
+            (item): item is SecretMissionItem =>
+              Boolean(item) &&
+              typeof item.title === 'string' &&
+              item.title.trim().length >= 2 &&
+              item.title.trim().length <= 20 &&
+              typeof item.condition === 'string' &&
+              item.condition.trim().length >= 6 &&
+              item.condition.trim().length <= 80 &&
+              isValidCustomTheme(item.category)
+          )
+          .map((item, idx) => ({
+            id: item.id || `sm-ai-${now}-${idx}`,
+            category: item.category,
+            title: item.title.trim(),
+            condition: item.condition.trim(),
+            minPlayers: Math.max(4, Math.min(8, Number(item.minPlayers) || 4)),
+            origin: 'ai' as const
+          }))
+      : [];
+    const missionPool = interleaveSeedPool(validAiItems, SECRET_MISSIONS);
     const missions: Record<string, PlayerMissionSlot> = {};
     const usedMissionIds: string[] = [];
     const scores: Record<string, number> = {};
@@ -220,7 +279,8 @@ export const secretMissionsModule: GameModule<
       const mission = pickSecretMission({
         category: parsed.category,
         playerCount: seatOrder.length,
-        excludeIds: usedMissionIds
+        excludeIds: usedMissionIds,
+        pool: missionPool
       });
       usedMissionIds.push(mission.id);
       missions[pid] = {
@@ -242,7 +302,11 @@ export const secretMissionsModule: GameModule<
       seatOrder,
       stage: 'playing',
       missions,
+      missionPool,
       usedMissionIds,
+      customQueue: [],
+      customSubmitCounts: {},
+      customSeq: 0,
       resolvedTaskKeys: [],
       activeClaim: null,
       claimSeq: 0,
@@ -288,9 +352,55 @@ export const secretMissionsModule: GameModule<
             ...state,
             missions: replaced.missions,
             usedMissionIds: replaced.usedMissionIds,
+            customQueue: replaced.customQueue,
             updatedAt: context.now
           },
           toast: { level: 'info', message: '已为你悄悄更换了一张新秘密任务' }
+        };
+      }
+
+      case 'submit-custom-mission': {
+        if (!isSeated) {
+          return { state, toast: { level: 'warn', message: '仅本局参与玩家可投递秘密任务' } };
+        }
+        const title = typeof action.payload?.title === 'string' ? action.payload.title.trim() : '';
+        const condition =
+          typeof action.payload?.condition === 'string' ? action.payload.condition.trim() : '';
+        if (title.length < 2 || title.length > 20) {
+          return { state, toast: { level: 'warn', message: '任务代号需在 2 到 20 个字之间' } };
+        }
+        if (condition.length < 6 || condition.length > 80) {
+          return { state, toast: { level: 'warn', message: '任务条件需在 6 到 80 个字之间' } };
+        }
+        const queue = state.customQueue ?? [];
+        const submitCounts = state.customSubmitCounts ?? {};
+        const check = canSubmitCustomEntry(queue, submitCounts, context.playerId);
+        if (!check.ok) {
+          return { state, toast: { level: 'warn', message: check.message } };
+        }
+        const nextSeq = (state.customSeq ?? 0) + 1;
+        const categoryFallback: Exclude<SecretMissionCategory, 'mixed'> =
+          state.config.category === 'mixed' ? 'friends' : state.config.category;
+        const item: SecretMissionItem = {
+          id: `sm-custom-${nextSeq}`,
+          category: categoryFallback,
+          title,
+          condition,
+          minPlayers: 4,
+          origin: 'custom'
+        };
+        return {
+          state: {
+            ...state,
+            customQueue: [...queue, { item, authorId: context.playerId }],
+            customSubmitCounts: {
+              ...submitCounts,
+              [context.playerId]: (submitCounts[context.playerId] ?? 0) + 1
+            },
+            customSeq: nextSeq,
+            updatedAt: context.now
+          },
+          toast: { level: 'success', message: '已匿名塞入秘密任务池，他人换卡或裁定后优先派发' }
         };
       }
 
@@ -460,6 +570,9 @@ export const secretMissionsModule: GameModule<
             targetPlayerId: claim.targetPlayerId,
             missionTitle: claim.revealedMission.title,
             missionCondition: claim.revealedMission.condition,
+            ...(claim.revealedMission.origin
+              ? { missionOrigin: claim.revealedMission.origin }
+              : {}),
             guessText: claim.guessText,
             outcome: 'approved',
             scorerId: claim.initiatorId,
@@ -470,6 +583,7 @@ export const secretMissionsModule: GameModule<
               ...state,
               missions: replaced.missions,
               usedMissionIds: replaced.usedMissionIds,
+              customQueue: replaced.customQueue,
               resolvedTaskKeys: [...state.resolvedTaskKeys, key],
               activeClaim: null,
               scores: nextScores,
@@ -499,6 +613,9 @@ export const secretMissionsModule: GameModule<
             targetPlayerId: claim.targetPlayerId,
             missionTitle: claim.revealedMission.title,
             missionCondition: claim.revealedMission.condition,
+            ...(claim.revealedMission.origin
+              ? { missionOrigin: claim.revealedMission.origin }
+              : {}),
             guessText: claim.guessText,
             outcome: 'rejected',
             scorerId: null,
@@ -509,6 +626,7 @@ export const secretMissionsModule: GameModule<
               ...state,
               missions: replaced.missions,
               usedMissionIds: replaced.usedMissionIds,
+              customQueue: replaced.customQueue,
               resolvedTaskKeys: [...state.resolvedTaskKeys, key],
               activeClaim: null,
               history: [...state.history, entry],
@@ -550,6 +668,7 @@ export const secretMissionsModule: GameModule<
           targetPlayerId: claim.targetPlayerId,
           missionTitle: claim.revealedMission.title,
           missionCondition: claim.revealedMission.condition,
+          ...(claim.revealedMission.origin ? { missionOrigin: claim.revealedMission.origin } : {}),
           guessText: claim.guessText,
           outcome: 'cancelled',
           scorerId: null,
@@ -619,6 +738,8 @@ export const secretMissionsModule: GameModule<
       stage: state.stage,
       // 严禁向他人（包括房主）下发未揭晓的隐藏任务
       myMission: isSeated ? (state.missions[playerId] ?? null) : null,
+      customQueueCount: state.customQueue?.length ?? 0,
+      myCustomRemaining: getMyCustomRemaining(state.customSubmitCounts ?? {}, playerId, isSeated),
       activeClaim: claim
         ? {
             claimId: claim.claimId,
@@ -640,7 +761,11 @@ export const secretMissionsModule: GameModule<
       completedCount: state.completedCount,
       spottedCount: state.spottedCount,
       endsAt: state.endsAt,
-      history: state.history,
+      history: state.history.map((h) =>
+        h.missionOrigin === 'custom'
+          ? { ...h, missionTitle: '本桌自定义内梗任务', missionCondition: '本桌匿名定制的秘密任务' }
+          : h
+      ),
       updatedAt: state.updatedAt
     };
   },
@@ -680,7 +805,7 @@ export const secretMissionsModule: GameModule<
           .map((h) => ({
             kind: h.kind,
             scorerName: h.scorerId ? (nameMap.get(h.scorerId) ?? '玩家') : '',
-            missionTitle: h.missionTitle
+            missionTitle: h.missionOrigin === 'custom' ? '本桌自定义内梗任务' : h.missionTitle
           }))
       }
     };

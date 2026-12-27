@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -20,6 +20,7 @@ import { PenaltyDrawCard } from '../components/PenaltyDrawCard';
 import { SecretCard } from '../components/SecretCard';
 import { triggerHaptic } from '../lib/haptics';
 import { UserAvatar } from '../components/UserAvatar';
+import { useAudioStore } from '../stores/audioStore';
 
 function pickNearestLegalNumber(
   target: number,
@@ -105,6 +106,16 @@ export function NumberBombView({
   const [inputVal, setInputVal] = useState(() => String(quickMid));
   const [submitting, setSubmitting] = useState(false);
   const [selectedSkillTarget, setSelectedSkillTarget] = useState('');
+  const lastDangerSeqRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const cue = state.lastDangerCue;
+    if (!cue || state.stage !== 'playing') return;
+    if (lastDangerSeqRef.current === cue.seq) return;
+    lastDangerSeqRef.current = cue.seq;
+    triggerHaptic('warn');
+    useAudioStore.getState().playSfx('tick-urgent');
+  }, [state.lastDangerCue, state.stage]);
 
   const playerMap = new Map(players.map((p) => [p.id, p]));
   const totalSpan = Math.max(1, state.initialMax - state.initialMin + 1);
@@ -560,6 +571,30 @@ export function NumberBombView({
         {/* 轮流顺位与报数面板 */}
         {state.stage === 'playing' && (
           <section className="cyber-card rounded-3xl p-4 xs:p-5 short-landscape:rounded-2xl short-landscape:p-3.5 space-y-4 short-landscape:space-y-3">
+            {state.lastDangerCue && (
+              <div
+                role="alert"
+                className="rounded-2xl border px-3.5 py-2.5 text-center text-xs sm:text-sm animate-pulse"
+                style={{
+                  borderColor:
+                    state.lastDangerCue.kind === 'lockdown'
+                      ? 'var(--accent-danger)'
+                      : 'var(--accent-gold)',
+                  background:
+                    state.lastDangerCue.kind === 'lockdown'
+                      ? 'color-mix(in srgb, var(--accent-danger) 14%, var(--bg-elevated))'
+                      : 'color-mix(in srgb, var(--accent-gold) 14%, var(--bg-elevated))',
+                  color:
+                    state.lastDangerCue.kind === 'lockdown'
+                      ? 'var(--accent-danger)'
+                      : 'var(--accent-gold)'
+                }}
+              >
+                {state.lastDangerCue.kind === 'lockdown'
+                  ? '🔥 封门绝杀！安全数已清零，下家直面唯一炸弹！'
+                  : '⚡ 擦边惊魂！上一枪贴着炸弹引线划过！'}
+              </div>
+            )}
             {state.strictTurnOrder ? (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

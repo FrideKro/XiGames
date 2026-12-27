@@ -22,9 +22,16 @@ import {
   type UserRole
 } from '@xigames/shared';
 import {
+  applyStagePenaltyAction,
+  deriveStagePenaltySuggestions,
   getGameModule,
+  isStagePenaltyActionType,
+  STAGE_PENALTY_SUPPORTED_GAMES,
   syncToolboxWheelPlayers,
+  type ActivePenaltyDraw,
   type PartyToolboxServerState,
+  type StagePenaltyAction,
+  type StagePenaltyClientState,
   isValidGameId,
   resolveUndercoverRoleCounts,
   type UndercoverServerState,
@@ -114,6 +121,8 @@ export interface RoomRecord {
   usedPenaltyIds: string[];
   customPenalties: string[];
   penaltyNonAlcohol: boolean;
+  activeStagePenalty: ActivePenaltyDraw | null;
+  usedLightPartyPrompts: Set<string>;
   createdAt: number;
   updatedAt: number;
 }
@@ -555,6 +564,8 @@ export class RoomManager {
       usedPenaltyIds: [],
       customPenalties: [],
       penaltyNonAlcohol: false,
+      activeStagePenalty: null,
+      usedLightPartyPrompts: new Set<string>(),
       createdAt: now,
       updatedAt: now
     };
@@ -1343,6 +1354,7 @@ export class RoomManager {
     ctx.room.gameConfig = parsed.data as Record<string, unknown>;
     ctx.room.phase = 'lobby';
     ctx.room.gameState = null;
+    ctx.room.activeStagePenalty = null;
     ctx.room.currentMatchId = null;
     ctx.room.currentMatchStartedAt = null;
     ctx.room.currentMatchRecorded = false;
@@ -1412,6 +1424,9 @@ export class RoomManager {
     }
 
     const [removed] = ctx.room.players.splice(idx, 1);
+    if (ctx.room.activeStagePenalty?.targetPlayerId === targetPlayerId) {
+      ctx.room.activeStagePenalty = null;
+    }
     syncToolboxSeats(ctx.room);
     const kickedSocketId = removed?.socketId ?? null;
     if (kickedSocketId) {
@@ -1528,9 +1543,36 @@ export class RoomManager {
             addToBoundedSet(room.usedFakeArtistWords, word.trim());
           }
         }
+      } else if (
+        room.gameId === 'most-likely' ||
+        room.gameId === 'minority-night' ||
+        room.gameId === 'duo-sync' ||
+        room.gameId === 'who-said-it' ||
+        room.gameId === 'tall-tales' ||
+        room.gameId === 'secret-missions'
+      ) {
+        const s = seed as {
+          items?: Array<{ text?: unknown; prompt?: unknown; title?: unknown }>;
+        };
+        if (Array.isArray(s.items)) {
+          for (const item of s.items) {
+            const key =
+              typeof item?.text === 'string'
+                ? item.text.trim()
+                : typeof item?.prompt === 'string'
+                  ? item.prompt.trim()
+                  : typeof item?.title === 'string'
+                    ? item.title.trim()
+                    : '';
+            if (key) {
+              addToBoundedSet(room.usedLightPartyPrompts, key, 200);
+            }
+          }
+        }
       }
     }
 
+    room.activeStagePenalty = null;
     room.gameState = mod.createInitialState({
       players: room.players.map((p) => ({
         id: p.id,
@@ -1623,6 +1665,7 @@ export class RoomManager {
     finalizePartyStepOnReset(ctx.room);
     ctx.room.phase = 'lobby';
     ctx.room.gameState = null;
+    ctx.room.activeStagePenalty = null;
     ctx.room.currentMatchId = null;
     ctx.room.currentMatchStartedAt = null;
     ctx.room.currentMatchRecorded = false;
@@ -1655,6 +1698,7 @@ export class RoomManager {
     room.gameConfig = { ...step.config };
     room.phase = 'lobby';
     room.gameState = null;
+    room.activeStagePenalty = null;
     room.currentMatchId = null;
     room.currentMatchStartedAt = null;
     room.currentMatchRecorded = false;
@@ -2004,7 +2048,12 @@ export class RoomManager {
       now
     });
 
+    const prevStage = (room.gameState as { stage?: unknown } | null)?.stage;
     room.gameState = res.state;
+    const nextStage = (res.state as { stage?: unknown } | null)?.stage;
+    if (prevStage !== nextStage) {
+      room.activeStagePenalty = null;
+    }
     syncRoomPenaltyPool(room);
     if (res.ended) {
       room.phase = 'ended';
@@ -2029,6 +2078,107 @@ export class RoomManager {
     if (!ctx) {
       return { ok: false, error: '未加入任何房间', code: 'NOT_IN_ROOM' };
     }
+    if (isStagePenaltyActionType(action.type)) {
+      if (!STAGE_PENALTY_SUPPORTED_GAMES.has(ctx.room.gameId) || !ctx.room.gameState) {
+        return { ok: false, error: '当前玩法不支持通用惩罚池联动', code: 'NOT_SUPPORTED' };
+      }
+      if (ctx.room.phase !== 'playing' && ctx.room.phase !== 'ended') {
+        return { ok: false, error: '当前不在对局或结算阶段', code: 'NOT_PLAYING' };
+      }
+      const isValidAdmin = ctx.player.isAdmin && hasOwnerSession;
+      const stageAction = action as StagePenaltyAction;
+      if (stageAction.type === 'stage-penalty:draw') {
+        const rawTargetId = stageAction.payload?.targetPlayerId;
+        const suggestions = deriveStagePenaltySuggestions(
+          ctx.room.gameId,
+          ctx.room.gameState,
+          ctx.room.players
+        ).suggestedTargets;
+        let targetId = typeof rawTargetId === 'string' && rawTargetId ? rawTargetId : '';
+        if (!targetId && isValidAdmin && suggestions.length > 0) {
+          targetId = suggestions[Math.floor(Math.random() * suggestions.length)]!.playerId;
+        }
+        const isLoneWolfCaller =
+          ctx.room.gameId === 'minority-night' &&
+          (
+            ctx.room.gameState as {
+              stage?: string;
+              lastRoundSummary?: {
+                loneWolfPlayerId?: string | null;
+                loneWolfTargetId?: string | null;
+              } | null;
+            }
+          )?.stage === 'round-result' &&
+          (
+            ctx.room.gameState as {
+              lastRoundSummary?: { loneWolfPlayerId?: string | null } | null;
+            }
+          )?.lastRoundSummary?.loneWolfPlayerId === ctx.player.id &&
+          (
+            ctx.room.gameState as {
+              lastRoundSummary?: { loneWolfTargetId?: string | null } | null;
+            }
+          )?.lastRoundSummary?.loneWolfTargetId === targetId;
+        const canDraw =
+          isValidAdmin || targetId === ctx.player.id || (Boolean(targetId) && isLoneWolfCaller);
+        if (!canDraw) {
+          return {
+            ok: false,
+            error: '仅房主、独狼暴击玩家或本人可发起抽罚',
+            code: 'FORBIDDEN'
+          };
+        }
+        const applied = applyStagePenaltyAction(
+          {
+            gameId: ctx.room.gameId,
+            players: ctx.room.players.map((p) => ({ id: p.id, name: p.name })),
+            usedPenaltyIds: ctx.room.usedPenaltyIds,
+            customPenalties: ctx.room.customPenalties,
+            nonAlcohol: ctx.room.penaltyNonAlcohol,
+            activePenalty: ctx.room.activeStagePenalty,
+            now: Date.now()
+          },
+          { type: 'stage-penalty:draw', payload: { targetPlayerId: targetId } }
+        );
+        if (!applied.ok) {
+          return { ok: false, error: applied.error ?? '抽罚失败', code: 'ACTION_REJECTED' };
+        }
+        ctx.room.usedPenaltyIds = applied.usedPenaltyIds;
+        ctx.room.penaltyNonAlcohol = applied.nonAlcohol;
+        ctx.room.activeStagePenalty = applied.activePenalty;
+        ctx.room.updatedAt = Date.now();
+        return { ok: true, room: ctx.room, toast: applied.toast };
+      }
+
+      const active = ctx.room.activeStagePenalty;
+      if (!active) {
+        return { ok: false, error: '当前没有活跃的惩罚卡', code: 'ACTION_REJECTED' };
+      }
+      if (!isValidAdmin && active.targetPlayerId !== ctx.player.id) {
+        return { ok: false, error: '仅房主或受罚当事人可操作惩罚卡', code: 'FORBIDDEN' };
+      }
+      const applied = applyStagePenaltyAction(
+        {
+          gameId: ctx.room.gameId,
+          players: ctx.room.players.map((p) => ({ id: p.id, name: p.name })),
+          usedPenaltyIds: ctx.room.usedPenaltyIds,
+          customPenalties: ctx.room.customPenalties,
+          nonAlcohol: ctx.room.penaltyNonAlcohol,
+          activePenalty: active,
+          now: Date.now()
+        },
+        stageAction
+      );
+      if (!applied.ok) {
+        return { ok: false, error: applied.error ?? '操作失败', code: 'ACTION_REJECTED' };
+      }
+      ctx.room.usedPenaltyIds = applied.usedPenaltyIds;
+      ctx.room.penaltyNonAlcohol = applied.nonAlcohol;
+      ctx.room.activeStagePenalty = applied.activePenalty;
+      ctx.room.updatedAt = Date.now();
+      return { ok: true, room: ctx.room, toast: applied.toast };
+    }
+
     if (ctx.room.phase !== 'playing' || !ctx.room.gameState) {
       return { ok: false, error: '当前不在对局中', code: 'NOT_PLAYING' };
     }
@@ -2136,7 +2286,12 @@ export class RoomManager {
           (action.type === 'submit-eliminated-prediction' ||
             (action.type === 'submit-blank-guess' &&
               (res.state as UndercoverServerState).stage === 'elimination-window'))));
+    const prevHandleStage = (ctx.room.gameState as { stage?: unknown } | null)?.stage;
     ctx.room.gameState = res.state;
+    const nextHandleStage = (res.state as { stage?: unknown } | null)?.stage;
+    if (prevHandleStage !== nextHandleStage) {
+      ctx.room.activeStagePenalty = null;
+    }
     syncRoomPenaltyPool(ctx.room);
     if (res.ended) {
       ctx.room.phase = 'ended';
@@ -2255,7 +2410,29 @@ export class RoomManager {
       isSelfAdmin,
       screenCount: room.screenSockets.size,
       ...(isSelfAdmin ? { inviteCode: room.inviteCode, screenToken: room.screenToken } : {}),
-      gameState: room.gameState ? mod.projectState(room.gameState, playerId) : null,
+      gameState: (() => {
+        if (!room.gameState) return null;
+        const projected = mod.projectState(room.gameState, playerId);
+        if (
+          STAGE_PENALTY_SUPPORTED_GAMES.has(room.gameId) &&
+          projected &&
+          typeof projected === 'object'
+        ) {
+          const suggestions = deriveStagePenaltySuggestions(
+            room.gameId,
+            room.gameState,
+            room.players
+          );
+          const stagePenalty: StagePenaltyClientState = {
+            activePenalty: room.activeStagePenalty,
+            nonAlcohol: room.penaltyNonAlcohol,
+            triggerTitle: suggestions.triggerTitle,
+            suggestedTargets: suggestions.suggestedTargets
+          };
+          return { ...(projected as Record<string, unknown>), stagePenalty };
+        }
+        return projected;
+      })(),
       partySession,
       createdAt: room.createdAt,
       updatedAt: room.updatedAt
@@ -2310,12 +2487,34 @@ export class RoomManager {
         }
       : null;
 
-    const projected = room.gameState
+    const rawProjected = room.gameState
       ? sanitizeProjectedStateForPublicScreen(
           room.gameId,
           mod.projectState(room.gameState, PUBLIC_SCREEN_VIEWER_ID)
         )
       : null;
+    const projected = (() => {
+      if (
+        rawProjected &&
+        typeof rawProjected === 'object' &&
+        room.gameState &&
+        STAGE_PENALTY_SUPPORTED_GAMES.has(room.gameId)
+      ) {
+        const suggestions = deriveStagePenaltySuggestions(
+          room.gameId,
+          room.gameState,
+          room.players
+        );
+        const stagePenalty: StagePenaltyClientState = {
+          activePenalty: room.activeStagePenalty,
+          nonAlcohol: room.penaltyNonAlcohol,
+          triggerTitle: suggestions.triggerTitle,
+          suggestedTargets: suggestions.suggestedTargets
+        };
+        return { ...(rawProjected as Record<string, unknown>), stagePenalty };
+      }
+      return rawProjected;
+    })();
 
     return {
       roomId: room.roomId,

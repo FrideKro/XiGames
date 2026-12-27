@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react';
 import { SECRET_MISSION_CATEGORY_LABELS, type SecretMissionsClientState } from '@xigames/games';
 import type { PlayerPublic } from '@xigames/shared';
-import { HostStageBar, PhaseHeader, PodiumLeaderboard } from '../components/game';
+import {
+  CustomPromptSubmitSheet,
+  HostStageBar,
+  PhaseHeader,
+  PodiumLeaderboard
+} from '../components/game';
 import { SecretCard } from '../components/SecretCard';
 import { Badge, Button } from '../components/ui';
 
@@ -63,6 +68,16 @@ export function SecretMissionsView({
         stageLabel={state.stage === 'playing' ? '饭局潜行中 · 少看手机自然触发' : '已结算'}
         endsAt={state.endsAt && state.stage === 'playing' ? state.endsAt : null}
       />
+
+      {state.stage === 'playing' && isSeated && (
+        <CustomPromptSubmitSheet
+          mode="secret-mission"
+          buttonLabel="匿名塞秘密任务"
+          queueCount={state.customQueueCount ?? 0}
+          remaining={state.myCustomRemaining ?? 0}
+          onSubmit={onAction}
+        />
+      )}
 
       {state.stage === 'playing' && claim && (
         <section

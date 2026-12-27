@@ -1,13 +1,15 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { MINORITY_NIGHT_THEME_LABELS, type MinorityNightClientState } from '@xigames/games';
 import type { PlayerPublic } from '@xigames/shared';
 import {
+  CustomPromptSubmitSheet,
   HostStageBar,
   PhaseHeader,
   PodiumLeaderboard,
   WaitingPlayersBar
 } from '../components/game';
 import { Badge, Button } from '../components/ui';
+import { useAudioStore } from '../stores/audioStore';
 
 interface MinorityNightViewProps {
   state: MinorityNightClientState;
@@ -40,12 +42,20 @@ export function MinorityNightView({
     [state.seatOrder, state.scores]
   );
 
+  const loneWolfId =
+    state.stage === 'round-result' ? (state.lastRoundSummary?.loneWolfPlayerId ?? null) : null;
+  useEffect(() => {
+    if (loneWolfId) {
+      useAudioStore.getState().playSfx('crit-success');
+    }
+  }, [loneWolfId, state.round]);
+
   return (
     <div className="space-y-4">
       <PhaseHeader
         round={state.round}
         totalRounds={state.totalRounds}
-        themeLabel={MINORITY_NIGHT_THEME_LABELS[state.currentDilemma.theme]}
+        themeLabel={`${MINORITY_NIGHT_THEME_LABELS[state.currentDilemma.theme]}${state.currentDilemma.origin === 'ai' ? ' · AI 定制' : state.currentDilemma.origin === 'custom' ? ' · 本桌内梗' : ''}`}
         steps={state.stage === 'finished' ? undefined : STEPS}
         activeStepKey={state.stage}
         endsAt={
@@ -55,6 +65,15 @@ export function MinorityNightView({
         }
         prompt={state.stage !== 'finished' ? state.currentDilemma.prompt : undefined}
       />
+
+      {state.stage !== 'finished' && isSeated && (
+        <CustomPromptSubmitSheet
+          mode="binary-dilemma"
+          queueCount={state.customQueueCount ?? 0}
+          remaining={state.myCustomRemaining ?? 0}
+          onSubmit={onAction}
+        />
+      )}
 
       {state.stage === 'choosing' && (
         <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">
@@ -248,6 +267,55 @@ export function MinorityNightView({
               </div>
             </div>
           </div>
+
+          {state.lastRoundSummary.loneWolfPlayerId && (
+            <div
+              className="rounded-2xl border p-3.5 space-y-2.5"
+              style={{
+                borderColor: 'var(--accent-gold)',
+                background: 'color-mix(in srgb, var(--accent-gold) 14%, var(--bg-elevated))'
+              }}
+            >
+              <div className="text-sm" style={{ color: 'var(--accent-gold)' }}>
+                🐺 独狼暴击！
+                {playerMap.get(state.lastRoundSummary.loneWolfPlayerId)?.name ?? '玩家'}{' '}
+                独享唯一少数派且预测命中，暴击 +4 分！
+              </div>
+              {state.lastRoundSummary.loneWolfTargetId ? (
+                <div className="text-xs" style={{ color: 'var(--text-primary)' }}>
+                  已点名受罚：
+                  {playerMap.get(state.lastRoundSummary.loneWolfTargetId)?.name ?? '玩家'}
+                  （可在下方惩罚池直接抽卡）
+                </div>
+              ) : state.lastRoundSummary.loneWolfPlayerId === selfPlayerId ? (
+                <div className="space-y-2">
+                  <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    你可以指定一位在座朋友接受本轮惩罚：
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {state.seatOrder
+                      .filter((pid) => pid !== selfPlayerId)
+                      .map((pid) => (
+                        <Button
+                          key={pid}
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            void onAction('pick-lone-wolf-target', { targetPlayerId: pid })
+                          }
+                        >
+                          点名 {playerMap.get(pid)?.name ?? '玩家'}
+                        </Button>
+                      ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  等待独狼点名一位受罚幸运儿...
+                </div>
+              )}
+            </div>
+          )}
 
           {state.myLastOutcome && !state.lastRoundSummary.voided && (
             <div

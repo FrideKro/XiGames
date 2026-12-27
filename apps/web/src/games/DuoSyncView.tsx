@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { DUO_SYNC_THEME_LABELS, type DuoSyncClientState } from '@xigames/games';
 import type { PlayerPublic } from '@xigames/shared';
 import {
+  CustomPromptSubmitSheet,
   HostStageBar,
   PhaseHeader,
   PodiumLeaderboard,
@@ -53,7 +54,7 @@ export function DuoSyncView({
       <PhaseHeader
         round={state.round}
         totalRounds={state.totalRounds}
-        themeLabel={DUO_SYNC_THEME_LABELS[state.currentQuestion.theme]}
+        themeLabel={`${DUO_SYNC_THEME_LABELS[state.currentQuestion.theme]}${state.currentQuestion.origin === 'ai' ? ' · AI 定制' : state.currentQuestion.origin === 'custom' ? ' · 本桌内梗' : ''}`}
         steps={state.stage === 'finished' ? undefined : STEPS}
         activeStepKey={state.stage}
         endsAt={state.roundEndsAt && state.stage === 'answering' ? state.roundEndsAt : null}
@@ -76,6 +77,15 @@ export function DuoSyncView({
           </div>
         ) : undefined}
       </PhaseHeader>
+
+      {state.stage !== 'finished' && isSeated && (
+        <CustomPromptSubmitSheet
+          mode="multi-options"
+          queueCount={state.customQueueCount ?? 0}
+          remaining={state.myCustomRemaining ?? 0}
+          onSubmit={onAction}
+        />
+      )}
 
       {state.stage === 'answering' && (
         <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">

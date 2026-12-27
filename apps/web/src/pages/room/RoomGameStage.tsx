@@ -8,6 +8,7 @@ import type {
   OneNightWerewolfClientState,
   PartyToolboxClientState,
   SecretMissionsClientState,
+  StagePenaltyClientState,
   TabooHeadClientState,
   TallTalesClientState,
   TruthOrDareClientState,
@@ -17,6 +18,7 @@ import type {
 } from '@xigames/games';
 import type { RoomPublicSnapshot } from '@xigames/shared';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { StagePenaltySection } from '../../components/game';
 import type { StreamListener } from '../../lib/stream';
 import { useAudioStore } from '../../stores/audioStore';
 
@@ -308,6 +310,31 @@ export function RoomGameStage({
             isAdmin={isAdmin}
             onAction={onAction}
             onRestart={onRestart}
+          />
+        )}
+
+        {hasSupportedStage && Boolean(snapshot.gameState) && (
+          <StagePenaltySection
+            stagePenalty={
+              (snapshot.gameState as { stagePenalty?: StagePenaltyClientState | null }).stagePenalty
+            }
+            players={snapshot.players}
+            selfPlayerId={snapshot.selfPlayerId}
+            isAdmin={isAdmin}
+            gameId={snapshot.gameId}
+            loneWolfPlayerId={
+              kind === 'minority-night'
+                ? ((snapshot.gameState as MinorityNightClientState).lastRoundSummary
+                    ?.loneWolfPlayerId ?? null)
+                : null
+            }
+            loneWolfTargetId={
+              kind === 'minority-night'
+                ? ((snapshot.gameState as MinorityNightClientState).lastRoundSummary
+                    ?.loneWolfTargetId ?? null)
+                : null
+            }
+            onAction={onAction}
           />
         )}
 

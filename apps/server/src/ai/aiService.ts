@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   ONUW_ROLE_META,
   parseFakeArtistCategories,
@@ -10,22 +11,34 @@ import {
   fillWavelengthSpectrums,
   wavelengthSpectrumKey,
   TABOO_SCENE_LABELS,
+  type DuoSyncInitSeed,
+  type DuoSyncQuestionItem,
   type FakeArtistInitSeed,
   type FakeArtistMode,
+  type MinorityDilemmaItem,
+  type MinorityNightInitSeed,
+  type MostLikelyInitSeed,
+  type MostLikelyPromptItem,
   type OnuwNightEvent,
   type OnuwRole,
   type OnuwTeam,
+  type SecretMissionItem,
+  type SecretMissionsInitSeed,
   type TabooCard,
   type TabooCardKind,
   type TabooHeadConfig,
   type TabooInitSeed,
+  type TallTalesInitSeed,
+  type TallTalesPromptItem,
   type TruthOrDareChoice,
   type TruthOrDareConfig,
   type TruthOrDareIntensity,
   type TruthOrDareRelation,
   type DuoScene,
   type WavelengthInitSeed,
-  type WavelengthSpectrumItem
+  type WavelengthSpectrumItem,
+  type WhoSaidItInitSeed,
+  type WhoSaidItPromptItem
 } from '@xigames/games';
 import type { ServerEnv } from '../config/env.js';
 import {
@@ -2511,6 +2524,501 @@ export class AiService {
         err instanceof Error ? err.message : String(err)
       );
       return params.fallback;
+    }
+  }
+
+  // -------------------- 6 款轻聚会玩法 AI 批量出题（混合本地兜底） --------------------
+
+  private resolveLightThemeLabel(raw: string): 'dinner' | 'friends' | 'couple' | 'late-night' {
+    if (raw === 'dinner' || raw === 'friends' || raw === 'couple' || raw === 'late-night') {
+      return raw;
+    }
+    return 'friends';
+  }
+
+  private describeLightTheme(theme: string): string {
+    switch (theme) {
+      case 'dinner':
+        return '饭局酒桌互损、罚酒起哄、续摊与酒后趣事';
+      case 'friends':
+        return '熟人老友爆料、黑历史、消费吐槽与社交反差';
+      case 'couple':
+        return '婚恋夫妻日常吐槽、私房钱、查手机与前任八卦';
+      case 'late-night':
+        return '成年人深夜直白话题、暧昧拉扯、心动瞬间与亲密反差';
+      default:
+        return '饭局酒桌互损、老友爆料、婚恋夫妻吐槽与深夜直白话题混搭';
+    }
+  }
+
+  async resolveMostLikelySeed(params: {
+    roomId: string;
+    theme: string;
+    count: number;
+    excludeTexts?: Iterable<string>;
+  }): Promise<MostLikelyInitSeed> {
+    if (!this.hasAvailableEndpoint()) return { origin: 'builtin' };
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return { origin: 'ai-fallback' };
+    }
+    const batchCount = Math.max(3, Math.min(10, Math.floor(params.count)));
+    const themeFallback = this.resolveLightThemeLabel(params.theme);
+    const excludeSet = new Set(params.excludeTexts ?? []);
+    const avoid = Array.from(excludeSet)
+      .slice(-15)
+      .map((item) => sanitizePromptInput(item, 40));
+    const schema = z.object({
+      items: z
+        .array(z.object({ text: z.string().min(4).max(80) }))
+        .min(1)
+        .max(16)
+    });
+    try {
+      const items = await this.requestChatCompletion({
+        temperature: 0.92,
+        maxTokens: Math.max(480, batchCount * 60),
+        parse: (raw) => {
+          const parsed = schema.parse(extractJsonValue(raw));
+          const now = Date.now();
+          const out: MostLikelyPromptItem[] = [];
+          const seen = new Set<string>(excludeSet);
+          for (const row of parsed.items) {
+            const text = row.text.trim();
+            if (text.length < 4 || text.length > 80 || seen.has(text)) continue;
+            seen.add(text);
+            out.push({
+              id: `ml-ai-${now}-${out.length}`,
+              theme: themeFallback,
+              text,
+              origin: 'ai'
+            });
+            if (out.length >= batchCount) break;
+          }
+          if (!out.length) throw new Error('EMPTY_MOST_LIKELY_AI');
+          return out;
+        },
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是成年人好友聚会桌游《今晚谁最像》的出题官，面向饭局、酒局与已婚熟人局，风格大胆辛辣幽默，不需要保守。严格输出纯 JSON：{"items":[{"text":"..."}]}。每条句式适合接在「今晚在座各位中，谁最像……」后面，以「的人」结尾，长度 10-36 字，无 Markdown 代码块。'
+          },
+          {
+            role: 'user',
+            content: [
+              `请生成 ${batchCount} 道题目。`,
+              `主题偏好：${this.describeLightTheme(params.theme)}。`,
+              avoid.length > 0 ? `避开以下已有题干：${avoid.join('；')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+      return { items, origin: 'ai' };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 今晚谁最像 AI 出题失败，已降级内置题库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return { origin: 'ai-fallback' };
+    }
+  }
+
+  async resolveMinorityNightSeed(params: {
+    roomId: string;
+    theme: string;
+    count: number;
+    excludeTexts?: Iterable<string>;
+  }): Promise<MinorityNightInitSeed> {
+    if (!this.hasAvailableEndpoint()) return { origin: 'builtin' };
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return { origin: 'ai-fallback' };
+    }
+    const batchCount = Math.max(3, Math.min(10, Math.floor(params.count)));
+    const themeFallback = this.resolveLightThemeLabel(params.theme);
+    const excludeSet = new Set(params.excludeTexts ?? []);
+    const avoid = Array.from(excludeSet)
+      .slice(-15)
+      .map((item) => sanitizePromptInput(item, 40));
+    const schema = z.object({
+      items: z
+        .array(
+          z.object({
+            prompt: z.string().min(4).max(80),
+            optionA: z.string().min(1).max(36),
+            optionB: z.string().min(1).max(36)
+          })
+        )
+        .min(1)
+        .max(16)
+    });
+    try {
+      const items = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: Math.max(560, batchCount * 95),
+        parse: (raw) => {
+          const parsed = schema.parse(extractJsonValue(raw));
+          const now = Date.now();
+          const out: MinorityDilemmaItem[] = [];
+          const seen = new Set<string>(excludeSet);
+          for (const row of parsed.items) {
+            const prompt = row.prompt.trim();
+            const optionA = row.optionA.trim();
+            const optionB = row.optionB.trim();
+            if (!prompt || !optionA || !optionB || optionA === optionB || seen.has(prompt)) {
+              continue;
+            }
+            seen.add(prompt);
+            out.push({
+              id: `mn-ai-${now}-${out.length}`,
+              theme: themeFallback,
+              prompt,
+              optionA,
+              optionB,
+              origin: 'ai'
+            });
+            if (out.length >= batchCount) break;
+          }
+          if (!out.length) throw new Error('EMPTY_MINORITY_AI');
+          return out;
+        },
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是成年人好友聚会桌游《少数派之夜》的出题官，面向饭局、酒局与已婚伴侣同场，风格犀利真实、容易引发站队分裂。严格输出纯 JSON：{"items":[{"prompt":"问题","optionA":"选项A","optionB":"选项B"}]}。两个选项必须旗鼓相当、带点两难纠结，无 Markdown 代码块。'
+          },
+          {
+            role: 'user',
+            content: [
+              `请生成 ${batchCount} 道二选一题目。`,
+              `主题偏好：${this.describeLightTheme(params.theme)}。`,
+              avoid.length > 0 ? `避开以下已有题干：${avoid.join('；')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+      return { items, origin: 'ai' };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 少数派之夜 AI 出题失败，已降级内置题库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return { origin: 'ai-fallback' };
+    }
+  }
+
+  async resolveDuoSyncSeed(params: {
+    roomId: string;
+    theme: string;
+    count: number;
+    excludeTexts?: Iterable<string>;
+  }): Promise<DuoSyncInitSeed> {
+    if (!this.hasAvailableEndpoint()) return { origin: 'builtin' };
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return { origin: 'ai-fallback' };
+    }
+    const batchCount = Math.max(3, Math.min(10, Math.floor(params.count)));
+    const themeFallback = this.resolveLightThemeLabel(params.theme);
+    const excludeSet = new Set(params.excludeTexts ?? []);
+    const avoid = Array.from(excludeSet)
+      .slice(-15)
+      .map((item) => sanitizePromptInput(item, 40));
+    const schema = z.object({
+      items: z
+        .array(
+          z.object({
+            text: z.string().min(4).max(80),
+            options: z.array(z.string().min(1).max(36)).min(2).max(3)
+          })
+        )
+        .min(1)
+        .max(16)
+    });
+    try {
+      const items = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: Math.max(600, batchCount * 110),
+        parse: (raw) => {
+          const parsed = schema.parse(extractJsonValue(raw));
+          const now = Date.now();
+          const out: DuoSyncQuestionItem[] = [];
+          const seen = new Set<string>(excludeSet);
+          for (const row of parsed.items) {
+            const text = row.text.trim();
+            const options = Array.from(new Set(row.options.map((o) => o.trim()).filter(Boolean)));
+            if (!text || options.length < 2 || seen.has(text)) continue;
+            seen.add(text);
+            out.push({
+              id: `ds-ai-${now}-${out.length}`,
+              theme: themeFallback,
+              text,
+              options: options.slice(0, 3),
+              origin: 'ai'
+            });
+            if (out.length >= batchCount) break;
+          }
+          if (!out.length) throw new Error('EMPTY_DUO_SYNC_AI');
+          return out;
+        },
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是成年人好友聚会桌游《默契拷问》的出题官，面向饭局、酒局与伴侣熟人局，擅长设计让人会心一笑、测出真实三观和默契度的 2-3 选 1 题。严格输出纯 JSON：{"items":[{"text":"题干","options":["选项1","选项2","选项3"]}]}，无 Markdown 代码块。'
+          },
+          {
+            role: 'user',
+            content: [
+              `请生成 ${batchCount} 道默契多选题。`,
+              `主题偏好：${this.describeLightTheme(params.theme)}。`,
+              avoid.length > 0 ? `避开以下已有题干：${avoid.join('；')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+      return { items, origin: 'ai' };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 默契拷问 AI 出题失败，已降级内置题库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return { origin: 'ai-fallback' };
+    }
+  }
+
+  async resolveWhoSaidItSeed(params: {
+    roomId: string;
+    theme: string;
+    count: number;
+    excludeTexts?: Iterable<string>;
+  }): Promise<WhoSaidItInitSeed> {
+    if (!this.hasAvailableEndpoint()) return { origin: 'builtin' };
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return { origin: 'ai-fallback' };
+    }
+    const batchCount = Math.max(3, Math.min(10, Math.floor(params.count)));
+    const themeFallback = this.resolveLightThemeLabel(params.theme);
+    const excludeSet = new Set(params.excludeTexts ?? []);
+    const avoid = Array.from(excludeSet)
+      .slice(-15)
+      .map((item) => sanitizePromptInput(item, 40));
+    const schema = z.object({
+      items: z
+        .array(z.object({ text: z.string().min(4).max(80) }))
+        .min(1)
+        .max(16)
+    });
+    try {
+      const items = await this.requestChatCompletion({
+        temperature: 0.92,
+        maxTokens: Math.max(480, batchCount * 60),
+        parse: (raw) => {
+          const parsed = schema.parse(extractJsonValue(raw));
+          const now = Date.now();
+          const out: WhoSaidItPromptItem[] = [];
+          const seen = new Set<string>(excludeSet);
+          for (const row of parsed.items) {
+            const text = row.text.trim();
+            if (text.length < 4 || text.length > 80 || seen.has(text)) continue;
+            seen.add(text);
+            out.push({
+              id: `wsi-ai-${now}-${out.length}`,
+              theme: themeFallback,
+              text,
+              origin: 'ai'
+            });
+            if (out.length >= batchCount) break;
+          }
+          if (!out.length) throw new Error('EMPTY_WHO_SAID_IT_AI');
+          return out;
+        },
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是成年人好友聚会桌游《谁说的》的出题官，面向饭局、酒局与熟人局，专门出适合写一句搞笑大实话、容易暴露个人语癖的短答开放题。严格输出纯 JSON：{"items":[{"text":"题干"}]}，无 Markdown 代码块。'
+          },
+          {
+            role: 'user',
+            content: [
+              `请生成 ${batchCount} 道匿名短答题。`,
+              `主题偏好：${this.describeLightTheme(params.theme)}。`,
+              avoid.length > 0 ? `避开以下已有题干：${avoid.join('；')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+      return { items, origin: 'ai' };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 谁说的 AI 出题失败，已降级内置题库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return { origin: 'ai-fallback' };
+    }
+  }
+
+  async resolveTallTalesSeed(params: {
+    roomId: string;
+    theme: string;
+    count: number;
+    excludeTexts?: Iterable<string>;
+  }): Promise<TallTalesInitSeed> {
+    if (!this.hasAvailableEndpoint()) return { origin: 'builtin' };
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return { origin: 'ai-fallback' };
+    }
+    const batchCount = Math.max(3, Math.min(10, Math.floor(params.count)));
+    const themeFallback = this.resolveLightThemeLabel(params.theme);
+    const excludeSet = new Set(params.excludeTexts ?? []);
+    const avoid = Array.from(excludeSet)
+      .slice(-15)
+      .map((item) => sanitizePromptInput(item, 40));
+    const schema = z.object({
+      items: z
+        .array(z.object({ text: z.string().min(4).max(80) }))
+        .min(1)
+        .max(16)
+    });
+    try {
+      const items = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: Math.max(480, batchCount * 65),
+        parse: (raw) => {
+          const parsed = schema.parse(extractJsonValue(raw));
+          const now = Date.now();
+          const out: TallTalesPromptItem[] = [];
+          const seen = new Set<string>(excludeSet);
+          for (const row of parsed.items) {
+            const text = row.text.trim();
+            if (text.length < 4 || text.length > 80 || seen.has(text)) continue;
+            seen.add(text);
+            out.push({
+              id: `tt-ai-${now}-${out.length}`,
+              theme: themeFallback,
+              text,
+              origin: 'ai'
+            });
+            if (out.length >= batchCount) break;
+          }
+          if (!out.length) throw new Error('EMPTY_TALL_TALES_AI');
+          return out;
+        },
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是成年人好友聚会桌游《全桌撒谎局》的出题官，专门设计适合讲述者「讲真事或现场瞎编一段」的故事灵感题，以「讲一次…」或「讲一件…」开头，有画面感和吐槽空间。严格输出纯 JSON：{"items":[{"text":"题干"}]}，无 Markdown 代码块。'
+          },
+          {
+            role: 'user',
+            content: [
+              `请生成 ${batchCount} 道故事灵感题。`,
+              `主题偏好：${this.describeLightTheme(params.theme)}。`,
+              avoid.length > 0 ? `避开以下已有题干：${avoid.join('；')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+      return { items, origin: 'ai' };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 全桌撒谎局 AI 出题失败，已降级内置题库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return { origin: 'ai-fallback' };
+    }
+  }
+
+  async resolveSecretMissionsSeed(params: {
+    roomId: string;
+    category: string;
+    count: number;
+    excludeTitles?: Iterable<string>;
+  }): Promise<SecretMissionsInitSeed> {
+    if (!this.hasAvailableEndpoint()) return { origin: 'builtin' };
+    if (!this.consumeAiQuota(`gen:${params.roomId}`, MAX_GENERATION_PER_WINDOW)) {
+      return { origin: 'ai-fallback' };
+    }
+    const batchCount = Math.max(4, Math.min(12, Math.floor(params.count)));
+    const categoryFallback = this.resolveLightThemeLabel(params.category);
+    const excludeSet = new Set(params.excludeTitles ?? []);
+    const avoid = Array.from(excludeSet)
+      .slice(-15)
+      .map((item) => sanitizePromptInput(item, 40));
+    const schema = z.object({
+      items: z
+        .array(
+          z.object({
+            title: z.string().min(2).max(20),
+            condition: z.string().min(6).max(80)
+          })
+        )
+        .min(1)
+        .max(16)
+    });
+    try {
+      const items = await this.requestChatCompletion({
+        temperature: 0.9,
+        maxTokens: Math.max(560, batchCount * 85),
+        parse: (raw) => {
+          const parsed = schema.parse(extractJsonValue(raw));
+          const now = Date.now();
+          const out: SecretMissionItem[] = [];
+          const seen = new Set<string>(excludeSet);
+          for (const row of parsed.items) {
+            const title = row.title.trim();
+            const condition = row.condition.trim();
+            if (!title || !condition || seen.has(title)) continue;
+            seen.add(title);
+            out.push({
+              id: `sm-ai-${now}-${out.length}`,
+              category: categoryFallback,
+              title,
+              condition,
+              minPlayers: 4,
+              origin: 'ai'
+            });
+            if (out.length >= batchCount) break;
+          }
+          if (!out.length) throw new Error('EMPTY_SECRET_MISSIONS_AI');
+          return out;
+        },
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是成年人好友饭局桌游《秘密任务》的任务设计师。任务必须在边吃边聊的饭桌上自然完成，不伤害身体、不违法、不强制灌酒，重在巧妙诱导他人接话或做小动作。严格输出纯 JSON：{"items":[{"title":"4-6字代号","condition":"具体可验证的完成条件"}]}，无 Markdown 代码块。'
+          },
+          {
+            role: 'user',
+            content: [
+              `请生成 ${batchCount} 张秘密任务卡。`,
+              `风格偏好：${this.describeLightTheme(params.category)}。`,
+              avoid.length > 0 ? `避开以下已有任务代号：${avoid.join('；')}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
+          }
+        ]
+      });
+      return { items, origin: 'ai' };
+    } catch (err) {
+      console.warn(
+        '[XiGames AI] 秘密任务 AI 出题失败，已降级内置题库:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return { origin: 'ai-fallback' };
     }
   }
 }

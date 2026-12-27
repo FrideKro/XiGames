@@ -111,4 +111,73 @@ describe('secret-missions module (E04)', () => {
     expect(ended.state.activeClaim).toBeNull();
     expect(ended.state.scores).toEqual({ p1: 0, p2: 0, p3: 0, p4: 0 });
   });
+
+  it('匿名塞入的秘密任务优先派发给他人且不派给投稿人自己，裁定通过后公开战报与投影均对自定义内梗脱敏', () => {
+    const players = makePlayers(4);
+    let state = secretMissionsModule.createInitialState({
+      players,
+      config: { durationMinutes: '0', maxSwapsPerPlayer: 1, category: 'dinner' },
+      now: 1000
+    });
+
+    // p2 匿名塞入一条本桌内梗任务
+    state = secretMissionsModule.reduce(
+      state,
+      {
+        type: 'submit-custom-mission',
+        payload: { title: '老张敬酒令', condition: '让老张主动端起酒杯敬在座至少两位朋友' }
+      },
+      { playerId: 'p2', isAdmin: false, players, now: 1050 }
+    ).state;
+    expect(state.customQueue?.length).toBe(1);
+    const p1View = secretMissionsModule.projectState(state, 'p1');
+    expect(p1View.customQueueCount).toBe(1);
+    expect('customQueue' in p1View).toBe(false);
+
+    // p2 自己换卡时，不应抽到自己塞的任务
+    state = secretMissionsModule.reduce(
+      state,
+      { type: 'swap-mission' },
+      { playerId: 'p2', isAdmin: false, players, now: 1080 }
+    ).state;
+    expect(state.missions.p2?.mission.origin).not.toBe('custom');
+    expect(state.customQueue?.length).toBe(1);
+
+    // p3 换卡时优先抽到 p2 塞的内梗任务
+    state = secretMissionsModule.reduce(
+      state,
+      { type: 'swap-mission' },
+      { playerId: 'p3', isAdmin: false, players, now: 1100 }
+    ).state;
+    expect(state.missions.p3?.mission.origin).toBe('custom');
+    expect(state.missions.p3?.mission.title).toBe('老张敬酒令');
+    expect(state.customQueue?.length).toBe(0);
+
+    // p3 申报完成并过半裁定通过
+    state = secretMissionsModule.reduce(
+      state,
+      { type: 'claim-complete', payload: { missionVersion: state.missions.p3!.version } },
+      { playerId: 'p3', isAdmin: false, players, now: 1200 }
+    ).state;
+    state = secretMissionsModule.reduce(
+      state,
+      { type: 'vote-claim', payload: { claimId: state.activeClaim!.claimId, decision: 'approve' } },
+      { playerId: 'p1', isAdmin: true, players, now: 1250 }
+    ).state;
+    state = secretMissionsModule.reduce(
+      state,
+      { type: 'vote-claim', payload: { claimId: state.activeClaim!.claimId, decision: 'approve' } },
+      { playerId: 'p2', isAdmin: false, players, now: 1260 }
+    ).state;
+    expect(state.scores.p3).toBe(1);
+
+    // 公开投影历史与战报摘要均不得泄露自定义内梗任务原文
+    const projected = secretMissionsModule.projectState(state, 'p1');
+    expect(JSON.stringify(projected.history)).not.toContain('老张敬酒令');
+    expect(JSON.stringify(projected.history)).toContain('本桌自定义内梗任务');
+
+    const record = secretMissionsModule.extractRecordSummary!(state, players);
+    expect(JSON.stringify(record)).not.toContain('老张敬酒令');
+    expect(JSON.stringify(record)).toContain('本桌自定义内梗任务');
+  });
 });

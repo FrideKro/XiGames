@@ -32,7 +32,12 @@ describe('阶段 E 原创游戏视图交互回归', () => {
     const players = makePlayers(4);
     const serverState = mostLikelyModule.createInitialState({
       players,
-      config: { theme: 'dinner', rounds: 3, allowSelfVote: false, roundTimeLimitSec: 0 },
+      config: mostLikelyModule.configSchema.parse({
+        theme: 'dinner',
+        rounds: 3,
+        allowSelfVote: false,
+        roundTimeLimitSec: 0
+      }),
       now: 1000
     });
     const onAction = vi.fn();
@@ -191,7 +196,11 @@ describe('阶段 E 原创游戏视图交互回归', () => {
     const players = makePlayers(4);
     const s0 = minorityNightModule.createInitialState({
       players,
-      config: { theme: 'dinner', rounds: 3, stageTimeLimitSec: 0 },
+      config: minorityNightModule.configSchema.parse({
+        theme: 'dinner',
+        rounds: 3,
+        stageTimeLimitSec: 0
+      }),
       now: 1000
     });
     const onAction = vi.fn();
@@ -213,7 +222,12 @@ describe('阶段 E 原创游戏视图交互回归', () => {
     const players = makePlayers(4);
     const s0 = whoSaidItModule.createInitialState({
       players,
-      config: { theme: 'friends', rounds: 3, maxAnswerLength: 60, stageTimeLimitSec: 0 },
+      config: whoSaidItModule.configSchema.parse({
+        theme: 'friends',
+        rounds: 3,
+        maxAnswerLength: 60,
+        stageTimeLimitSec: 0
+      }),
       now: 1000
     });
     const onAction = vi.fn();

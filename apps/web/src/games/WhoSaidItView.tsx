@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Flame } from 'lucide-react';
 import { WHO_SAID_IT_THEME_LABELS, type WhoSaidItClientState } from '@xigames/games';
 import type { PlayerPublic } from '@xigames/shared';
 import {
+  CustomPromptSubmitSheet,
   HostStageBar,
   PhaseHeader,
   PodiumLeaderboard,
@@ -54,7 +56,7 @@ export function WhoSaidItView({
       <PhaseHeader
         round={state.round}
         totalRounds={state.totalRounds}
-        themeLabel={WHO_SAID_IT_THEME_LABELS[state.currentPrompt.theme]}
+        themeLabel={`${WHO_SAID_IT_THEME_LABELS[state.currentPrompt.theme]}${state.currentPrompt.origin === 'ai' ? ' · AI 定制' : state.currentPrompt.origin === 'custom' ? ' · 本桌内梗' : ''}`}
         steps={state.stage === 'finished' ? undefined : STEPS}
         activeStepKey={state.stage}
         endsAt={
@@ -64,6 +66,15 @@ export function WhoSaidItView({
         }
         prompt={state.stage !== 'finished' ? state.currentPrompt.text : undefined}
       />
+
+      {state.stage !== 'finished' && isSeated && (
+        <CustomPromptSubmitSheet
+          mode="single-text"
+          queueCount={state.customQueueCount ?? 0}
+          remaining={state.myCustomRemaining ?? 0}
+          onSubmit={onAction}
+        />
+      )}
 
       {state.stage === 'writing' && (
         <section className="cyber-card rounded-3xl p-4 sm:p-5 space-y-4">
@@ -207,43 +218,85 @@ export function WhoSaidItView({
           </div>
 
           <div className="space-y-2.5">
-            {state.lastRoundResult.revealedEntries.map((item) => {
-              const authorName = playerMap.get(item.authorId)?.name ?? '离席玩家';
-              const hitRate =
-                item.totalGuesses > 0
-                  ? Math.round((item.correctGuesserIds.length / item.totalGuesses) * 100)
-                  : 0;
-              return (
-                <div
-                  key={item.anonId}
-                  className="rounded-2xl border p-3.5 space-y-1.5"
-                  style={{
-                    background: 'var(--bg-elevated)',
-                    borderColor: 'var(--border-subtle)'
-                  }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span style={{ color: 'var(--accent-primary)' }}>
-                      {item.label} · 作者：{authorName}
-                    </span>
-                    <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                      命中率 {hitRate}%（{item.correctGuesserIds.length}/{item.totalGuesses}）
-                    </span>
-                  </div>
-                  <div className="break-words text-sm" style={{ color: 'var(--text-primary)' }}>
-                    「{item.text}」
-                  </div>
-                  <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                    猜中（+1 分）：
-                    {item.correctGuesserIds.length > 0
-                      ? item.correctGuesserIds
-                          .map((id) => playerMap.get(id)?.name ?? '离席玩家')
-                          .join('、')
-                      : '无人猜中'}
-                  </div>
-                </div>
+            {(() => {
+              const likeCounts = state.roundLikeCounts ?? {};
+              const maxLikes = Math.max(
+                0,
+                ...state.lastRoundResult.revealedEntries.map(
+                  (e) => likeCounts[e.anonId] ?? e.likeCount ?? 0
+                )
               );
-            })}
+              return state.lastRoundResult.revealedEntries.map((item) => {
+                const authorName = playerMap.get(item.authorId)?.name ?? '离席玩家';
+                const hitRate =
+                  item.totalGuesses > 0
+                    ? Math.round((item.correctGuesserIds.length / item.totalGuesses) * 100)
+                    : 0;
+                const count = likeCounts[item.anonId] ?? item.likeCount ?? 0;
+                const isMine = item.matchedAuthorIds.includes(selfPlayerId);
+                const isLikedByMe = state.myLikedAnonId === item.anonId;
+                const isLeading = maxLikes >= 1 && count === maxLikes;
+                return (
+                  <div
+                    key={item.anonId}
+                    className="rounded-2xl border p-3.5 space-y-1.5"
+                    style={{
+                      background: 'var(--bg-elevated)',
+                      borderColor: isLeading ? 'var(--accent-gold)' : 'var(--border-subtle)'
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span style={{ color: 'var(--accent-primary)' }}>
+                        {item.label} · 作者：{authorName}
+                        {isLeading && (
+                          <span className="ml-1.5" style={{ color: 'var(--accent-gold)' }}>
+                            · 本轮领跑爆梗
+                          </span>
+                        )}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                          命中率 {hitRate}%（{item.correctGuesserIds.length}/{item.totalGuesses}）
+                        </span>
+                        {state.config.enablePunchlineLikes && isSeated && (
+                          <button
+                            type="button"
+                            disabled={isMine}
+                            onClick={() =>
+                              void onAction('toggle-like-entry', { anonId: item.anonId })
+                            }
+                            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition active:scale-95 disabled:opacity-45"
+                            style={{
+                              borderColor: isLikedByMe
+                                ? 'var(--accent-gold)'
+                                : 'var(--border-subtle)',
+                              background: isLikedByMe
+                                ? 'color-mix(in srgb, var(--accent-gold) 16%, var(--bg-soft))'
+                                : 'var(--bg-soft)',
+                              color: isLikedByMe ? 'var(--accent-gold)' : 'var(--text-secondary)'
+                            }}
+                          >
+                            <Flame className="h-3 w-3" />
+                            <span>爆梗赞 {count}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="break-words text-sm" style={{ color: 'var(--text-primary)' }}>
+                      「{item.text}」
+                    </div>
+                    <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                      猜中（+1 分）：
+                      {item.correctGuesserIds.length > 0
+                        ? item.correctGuesserIds
+                            .map((id) => playerMap.get(id)?.name ?? '离席玩家')
+                            .join('、')
+                        : '无人猜中'}
+                    </div>
+                  </div>
+                );
+              });
+            })()}
           </div>
 
           <HostStageBar isAdmin={isAdmin} waitingText="等待房主开启下一轮…">
@@ -276,7 +329,7 @@ export function WhoSaidItView({
               name: p?.name ?? '离席玩家',
               avatar: p?.avatar ?? '🦊',
               scoreLabel: `${state.scores[pid] ?? 0} 分`,
-              meta: `作答 ${st?.answersWritten ?? 0} 条 · 命中率 ${hitRate}%`,
+              meta: `作答 ${st?.answersWritten ?? 0} 条 · 命中率 ${hitRate}%${(st?.likesReceived ?? 0) > 0 ? ` · 获赞 ${st?.likesReceived}` : ''}`,
               isSelf: pid === selfPlayerId
             };
           })}

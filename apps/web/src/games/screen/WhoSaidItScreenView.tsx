@@ -86,47 +86,66 @@ export function WhoSaidItScreenView({
 
       {state.stage === 'round-result' && state.lastRoundResult && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {state.lastRoundResult.revealedEntries.map((entry) => {
-            const author = pMap.get(entry.authorId);
-            return (
-              <ScreenStageCard key={entry.anonId} glow className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge tone="gold">{entry.label}</Badge>
-                  <Badge tone="success">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>{entry.correctGuesserIds.length} 人猜中</span>
-                  </Badge>
-                </div>
-                <div className="text-2xl leading-snug" style={{ color: 'var(--text-primary)' }}>
-                  “{entry.text}”
-                </div>
-                <div
-                  className="flex items-center justify-between border-t pt-3"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                >
-                  <div className="flex items-center gap-2.5">
-                    {author && (
-                      <UserAvatar
-                        userId={author.userId}
-                        avatar={author.avatar}
-                        alt={author.name}
-                        className="h-9 w-9 rounded-full text-xl"
-                      />
-                    )}
-                    <span className="text-lg" style={{ color: 'var(--accent-gold)' }}>
-                      作者：{author?.name ?? '玩家'}
-                    </span>
-                  </div>
-                  {entry.correctGuesserIds.length > 0 && (
-                    <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                      猜中：
-                      {entry.correctGuesserIds.map((id) => pMap.get(id)?.name ?? '').join('、')}
-                    </span>
-                  )}
-                </div>
-              </ScreenStageCard>
+          {(() => {
+            const likeCounts = state.roundLikeCounts ?? {};
+            const maxLikes = Math.max(
+              0,
+              ...state.lastRoundResult.revealedEntries.map(
+                (e) => likeCounts[e.anonId] ?? e.likeCount ?? 0
+              )
             );
-          })}
+            return state.lastRoundResult.revealedEntries.map((entry) => {
+              const author = pMap.get(entry.authorId);
+              const likes = likeCounts[entry.anonId] ?? entry.likeCount ?? 0;
+              const isLeading = maxLikes >= 1 && likes === maxLikes;
+              return (
+                <ScreenStageCard key={entry.anonId} glow className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge tone="gold">{entry.label}</Badge>
+                    <div className="flex items-center gap-2">
+                      {state.config.enablePunchlineLikes && likes > 0 && (
+                        <Badge tone={isLeading ? 'gold' : 'primary'}>
+                          🔥 爆梗赞 {likes}
+                          {isLeading ? ' · 领跑' : ''}
+                        </Badge>
+                      )}
+                      <Badge tone="success">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>{entry.correctGuesserIds.length} 人猜中</span>
+                      </Badge>
+                    </div>
+                  </div>
+                  <div className="text-2xl leading-snug" style={{ color: 'var(--text-primary)' }}>
+                    “{entry.text}”
+                  </div>
+                  <div
+                    className="flex items-center justify-between border-t pt-3"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      {author && (
+                        <UserAvatar
+                          userId={author.userId}
+                          avatar={author.avatar}
+                          alt={author.name}
+                          className="h-9 w-9 rounded-full text-xl"
+                        />
+                      )}
+                      <span className="text-lg" style={{ color: 'var(--accent-gold)' }}>
+                        作者：{author?.name ?? '玩家'}
+                      </span>
+                    </div>
+                    {entry.correctGuesserIds.length > 0 && (
+                      <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                        猜中：
+                        {entry.correctGuesserIds.map((id) => pMap.get(id)?.name ?? '').join('、')}
+                      </span>
+                    )}
+                  </div>
+                </ScreenStageCard>
+              );
+            });
+          })()}
         </div>
       )}
 

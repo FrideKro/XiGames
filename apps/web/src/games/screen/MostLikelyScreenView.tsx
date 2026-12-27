@@ -134,6 +134,36 @@ export function MostLikelyScreenView({
               );
             })}
           </div>
+          {state.lastRoundResult.kingChallenges &&
+            Object.keys(state.lastRoundResult.kingChallenges).length > 0 && (
+              <div
+                className="space-y-2 border-t pt-4"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                {Object.values(state.lastRoundResult.kingChallenges).map((ch) => {
+                  const kingName = pMap.get(ch.kingId)?.name ?? '票王';
+                  const suspectName = pMap.get(ch.suspectId)?.name ?? '玩家';
+                  const reactionText =
+                    ch.reaction === 'appeal'
+                      ? '「纯属污蔑！」'
+                      : ch.reaction === 'toast'
+                        ? '「来都来了干一杯！」'
+                        : '「行吧我认栽！」';
+                  return (
+                    <div
+                      key={ch.kingId}
+                      className="text-lg sm:text-xl"
+                      style={{
+                        color: ch.hit ? 'var(--accent-gold)' : 'var(--text-secondary)'
+                      }}
+                    >
+                      👑 {kingName} {reactionText} 盲抓 {suspectName} ——{' '}
+                      {ch.hit ? '🎯 命中真凶，反杀 +1 分！' : '😅 冤枉好人！'}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
         </ScreenStageCard>
       )}
 

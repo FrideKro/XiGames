@@ -9,12 +9,27 @@ import type {
   GameReduceResult
 } from '@xigames/shared';
 import {
+  canSubmitCustomEntry,
+  getMyCustomRemaining,
+  interleaveSeedPool,
+  isValidCustomTheme,
+  popCustomQueueHead,
+  type CustomQueueEntry
+} from '../shared/customQueue.js';
+import {
+  DUO_SYNC_QUESTIONS,
   DUO_SYNC_THEME_LABELS,
   pickDuoSyncQuestion,
-  type DuoSyncQuestionItem
+  type DuoSyncQuestionItem,
+  type DuoSyncTheme
 } from './questions.js';
 
 export * from './questions.js';
+
+export interface DuoSyncInitSeed {
+  items?: DuoSyncQuestionItem[];
+  origin?: 'builtin' | 'ai' | 'ai-fallback';
+}
 
 export type DuoSyncPrediction = 'same' | 'different';
 export type DuoSyncStage = 'answering' | 'predictions-revealed' | 'round-result' | 'finished';
@@ -51,7 +66,11 @@ export interface DuoSyncServerState {
   totalRounds: number;
   duoIds: [string, string];
   currentQuestion: DuoSyncQuestionItem;
+  questionPool?: DuoSyncQuestionItem[];
   usedQuestionIds: string[];
+  customQueue?: CustomQueueEntry<DuoSyncQuestionItem>[];
+  customSubmitCounts?: Record<string, number>;
+  customSeq?: number;
   playCounts: Record<string, number>;
   pairCounts: Record<string, number>;
   lastByePlayerId: string | null;
@@ -75,6 +94,8 @@ export interface DuoSyncClientState {
   totalRounds: number;
   duoIds: [string, string];
   currentQuestion: DuoSyncQuestionItem;
+  customQueueCount?: number;
+  myCustomRemaining?: number;
   myAnswer: number | null;
   myPrediction: DuoSyncPrediction | null;
   answeredDuoIds: string[];
@@ -99,6 +120,7 @@ export type DuoSyncAction =
   | { type: 'lock-round' }
   | { type: 'reveal-answers' }
   | { type: 'reroll-question' }
+  | { type: 'submit-custom-question'; payload?: { text?: string; options?: string[] } }
   | { type: 're-pair' }
   | { type: 'skip-round' }
   | { type: 'next-round' }
@@ -116,7 +138,7 @@ const META: GameMeta = {
   maxPlayers: 12,
   estimatedMinutes: '10-20 分钟',
   tags: ['默契配对', '全桌押注', '盲选揭晓'],
-  aiPowered: false,
+  aiPowered: true,
   status: 'ready'
 };
 
@@ -338,12 +360,24 @@ function advanceRoundOrFinish(
     pairCounts: state.pairCounts,
     lastByePlayerId: state.lastByePlayerId
   });
-  const { question, resetUsed } = pickDuoSyncQuestion(
-    state.config.theme,
-    state.usedQuestionIds,
-    state.currentQuestion.id
-  );
-  const nextUsed = resetUsed ? [question.id] : [...state.usedQuestionIds, question.id];
+  const popped = popCustomQueueHead(state.customQueue ?? []);
+  let nextQuestion: DuoSyncQuestionItem;
+  let nextUsed: string[];
+  if (popped.item) {
+    nextQuestion = popped.item;
+    nextUsed = [...state.usedQuestionIds, popped.item.id];
+  } else {
+    const picked = pickDuoSyncQuestion(
+      state.config.theme,
+      state.usedQuestionIds,
+      state.currentQuestion.id,
+      state.questionPool
+    );
+    nextQuestion = picked.question;
+    nextUsed = picked.resetUsed
+      ? [picked.question.id]
+      : [...state.usedQuestionIds, picked.question.id];
+  }
 
   return {
     state: {
@@ -352,8 +386,9 @@ function advanceRoundOrFinish(
       round: state.round + 1,
       duoIds: duo,
       lastByePlayerId: nextByePlayerId,
-      currentQuestion: question,
+      currentQuestion: nextQuestion,
       usedQuestionIds: nextUsed,
+      customQueue: popped.rest,
       duoAnswers: {},
       predictions: {},
       roundEndsAt: computeEndsAt(now, state.config.roundTimeLimitSec),
@@ -374,9 +409,36 @@ export const duoSyncModule: GameModule<
   defaultConfig: duoSyncConfigSchema.parse({}),
   configFields: CONFIG_FIELDS,
 
-  createInitialState({ players, config, now }) {
+  createInitialState({ players, config, now, seed }) {
     const parsed = duoSyncConfigSchema.parse(config);
     const seatOrder = players.map((p) => p.id);
+    const seedObj = (seed && typeof seed === 'object' ? seed : {}) as DuoSyncInitSeed;
+    const validAiItems: DuoSyncQuestionItem[] = Array.isArray(seedObj.items)
+      ? seedObj.items
+          .filter(
+            (item): item is DuoSyncQuestionItem =>
+              Boolean(item) &&
+              typeof item.text === 'string' &&
+              item.text.trim().length >= 4 &&
+              item.text.trim().length <= 80 &&
+              Array.isArray(item.options) &&
+              item.options.length >= 2 &&
+              item.options.length <= 3 &&
+              isValidCustomTheme(item.theme)
+          )
+          .map((item, idx) => ({
+            id: item.id || `ds-ai-${now}-${idx}`,
+            theme: item.theme,
+            text: item.text.trim(),
+            options: item.options
+              .map((o) => String(o).trim())
+              .filter(Boolean)
+              .slice(0, 3),
+            origin: 'ai' as const
+          }))
+          .filter((item) => item.options.length >= 2)
+      : [];
+    const questionPool = interleaveSeedPool(validAiItems, DUO_SYNC_QUESTIONS);
     const playCounts: Record<string, number> = {};
     const scores: Record<string, number> = {};
     const syncCount: Record<string, number> = {};
@@ -393,7 +455,7 @@ export const duoSyncModule: GameModule<
       playCounts,
       pairCounts: {}
     });
-    const { question } = pickDuoSyncQuestion(parsed.theme, []);
+    const { question } = pickDuoSyncQuestion(parsed.theme, [], undefined, questionPool);
 
     return {
       kind: 'duo-sync',
@@ -404,7 +466,11 @@ export const duoSyncModule: GameModule<
       totalRounds: parsed.rounds,
       duoIds: duo,
       currentQuestion: question,
+      questionPool,
       usedQuestionIds: [question.id],
+      customQueue: [],
+      customSubmitCounts: {},
+      customSeq: 0,
       playCounts,
       pairCounts: {},
       lastByePlayerId: nextByePlayerId,
@@ -548,6 +614,56 @@ export const duoSyncModule: GameModule<
         };
       }
 
+      case 'submit-custom-question': {
+        if (!isSeated) {
+          return { state, toast: { level: 'warn', message: '仅本局参与玩家可投递内梗题' } };
+        }
+        const text = typeof action.payload?.text === 'string' ? action.payload.text.trim() : '';
+        const rawOptions = Array.isArray(action.payload?.options) ? action.payload.options : [];
+        const options = Array.from(
+          new Set(
+            rawOptions
+              .map((o) => (typeof o === 'string' ? o.trim() : ''))
+              .filter((o) => o.length >= 1 && o.length <= 36)
+          )
+        ).slice(0, 3);
+        if (text.length < 4 || text.length > 80) {
+          return { state, toast: { level: 'warn', message: '题干长度需在 4 到 80 个字之间' } };
+        }
+        if (options.length < 2) {
+          return { state, toast: { level: 'warn', message: '请至少填写 2 个互不相同的选项' } };
+        }
+        const queue = state.customQueue ?? [];
+        const submitCounts = state.customSubmitCounts ?? {};
+        const check = canSubmitCustomEntry(queue, submitCounts, context.playerId);
+        if (!check.ok) {
+          return { state, toast: { level: 'warn', message: check.message } };
+        }
+        const nextSeq = (state.customSeq ?? 0) + 1;
+        const themeFallback: Exclude<DuoSyncTheme, 'mixed'> =
+          state.config.theme === 'mixed' ? 'friends' : state.config.theme;
+        const item: DuoSyncQuestionItem = {
+          id: `ds-custom-${nextSeq}`,
+          theme: themeFallback,
+          text,
+          options,
+          origin: 'custom'
+        };
+        return {
+          state: {
+            ...state,
+            customQueue: [...queue, { item, authorId: context.playerId }],
+            customSubmitCounts: {
+              ...submitCounts,
+              [context.playerId]: (submitCounts[context.playerId] ?? 0) + 1
+            },
+            customSeq: nextSeq,
+            updatedAt: context.now
+          },
+          toast: { level: 'success', message: '已匿名塞入本桌默契内梗题，后续换题或下一轮优先登场' }
+        };
+      }
+
       case 'reroll-question': {
         if (!context.isAdmin) {
           return { state, toast: { level: 'warn', message: '仅房主可更换题目' } };
@@ -555,23 +671,41 @@ export const duoSyncModule: GameModule<
         if (state.stage !== 'answering') {
           return { state, toast: { level: 'warn', message: '仅作答阶段可换题' } };
         }
-        const { question, resetUsed } = pickDuoSyncQuestion(
-          state.config.theme,
-          state.usedQuestionIds,
-          state.currentQuestion.id
-        );
-        const nextUsed = resetUsed ? [question.id] : [...state.usedQuestionIds, question.id];
+        const popped = popCustomQueueHead(state.customQueue ?? []);
+        let nextQuestion: DuoSyncQuestionItem;
+        let nextUsed: string[];
+        if (popped.item) {
+          nextQuestion = popped.item;
+          nextUsed = [...state.usedQuestionIds, popped.item.id];
+        } else {
+          const picked = pickDuoSyncQuestion(
+            state.config.theme,
+            state.usedQuestionIds,
+            state.currentQuestion.id,
+            state.questionPool
+          );
+          nextQuestion = picked.question;
+          nextUsed = picked.resetUsed
+            ? [picked.question.id]
+            : [...state.usedQuestionIds, picked.question.id];
+        }
         return {
           state: {
             ...state,
-            currentQuestion: question,
+            currentQuestion: nextQuestion,
             usedQuestionIds: nextUsed,
+            customQueue: popped.rest,
             duoAnswers: {},
             predictions: {},
             roundEndsAt: computeEndsAt(context.now, state.config.roundTimeLimitSec),
             updatedAt: context.now
           },
-          toast: { level: 'info', message: '已更换题目，本轮答案与预测已重置' }
+          toast: {
+            level: 'info',
+            message: popped.item
+              ? '已切入本桌匿名内梗题，本轮答案与预测已重置'
+              : '已更换题目，本轮答案与预测已重置'
+          }
         };
       }
 
@@ -711,6 +845,8 @@ export const duoSyncModule: GameModule<
       totalRounds: state.totalRounds,
       duoIds: state.duoIds,
       currentQuestion: state.currentQuestion,
+      customQueueCount: state.customQueue?.length ?? 0,
+      myCustomRemaining: getMyCustomRemaining(state.customSubmitCounts ?? {}, playerId, isSeated),
       myAnswer: isDuo ? (state.duoAnswers[playerId] ?? null) : null,
       myPrediction: isSeated && !isDuo ? (state.predictions[playerId] ?? null) : null,
       answeredDuoIds: Object.keys(state.duoAnswers),

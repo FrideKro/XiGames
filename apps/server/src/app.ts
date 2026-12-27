@@ -31,17 +31,23 @@ import {
   normalizeFakeArtistGuess,
   canRerollTruth,
   resolveTruthOrDareRoundIntensity,
+  type DuoSyncConfig,
   type FakeArtistConfig,
   type FakeArtistServerState,
+  type MinorityNightConfig,
+  type MostLikelyConfig,
   type OneNightWerewolfServerState,
+  type SecretMissionsConfig,
   type TabooHeadConfig,
   type TabooHeadServerState,
+  type TallTalesConfig,
   type TruthOrDareChoice,
   type TruthOrDareServerState,
   type WavelengthConfig,
   resolveWavelengthRounds,
   type UndercoverConfig,
-  type UndercoverServerState
+  type UndercoverServerState,
+  type WhoSaidItConfig
 } from '@xigames/games';
 import { AiService, AiServiceError, type WordBankKey } from './ai/aiService.js';
 import {
@@ -2509,6 +2515,61 @@ export async function createApp(options?: {
                   themeRaw: cfg.theme ?? '',
                   excludeSpectrums: check.room.usedWavelengthSpectrums
                 });
+        } else if (expectedGameId === 'most-likely') {
+          const cfg = check.room.gameConfig as Partial<MostLikelyConfig>;
+          const count = Math.min(10, Math.max(4, Math.ceil((cfg.rounds ?? 8) * 0.6)));
+          seed = await aiService.resolveMostLikelySeed({
+            roomId,
+            theme: typeof cfg.theme === 'string' ? cfg.theme : 'mixed',
+            count,
+            excludeTexts: check.room.usedLightPartyPrompts
+          });
+        } else if (expectedGameId === 'minority-night') {
+          const cfg = check.room.gameConfig as Partial<MinorityNightConfig>;
+          const count = Math.min(10, Math.max(4, Math.ceil((cfg.rounds ?? 8) * 0.6)));
+          seed = await aiService.resolveMinorityNightSeed({
+            roomId,
+            theme: typeof cfg.theme === 'string' ? cfg.theme : 'mixed',
+            count,
+            excludeTexts: check.room.usedLightPartyPrompts
+          });
+        } else if (expectedGameId === 'duo-sync') {
+          const cfg = check.room.gameConfig as Partial<DuoSyncConfig>;
+          const count = Math.min(10, Math.max(4, Math.ceil((cfg.rounds ?? 6) * 0.7)));
+          seed = await aiService.resolveDuoSyncSeed({
+            roomId,
+            theme: typeof cfg.theme === 'string' ? cfg.theme : 'mixed',
+            count,
+            excludeTexts: check.room.usedLightPartyPrompts
+          });
+        } else if (expectedGameId === 'who-said-it') {
+          const cfg = check.room.gameConfig as Partial<WhoSaidItConfig>;
+          const count = Math.min(10, Math.max(4, Math.ceil((cfg.rounds ?? 5) * 0.8)));
+          seed = await aiService.resolveWhoSaidItSeed({
+            roomId,
+            theme: typeof cfg.theme === 'string' ? cfg.theme : 'mixed',
+            count,
+            excludeTexts: check.room.usedLightPartyPrompts
+          });
+        } else if (expectedGameId === 'tall-tales') {
+          const cfg = check.room.gameConfig as Partial<TallTalesConfig>;
+          const totalTurns = (cfg.roundsPerPlayer ?? 1) * expectedSeats.length;
+          const count = Math.min(10, Math.max(4, Math.ceil(totalTurns * 0.6)));
+          seed = await aiService.resolveTallTalesSeed({
+            roomId,
+            theme: typeof cfg.theme === 'string' ? cfg.theme : 'mixed',
+            count,
+            excludeTexts: check.room.usedLightPartyPrompts
+          });
+        } else if (expectedGameId === 'secret-missions') {
+          const cfg = check.room.gameConfig as Partial<SecretMissionsConfig>;
+          const count = Math.min(12, Math.max(6, expectedSeats.length));
+          seed = await aiService.resolveSecretMissionsSeed({
+            roomId,
+            category: typeof cfg.category === 'string' ? cfg.category : 'mixed',
+            count,
+            excludeTitles: check.room.usedLightPartyPrompts
+          });
         }
 
         if (
@@ -2920,6 +2981,7 @@ export async function createApp(options?: {
           return;
         }
 
+        const wasEndedBefore = ctxCheck?.room.phase === 'ended';
         const res = roomManager.handleGameAction(
           socket.id,
           {
@@ -2941,7 +3003,7 @@ export async function createApp(options?: {
                   (res.room.gameState as UndercoverServerState | null)?.stage ===
                     'elimination-window'))));
 
-        if (res.room.phase === 'ended') {
+        if (res.room.phase === 'ended' && !wasEndedBefore) {
           clearRoomTimer(res.room.roomId);
           persistRoomMatchRecord(res.room);
           if (
@@ -2950,7 +3012,7 @@ export async function createApp(options?: {
           ) {
             void triggerOnuwAiRecap(res.room.roomId, res.room.sessionEpoch);
           }
-        } else if (!isStealthPrivateAction) {
+        } else if (res.room.phase === 'playing' && !isStealthPrivateAction) {
           syncRoomTimer(res.room);
         }
         ack({ ok: true, data: undefined });

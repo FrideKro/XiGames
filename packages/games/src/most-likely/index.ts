@@ -14,6 +14,15 @@ import {
   type AnonymousVoteTallyItem
 } from '../shared/anonymousVote.js';
 import {
+  canSubmitCustomEntry,
+  getMyCustomRemaining,
+  interleaveSeedPool,
+  isValidCustomTheme,
+  popCustomQueueHead,
+  type CustomQueueEntry
+} from '../shared/customQueue.js';
+import {
+  MOST_LIKELY_PROMPTS,
   MOST_LIKELY_THEME_LABELS,
   pickMostLikelyPrompt,
   type MostLikelyPromptItem,
@@ -22,11 +31,26 @@ import {
 
 export * from './prompts.js';
 
+export interface MostLikelyInitSeed {
+  items?: MostLikelyPromptItem[];
+  origin?: 'builtin' | 'ai' | 'ai-fallback';
+}
+
+export type MostLikelyKingReaction = 'accept' | 'appeal' | 'toast';
+
+export interface MostLikelyKingChallengeResult {
+  kingId: string;
+  suspectId: string;
+  reaction: MostLikelyKingReaction;
+  hit: boolean;
+}
+
 export const mostLikelyConfigSchema = z.object({
   theme: z.enum(['mixed', 'dinner', 'friends', 'couple', 'late-night']).default('mixed'),
   rounds: z.number().int().min(3).max(20).default(8),
   allowSelfVote: z.boolean().default(false),
-  roundTimeLimitSec: z.number().int().min(0).max(120).default(30)
+  roundTimeLimitSec: z.number().int().min(0).max(120).default(30),
+  enableVoteKingChallenge: z.boolean().default(true)
 });
 
 export type MostLikelyConfig = z.infer<typeof mostLikelyConfigSchema>;
@@ -37,6 +61,7 @@ export interface MostLikelyRoundSummary {
   round: number;
   promptId: string;
   promptText: string;
+  promptOrigin?: 'builtin' | 'ai' | 'custom';
   theme: Exclude<MostLikelyTheme, 'mixed'>;
   tallies: AnonymousVoteTallyItem[];
   winnerIds: string[];
@@ -46,6 +71,7 @@ export interface MostLikelyRoundSummary {
   isTie: boolean;
   isAllAbstain: boolean;
   correctPredictorIds: string[];
+  kingChallenges?: Record<string, MostLikelyKingChallengeResult>;
 }
 
 export interface MostLikelyAward {
@@ -63,7 +89,11 @@ export interface MostLikelyServerState {
   round: number;
   totalRounds: number;
   currentPrompt: MostLikelyPromptItem;
+  promptPool?: MostLikelyPromptItem[];
   usedPromptIds: string[];
+  customQueue?: CustomQueueEntry<MostLikelyPromptItem>[];
+  customSubmitCounts?: Record<string, number>;
+  customSeq?: number;
   votes: Record<string, string>;
   predictions: Record<string, string>;
   scores: Record<string, number>;
@@ -84,6 +114,8 @@ export interface MostLikelyClientState {
   round: number;
   totalRounds: number;
   currentPrompt: MostLikelyPromptItem;
+  customQueueCount?: number;
+  myCustomRemaining?: number;
   myVote: string | null;
   myPrediction: string | null;
   votedPlayerIds: string[];
@@ -103,6 +135,11 @@ export type MostLikelyAction =
   | { type: 'submit-prediction'; payload?: { targetId?: string } }
   | { type: 'reveal-round' }
   | { type: 'reroll-prompt' }
+  | { type: 'submit-custom-prompt'; payload?: { text?: string } }
+  | {
+      type: 'king-revenge-guess';
+      payload?: { suspectId?: string; reaction?: MostLikelyKingReaction };
+    }
   | { type: 'next-round' }
   | { type: 'finish-game' }
   | {
@@ -121,7 +158,7 @@ const META: GameMeta = {
   maxPlayers: 16,
   estimatedMinutes: '10-20 分钟',
   tags: ['匿名投票', '熟人互损', '票王竞猜'],
-  aiPowered: false,
+  aiPowered: true,
   status: 'ready'
 };
 
@@ -162,6 +199,12 @@ const CONFIG_FIELDS: GameConfigField[] = [
     min: 0,
     max: 120,
     step: 15
+  },
+  {
+    key: 'enableVoteKingChallenge',
+    label: '开启票王反猜互动',
+    description: '每轮揭晓后当选票王可表态并盲猜一位投了自己的真凶，猜中反拿 +1 分且不暴露他人票向',
+    type: 'boolean'
   }
 ];
 
@@ -252,6 +295,7 @@ function finalizeRound(state: MostLikelyServerState, now: number): MostLikelySer
     round: state.round,
     promptId: state.currentPrompt.id,
     promptText: state.currentPrompt.text,
+    ...(state.currentPrompt.origin ? { promptOrigin: state.currentPrompt.origin } : {}),
     theme: state.currentPrompt.theme,
     tallies: tally.tallies,
     winnerIds: tally.winnerIds,
@@ -260,7 +304,8 @@ function finalizeRound(state: MostLikelyServerState, now: number): MostLikelySer
     abstainCount: tally.abstainCount,
     isTie: tally.isTie,
     isAllAbstain: tally.isAllAbstain,
-    correctPredictorIds
+    correctPredictorIds,
+    kingChallenges: {}
   };
 
   return {
@@ -287,10 +332,29 @@ export const mostLikelyModule: GameModule<
   defaultConfig: mostLikelyConfigSchema.parse({}),
   configFields: CONFIG_FIELDS,
 
-  createInitialState({ players, config, now }) {
+  createInitialState({ players, config, now, seed }) {
     const parsed = mostLikelyConfigSchema.parse(config);
     const seatOrder = players.map((p) => p.id);
-    const { prompt } = pickMostLikelyPrompt(parsed.theme, []);
+    const seedObj = (seed && typeof seed === 'object' ? seed : {}) as MostLikelyInitSeed;
+    const validAiItems: MostLikelyPromptItem[] = Array.isArray(seedObj.items)
+      ? seedObj.items
+          .filter(
+            (item): item is MostLikelyPromptItem =>
+              Boolean(item) &&
+              typeof item.text === 'string' &&
+              item.text.trim().length >= 4 &&
+              item.text.trim().length <= 80 &&
+              isValidCustomTheme(item.theme)
+          )
+          .map((item, idx) => ({
+            id: item.id || `ml-ai-${now}-${idx}`,
+            theme: item.theme,
+            text: item.text.trim(),
+            origin: 'ai' as const
+          }))
+      : [];
+    const promptPool = interleaveSeedPool(validAiItems, MOST_LIKELY_PROMPTS);
+    const { prompt } = pickMostLikelyPrompt(parsed.theme, [], undefined, promptPool);
     const scores: Record<string, number> = {};
     const receivedVotes: Record<string, number> = {};
     const correctGuesses: Record<string, number> = {};
@@ -308,7 +372,11 @@ export const mostLikelyModule: GameModule<
       round: 1,
       totalRounds: parsed.rounds,
       currentPrompt: prompt,
+      promptPool,
       usedPromptIds: [prompt.id],
+      customQueue: [],
+      customSubmitCounts: {},
+      customSeq: 0,
       votes: {},
       predictions: {},
       scores,
@@ -466,6 +534,102 @@ export const mostLikelyModule: GameModule<
         };
       }
 
+      case 'submit-custom-prompt': {
+        if (!isSeated) {
+          return { state, toast: { level: 'warn', message: '仅本局参与玩家可投递内梗题' } };
+        }
+        const text = typeof action.payload?.text === 'string' ? action.payload.text.trim() : '';
+        if (text.length < 4 || text.length > 80) {
+          return { state, toast: { level: 'warn', message: '内梗题长度需在 4 到 80 个字之间' } };
+        }
+        const queue = state.customQueue ?? [];
+        const submitCounts = state.customSubmitCounts ?? {};
+        const check = canSubmitCustomEntry(queue, submitCounts, context.playerId);
+        if (!check.ok) {
+          return { state, toast: { level: 'warn', message: check.message } };
+        }
+        const nextSeq = (state.customSeq ?? 0) + 1;
+        const themeFallback: Exclude<MostLikelyTheme, 'mixed'> =
+          state.config.theme === 'mixed' ? 'friends' : state.config.theme;
+        const item: MostLikelyPromptItem = {
+          id: `ml-custom-${nextSeq}`,
+          theme: themeFallback,
+          text,
+          origin: 'custom'
+        };
+        return {
+          state: {
+            ...state,
+            customQueue: [...queue, { item, authorId: context.playerId }],
+            customSubmitCounts: {
+              ...submitCounts,
+              [context.playerId]: (submitCounts[context.playerId] ?? 0) + 1
+            },
+            customSeq: nextSeq,
+            updatedAt: context.now
+          },
+          toast: { level: 'success', message: '已匿名塞入本桌内梗题，后续换题或下一轮优先登场' }
+        };
+      }
+
+      case 'king-revenge-guess': {
+        if (state.stage !== 'round-result' || !state.lastRoundResult) {
+          return { state, toast: { level: 'warn', message: '当前不在票王反猜阶段' } };
+        }
+        if (!state.config.enableVoteKingChallenge) {
+          return { state, toast: { level: 'warn', message: '本局未开启票王反猜互动' } };
+        }
+        const last = state.lastRoundResult;
+        if (last.isAllAbstain || !last.winnerIds.includes(context.playerId)) {
+          return { state, toast: { level: 'warn', message: '仅本轮当选票王可发起盲抓真凶' } };
+        }
+        if (last.kingChallenges?.[context.playerId]) {
+          return { state, toast: { level: 'warn', message: '你本轮已经发起过反猜' } };
+        }
+        const suspectId = action.payload?.suspectId ?? '';
+        if (!state.seatOrder.includes(suspectId) || suspectId === context.playerId) {
+          return { state, toast: { level: 'warn', message: '请选择一位其他在座玩家' } };
+        }
+        const reaction: MostLikelyKingReaction =
+          action.payload?.reaction === 'appeal' || action.payload?.reaction === 'toast'
+            ? action.payload.reaction
+            : 'accept';
+        const hit = state.votes[suspectId] === context.playerId;
+        const nextScores = { ...state.scores };
+        if (hit) {
+          nextScores[context.playerId] = (nextScores[context.playerId] ?? 0) + 1;
+        }
+        const challenge: MostLikelyKingChallengeResult = {
+          kingId: context.playerId,
+          suspectId,
+          reaction,
+          hit
+        };
+        const updatedLast: MostLikelyRoundSummary = {
+          ...last,
+          kingChallenges: {
+            ...(last.kingChallenges ?? {}),
+            [context.playerId]: challenge
+          }
+        };
+        const nextHistory = [...state.history];
+        if (nextHistory.length > 0 && nextHistory[nextHistory.length - 1]?.round === last.round) {
+          nextHistory[nextHistory.length - 1] = updatedLast;
+        }
+        return {
+          state: {
+            ...state,
+            scores: nextScores,
+            lastRoundResult: updatedLast,
+            history: nextHistory,
+            updatedAt: context.now
+          },
+          toast: hit
+            ? { level: 'success', message: '🎯 票王盲抓命中真凶！反杀 +1 分' }
+            : { level: 'info', message: '😅 抓错人啦，冤枉了一位无辜好友' }
+        };
+      }
+
       case 'reroll-prompt': {
         if (!context.isAdmin) {
           return { state, toast: { level: 'warn', message: '仅房主可更换题目' } };
@@ -473,23 +637,41 @@ export const mostLikelyModule: GameModule<
         if (state.stage !== 'voting') {
           return { state, toast: { level: 'warn', message: '仅在投人阶段可更换题目' } };
         }
-        const { prompt, resetUsed } = pickMostLikelyPrompt(
-          state.config.theme,
-          state.usedPromptIds,
-          state.currentPrompt.id
-        );
-        const nextUsed = resetUsed ? [prompt.id] : [...state.usedPromptIds, prompt.id];
+        const popped = popCustomQueueHead(state.customQueue ?? []);
+        let nextPrompt: MostLikelyPromptItem;
+        let nextUsed: string[];
+        if (popped.item) {
+          nextPrompt = popped.item;
+          nextUsed = [...state.usedPromptIds, popped.item.id];
+        } else {
+          const picked = pickMostLikelyPrompt(
+            state.config.theme,
+            state.usedPromptIds,
+            state.currentPrompt.id,
+            state.promptPool
+          );
+          nextPrompt = picked.prompt;
+          nextUsed = picked.resetUsed
+            ? [picked.prompt.id]
+            : [...state.usedPromptIds, picked.prompt.id];
+        }
         return {
           state: {
             ...state,
-            currentPrompt: prompt,
+            currentPrompt: nextPrompt,
             usedPromptIds: nextUsed,
+            customQueue: popped.rest,
             votes: {},
             predictions: {},
             stageEndsAt: computeStageEndsAt(context.now, state.config.roundTimeLimitSec),
             updatedAt: context.now
           },
-          toast: { level: 'info', message: '已更换新题目，本轮投票已重置' }
+          toast: {
+            level: 'info',
+            message: popped.item
+              ? '已切入本桌匿名内梗题，本轮投票已重置'
+              : '已更换新题目，本轮投票已重置'
+          }
         };
       }
 
@@ -514,19 +696,32 @@ export const mostLikelyModule: GameModule<
             toast: { level: 'success', message: '全部轮次完成，称号榜已揭晓' }
           };
         }
-        const { prompt, resetUsed } = pickMostLikelyPrompt(
-          state.config.theme,
-          state.usedPromptIds,
-          state.currentPrompt.id
-        );
-        const nextUsed = resetUsed ? [prompt.id] : [...state.usedPromptIds, prompt.id];
+        const popped = popCustomQueueHead(state.customQueue ?? []);
+        let nextPrompt: MostLikelyPromptItem;
+        let nextUsed: string[];
+        if (popped.item) {
+          nextPrompt = popped.item;
+          nextUsed = [...state.usedPromptIds, popped.item.id];
+        } else {
+          const picked = pickMostLikelyPrompt(
+            state.config.theme,
+            state.usedPromptIds,
+            state.currentPrompt.id,
+            state.promptPool
+          );
+          nextPrompt = picked.prompt;
+          nextUsed = picked.resetUsed
+            ? [picked.prompt.id]
+            : [...state.usedPromptIds, picked.prompt.id];
+        }
         return {
           state: {
             ...state,
             stage: 'voting',
             round: state.round + 1,
-            currentPrompt: prompt,
+            currentPrompt: nextPrompt,
             usedPromptIds: nextUsed,
+            customQueue: popped.rest,
             votes: {},
             predictions: {},
             stageEndsAt: computeStageEndsAt(context.now, state.config.roundTimeLimitSec),
@@ -603,6 +798,8 @@ export const mostLikelyModule: GameModule<
       round: state.round,
       totalRounds: state.totalRounds,
       currentPrompt: state.currentPrompt,
+      customQueueCount: state.customQueue?.length ?? 0,
+      myCustomRemaining: getMyCustomRemaining(state.customSubmitCounts ?? {}, playerId, isSeated),
       myVote: isSeated ? (state.votes[playerId] ?? null) : null,
       myPrediction: isSeated ? (state.predictions[playerId] ?? null) : null,
       votedPlayerIds: Object.keys(state.votes),
@@ -663,7 +860,7 @@ export const mostLikelyModule: GameModule<
         // 严格只保留聚合票王与票数，绝不写入任何个人投票映射
         roundHighlights: state.history.map((h) => ({
           round: h.round,
-          promptText: h.promptText,
+          promptText: h.promptOrigin === 'custom' ? '本桌自定义内梗题' : h.promptText,
           winnerNames: h.winnerIds.map((pid) => nameMap.get(pid) ?? '玩家'),
           maxVotes: h.maxVotes,
           isAllAbstain: h.isAllAbstain,

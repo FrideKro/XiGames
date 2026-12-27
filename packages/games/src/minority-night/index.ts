@@ -9,12 +9,27 @@ import type {
   GameReduceResult
 } from '@xigames/shared';
 import {
+  canSubmitCustomEntry,
+  getMyCustomRemaining,
+  interleaveSeedPool,
+  isValidCustomTheme,
+  popCustomQueueHead,
+  type CustomQueueEntry
+} from '../shared/customQueue.js';
+import {
+  MINORITY_DILEMMAS,
   MINORITY_NIGHT_THEME_LABELS,
   pickMinorityDilemma,
-  type MinorityDilemmaItem
+  type MinorityDilemmaItem,
+  type MinorityNightTheme
 } from './dilemmas.js';
 
 export * from './dilemmas.js';
+
+export interface MinorityNightInitSeed {
+  items?: MinorityDilemmaItem[];
+  origin?: 'builtin' | 'ai' | 'ai-fallback';
+}
 
 export type MinorityChoice = 'A' | 'B';
 export type MinorityNightStage = 'choosing' | 'predicting' | 'round-result' | 'finished';
@@ -22,7 +37,8 @@ export type MinorityNightStage = 'choosing' | 'predicting' | 'round-result' | 'f
 export const minorityNightConfigSchema = z.object({
   theme: z.enum(['mixed', 'dinner', 'friends', 'couple', 'late-night']).default('mixed'),
   rounds: z.number().int().min(3).max(20).default(8),
-  stageTimeLimitSec: z.number().int().min(0).max(120).default(30)
+  stageTimeLimitSec: z.number().int().min(0).max(120).default(30),
+  enableLoneWolfBonus: z.boolean().default(true)
 });
 
 export type MinorityNightConfig = z.infer<typeof minorityNightConfigSchema>;
@@ -33,12 +49,14 @@ export interface MinorityPlayerRoundOutcome {
   actualInMinority: boolean;
   predictionCorrect: boolean;
   pointsEarned: number;
+  isLoneWolf?: boolean;
 }
 
 export interface MinorityRoundSummary {
   round: number;
   dilemmaId: string;
   prompt: string;
+  dilemmaOrigin?: 'builtin' | 'ai' | 'custom';
   optionA: string;
   optionB: string;
   countA: number;
@@ -46,12 +64,15 @@ export interface MinorityRoundSummary {
   abstainCount: number;
   minoritySide: MinorityChoice | null;
   voided: boolean;
+  loneWolfPlayerId?: string | null;
+  loneWolfTargetId?: string | null;
 }
 
 export interface MinorityPlayerStats {
   minorityTimes: number;
   predictionsTotal: number;
   predictionsCorrect: number;
+  loneWolfTimes?: number;
 }
 
 export interface MinorityNightServerState {
@@ -62,7 +83,11 @@ export interface MinorityNightServerState {
   round: number;
   totalRounds: number;
   currentDilemma: MinorityDilemmaItem;
+  dilemmaPool?: MinorityDilemmaItem[];
   usedDilemmaIds: string[];
+  customQueue?: CustomQueueEntry<MinorityDilemmaItem>[];
+  customSubmitCounts?: Record<string, number>;
+  customSeq?: number;
   choices: Record<string, MinorityChoice>;
   predictions: Record<string, boolean>;
   scores: Record<string, number>;
@@ -82,6 +107,8 @@ export interface MinorityNightClientState {
   round: number;
   totalRounds: number;
   currentDilemma: MinorityDilemmaItem;
+  customQueueCount?: number;
+  myCustomRemaining?: number;
   myChoice: MinorityChoice | null;
   myPrediction: boolean | null;
   chosenPlayerIds: string[];
@@ -101,6 +128,11 @@ export type MinorityNightAction =
   | { type: 'submit-prediction'; payload?: { isMinority?: boolean } }
   | { type: 'reveal-round' }
   | { type: 'reroll-question' }
+  | {
+      type: 'submit-custom-dilemma';
+      payload?: { prompt?: string; optionA?: string; optionB?: string };
+    }
+  | { type: 'pick-lone-wolf-target'; payload?: { targetPlayerId?: string } }
   | { type: 'next-round' }
   | { type: 'finish-game' }
   | {
@@ -119,7 +151,7 @@ const META: GameMeta = {
   maxPlayers: 16,
   estimatedMinutes: '10-20 分钟',
   tags: ['二选一', '少数派博弈', '读心预测'],
-  aiPowered: false,
+  aiPowered: true,
   status: 'ready'
 };
 
@@ -154,6 +186,12 @@ const CONFIG_FIELDS: GameConfigField[] = [
     min: 0,
     max: 120,
     step: 15
+  },
+  {
+    key: 'enableLoneWolfBonus',
+    label: '开启独狼暴击',
+    description: '全场仅 1 人选中少数派且预测命中时额外暴击 +2 分（共 +4 分），并可指定一人受罚',
+    type: 'boolean'
   }
 ];
 
@@ -186,6 +224,15 @@ function finalizeRound(state: MinorityNightServerState, now: number): MinorityNi
     nextStats[pid] = { ...cur };
   }
 
+  const minorityCount = minoritySide === 'A' ? countA : minoritySide === 'B' ? countB : 0;
+  let loneWolfPlayerId: string | null = null;
+  if (!voided && minoritySide !== null && totalValid >= 3 && minorityCount === 1) {
+    const soleId = state.seatOrder.find((pid) => state.choices[pid] === minoritySide) ?? null;
+    if (soleId && state.config.enableLoneWolfBonus && state.predictions[soleId] === true) {
+      loneWolfPlayerId = soleId;
+    }
+  }
+
   const outcomes: Record<string, MinorityPlayerRoundOutcome> = {};
 
   for (const pid of state.seatOrder) {
@@ -207,6 +254,7 @@ function finalizeRound(state: MinorityNightServerState, now: number): MinorityNi
       nextStats[pid]!.minorityTimes += 1;
     }
 
+    const isLoneWolf = loneWolfPlayerId !== null && pid === loneWolfPlayerId;
     let predictionCorrect = false;
     let pointsEarned = 0;
     if (pred !== null) {
@@ -214,9 +262,12 @@ function finalizeRound(state: MinorityNightServerState, now: number): MinorityNi
       predictionCorrect = pred === actualInMinority;
       if (predictionCorrect) {
         nextStats[pid]!.predictionsCorrect += 1;
-        pointsEarned = actualInMinority ? 2 : 1;
+        pointsEarned = isLoneWolf ? 4 : actualInMinority ? 2 : 1;
         nextScores[pid] = (nextScores[pid] ?? 0) + pointsEarned;
       }
+    }
+    if (isLoneWolf) {
+      nextStats[pid]!.loneWolfTimes = (nextStats[pid]!.loneWolfTimes ?? 0) + 1;
     }
 
     outcomes[pid] = {
@@ -224,7 +275,8 @@ function finalizeRound(state: MinorityNightServerState, now: number): MinorityNi
       predictedMinority: pred,
       actualInMinority,
       predictionCorrect,
-      pointsEarned
+      pointsEarned,
+      ...(isLoneWolf ? { isLoneWolf: true } : {})
     };
   }
 
@@ -232,13 +284,16 @@ function finalizeRound(state: MinorityNightServerState, now: number): MinorityNi
     round: state.round,
     dilemmaId: state.currentDilemma.id,
     prompt: state.currentDilemma.prompt,
+    ...(state.currentDilemma.origin ? { dilemmaOrigin: state.currentDilemma.origin } : {}),
     optionA: state.currentDilemma.optionA,
     optionB: state.currentDilemma.optionB,
     countA,
     countB,
     abstainCount,
     minoritySide,
-    voided
+    voided,
+    loneWolfPlayerId,
+    loneWolfTargetId: null
   };
 
   return {
@@ -289,15 +344,48 @@ export const minorityNightModule: GameModule<
   defaultConfig: minorityNightConfigSchema.parse({}),
   configFields: CONFIG_FIELDS,
 
-  createInitialState({ players, config, now }) {
+  createInitialState({ players, config, now, seed }) {
     const parsed = minorityNightConfigSchema.parse(config);
     const seatOrder = players.map((p) => p.id);
-    const { dilemma } = pickMinorityDilemma(parsed.theme, []);
+    const seedObj = (seed && typeof seed === 'object' ? seed : {}) as MinorityNightInitSeed;
+    const validAiItems: MinorityDilemmaItem[] = Array.isArray(seedObj.items)
+      ? seedObj.items
+          .filter(
+            (item): item is MinorityDilemmaItem =>
+              Boolean(item) &&
+              typeof item.prompt === 'string' &&
+              item.prompt.trim().length >= 4 &&
+              item.prompt.trim().length <= 80 &&
+              typeof item.optionA === 'string' &&
+              item.optionA.trim().length >= 1 &&
+              item.optionA.trim().length <= 36 &&
+              typeof item.optionB === 'string' &&
+              item.optionB.trim().length >= 1 &&
+              item.optionB.trim().length <= 36 &&
+              item.optionA.trim() !== item.optionB.trim() &&
+              isValidCustomTheme(item.theme)
+          )
+          .map((item, idx) => ({
+            id: item.id || `mn-ai-${now}-${idx}`,
+            theme: item.theme,
+            prompt: item.prompt.trim(),
+            optionA: item.optionA.trim(),
+            optionB: item.optionB.trim(),
+            origin: 'ai' as const
+          }))
+      : [];
+    const dilemmaPool = interleaveSeedPool(validAiItems, MINORITY_DILEMMAS);
+    const { dilemma } = pickMinorityDilemma(parsed.theme, [], undefined, dilemmaPool);
     const scores: Record<string, number> = {};
     const stats: Record<string, MinorityPlayerStats> = {};
     for (const pid of seatOrder) {
       scores[pid] = 0;
-      stats[pid] = { minorityTimes: 0, predictionsTotal: 0, predictionsCorrect: 0 };
+      stats[pid] = {
+        minorityTimes: 0,
+        predictionsTotal: 0,
+        predictionsCorrect: 0,
+        loneWolfTimes: 0
+      };
     }
 
     return {
@@ -308,7 +396,11 @@ export const minorityNightModule: GameModule<
       round: 1,
       totalRounds: parsed.rounds,
       currentDilemma: dilemma,
+      dilemmaPool,
       usedDilemmaIds: [dilemma.id],
+      customQueue: [],
+      customSubmitCounts: {},
+      customSeq: 0,
       choices: {},
       predictions: {},
       scores,
@@ -426,6 +518,99 @@ export const minorityNightModule: GameModule<
         };
       }
 
+      case 'submit-custom-dilemma': {
+        if (!isSeated) {
+          return { state, toast: { level: 'warn', message: '仅本局参与玩家可投递内梗题' } };
+        }
+        const prompt =
+          typeof action.payload?.prompt === 'string' ? action.payload.prompt.trim() : '';
+        const optionA =
+          typeof action.payload?.optionA === 'string' ? action.payload.optionA.trim() : '';
+        const optionB =
+          typeof action.payload?.optionB === 'string' ? action.payload.optionB.trim() : '';
+        if (prompt.length < 4 || prompt.length > 80) {
+          return { state, toast: { level: 'warn', message: '题干长度需在 4 到 80 个字之间' } };
+        }
+        if (
+          optionA.length < 1 ||
+          optionA.length > 36 ||
+          optionB.length < 1 ||
+          optionB.length > 36 ||
+          optionA === optionB
+        ) {
+          return {
+            state,
+            toast: { level: 'warn', message: '两个选项均需填写（1-36字）且不能相同' }
+          };
+        }
+        const queue = state.customQueue ?? [];
+        const submitCounts = state.customSubmitCounts ?? {};
+        const check = canSubmitCustomEntry(queue, submitCounts, context.playerId);
+        if (!check.ok) {
+          return { state, toast: { level: 'warn', message: check.message } };
+        }
+        const nextSeq = (state.customSeq ?? 0) + 1;
+        const themeFallback: Exclude<MinorityNightTheme, 'mixed'> =
+          state.config.theme === 'mixed' ? 'friends' : state.config.theme;
+        const item: MinorityDilemmaItem = {
+          id: `mn-custom-${nextSeq}`,
+          theme: themeFallback,
+          prompt,
+          optionA,
+          optionB,
+          origin: 'custom'
+        };
+        return {
+          state: {
+            ...state,
+            customQueue: [...queue, { item, authorId: context.playerId }],
+            customSubmitCounts: {
+              ...submitCounts,
+              [context.playerId]: (submitCounts[context.playerId] ?? 0) + 1
+            },
+            customSeq: nextSeq,
+            updatedAt: context.now
+          },
+          toast: {
+            level: 'success',
+            message: '已匿名塞入本桌二选一内梗题，后续换题或下一轮优先登场'
+          }
+        };
+      }
+
+      case 'pick-lone-wolf-target': {
+        if (state.stage !== 'round-result' || !state.lastRoundSummary) {
+          return { state };
+        }
+        if (state.lastRoundSummary.loneWolfPlayerId !== context.playerId) {
+          return { state, toast: { level: 'warn', message: '仅本轮独狼暴击玩家可指定受罚对象' } };
+        }
+        const targetId = action.payload?.targetPlayerId ?? '';
+        if (!state.seatOrder.includes(targetId) || targetId === context.playerId) {
+          return { state, toast: { level: 'warn', message: '请选择一位其他在座玩家' } };
+        }
+        const updatedSummary: MinorityRoundSummary = {
+          ...state.lastRoundSummary,
+          loneWolfTargetId: targetId
+        };
+        const nextHistory = [...state.history];
+        if (
+          nextHistory.length > 0 &&
+          nextHistory[nextHistory.length - 1]?.round === updatedSummary.round
+        ) {
+          nextHistory[nextHistory.length - 1] = updatedSummary;
+        }
+        return {
+          state: {
+            ...state,
+            lastRoundSummary: updatedSummary,
+            history: nextHistory,
+            updatedAt: context.now
+          },
+          toast: { level: 'warn', message: '独狼暴击点名生效！快给被点名玩家抽一张惩罚卡' }
+        };
+      }
+
       case 'reroll-question': {
         if (!context.isAdmin) {
           return { state, toast: { level: 'warn', message: '仅房主可更换题目' } };
@@ -433,23 +618,41 @@ export const minorityNightModule: GameModule<
         if (state.stage !== 'choosing') {
           return { state, toast: { level: 'warn', message: '仅在表态阶段可换题' } };
         }
-        const { dilemma, resetUsed } = pickMinorityDilemma(
-          state.config.theme,
-          state.usedDilemmaIds,
-          state.currentDilemma.id
-        );
-        const nextUsed = resetUsed ? [dilemma.id] : [...state.usedDilemmaIds, dilemma.id];
+        const popped = popCustomQueueHead(state.customQueue ?? []);
+        let nextDilemma: MinorityDilemmaItem;
+        let nextUsed: string[];
+        if (popped.item) {
+          nextDilemma = popped.item;
+          nextUsed = [...state.usedDilemmaIds, popped.item.id];
+        } else {
+          const picked = pickMinorityDilemma(
+            state.config.theme,
+            state.usedDilemmaIds,
+            state.currentDilemma.id,
+            state.dilemmaPool
+          );
+          nextDilemma = picked.dilemma;
+          nextUsed = picked.resetUsed
+            ? [picked.dilemma.id]
+            : [...state.usedDilemmaIds, picked.dilemma.id];
+        }
         return {
           state: {
             ...state,
-            currentDilemma: dilemma,
+            currentDilemma: nextDilemma,
             usedDilemmaIds: nextUsed,
+            customQueue: popped.rest,
             choices: {},
             predictions: {},
             stageEndsAt: computeEndsAt(context.now, state.config.stageTimeLimitSec),
             updatedAt: context.now
           },
-          toast: { level: 'info', message: '已更换二选一题目，本轮选择已重置' }
+          toast: {
+            level: 'info',
+            message: popped.item
+              ? '已切入本桌匿名二选一内梗题，本轮选择已重置'
+              : '已更换二选一题目，本轮选择已重置'
+          }
         };
       }
 
@@ -472,19 +675,32 @@ export const minorityNightModule: GameModule<
             toast: { level: 'success', message: '少数派之夜全部完成，统计榜已揭晓' }
           };
         }
-        const { dilemma, resetUsed } = pickMinorityDilemma(
-          state.config.theme,
-          state.usedDilemmaIds,
-          state.currentDilemma.id
-        );
-        const nextUsed = resetUsed ? [dilemma.id] : [...state.usedDilemmaIds, dilemma.id];
+        const popped = popCustomQueueHead(state.customQueue ?? []);
+        let nextDilemma: MinorityDilemmaItem;
+        let nextUsed: string[];
+        if (popped.item) {
+          nextDilemma = popped.item;
+          nextUsed = [...state.usedDilemmaIds, popped.item.id];
+        } else {
+          const picked = pickMinorityDilemma(
+            state.config.theme,
+            state.usedDilemmaIds,
+            state.currentDilemma.id,
+            state.dilemmaPool
+          );
+          nextDilemma = picked.dilemma;
+          nextUsed = picked.resetUsed
+            ? [picked.dilemma.id]
+            : [...state.usedDilemmaIds, picked.dilemma.id];
+        }
         return {
           state: {
             ...state,
             stage: 'choosing',
             round: state.round + 1,
-            currentDilemma: dilemma,
+            currentDilemma: nextDilemma,
             usedDilemmaIds: nextUsed,
+            customQueue: popped.rest,
             choices: {},
             predictions: {},
             stageEndsAt: computeEndsAt(context.now, state.config.stageTimeLimitSec),
@@ -549,6 +765,8 @@ export const minorityNightModule: GameModule<
       round: state.round,
       totalRounds: state.totalRounds,
       currentDilemma: state.currentDilemma,
+      customQueueCount: state.customQueue?.length ?? 0,
+      myCustomRemaining: getMyCustomRemaining(state.customSubmitCounts ?? {}, playerId, isSeated),
       myChoice: isSeated ? (state.choices[playerId] ?? null) : null,
       myPrediction: isSeated && playerId in state.predictions ? state.predictions[playerId]! : null,
       chosenPlayerIds: Object.keys(state.choices),
@@ -600,7 +818,7 @@ export const minorityNightModule: GameModule<
         voidedRounds: state.history.filter((h) => h.voided).length,
         roundHighlights: state.history.map((h) => ({
           round: h.round,
-          prompt: h.prompt,
+          prompt: h.dilemmaOrigin === 'custom' ? '本桌自定义内梗题' : h.prompt,
           countA: h.countA,
           countB: h.countB,
           minoritySide: h.minoritySide,

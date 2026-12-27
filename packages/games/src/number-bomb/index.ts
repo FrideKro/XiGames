@@ -79,6 +79,7 @@ export const numberBombConfigSchema = z.object({
   playMode: z.enum(['classic', 'skills', 'dual']).default('classic'),
   turnTimeLimitSec: z.enum(['0', '5', '10']).default('0'),
   strictTurnOrder: z.boolean().default(true),
+  enableNearMissAlert: z.boolean().default(true),
   customPunishment: z.string().trim().max(40).default(''),
   usePenaltyPool: z.boolean().default(false)
 });
@@ -86,6 +87,14 @@ export const numberBombConfigSchema = z.object({
 export type NumberBombConfig = z.infer<typeof numberBombConfigSchema>;
 export type NumberBombStage = 'playing' | 'penalty' | 'exploded';
 export type NumberBombGuessResult = 'too-low' | 'too-high' | 'first-boom' | 'boom';
+export type NumberBombDangerCueKind = 'graze' | 'lockdown';
+
+export interface NumberBombDangerCue {
+  kind: NumberBombDangerCueKind;
+  playerId: string;
+  guess: number;
+  seq: number;
+}
 
 export interface NumberBombInitSeed {
   secretBomb?: number;
@@ -115,6 +124,7 @@ export interface NumberBombGuessEntry {
   createdAt: number;
   timedOut?: boolean;
   bombPhase?: 1 | 2;
+  dangerCue?: NumberBombDangerCueKind;
 }
 
 export interface NumberBombSkillCardState {
@@ -179,6 +189,8 @@ export interface NumberBombServerState {
   customPenalties?: string[];
   penaltyNonAlcohol?: boolean;
   activePenalty?: ActivePenaltyDraw | null;
+  enableNearMissAlert?: boolean;
+  lastDangerCue?: NumberBombDangerCue | null;
   startedAt: number;
   endedAt?: number;
 }
@@ -222,6 +234,7 @@ export interface NumberBombClientState {
   usePenaltyPool?: boolean;
   penaltyNonAlcohol?: boolean;
   activePenalty?: ActivePenaltyDraw | null;
+  lastDangerCue?: NumberBombDangerCue | null;
   startedAt: number;
   endedAt?: number;
 }
@@ -460,6 +473,7 @@ function applyResolvedGuess(
           currentTurnIndex: nextIdx,
           turnSeq: nextTurnSeq,
           turnEndsAt: resolveTurnDeadline(state.turnTimeLimitMs ?? 0, now),
+          lastDangerCue: null,
           history: [...state.history, firstBoomEntry]
         },
         toast: {
@@ -574,6 +588,7 @@ function applyResolvedGuess(
           punishment: nextPunishment,
           usedPenaltyIds: nextUsedPenaltyIds,
           activePenalty,
+          lastDangerCue: null,
           history: [...state.history, boomEntry]
         },
         toast: {
@@ -598,6 +613,7 @@ function applyResolvedGuess(
         skillUsedThisTurn: false,
         turnSeq: nextTurnSeq,
         turnEndsAt: null,
+        lastDangerCue: null,
         endedAt: now,
         history: [...state.history, boomEntry]
       },
@@ -620,6 +636,40 @@ function applyResolvedGuess(
     nextMax -= 1;
   }
   const nextRemaining = countRemainingCandidates(nextMin, nextMax, state.excludedNumbers);
+  const enableNearMiss = state.enableNearMissAlert !== false;
+  let dangerCue: NumberBombDangerCueKind | undefined;
+  if (enableNearMiss) {
+    if (nextRemaining === 1) {
+      dangerCue = 'lockdown';
+    } else if (nextRemaining >= 4 && Math.abs(guess - activeBomb) <= 3) {
+      let nearCandidates = 0;
+      const scanStart = Math.max(nextMin, guess - 3);
+      const scanEnd = Math.min(nextMax, guess + 3);
+      for (let n = scanStart; n <= scanEnd; n += 1) {
+        if (!excludedSet.has(n)) nearCandidates += 1;
+      }
+      // 严格保证 3 步窗口内至少存在 2 个合法候选，零剧透防锁定唯一炸弹位置
+      if (nearCandidates >= 2) {
+        dangerCue = 'graze';
+      }
+    }
+  }
+  const nextDangerCue: NumberBombDangerCue | null = dangerCue
+    ? { kind: dangerCue, playerId: actorId, guess, seq: nextTurnSeq }
+    : null;
+  const dangerToast =
+    dangerCue === 'lockdown'
+      ? {
+          level: 'warn' as const,
+          message: `🔥 封门绝杀！${actorName} 把安全数清零了，下家直面唯一炸弹！`
+        }
+      : dangerCue === 'graze'
+        ? {
+            level: 'warn' as const,
+            message: `⚡ 擦边惊魂！${actorName} 的 ${guess} 贴着炸弹引线划过！`
+          }
+        : undefined;
+
   const nextPeekedHints: Record<string, number[]> = {};
   for (const [pid, hints] of Object.entries(state.peekedHintsByPlayer ?? {})) {
     const valid = hints.filter((n) => n >= nextMin && n <= nextMax && !excludedSet.has(n));
@@ -636,7 +686,8 @@ function applyResolvedGuess(
     maxAfter: nextMax,
     createdAt: now,
     ...(timedOut ? { timedOut: true } : {}),
-    ...(bombPhase ? { bombPhase } : {})
+    ...(bombPhase ? { bombPhase } : {}),
+    ...(dangerCue ? { dangerCue } : {})
   };
 
   const nextSealed = (state.sealedPlayerIds ?? []).filter((id) => id !== actorId);
@@ -659,11 +710,16 @@ function applyResolvedGuess(
         peekedHintsByPlayer: nextPeekedHints,
         turnSeq: nextTurnSeq,
         turnEndsAt: resolveTurnDeadline(state.turnTimeLimitMs ?? 0, now),
+        lastDangerCue: nextDangerCue,
         history: [...state.history, entry]
       },
-      ...(timedOut
-        ? { toast: { level: 'info' as const, message: `${actorName} 超时，系统自动报数 ${guess}` } }
-        : {})
+      ...(dangerToast
+        ? { toast: dangerToast }
+        : timedOut
+          ? {
+              toast: { level: 'info' as const, message: `${actorName} 超时，系统自动报数 ${guess}` }
+            }
+          : {})
     };
   }
 
@@ -688,11 +744,14 @@ function applyResolvedGuess(
       peekedHintsByPlayer: nextPeekedHints,
       turnSeq: nextTurnSeq,
       turnEndsAt: resolveTurnDeadline(state.turnTimeLimitMs ?? 0, now),
+      lastDangerCue: nextDangerCue,
       history: [...state.history, entry]
     },
-    ...(timedOut
-      ? { toast: { level: 'info' as const, message: `${actorName} 超时，系统自动报数 ${guess}` } }
-      : {})
+    ...(dangerToast
+      ? { toast: dangerToast }
+      : timedOut
+        ? { toast: { level: 'info' as const, message: `${actorName} 超时，系统自动报数 ${guess}` } }
+        : {})
   };
 }
 
@@ -949,6 +1008,7 @@ export const numberBombModule: GameModule<
     playMode: 'classic',
     turnTimeLimitSec: '0',
     strictTurnOrder: true,
+    enableNearMissAlert: true,
     customPunishment: '',
     usePenaltyPool: false
   },
@@ -992,6 +1052,12 @@ export const numberBombModule: GameModule<
       key: 'strictTurnOrder',
       label: '严格按顺序轮流报数',
       description: '仅经典或双目标且不限时生效；技能乱斗或开启限时时自动按顺序轮流',
+      type: 'boolean'
+    },
+    {
+      key: 'enableNearMissAlert',
+      label: '开启擦边惊魂与封门提示',
+      description: '贴近炸弹且确保不剧透具体数字时触发全场惊魂警示，仅剩炸弹位时提示封门绝杀',
       type: 'boolean'
     },
     {
@@ -1120,6 +1186,8 @@ export const numberBombModule: GameModule<
         : [],
       penaltyNonAlcohol: seedObj.penaltyPool?.nonAlcohol === true,
       activePenalty: null,
+      enableNearMissAlert: parsed.enableNearMissAlert,
+      lastDangerCue: null,
       startedAt: now
     };
   },
@@ -1357,6 +1425,7 @@ export const numberBombModule: GameModule<
               skillsByPlayer: nextSkills,
               swapUsedInMatch: true,
               skillUsedThisTurn: true,
+              lastDangerCue: null,
               skillLog: [
                 ...(state.skillLog ?? []),
                 {
@@ -1383,6 +1452,7 @@ export const numberBombModule: GameModule<
               skillsByPlayer: nextSkills,
               pendingReverse: true,
               skillUsedThisTurn: true,
+              lastDangerCue: null,
               skillLog: [
                 ...(state.skillLog ?? []),
                 {
@@ -1406,6 +1476,7 @@ export const numberBombModule: GameModule<
               skillsByPlayer: nextSkills,
               borrowedTurnPlayerId: targetId,
               skillUsedThisTurn: true,
+              lastDangerCue: null,
               turnSeq: (state.turnSeq ?? 0) + 1,
               turnEndsAt: resolveTurnDeadline(state.turnTimeLimitMs ?? 0, context.now),
               skillLog: [
@@ -1440,6 +1511,7 @@ export const numberBombModule: GameModule<
               ...state,
               skillsByPlayer: nextSkills,
               skillUsedThisTurn: true,
+              lastDangerCue: null,
               peekedHintsByPlayer: {
                 ...(state.peekedHintsByPlayer ?? {}),
                 [context.playerId]: nextHints
@@ -1468,6 +1540,7 @@ export const numberBombModule: GameModule<
               skillsByPlayer: nextSkills,
               silencedPlayerIds: nextSilenced,
               skillUsedThisTurn: true,
+              lastDangerCue: null,
               skillLog: [
                 ...(state.skillLog ?? []),
                 {
@@ -1492,6 +1565,7 @@ export const numberBombModule: GameModule<
               skillsByPlayer: nextSkills,
               pendingOvertime: true,
               skillUsedThisTurn: true,
+              lastDangerCue: null,
               skillLog: [
                 ...(state.skillLog ?? []),
                 {
@@ -1520,6 +1594,7 @@ export const numberBombModule: GameModule<
               borrowedTurnPlayerId: null,
               extraGuessesRemaining: 0,
               skillUsedThisTurn: true,
+              lastDangerCue: null,
               sealedPlayerIds: (state.sealedPlayerIds ?? []).filter(
                 (id) => id !== context.playerId
               ),
@@ -1552,6 +1627,7 @@ export const numberBombModule: GameModule<
             skillsByPlayer: nextSkills,
             sealedPlayerIds: nextSealed,
             skillUsedThisTurn: true,
+            lastDangerCue: null,
             skillLog: [
               ...(state.skillLog ?? []),
               {
@@ -1750,6 +1826,7 @@ export const numberBombModule: GameModule<
       usePenaltyPool: state.usePenaltyPool ?? false,
       penaltyNonAlcohol: state.penaltyNonAlcohol ?? false,
       activePenalty: state.activePenalty ?? null,
+      lastDangerCue: state.lastDangerCue ?? null,
       startedAt: state.startedAt,
       ...(state.endedAt !== undefined ? { endedAt: state.endedAt } : {})
     };

@@ -72,6 +72,81 @@ describe('numberBombModule', () => {
     expect(boomRes.state.stage).toBe('exploded');
     expect(boomRes.state.loserPlayerId).toBe('p1');
   });
+
+  it('零剧透擦边惊魂与封门绝杀：仅在窗口内至少 2 个合法候选时提示擦边，仅剩炸弹位时提示封门', () => {
+    const config = numberBombModule.configSchema.parse({
+      rangeMax: '100',
+      strictTurnOrder: true,
+      enableNearMissAlert: true
+    });
+    // 场景 1：炸弹 53，p1 报 50 -> 区间 51..100（余 50），距 53 <= 3 且窗口 51..53 内有 3 个合法数 => graze
+    let state = numberBombModule.createInitialState({
+      players: PLAYERS,
+      config,
+      now: 1000,
+      seed: { secretBomb: 53, turnOrder: ['p1', 'p2'] }
+    });
+    const grazeRes = numberBombModule.reduce(
+      state,
+      { type: 'guess', payload: { value: 50 } },
+      { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 1100 }
+    );
+    expect(grazeRes.state.lastDangerCue?.kind).toBe('graze');
+
+    // 场景 2：防剧透不变量——炸弹 51，p1 报 50 -> 区间 51..100，距 51 <= 3，但窗口 51..53 中有 51/52/53 共 3 个候选，仍为 graze；
+    // 若炸弹 54，先报 50 再报 53 -> 区间 54..100（余 47），但 53 距 54 仅 1，窗口内 54..56 有 3 个合法候选 => graze
+    state = numberBombModule.createInitialState({
+      players: PLAYERS,
+      config,
+      now: 2000,
+      seed: { secretBomb: 52, turnOrder: ['p1', 'p2'] }
+    });
+    // p1 报 50 -> 51..100 (graze)
+    state = numberBombModule.reduce(
+      state,
+      { type: 'guess', payload: { value: 50 } },
+      { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 2100 }
+    ).state;
+    // p2 报 51 -> 区间 52..100（余 49），距炸弹 52 为 1，但窗口 52..54 中 52/53/54 共 3 个候选 >= 2 => graze（不剧透具体数字）
+    const nearRes = numberBombModule.reduce(
+      state,
+      { type: 'guess', payload: { value: 51 } },
+      { playerId: 'p2', isAdmin: false, players: PLAYERS, now: 2200 }
+    );
+    expect(nearRes.state.lastDangerCue?.kind).toBe('graze');
+
+    // 场景 3：封门绝杀——炸弹 2，p1 报 1 -> 区间 2..100（余 99）；再把 p2 报 100... 模拟剩唯一安全数：
+    // 用 1..50 区间，炸弹 49，p1 报 1 -> 区间 2..50；若剩余合法候选只剩炸弹位前一个数（比如先排除 1..48 后报 48 使区间缩到 49..50 不，区间缩到 49..50 余 2）
+    // 用 2..50 区间且炸弹 50：若 p1 报 1（非法），故改用炸弹 49 范围 50，先报 48 使区间 49..50（余 2），再报 49 会炸；
+    // 若炸弹 50，范围 50，报 49 -> 区间 50..50 余 1 => lockdown！
+    state = numberBombModule.createInitialState({
+      players: PLAYERS,
+      config: numberBombModule.configSchema.parse({
+        rangeMax: '50',
+        strictTurnOrder: true,
+        enableNearMissAlert: true
+      }),
+      now: 3000,
+      seed: { secretBomb: 50, turnOrder: ['p1', 'p2'] }
+    });
+    const lockdownRes = numberBombModule.reduce(
+      state,
+      { type: 'guess', payload: { value: 49 } },
+      { playerId: 'p1', isAdmin: true, players: PLAYERS, now: 3100 }
+    );
+    expect(lockdownRes.state.lastDangerCue?.kind).toBe('lockdown');
+    expect(lockdownRes.state.minBound).toBe(50);
+    expect(lockdownRes.state.maxBound).toBe(50);
+
+    // 踩中炸弹后必须清空上一回合残留的惊魂/封门提示
+    const boomAfterLockdown = numberBombModule.reduce(
+      lockdownRes.state,
+      { type: 'guess', payload: { value: 50 } },
+      { playerId: 'p2', isAdmin: false, players: PLAYERS, now: 3200 }
+    );
+    expect(boomAfterLockdown.state.stage).toBe('exploded');
+    expect(boomAfterLockdown.state.lastDangerCue).toBeNull();
+  });
 });
 
 describe('numberBombModule 技能乱斗 (C02)', () => {

@@ -569,8 +569,9 @@ describe('阶段 E 原创游戏端到端联机流程', () => {
         (hostSnap()?.gameState as MinorityNightClientState | null)?.stage === 'round-result'
     );
     const g4Res = g4.snap()!.gameState as MinorityNightClientState;
-    assert.equal(g4Res.myLastOutcome?.pointsEarned, 2);
-    assert.equal(g4Res.scores[g4.id], 2);
+    assert.equal(g4Res.myLastOutcome?.isLoneWolf, true);
+    assert.equal(g4Res.myLastOutcome?.pointsEarned, 4);
+    assert.equal(g4Res.scores[g4.id], 4);
 
     await emitAck((ack) => hostSock.emit('game:action', { type: 'finish-game' }, ack));
     await waitFor(() => hostSnap()?.phase === 'ended');
@@ -679,5 +680,94 @@ describe('阶段 E 原创游戏端到端联机流程', () => {
     const detailText = await detailRes.text();
     assert.equal(detailText.includes('绝密不进战报'), false);
     assert.equal(detailText.includes('深夜不睡'), false);
+  });
+
+  it('全站统一惩罚池联动：ended 阶段可抽卡且非惩罚动作仍被拒，普通玩家不可越权操作他人惩罚', async (t) => {
+    const { baseUrl, cookie, inviteCode, pool } = await setupAdminAndRoom(t, 'duo-sync', {
+      theme: 'dinner',
+      rounds: 3,
+      roundTimeLimitSec: 0
+    });
+
+    const hostSock = await pool.connect(baseUrl, cookie);
+    const hostSnap = trackSnapshot(hostSock);
+    await emitAck<JoinRoomSuccess>((ack) =>
+      hostSock.emit(
+        'room:join',
+        { inviteCode, name: '房主甲', avatar: '🦊', roomPassword: '123456' },
+        ack
+      )
+    );
+    const guests: Array<{ sock: TestSocket; snap: () => RoomPublicSnapshot | null; id: string }> =
+      [];
+    for (const name of ['乙', '丙', '丁']) {
+      const sock = await pool.connect(baseUrl);
+      const snap = trackSnapshot(sock);
+      const joined = await emitAck<JoinRoomSuccess>((ack) =>
+        sock.emit('room:join', { inviteCode, name, avatar: '🐼', roomPassword: '123456' }, ack)
+      );
+      assert.equal(joined.ok, true);
+      guests.push({ sock, snap, id: joined.data.playerId });
+    }
+
+    assert.equal((await emitAck((ack) => hostSock.emit('room:start', ack))).ok, true);
+    await waitFor(() => hostSnap()?.phase === 'playing');
+
+    // 结束本局进入 ended 阶段
+    assert.equal(
+      (await emitAck((ack) => hostSock.emit('game:action', { type: 'finish-game' }, ack))).ok,
+      true
+    );
+    await waitFor(() => hostSnap()?.phase === 'ended');
+
+    // ended 阶段非惩罚普通动作仍须被拒绝
+    const nonPenalty = await emitAck((ack) =>
+      hostSock.emit('game:action', { type: 'reroll-question' }, ack)
+    );
+    assert.equal(nonPenalty.ok, false);
+
+    // 普通玩家不可替他人抽惩罚
+    const forbid = await emitAck((ack) =>
+      guests[0]!.sock.emit(
+        'game:action',
+        { type: 'stage-penalty:draw', payload: { targetPlayerId: guests[1]!.id } },
+        ack
+      )
+    );
+    assert.equal(forbid.ok, false);
+
+    // 房主可在 ended 阶段为目标玩家抽惩罚
+    const drawRes = await emitAck((ack) =>
+      hostSock.emit(
+        'game:action',
+        { type: 'stage-penalty:draw', payload: { targetPlayerId: guests[1]!.id } },
+        ack
+      )
+    );
+    assert.equal(drawRes.ok, true);
+    await waitFor(() => {
+      const sp = (
+        guests[1]!.snap()?.gameState as {
+          stagePenalty?: { activePenalty?: { targetPlayerId?: string } | null };
+        } | null
+      )?.stagePenalty;
+      return sp?.activePenalty?.targetPlayerId === guests[1]!.id;
+    });
+
+    // 非目标普通玩家不可操作该活跃惩罚卡
+    const steal = await emitAck((ack) =>
+      guests[0]!.sock.emit('game:action', { type: 'stage-penalty:resolve', payload: {} }, ack)
+    );
+    assert.equal(steal.ok, false);
+
+    // 目标玩家本人可确认完成惩罚
+    const confirm = await emitAck((ack) =>
+      guests[1]!.sock.emit(
+        'game:action',
+        { type: 'stage-penalty:resolve', payload: { skipped: false } },
+        ack
+      )
+    );
+    assert.equal(confirm.ok, true);
   });
 });

@@ -9,12 +9,27 @@ import type {
   GameReduceResult
 } from '@xigames/shared';
 import {
+  canSubmitCustomEntry,
+  getMyCustomRemaining,
+  interleaveSeedPool,
+  isValidCustomTheme,
+  popCustomQueueHead,
+  type CustomQueueEntry
+} from '../shared/customQueue.js';
+import {
+  TALL_TALES_PROMPTS,
   TALL_TALES_THEME_LABELS,
   pickTallTalesPrompt,
-  type TallTalesPromptItem
+  type TallTalesPromptItem,
+  type TallTalesTheme
 } from './prompts.js';
 
 export * from './prompts.js';
+
+export interface TallTalesInitSeed {
+  items?: TallTalesPromptItem[];
+  origin?: 'builtin' | 'ai' | 'ai-fallback';
+}
 
 export type TallTalesClaim = 'truth' | 'lie';
 export type TallTalesStage = 'prepare' | 'questioning' | 'voting' | 'round-result' | 'finished';
@@ -54,7 +69,11 @@ export interface TallTalesServerState {
   stage: TallTalesStage;
   currentSpeakerId: string;
   currentPrompt: TallTalesPromptItem;
+  promptPool?: TallTalesPromptItem[];
   usedPromptIds: string[];
+  customQueue?: CustomQueueEntry<TallTalesPromptItem>[];
+  customSubmitCounts?: Record<string, number>;
+  customSeq?: number;
   lockedClaim: TallTalesClaim | null;
   questionerOrder: string[];
   questionerIndex: number;
@@ -76,6 +95,8 @@ export interface TallTalesClientState {
   stage: TallTalesStage;
   currentSpeakerId: string;
   currentPrompt: TallTalesPromptItem;
+  customQueueCount?: number;
+  myCustomRemaining?: number;
   claimLocked: boolean;
   myLockedClaim: TallTalesClaim | null;
   revealedClaim: TallTalesClaim | null;
@@ -95,6 +116,7 @@ export interface TallTalesClientState {
 export type TallTalesAction =
   | { type: 'lock-claim'; payload?: { claim?: TallTalesClaim } }
   | { type: 'reroll-prompt' }
+  | { type: 'submit-custom-prompt'; payload?: { text?: string } }
   | { type: 'next-questioner' }
   | { type: 'start-voting' }
   | { type: 'cast-vote'; payload?: { guess?: TallTalesClaim } }
@@ -114,7 +136,7 @@ const META: GameMeta = {
   maxPlayers: 12,
   estimatedMinutes: '15-25 分钟',
   tags: ['真假故事', '轮流追问', '心理博弈'],
-  aiPowered: false,
+  aiPowered: true,
   status: 'ready'
 };
 
@@ -238,12 +260,22 @@ function advanceTurnOrFinish(
   }
 
   const nextSpeakerId = state.speakerQueue[nextIndex]!;
-  const { prompt, resetUsed } = pickTallTalesPrompt(
-    state.config.theme,
-    state.usedPromptIds,
-    state.currentPrompt.id
-  );
-  const nextUsed = resetUsed ? [prompt.id] : [...state.usedPromptIds, prompt.id];
+  const popped = popCustomQueueHead(state.customQueue ?? []);
+  let nextPrompt: TallTalesPromptItem;
+  let nextUsed: string[];
+  if (popped.item) {
+    nextPrompt = popped.item;
+    nextUsed = [...state.usedPromptIds, popped.item.id];
+  } else {
+    const picked = pickTallTalesPrompt(
+      state.config.theme,
+      state.usedPromptIds,
+      state.currentPrompt.id,
+      state.promptPool
+    );
+    nextPrompt = picked.prompt;
+    nextUsed = picked.resetUsed ? [picked.prompt.id] : [...state.usedPromptIds, picked.prompt.id];
+  }
 
   return {
     state: {
@@ -251,8 +283,9 @@ function advanceTurnOrFinish(
       turnIndex: nextIndex,
       stage: 'prepare',
       currentSpeakerId: nextSpeakerId,
-      currentPrompt: prompt,
+      currentPrompt: nextPrompt,
       usedPromptIds: nextUsed,
+      customQueue: popped.rest,
       lockedClaim: null,
       questionerOrder: buildQuestioners(state.seatOrder, nextSpeakerId),
       questionerIndex: 0,
@@ -275,16 +308,35 @@ export const tallTalesModule: GameModule<
   defaultConfig: tallTalesConfigSchema.parse({}),
   configFields: CONFIG_FIELDS,
 
-  createInitialState({ players, config, now }) {
+  createInitialState({ players, config, now, seed }) {
     const parsed = tallTalesConfigSchema.parse(config);
     const seatOrder = players.map((p) => p.id);
+    const seedObj = (seed && typeof seed === 'object' ? seed : {}) as TallTalesInitSeed;
+    const validAiItems: TallTalesPromptItem[] = Array.isArray(seedObj.items)
+      ? seedObj.items
+          .filter(
+            (item): item is TallTalesPromptItem =>
+              Boolean(item) &&
+              typeof item.text === 'string' &&
+              item.text.trim().length >= 4 &&
+              item.text.trim().length <= 80 &&
+              isValidCustomTheme(item.theme)
+          )
+          .map((item, idx) => ({
+            id: item.id || `tt-ai-${now}-${idx}`,
+            theme: item.theme,
+            text: item.text.trim(),
+            origin: 'ai' as const
+          }))
+      : [];
+    const promptPool = interleaveSeedPool(validAiItems, TALL_TALES_PROMPTS);
     const speakerQueue: string[] = [];
     for (let r = 0; r < parsed.roundsPerPlayer; r += 1) {
       speakerQueue.push(...seatOrder);
     }
 
     const firstSpeaker = speakerQueue[0] ?? seatOrder[0] ?? '';
-    const { prompt } = pickTallTalesPrompt(parsed.theme, []);
+    const { prompt } = pickTallTalesPrompt(parsed.theme, [], undefined, promptPool);
     const scores: Record<string, number> = {};
     const stats: Record<string, TallTalesPlayerStats> = {};
     for (const pid of seatOrder) {
@@ -301,7 +353,11 @@ export const tallTalesModule: GameModule<
       stage: 'prepare',
       currentSpeakerId: firstSpeaker,
       currentPrompt: prompt,
+      promptPool,
       usedPromptIds: [prompt.id],
+      customQueue: [],
+      customSubmitCounts: {},
+      customSeq: 0,
       lockedClaim: null,
       questionerOrder: buildQuestioners(seatOrder, firstSpeaker),
       questionerIndex: 0,
@@ -351,6 +407,44 @@ export const tallTalesModule: GameModule<
         };
       }
 
+      case 'submit-custom-prompt': {
+        if (!state.seatOrder.includes(context.playerId)) {
+          return { state, toast: { level: 'warn', message: '仅本局参与玩家可投递内梗题' } };
+        }
+        const text = typeof action.payload?.text === 'string' ? action.payload.text.trim() : '';
+        if (text.length < 4 || text.length > 80) {
+          return { state, toast: { level: 'warn', message: '灵感题长度需在 4 到 80 个字之间' } };
+        }
+        const queue = state.customQueue ?? [];
+        const submitCounts = state.customSubmitCounts ?? {};
+        const check = canSubmitCustomEntry(queue, submitCounts, context.playerId);
+        if (!check.ok) {
+          return { state, toast: { level: 'warn', message: check.message } };
+        }
+        const nextSeq = (state.customSeq ?? 0) + 1;
+        const themeFallback: Exclude<TallTalesTheme, 'mixed'> =
+          state.config.theme === 'mixed' ? 'friends' : state.config.theme;
+        const item: TallTalesPromptItem = {
+          id: `tt-custom-${nextSeq}`,
+          theme: themeFallback,
+          text,
+          origin: 'custom'
+        };
+        return {
+          state: {
+            ...state,
+            customQueue: [...queue, { item, authorId: context.playerId }],
+            customSubmitCounts: {
+              ...submitCounts,
+              [context.playerId]: (submitCounts[context.playerId] ?? 0) + 1
+            },
+            customSeq: nextSeq,
+            updatedAt: context.now
+          },
+          toast: { level: 'success', message: '已匿名塞入本桌故事灵感题，后续换题或下一轮优先登场' }
+        };
+      }
+
       case 'reroll-prompt': {
         if (state.stage !== 'prepare') {
           return { state, toast: { level: 'warn', message: '锁定真假后不可更换灵感题' } };
@@ -358,19 +452,35 @@ export const tallTalesModule: GameModule<
         if (context.playerId !== state.currentSpeakerId && !context.isAdmin) {
           return { state, toast: { level: 'warn', message: '仅讲述者或房主可更换灵感题' } };
         }
-        const { prompt, resetUsed } = pickTallTalesPrompt(
-          state.config.theme,
-          state.usedPromptIds,
-          state.currentPrompt.id
-        );
-        const nextUsed = resetUsed ? [prompt.id] : [...state.usedPromptIds, prompt.id];
+        const popped = popCustomQueueHead(state.customQueue ?? []);
+        let nextPrompt: TallTalesPromptItem;
+        let nextUsed: string[];
+        if (popped.item) {
+          nextPrompt = popped.item;
+          nextUsed = [...state.usedPromptIds, popped.item.id];
+        } else {
+          const picked = pickTallTalesPrompt(
+            state.config.theme,
+            state.usedPromptIds,
+            state.currentPrompt.id,
+            state.promptPool
+          );
+          nextPrompt = picked.prompt;
+          nextUsed = picked.resetUsed
+            ? [picked.prompt.id]
+            : [...state.usedPromptIds, picked.prompt.id];
+        }
         return {
           state: {
             ...state,
-            currentPrompt: prompt,
+            currentPrompt: nextPrompt,
             usedPromptIds: nextUsed,
+            customQueue: popped.rest,
             updatedAt: context.now
-          }
+          },
+          ...(popped.item
+            ? { toast: { level: 'info' as const, message: '已切入本桌匿名故事灵感题' } }
+            : {})
         };
       }
 
@@ -572,6 +682,8 @@ export const tallTalesModule: GameModule<
       stage: state.stage,
       currentSpeakerId: state.currentSpeakerId,
       currentPrompt: state.currentPrompt,
+      customQueueCount: state.customQueue?.length ?? 0,
+      myCustomRemaining: getMyCustomRemaining(state.customSubmitCounts ?? {}, playerId, isSeated),
       claimLocked: state.lockedClaim !== null,
       myLockedClaim: isSpeaker ? state.lockedClaim : null,
       revealedClaim: isRevealed ? state.lockedClaim : null,

@@ -8,16 +8,39 @@ import { useAudioStore } from '../../stores/audioStore';
  */
 export function usePublicScreenAudio(snapshot: RoomPublicSnapshot) {
   const prevKeyRef = useRef<string | null>(null);
+  const prevDangerSeqRef = useRef<number | null>(null);
 
   useEffect(() => {
     const { gameId, gameState, phase } = snapshot;
     if (phase === 'lobby' || !gameState || typeof gameState !== 'object') {
       prevKeyRef.current = null;
+      prevDangerSeqRef.current = null;
       return;
     }
     if (gameId === 'one-night-werewolf') {
       prevKeyRef.current = null;
+      prevDangerSeqRef.current = null;
       return;
+    }
+
+    const dangerCue = (
+      gameState as {
+        lastDangerCue?: { kind?: 'graze' | 'lockdown'; seq?: number } | null;
+      }
+    ).lastDangerCue;
+    const store = useAudioStore.getState();
+    if (gameId === 'number-bomb' && dangerCue && typeof dangerCue.seq === 'number') {
+      if (prevDangerSeqRef.current !== null && prevDangerSeqRef.current !== dangerCue.seq) {
+        if (store.enabled) {
+          store.playSfx('tick-urgent');
+          store.speakText(
+            dangerCue.kind === 'lockdown'
+              ? '封门绝杀！安全数清零！'
+              : '擦边惊魂！贴着炸弹引线划过！'
+          );
+        }
+      }
+      prevDangerSeqRef.current = dangerCue.seq;
     }
 
     const stage = (gameState as { stage?: string }).stage ?? '';
@@ -37,7 +60,6 @@ export function usePublicScreenAudio(snapshot: RoomPublicSnapshot) {
     }
     prevKeyRef.current = key;
 
-    const store = useAudioStore.getState();
     if (!store.enabled) return;
 
     if (stage === 'exploded') {

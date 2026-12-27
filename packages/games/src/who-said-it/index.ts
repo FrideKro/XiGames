@@ -9,12 +9,27 @@ import type {
   GameReduceResult
 } from '@xigames/shared';
 import {
+  canSubmitCustomEntry,
+  getMyCustomRemaining,
+  interleaveSeedPool,
+  isValidCustomTheme,
+  popCustomQueueHead,
+  type CustomQueueEntry
+} from '../shared/customQueue.js';
+import {
+  WHO_SAID_IT_PROMPTS,
   WHO_SAID_IT_THEME_LABELS,
   pickWhoSaidItPrompt,
-  type WhoSaidItPromptItem
+  type WhoSaidItPromptItem,
+  type WhoSaidItTheme
 } from './prompts.js';
 
 export * from './prompts.js';
+
+export interface WhoSaidItInitSeed {
+  items?: WhoSaidItPromptItem[];
+  origin?: 'builtin' | 'ai' | 'ai-fallback';
+}
 
 export type WhoSaidItStage = 'writing' | 'guessing' | 'round-result' | 'finished';
 
@@ -22,7 +37,8 @@ export const whoSaidItConfigSchema = z.object({
   theme: z.enum(['mixed', 'dinner', 'friends', 'couple', 'late-night']).default('mixed'),
   rounds: z.number().int().min(3).max(15).default(5),
   maxAnswerLength: z.number().int().min(20).max(120).default(60),
-  stageTimeLimitSec: z.number().int().min(0).max(120).default(45)
+  stageTimeLimitSec: z.number().int().min(0).max(120).default(45),
+  enablePunchlineLikes: z.boolean().default(true)
 });
 
 export type WhoSaidItConfig = z.infer<typeof whoSaidItConfigSchema>;
@@ -43,20 +59,26 @@ export interface RevealedAnswerResult {
   matchedAuthorIds: string[];
   correctGuesserIds: string[];
   totalGuesses: number;
+  likeCount?: number;
 }
 
 export interface WhoSaidItRoundSummary {
   round: number;
   promptId: string;
   promptText: string;
+  promptOrigin?: 'builtin' | 'ai' | 'custom';
   answerCount: number;
   revealedEntries: RevealedAnswerResult[];
+  punchlineWinnerIds?: string[];
+  likesSettled?: boolean;
 }
 
 export interface WhoSaidItPlayerStats {
   answersWritten: number;
   guessesTotal: number;
   guessesCorrect: number;
+  likesReceived?: number;
+  punchlineWins?: number;
 }
 
 export interface WhoSaidItServerState {
@@ -67,13 +89,18 @@ export interface WhoSaidItServerState {
   round: number;
   totalRounds: number;
   currentPrompt: WhoSaidItPromptItem;
+  promptPool?: WhoSaidItPromptItem[];
   usedPromptIds: string[];
+  customQueue?: CustomQueueEntry<WhoSaidItPromptItem>[];
+  customSubmitCounts?: Record<string, number>;
+  customSeq?: number;
   answers: Record<string, string>;
   skippedPlayerIds: string[];
   shuffledEntries: ShuffledAnswerEntry[];
   activeEntryIndex: number;
   // guesses[anonId][guesserId] = guessedAuthorId
   guesses: Record<string, Record<string, string>>;
+  roundLikes?: Record<string, string>;
   scores: Record<string, number>;
   stats: Record<string, WhoSaidItPlayerStats>;
   stageEndsAt: number | null;
@@ -90,6 +117,8 @@ export interface WhoSaidItClientState {
   round: number;
   totalRounds: number;
   currentPrompt: WhoSaidItPromptItem;
+  customQueueCount?: number;
+  myCustomRemaining?: number;
   myAnswer: string | null;
   mySkipped: boolean;
   respondedPlayerIds: string[];
@@ -103,6 +132,8 @@ export interface WhoSaidItClientState {
   totalEntries: number;
   myGuess: string | null;
   guessedPlayerIds: string[];
+  myLikedAnonId?: string | null;
+  roundLikeCounts?: Record<string, number>;
   scores: Record<string, number>;
   stats: Record<string, WhoSaidItPlayerStats>;
   stageEndsAt: number | null;
@@ -117,6 +148,8 @@ export type WhoSaidItAction =
   | { type: 'submit-guess'; payload?: { anonId?: string; targetPlayerId?: string } }
   | { type: 'next-answer' }
   | { type: 'reroll-prompt' }
+  | { type: 'submit-custom-prompt'; payload?: { text?: string } }
+  | { type: 'toggle-like-entry'; payload?: { anonId?: string } }
   | { type: 'next-round' }
   | { type: 'finish-game' }
   | {
@@ -135,7 +168,7 @@ const META: GameMeta = {
   maxPlayers: 12,
   estimatedMinutes: '10-20 分钟',
   tags: ['匿名短答', '猜作者', '语癖曝光'],
-  aiPowered: false,
+  aiPowered: true,
   status: 'ready'
 };
 
@@ -179,6 +212,12 @@ const CONFIG_FIELDS: GameConfigField[] = [
     min: 0,
     max: 120,
     step: 15
+  },
+  {
+    key: 'enablePunchlineLikes',
+    label: '开启爆梗点赞加分',
+    description: '揭晓作者阶段每人可为最炸裂的一条他人回答点爆梗赞，本轮获赞最高作者额外 +1 分',
+    type: 'boolean'
   }
 ];
 
@@ -321,8 +360,11 @@ function finalizeGuessingRound(state: WhoSaidItServerState, now: number): WhoSai
     round: state.round,
     promptId: state.currentPrompt.id,
     promptText: state.currentPrompt.text,
+    ...(state.currentPrompt.origin ? { promptOrigin: state.currentPrompt.origin } : {}),
     answerCount: state.shuffledEntries.length,
-    revealedEntries
+    revealedEntries,
+    punchlineWinnerIds: [],
+    likesSettled: false
   };
 
   return {
@@ -330,6 +372,7 @@ function finalizeGuessingRound(state: WhoSaidItServerState, now: number): WhoSai
     stage: 'round-result',
     scores: nextScores,
     stats: nextStats,
+    roundLikes: {},
     stageEndsAt: null,
     lastRoundResult: roundSummary,
     history: [
@@ -366,6 +409,68 @@ function advanceGuessingEntryOrReveal(
   };
 }
 
+function settlePunchlineLikes(state: WhoSaidItServerState): WhoSaidItServerState {
+  if (
+    state.stage !== 'round-result' ||
+    !state.config.enablePunchlineLikes ||
+    !state.lastRoundResult ||
+    state.lastRoundResult.likesSettled
+  ) {
+    return state;
+  }
+  const likes = state.roundLikes ?? {};
+  const counts: Record<string, number> = {};
+  for (const anonId of Object.values(likes)) {
+    counts[anonId] = (counts[anonId] ?? 0) + 1;
+  }
+  const nextStats: Record<string, WhoSaidItPlayerStats> = {};
+  for (const pid of state.seatOrder) {
+    const cur = state.stats[pid] ?? { answersWritten: 0, guessesTotal: 0, guessesCorrect: 0 };
+    nextStats[pid] = {
+      ...cur,
+      likesReceived: cur.likesReceived ?? 0,
+      punchlineWins: cur.punchlineWins ?? 0
+    };
+  }
+  const updatedEntries = state.lastRoundResult.revealedEntries.map((entry) => {
+    const likeCount = counts[entry.anonId] ?? 0;
+    if (likeCount > 0 && nextStats[entry.authorId]) {
+      nextStats[entry.authorId]!.likesReceived =
+        (nextStats[entry.authorId]!.likesReceived ?? 0) + likeCount;
+    }
+    return { ...entry, likeCount };
+  });
+  const maxLikes = Math.max(0, ...updatedEntries.map((e) => e.likeCount ?? 0));
+  const nextScores = { ...state.scores };
+  const punchlineWinnerIds: string[] = [];
+  if (maxLikes >= 1) {
+    const winnerSet = new Set<string>();
+    for (const entry of updatedEntries) {
+      if ((entry.likeCount ?? 0) === maxLikes) {
+        winnerSet.add(entry.authorId);
+      }
+    }
+    for (const wid of winnerSet) {
+      punchlineWinnerIds.push(wid);
+      nextScores[wid] = (nextScores[wid] ?? 0) + 1;
+      if (nextStats[wid]) {
+        nextStats[wid]!.punchlineWins = (nextStats[wid]!.punchlineWins ?? 0) + 1;
+      }
+    }
+  }
+  return {
+    ...state,
+    scores: nextScores,
+    stats: nextStats,
+    lastRoundResult: {
+      ...state.lastRoundResult,
+      revealedEntries: updatedEntries,
+      punchlineWinnerIds,
+      likesSettled: true
+    }
+  };
+}
+
 export const whoSaidItModule: GameModule<
   WhoSaidItConfig,
   WhoSaidItServerState,
@@ -377,15 +482,40 @@ export const whoSaidItModule: GameModule<
   defaultConfig: whoSaidItConfigSchema.parse({}),
   configFields: CONFIG_FIELDS,
 
-  createInitialState({ players, config, now }) {
+  createInitialState({ players, config, now, seed }) {
     const parsed = whoSaidItConfigSchema.parse(config);
     const seatOrder = players.map((p) => p.id);
-    const { prompt } = pickWhoSaidItPrompt(parsed.theme, []);
+    const seedObj = (seed && typeof seed === 'object' ? seed : {}) as WhoSaidItInitSeed;
+    const validAiItems: WhoSaidItPromptItem[] = Array.isArray(seedObj.items)
+      ? seedObj.items
+          .filter(
+            (item): item is WhoSaidItPromptItem =>
+              Boolean(item) &&
+              typeof item.text === 'string' &&
+              item.text.trim().length >= 4 &&
+              item.text.trim().length <= 80 &&
+              isValidCustomTheme(item.theme)
+          )
+          .map((item, idx) => ({
+            id: item.id || `wsi-ai-${now}-${idx}`,
+            theme: item.theme,
+            text: item.text.trim(),
+            origin: 'ai' as const
+          }))
+      : [];
+    const promptPool = interleaveSeedPool(validAiItems, WHO_SAID_IT_PROMPTS);
+    const { prompt } = pickWhoSaidItPrompt(parsed.theme, [], undefined, promptPool);
     const scores: Record<string, number> = {};
     const stats: Record<string, WhoSaidItPlayerStats> = {};
     for (const pid of seatOrder) {
       scores[pid] = 0;
-      stats[pid] = { answersWritten: 0, guessesTotal: 0, guessesCorrect: 0 };
+      stats[pid] = {
+        answersWritten: 0,
+        guessesTotal: 0,
+        guessesCorrect: 0,
+        likesReceived: 0,
+        punchlineWins: 0
+      };
     }
 
     return {
@@ -396,12 +526,17 @@ export const whoSaidItModule: GameModule<
       round: 1,
       totalRounds: parsed.rounds,
       currentPrompt: prompt,
+      promptPool,
       usedPromptIds: [prompt.id],
+      customQueue: [],
+      customSubmitCounts: {},
+      customSeq: 0,
       answers: {},
       skippedPlayerIds: [],
       shuffledEntries: [],
       activeEntryIndex: 0,
       guesses: {},
+      roundLikes: {},
       scores,
       stats,
       stageEndsAt: computeEndsAt(now, parsed.stageTimeLimitSec),
@@ -543,6 +678,74 @@ export const whoSaidItModule: GameModule<
         return advanceGuessingEntryOrReveal(state, context.now);
       }
 
+      case 'submit-custom-prompt': {
+        if (!isSeated) {
+          return { state, toast: { level: 'warn', message: '仅本局参与玩家可投递内梗题' } };
+        }
+        const text = typeof action.payload?.text === 'string' ? action.payload.text.trim() : '';
+        if (text.length < 4 || text.length > 80) {
+          return { state, toast: { level: 'warn', message: '内梗题长度需在 4 到 80 个字之间' } };
+        }
+        const queue = state.customQueue ?? [];
+        const submitCounts = state.customSubmitCounts ?? {};
+        const check = canSubmitCustomEntry(queue, submitCounts, context.playerId);
+        if (!check.ok) {
+          return { state, toast: { level: 'warn', message: check.message } };
+        }
+        const nextSeq = (state.customSeq ?? 0) + 1;
+        const themeFallback: Exclude<WhoSaidItTheme, 'mixed'> =
+          state.config.theme === 'mixed' ? 'friends' : state.config.theme;
+        const item: WhoSaidItPromptItem = {
+          id: `wsi-custom-${nextSeq}`,
+          theme: themeFallback,
+          text,
+          origin: 'custom'
+        };
+        return {
+          state: {
+            ...state,
+            customQueue: [...queue, { item, authorId: context.playerId }],
+            customSubmitCounts: {
+              ...submitCounts,
+              [context.playerId]: (submitCounts[context.playerId] ?? 0) + 1
+            },
+            customSeq: nextSeq,
+            updatedAt: context.now
+          },
+          toast: { level: 'success', message: '已匿名塞入本桌内梗题，后续换题或下一轮优先登场' }
+        };
+      }
+
+      case 'toggle-like-entry': {
+        if (state.stage !== 'round-result' || !state.lastRoundResult) {
+          return { state };
+        }
+        if (!state.config.enablePunchlineLikes || !isSeated) {
+          return { state };
+        }
+        const anonId = typeof action.payload?.anonId === 'string' ? action.payload.anonId : '';
+        const entry = state.lastRoundResult.revealedEntries.find((e) => e.anonId === anonId);
+        if (!entry) {
+          return { state };
+        }
+        if (entry.matchedAuthorIds.includes(context.playerId)) {
+          return { state, toast: { level: 'warn', message: '不能给自己的回答点爆梗赞哦' } };
+        }
+        const nextLikes = { ...(state.roundLikes ?? {}) };
+        if (nextLikes[context.playerId] === anonId) {
+          delete nextLikes[context.playerId];
+        } else {
+          nextLikes[context.playerId] = anonId;
+        }
+        return {
+          state: {
+            ...state,
+            roundLikes: nextLikes,
+            updatedAt: context.now
+          }
+        };
+      }
+
       case 'reroll-prompt': {
         if (!context.isAdmin) {
           return { state, toast: { level: 'warn', message: '仅房主可更换题目' } };
@@ -550,23 +753,42 @@ export const whoSaidItModule: GameModule<
         if (state.stage !== 'writing') {
           return { state, toast: { level: 'warn', message: '仅作答阶段可更换题目' } };
         }
-        const { prompt, resetUsed } = pickWhoSaidItPrompt(
-          state.config.theme,
-          state.usedPromptIds,
-          state.currentPrompt.id
-        );
-        const nextUsed = resetUsed ? [prompt.id] : [...state.usedPromptIds, prompt.id];
+        const popped = popCustomQueueHead(state.customQueue ?? []);
+        let nextPrompt: WhoSaidItPromptItem;
+        let nextUsed: string[];
+        if (popped.item) {
+          nextPrompt = popped.item;
+          nextUsed = [...state.usedPromptIds, popped.item.id];
+        } else {
+          const picked = pickWhoSaidItPrompt(
+            state.config.theme,
+            state.usedPromptIds,
+            state.currentPrompt.id,
+            state.promptPool
+          );
+          nextPrompt = picked.prompt;
+          nextUsed = picked.resetUsed
+            ? [picked.prompt.id]
+            : [...state.usedPromptIds, picked.prompt.id];
+        }
         return {
           state: {
             ...state,
-            currentPrompt: prompt,
+            currentPrompt: nextPrompt,
             usedPromptIds: nextUsed,
+            customQueue: popped.rest,
             answers: {},
             skippedPlayerIds: [],
+            roundLikes: {},
             stageEndsAt: computeEndsAt(context.now, state.config.stageTimeLimitSec),
             updatedAt: context.now
           },
-          toast: { level: 'info', message: '已更换题目，本轮作答已重置' }
+          toast: {
+            level: 'info',
+            message: popped.item
+              ? '已切入本桌匿名内梗题，本轮作答已重置'
+              : '已更换题目，本轮作答已重置'
+          }
         };
       }
 
@@ -577,37 +799,52 @@ export const whoSaidItModule: GameModule<
         if (state.stage !== 'round-result') {
           return { state };
         }
-        if (state.round >= state.totalRounds) {
+        const settled = settlePunchlineLikes(state);
+        if (settled.round >= settled.totalRounds) {
           return {
             state: {
-              ...state,
+              ...settled,
               stage: 'finished',
               stageEndsAt: null,
               updatedAt: context.now
             },
             ended: true,
-            toast: { level: 'success', message: '谁说的全部完成，命中率榜单已揭晓' }
+            toast: { level: 'success', message: '谁说的全部完成，命中率与爆梗榜已揭晓' }
           };
         }
-        const { prompt, resetUsed } = pickWhoSaidItPrompt(
-          state.config.theme,
-          state.usedPromptIds,
-          state.currentPrompt.id
-        );
-        const nextUsed = resetUsed ? [prompt.id] : [...state.usedPromptIds, prompt.id];
+        const popped = popCustomQueueHead(settled.customQueue ?? []);
+        let nextPrompt: WhoSaidItPromptItem;
+        let nextUsed: string[];
+        if (popped.item) {
+          nextPrompt = popped.item;
+          nextUsed = [...settled.usedPromptIds, popped.item.id];
+        } else {
+          const picked = pickWhoSaidItPrompt(
+            settled.config.theme,
+            settled.usedPromptIds,
+            settled.currentPrompt.id,
+            settled.promptPool
+          );
+          nextPrompt = picked.prompt;
+          nextUsed = picked.resetUsed
+            ? [picked.prompt.id]
+            : [...settled.usedPromptIds, picked.prompt.id];
+        }
         return {
           state: {
-            ...state,
+            ...settled,
             stage: 'writing',
-            round: state.round + 1,
-            currentPrompt: prompt,
+            round: settled.round + 1,
+            currentPrompt: nextPrompt,
             usedPromptIds: nextUsed,
+            customQueue: popped.rest,
             answers: {},
             skippedPlayerIds: [],
             shuffledEntries: [],
             activeEntryIndex: 0,
             guesses: {},
-            stageEndsAt: computeEndsAt(context.now, state.config.stageTimeLimitSec),
+            roundLikes: {},
+            stageEndsAt: computeEndsAt(context.now, settled.config.stageTimeLimitSec),
             lastRoundResult: null,
             updatedAt: context.now
           }
@@ -618,9 +855,10 @@ export const whoSaidItModule: GameModule<
         if (!context.isAdmin) {
           return { state, toast: { level: 'warn', message: '仅房主可提前结束对局' } };
         }
+        const settled = settlePunchlineLikes(state);
         return {
           state: {
-            ...state,
+            ...settled,
             stage: 'finished',
             stageEndsAt: null,
             updatedAt: context.now
@@ -676,6 +914,8 @@ export const whoSaidItModule: GameModule<
       round: state.round,
       totalRounds: state.totalRounds,
       currentPrompt: state.currentPrompt,
+      customQueueCount: state.customQueue?.length ?? 0,
+      myCustomRemaining: getMyCustomRemaining(state.customSubmitCounts ?? {}, playerId, isSeated),
       myAnswer: isSeated ? (state.answers[playerId] ?? null) : null,
       mySkipped: isSeated ? state.skippedPlayerIds.includes(playerId) : false,
       respondedPlayerIds: state.seatOrder.filter((id) => respondedSet.has(id)),
@@ -695,6 +935,14 @@ export const whoSaidItModule: GameModule<
           ? (currentEntryGuesses[playerId] ?? null)
           : null,
       guessedPlayerIds: Object.keys(currentEntryGuesses),
+      myLikedAnonId: isSeated ? ((state.roundLikes ?? {})[playerId] ?? null) : null,
+      roundLikeCounts: (() => {
+        const counts: Record<string, number> = {};
+        for (const id of Object.values(state.roundLikes ?? {})) {
+          counts[id] = (counts[id] ?? 0) + 1;
+        }
+        return counts;
+      })(),
       scores: state.scores,
       stats: state.stats,
       stageEndsAt: state.stageEndsAt,
