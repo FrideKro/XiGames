@@ -19,7 +19,7 @@ export function HostStageBar({
   return (
     <div className="space-y-3 pt-1">
       <div className="tavern-divider" aria-hidden="true" />
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="flex flex-col items-stretch gap-2 xs:flex-row xs:flex-wrap xs:items-center xs:justify-between xs:gap-2.5">
         <div className="flex min-w-0 items-center gap-2">
           {leftSlot ??
             (isAdmin ? (
@@ -34,7 +34,9 @@ export function HostStageBar({
         </div>
 
         {isAdmin ? (
-          <div className="flex flex-wrap items-center justify-end gap-2">{children}</div>
+          <div className="flex w-full flex-wrap items-center justify-end gap-2 xs:w-auto [&>*]:flex-1 xs:[&>*]:flex-initial">
+            {children}
+          </div>
         ) : (
           waitingText && (
             <span className="text-xs" style={{ color: 'var(--text-muted)' }}>

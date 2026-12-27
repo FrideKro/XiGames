@@ -1,6 +1,9 @@
-import { useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Eye, EyeOff, Lock, ShieldAlert, Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
+import { triggerHaptic } from '../lib/haptics';
+
+const TOUCH_SCROLL_CANCEL_PX = 12;
 
 interface SecretCardProps {
   title: string;
@@ -18,21 +21,74 @@ export function SecretCard({
   secretSubtitle
 }: SecretCardProps) {
   const [peeking, setPeeking] = useState(false);
+  const pointerStartRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    pointerType: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!peeking) return;
+    const hide = () => {
+      pointerStartRef.current = null;
+      setPeeking(false);
+    };
+    const handlePointerEnd = (ev: globalThis.PointerEvent) => {
+      if (pointerStartRef.current && ev.pointerId !== pointerStartRef.current.pointerId) return;
+      hide();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        hide();
+      }
+    };
+    window.addEventListener('pointerup', handlePointerEnd);
+    window.addEventListener('pointercancel', handlePointerEnd);
+    window.addEventListener('blur', hide);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointercancel', handlePointerEnd);
+      window.removeEventListener('blur', hide);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [peeking]);
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    if (peeking && pointerStartRef.current !== null && !e.isPrimary) return;
+    pointerStartRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      pointerType: e.pointerType
+    };
+    if (e.pointerType !== 'touch') {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    }
     setPeeking(true);
-    try {
-      navigator.vibrate?.(12);
-    } catch {
-      // 忽略部分浏览器震动限制
+    triggerHaptic('tap');
+  };
+
+  const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const start = pointerStartRef.current;
+    if (!peeking || !start) return;
+    if (e.pointerId !== start.pointerId) return;
+    if (start.pointerType === 'touch' || e.pointerType === 'touch') {
+      const dist = Math.hypot(e.clientX - start.startX, e.clientY - start.startY);
+      if (dist > TOUCH_SCROLL_CANCEL_PX) {
+        pointerStartRef.current = null;
+        setPeeking(false);
+      }
     }
   };
 
   const handlePointerRelease = (e: PointerEvent<HTMLDivElement>) => {
+    if (pointerStartRef.current && e.pointerId !== pointerStartRef.current.pointerId) return;
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture?.(e.pointerId);
     }
+    pointerStartRef.current = null;
     setPeeking(false);
   };
 
@@ -58,14 +114,21 @@ export function SecretCard({
       aria-label={`${title}，按住或按住空格查看底牌`}
       aria-pressed={peeking}
       onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
       onPointerUp={handlePointerRelease}
       onPointerCancel={handlePointerRelease}
-      onLostPointerCapture={() => setPeeking(false)}
+      onLostPointerCapture={() => {
+        pointerStartRef.current = null;
+        setPeeking(false);
+      }}
       onKeyDown={handleKeyDown}
       onKeyUp={handleKeyUp}
-      onBlur={() => setPeeking(false)}
+      onBlur={() => {
+        pointerStartRef.current = null;
+        setPeeking(false);
+      }}
       onContextMenu={(e) => e.preventDefault()}
-      className="cyber-card-glow relative select-none overflow-hidden rounded-2xl p-4 xs:p-5 sm:p-6 short-landscape:p-3.5 text-center transition touch-none cursor-pointer focus:outline-none focus-visible:ring-2"
+      className="cyber-card-glow relative select-none overflow-hidden rounded-2xl p-4 xs:p-5 sm:p-6 short-landscape:p-3.5 text-center transition touch-pan-y no-touch-callout cursor-pointer focus:outline-none focus-visible:ring-2"
       style={{
         borderColor: peeking ? 'var(--accent-primary)' : 'var(--border-glow)',
         background: peeking

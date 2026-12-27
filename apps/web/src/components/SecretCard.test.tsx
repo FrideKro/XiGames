@@ -25,4 +25,50 @@ describe('SecretCard', () => {
     fireEvent.pointerDown(screen.getByText('[ 机密内容已隐藏 · 长按查看 ]'), { pointerId: 1 });
     expect(screen.getByText('你是白板（无词）')).toBeInTheDocument();
   });
+
+  it('触屏纵向滑动超过阈值或窗口失焦时立即隐藏底牌', () => {
+    render(<SecretCard title="你的身份词卡" secretText="麻辣香锅" />);
+
+    const card = screen.getByRole('button', { name: /你的身份词卡/ });
+    fireEvent.pointerDown(card, {
+      pointerId: 1,
+      pointerType: 'touch',
+      clientX: 120,
+      clientY: 200
+    });
+    expect(screen.getByText('麻辣香锅')).toBeInTheDocument();
+
+    fireEvent.pointerMove(card, {
+      pointerId: 99,
+      pointerType: 'touch',
+      isPrimary: false,
+      clientX: 120,
+      clientY: 260
+    });
+    fireEvent.pointerUp(card, {
+      pointerId: 99,
+      pointerType: 'touch',
+      isPrimary: false
+    });
+    expect(screen.getByText('麻辣香锅')).toBeInTheDocument();
+
+    fireEvent.pointerMove(card, {
+      pointerId: 1,
+      pointerType: 'touch',
+      clientX: 122,
+      clientY: 220
+    });
+    expect(screen.queryByText('麻辣香锅')).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(card, {
+      pointerId: 2,
+      pointerType: 'touch',
+      clientX: 120,
+      clientY: 200
+    });
+    expect(screen.getByText('麻辣香锅')).toBeInTheDocument();
+
+    fireEvent.blur(window);
+    expect(screen.queryByText('麻辣香锅')).not.toBeInTheDocument();
+  });
 });

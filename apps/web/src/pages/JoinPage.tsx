@@ -8,7 +8,8 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  Users
+  Users,
+  X
 } from 'lucide-react';
 import {
   AVATAR_PRESETS,
@@ -23,6 +24,7 @@ import { UserAvatar } from '../components/UserAvatar';
 import { Badge, Button } from '../components/ui';
 import { api } from '../lib/api';
 import { getGameVisual } from '../lib/gameVisuals';
+import { triggerHaptic } from '../lib/haptics';
 import { getRoomToken, getSavedProfile, saveProfile } from '../lib/storage';
 import { useSyncAvatars } from '../stores/avatarStore';
 import { useSceneStore } from '../stores/sceneStore';
@@ -400,28 +402,49 @@ export function JoinPage() {
                           alt={displayName}
                           className="h-11 w-11 shrink-0 rounded-xl text-2xl fold:hidden short-landscape:hidden"
                         />
-                        <input
-                          id="join-nickname-input"
-                          type="text"
-                          required
-                          maxLength={20}
-                          value={name}
-                          onChange={(e) => {
-                            setName(e.target.value);
-                            if (submitError) setSubmitError('');
-                          }}
-                          className="cyber-input min-h-11 short-landscape:min-h-10 min-w-0 flex-1 rounded-xl px-3.5 py-2 text-sm"
-                          placeholder={
-                            !authenticated && !allowGuest
-                              ? '请输入已注册的玩家昵称'
-                              : '输入昵称或点右侧掷骰子'
-                          }
-                        />
+                        <div className="relative min-w-0 flex-1">
+                          <input
+                            id="join-nickname-input"
+                            type="text"
+                            required
+                            enterKeyHint={needPasswordInput ? 'next' : 'go'}
+                            maxLength={20}
+                            value={name}
+                            onChange={(e) => {
+                              setName(e.target.value);
+                              if (submitError) setSubmitError('');
+                            }}
+                            className={`cyber-input min-h-11 short-landscape:min-h-10 w-full rounded-xl pl-3.5 py-2 text-sm ${
+                              name.length > 0 ? 'pr-10' : 'pr-3.5'
+                            }`}
+                            placeholder={
+                              !authenticated && !allowGuest
+                                ? '请输入已注册的玩家昵称'
+                                : '输入昵称或点右侧掷骰子'
+                            }
+                          />
+                          {name.length > 0 && (
+                            <button
+                              type="button"
+                              aria-label="清空昵称"
+                              onClick={() => {
+                                triggerHaptic('tap');
+                                setName('');
+                                if (submitError) setSubmitError('');
+                              }}
+                              className="absolute right-0.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg transition active:scale-95"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          )}
+                        </div>
                         {allowGuest && (
                           <Button
                             variant="secondary"
                             size="md"
                             onClick={() => {
+                              triggerHaptic('tap');
                               setName(generateRandomNickname());
                               if (submitError) setSubmitError('');
                             }}
@@ -447,7 +470,10 @@ export function JoinPage() {
                               <button
                                 key={item}
                                 type="button"
-                                onClick={() => setAvatar(item)}
+                                onClick={() => {
+                                  triggerHaptic('tap');
+                                  setAvatar(item);
+                                }}
                                 aria-pressed={selected}
                                 className="flex min-h-11 short-landscape:min-h-10 items-center justify-center rounded-xl border p-1 transition active:scale-95"
                                 style={{
@@ -491,6 +517,10 @@ export function JoinPage() {
                       type="text"
                       required
                       autoComplete="off"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      enterKeyHint="go"
                       maxLength={20}
                       value={roomPassword}
                       onChange={(e) => {

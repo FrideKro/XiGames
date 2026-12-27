@@ -193,6 +193,13 @@
       box-shadow 200ms ease,
       opacity 180ms ease;
     user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .no-touch-callout {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   .btn-tavern:active:not(:disabled) {
@@ -333,6 +340,13 @@
     border-radius: 0.75rem;
   }
 
+  @media (pointer: coarse) {
+    .btn-tavern-sm {
+      min-height: 2.5rem;
+      padding: 0.4375rem 0.875rem;
+    }
+  }
+
   .btn-tavern-md {
     min-height: 2.75rem;
     padding: 0.5rem 1rem;
@@ -441,6 +455,13 @@
 
   .wood-interactive-card:hover::before {
     opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .wood-interactive-card:active {
+    transform: scale(0.99);
+    border-color: var(--border-glow);
   }
 }
 
@@ -569,7 +590,7 @@
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 2rem;
+  height: 2.5rem;
   background: transparent;
   cursor: pointer;
 }

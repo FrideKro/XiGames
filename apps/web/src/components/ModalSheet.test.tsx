@@ -87,4 +87,41 @@ describe('ModalSheet', () => {
     );
     expect(document.body.style.overflow).toBe('');
   });
+
+  it('标题栏下拉超过阈值触发关闭，微小下滑或禁用背景关闭时不关闭', () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <ModalSheet open={true} onClose={onClose} title="手势弹窗">
+        <div>正文</div>
+      </ModalSheet>
+    );
+
+    const header = screen.getByText('手势弹窗');
+    fireEvent.pointerDown(header, { pointerId: 1, clientY: 100, button: 0, pointerType: 'touch' });
+    fireEvent.pointerMove(header, { pointerId: 1, clientY: 120, pointerType: 'touch' });
+    fireEvent.pointerUp(header, { pointerId: 1, clientY: 120, pointerType: 'touch' });
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(header, { pointerId: 2, clientY: 100, button: 0, pointerType: 'touch' });
+    fireEvent.pointerMove(header, { pointerId: 2, clientY: 210, pointerType: 'touch' });
+    fireEvent.pointerUp(header, { pointerId: 2, clientY: 210, pointerType: 'touch' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    onClose.mockClear();
+    rerender(
+      <ModalSheet open={true} onClose={onClose} title="锁定弹窗" disableBackdropClose={true}>
+        <div>正文</div>
+      </ModalSheet>
+    );
+    const lockedHeader = screen.getByText('锁定弹窗');
+    fireEvent.pointerDown(lockedHeader, {
+      pointerId: 3,
+      clientY: 100,
+      button: 0,
+      pointerType: 'touch'
+    });
+    fireEvent.pointerMove(lockedHeader, { pointerId: 3, clientY: 220, pointerType: 'touch' });
+    fireEvent.pointerUp(lockedHeader, { pointerId: 3, clientY: 220, pointerType: 'touch' });
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

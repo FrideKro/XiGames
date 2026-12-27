@@ -1,5 +1,5 @@
 import type { PublicSharePayload } from '@xigames/shared';
-import { Check, Clock, Copy, Download, ShieldAlert, Trophy, Users } from 'lucide-react';
+import { Check, Clock, Copy, Download, Share2, ShieldAlert, Trophy, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { BrandLogo } from '../components/BrandLogo';
@@ -10,7 +10,8 @@ import { UserAvatar } from '../components/UserAvatar';
 import { Badge, Button } from '../components/ui';
 import { useTransientFlag } from '../hooks/useTransientFlag';
 import { api } from '../lib/api';
-import { copyTextToClipboard } from '../lib/clipboard';
+import { canUseNativeShare, copyTextToClipboard, shareNative } from '../lib/clipboard';
+import { triggerHaptic } from '../lib/haptics';
 import { downloadPartyPoster } from '../lib/partyPoster';
 import {
   formatRecordWechatReport,
@@ -121,6 +122,8 @@ export function ShareLandingPage() {
     };
   }, [code]);
 
+  const nativeShareAvailable = canUseNativeShare();
+
   const handleCopyReport = async () => {
     if (!payload) return;
     const shareUrl = typeof window !== 'undefined' ? window.location.href : undefined;
@@ -132,9 +135,28 @@ export function ShareLandingPage() {
 
     const ok = await copyTextToClipboard(text);
     if (ok) {
+      triggerHaptic('confirm');
       triggerCopied();
     } else {
       setFallbackText(text);
+    }
+  };
+
+  const handleNativeShare = async () => {
+    if (!payload) return;
+    const shareUrl = typeof window !== 'undefined' ? window.location.href : undefined;
+    const text = payload.record
+      ? formatRecordWechatReport(payload.record)
+      : payload.stats
+        ? formatStatsWechatReport(payload.stats, payload.share.title)
+        : `🎮【${payload.share.title}】`;
+    const result = await shareNative({
+      title: payload.share.title,
+      text,
+      url: shareUrl
+    });
+    if (result === 'unsupported') {
+      void handleCopyReport();
     }
   };
 
@@ -168,15 +190,28 @@ export function ShareLandingPage() {
               </Button>
             )}
             {payload && (
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => void handleCopyReport()}
-                className="min-h-10 text-xs"
-              >
-                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copied ? '已复制战报' : '复制微信战报'}</span>
-              </Button>
+              <>
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={() => void handleCopyReport()}
+                  className="min-h-10 text-xs"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copied ? '已复制战报' : '复制微信战报'}</span>
+                </Button>
+                {nativeShareAvailable && (
+                  <Button
+                    variant="wood"
+                    size="md"
+                    onClick={() => void handleNativeShare()}
+                    className="min-h-10 text-xs"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    <span>系统分享</span>
+                  </Button>
+                )}
+              </>
             )}
           </div>
         </header>

@@ -513,6 +513,7 @@ export function RoomPage() {
   const showFullGridOnMobile = !isPlaying || mobileRosterOpen;
   const nonAdminPlayers = snapshot.players.filter((p) => !p.isAdmin);
   const readyCount = nonAdminPlayers.filter((p) => p.ready).length;
+  const offlineCount = snapshot.players.filter((p) => !p.online).length;
   const minRequiredPlayers = localWavelength ? 3 : (gameMeta?.minPlayers ?? 2);
   const maxAllowedPlayers = localWavelength ? 12 : (gameMeta?.maxPlayers ?? 16);
   const playersShort = snapshot.players.length < minRequiredPlayers;
@@ -584,13 +585,18 @@ export function RoomPage() {
               <Button
                 variant="secondary"
                 size="md"
+                aria-label="聚会公屏"
                 onClick={() => setScreenModalOpen(true)}
-                className="min-h-11 short-landscape:min-h-9 rounded-full px-3 py-1.5 text-xs"
+                className="min-h-11 min-w-11 short-landscape:min-h-9 short-landscape:min-w-9 rounded-full px-2.5 xs:px-3 py-1.5 text-xs"
               >
-                <Tv className="h-3.5 w-3.5" />
-                <span>
-                  公屏{(snapshot.screenCount ?? 0) > 0 ? `(${snapshot.screenCount})` : ''}
-                </span>
+                <Tv className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden xs:inline">公屏</span>
+                {(snapshot.screenCount ?? 0) > 0 && (
+                  <span className="tabular-nums">
+                    <span className="xs:hidden">{snapshot.screenCount}</span>
+                    <span className="hidden xs:inline">({snapshot.screenCount})</span>
+                  </span>
+                )}
               </Button>
             )}
             {isAdmin && snapshot.inviteCode && (
@@ -608,15 +614,18 @@ export function RoomPage() {
         </div>
       </header>
 
-      {/* 顶部居中固定悬浮 Toast，消除推挤布局跳动 */}
+      {/* 顶部居中固定悬浮 Toast，消除推挤布局跳动，轻触可提前关闭 */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
           className="pointer-events-none fixed inset-x-0 top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] short-landscape:top-13 z-40 flex justify-center safe-x"
         >
-          <div
-            className="pointer-events-auto max-w-md rounded-2xl border px-4 py-2.5 text-sm shadow-lg backdrop-blur-md"
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            title="点击关闭提示"
+            className="pointer-events-auto max-w-md cursor-pointer rounded-2xl border px-4 py-2.5 text-left text-sm shadow-lg backdrop-blur-md transition active:scale-[0.98]"
             style={{
               borderColor:
                 toast.level === 'error'
@@ -629,7 +638,7 @@ export function RoomPage() {
             }}
           >
             {toast.message}
-          </div>
+          </button>
         </div>
       )}
 
@@ -694,6 +703,13 @@ export function RoomPage() {
               </span>
 
               <div className="flex items-center gap-1.5">
+                {offlineCount > 0 && (
+                  <Badge tone="gold" className="tabular-nums">
+                    <WifiOff className="h-3 w-3 shrink-0" />
+                    <span>{offlineCount} 人离线</span>
+                  </Badge>
+                )}
+
                 {snapshot.phase === 'lobby' && nonAdminPlayers.length > 0 && (
                   <Badge
                     tone={readyCount === nonAdminPlayers.length ? 'success' : 'gold'}
@@ -711,7 +727,7 @@ export function RoomPage() {
                     variant="secondary"
                     size="sm"
                     onClick={() => setMobileRosterOpen((v) => !v)}
-                    className="rounded-full px-3 fold:hidden short-landscape:hidden"
+                    className="min-h-10 rounded-full px-3.5 fold:hidden short-landscape:hidden"
                   >
                     <span>{mobileRosterOpen ? '收起' : '展开'}</span>
                     {mobileRosterOpen ? (
@@ -869,8 +885,8 @@ export function RoomPage() {
                           }}
                           className={`absolute right-0.5 top-0.5 z-10 inline-flex items-center justify-center rounded-lg transition active:scale-95 short-landscape:static short-landscape:shrink-0 ${
                             isConfirmingKick
-                              ? 'min-h-9 px-2.5 text-xs'
-                              : 'min-h-9 min-w-9 opacity-75 hover:opacity-100'
+                              ? 'min-h-10 px-3 text-xs'
+                              : 'min-h-10 min-w-10 opacity-75 hover:opacity-100'
                           }`}
                           style={{
                             background: isConfirmingKick ? 'var(--accent-danger)' : 'transparent',

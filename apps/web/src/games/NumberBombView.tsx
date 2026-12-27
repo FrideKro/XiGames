@@ -18,6 +18,7 @@ import { NUMBER_BOMB_SKILLS, type NumberBombClientState } from '@xigames/games';
 import { CountdownBadge } from '../components/CountdownBadge';
 import { PenaltyDrawCard } from '../components/PenaltyDrawCard';
 import { SecretCard } from '../components/SecretCard';
+import { triggerHaptic } from '../lib/haptics';
 import { UserAvatar } from '../components/UserAvatar';
 
 function pickNearestLegalNumber(
@@ -674,6 +675,7 @@ export function NumberBombView({
                     aria-label="减 1"
                     disabled={submitting || (isValidInput && parsedNum <= quickMin)}
                     onClick={() => {
+                      triggerHaptic('tap');
                       const base = Number.isInteger(parsedNum) ? parsedNum : quickMid;
                       setInputVal(
                         String(stepLegalNumber(base, -1, legalMin, legalMax, excludedSet))
@@ -690,6 +692,7 @@ export function NumberBombView({
                   <input
                     type="number"
                     inputMode="numeric"
+                    enterKeyHint="send"
                     min={legalMin}
                     max={legalMax}
                     step={1}
@@ -702,6 +705,7 @@ export function NumberBombView({
                     aria-label="加 1"
                     disabled={submitting || (isValidInput && parsedNum >= quickMax)}
                     onClick={() => {
+                      triggerHaptic('tap');
                       const base = Number.isInteger(parsedNum) ? parsedNum : quickMid;
                       setInputVal(
                         String(stepLegalNumber(base, 1, legalMin, legalMax, excludedSet))
@@ -736,8 +740,11 @@ export function NumberBombView({
                     <button
                       key={q.label}
                       type="button"
-                      onClick={() => setInputVal(String(q.val))}
-                      className="min-h-10 rounded-xl border py-2 font-mono transition active:scale-95"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        setInputVal(String(q.val));
+                      }}
+                      className="min-h-11 rounded-xl border py-2 font-mono transition active:scale-95"
                       style={{
                         borderColor: 'var(--border-subtle)',
                         background: 'var(--bg-elevated)'

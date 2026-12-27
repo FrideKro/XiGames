@@ -22,6 +22,7 @@ import type { PartyToolboxClientState, PartyToolboxTab } from '@xigames/games';
 import { FingerChooserPanel } from '../components/FingerChooserPanel';
 import { LuckyWheel, type LuckyWheelItem } from '../components/LuckyWheel';
 import { UserAvatar } from '../components/UserAvatar';
+import { triggerHaptic } from '../lib/haptics';
 import { AnonymousVotePanel } from './party-toolbox/AnonymousVotePanel';
 import { DinnerEventBanner, DualWheelPanel } from './party-toolbox/DualWheelAndEventPanel';
 import { PenaltyPoolPanel } from './party-toolbox/PenaltyPoolPanel';
@@ -279,9 +280,9 @@ export function PartyToolboxView({
 
   return (
     <div className="space-y-4 short-landscape:space-y-3">
-      {/* 顶部工具页签 */}
+      {/* 顶部工具页签：竖屏 3×2 对称网格，宽屏横向自适应 */}
       <div
-        className="flex flex-wrap gap-1.5 rounded-2xl border p-1.5 text-sm"
+        className="grid grid-cols-3 gap-1.5 rounded-2xl border p-1.5 text-sm sm:flex sm:flex-wrap short-landscape:flex short-landscape:flex-nowrap short-landscape:overflow-x-auto short-landscape:no-scrollbar"
         style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-sunken)' }}
       >
         {(
@@ -302,8 +303,11 @@ export function PartyToolboxView({
             <button
               key={tab.key}
               type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className="relative flex min-h-11 short-landscape:min-h-10 flex-1 min-w-[76px] items-center justify-center gap-1 rounded-xl px-2 text-xs sm:text-sm transition active:scale-98"
+              onClick={() => {
+                triggerHaptic('tap');
+                setActiveTab(tab.key);
+              }}
+              className="relative flex min-h-11 short-landscape:min-h-10 short-landscape:shrink-0 sm:flex-1 sm:min-w-[76px] items-center justify-center gap-1 rounded-xl px-2 text-xs sm:text-sm transition active:scale-98"
               style={{
                 background: active ? 'var(--bg-elevated)' : 'transparent',
                 color: active ? 'var(--accent-primary)' : 'var(--text-muted)',

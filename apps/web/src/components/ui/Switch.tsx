@@ -87,7 +87,7 @@ export function Switch({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 text-sm">
           {icon}
-          <span className="truncate">{label}</span>
+          <span className="min-w-0 break-words leading-snug">{label}</span>
         </div>
         {description && (
           <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>

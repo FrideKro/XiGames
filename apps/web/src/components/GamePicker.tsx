@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { GameCatalogItem } from '../lib/api';
+import { triggerHaptic } from '../lib/haptics';
 import {
   getSavedGamePickerPref,
   saveGamePickerPref,
@@ -285,8 +286,16 @@ export function GamePicker({
           <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible">
             <button
               type="button"
-              onClick={() => setCategory('all')}
-              className="min-h-9 shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition"
+              onClick={(e) => {
+                triggerHaptic('tap');
+                setCategory('all');
+                e.currentTarget.scrollIntoView?.({
+                  block: 'nearest',
+                  inline: 'center',
+                  behavior: 'smooth'
+                });
+              }}
+              className="min-h-10 sm:min-h-9 shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition"
               style={{
                 borderColor: category === 'all' ? 'var(--accent-primary)' : 'var(--border-subtle)',
                 background:
@@ -304,8 +313,16 @@ export function GamePicker({
                 <button
                   key={cat.id}
                   type="button"
-                  onClick={() => setCategory(cat.id)}
-                  className="min-h-9 shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition"
+                  onClick={(e) => {
+                    triggerHaptic('tap');
+                    setCategory(cat.id);
+                    e.currentTarget.scrollIntoView?.({
+                      block: 'nearest',
+                      inline: 'center',
+                      behavior: 'smooth'
+                    });
+                  }}
+                  className="min-h-10 sm:min-h-9 shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition"
                   style={{
                     borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: active
@@ -327,6 +344,7 @@ export function GamePicker({
             />
             <input
               type="text"
+              enterKeyHint="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索游戏或标签"
@@ -354,8 +372,16 @@ export function GamePicker({
             {playerCountContext !== undefined ? (
               <button
                 type="button"
-                onClick={() => setOnlyFitContext((v) => !v)}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs transition"
+                onClick={(e) => {
+                  triggerHaptic('tap');
+                  setOnlyFitContext((v) => !v);
+                  e.currentTarget.scrollIntoView?.({
+                    block: 'nearest',
+                    inline: 'center',
+                    behavior: 'smooth'
+                  });
+                }}
+                className="inline-flex min-h-10 sm:min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs transition"
                 style={{
                   borderColor: onlyFitContext ? 'var(--accent-primary)' : 'var(--border-subtle)',
                   background: onlyFitContext
@@ -374,8 +400,16 @@ export function GamePicker({
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setPlayerRange(opt.id)}
-                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs transition"
+                    onClick={(e) => {
+                      triggerHaptic('tap');
+                      setPlayerRange(opt.id);
+                      e.currentTarget.scrollIntoView?.({
+                        block: 'nearest',
+                        inline: 'center',
+                        behavior: 'smooth'
+                      });
+                    }}
+                    className="inline-flex min-h-10 sm:min-h-9 shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs transition"
                     style={{
                       borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                       background: active
@@ -394,8 +428,16 @@ export function GamePicker({
             {hasAiGames && (
               <button
                 type="button"
-                onClick={() => setOnlyAi((v) => !v)}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs transition"
+                onClick={(e) => {
+                  triggerHaptic('tap');
+                  setOnlyAi((v) => !v);
+                  e.currentTarget.scrollIntoView?.({
+                    block: 'nearest',
+                    inline: 'center',
+                    behavior: 'smooth'
+                  });
+                }}
+                className="inline-flex min-h-10 sm:min-h-9 shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs transition"
                 style={{
                   borderColor: onlyAi ? 'var(--accent-gold)' : 'var(--border-subtle)',
                   background: onlyAi
@@ -418,7 +460,7 @@ export function GamePicker({
                 aria-expanded={sortMenuOpen}
                 aria-haspopup="listbox"
                 aria-label="切换排序方式"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition"
+                className="inline-flex min-h-10 sm:min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition"
                 style={{
                   borderColor:
                     sortBy !== 'recommended' || sortMenuOpen
@@ -496,7 +538,7 @@ export function GamePicker({
                 aria-pressed={viewMode === 'grid'}
                 aria-label="卡片视图"
                 title="卡片视图"
-                className="inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 text-xs transition"
+                className="inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 py-1 text-xs transition"
                 style={{
                   background:
                     viewMode === 'grid'
@@ -514,7 +556,7 @@ export function GamePicker({
                 aria-pressed={viewMode === 'compact'}
                 aria-label="紧凑列表"
                 title="紧凑列表"
-                className="inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 text-xs transition"
+                className="inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 py-1 text-xs transition"
                 style={{
                   background:
                     viewMode === 'compact'

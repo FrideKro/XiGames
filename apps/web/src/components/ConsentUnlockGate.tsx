@@ -1,6 +1,14 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent
+} from 'react';
 import { Flame, Lock, ShieldCheck, Sparkles, Unlock } from 'lucide-react';
 import { DUO_BOUNDARY_TAGS, type DuoBoundaryTag } from '@xigames/games';
+import { triggerHaptic } from '../lib/haptics';
 
 export interface ConsentUnlockGateProps {
   title?: string;
@@ -40,14 +48,14 @@ export function ConsentUnlockGate({
   const startRef = useRef<number>(0);
   const triggeredRef = useRef(false);
 
-  const stopHold = () => {
+  const stopHold = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
     setHolding(false);
     setProgress(0);
-  };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -57,16 +65,27 @@ export function ConsentUnlockGate({
     };
   }, []);
 
+  useEffect(() => {
+    if (!holding) return;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        stopHold();
+      }
+    };
+    window.addEventListener('blur', stopHold);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('blur', stopHold);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [holding, stopHold]);
+
   const beginHold = () => {
     if (unlocked || selfConfirmed) return;
     triggeredRef.current = false;
     setHolding(true);
     startRef.current = performance.now();
-    try {
-      navigator.vibrate?.(10);
-    } catch {
-      // 忽略部分浏览器震动限制
-    }
+    triggerHaptic('tap');
 
     const tick = (now: number) => {
       const elapsed = now - startRef.current;
@@ -76,11 +95,7 @@ export function ConsentUnlockGate({
         triggeredRef.current = true;
         setHolding(false);
         setProgress(1);
-        try {
-          navigator.vibrate?.([18, 30, 24]);
-        } catch {
-          // 忽略部分浏览器震动限制
-        }
+        triggerHaptic('confirm');
         onConfirm();
         return;
       }
@@ -224,7 +239,7 @@ export function ConsentUnlockGate({
         onKeyDown={handleKeyDown}
         onKeyUp={handleKeyUp}
         onContextMenu={(e) => e.preventDefault()}
-        className="relative w-full overflow-hidden rounded-xl border px-4 py-3.5 text-sm transition select-none touch-none cursor-pointer disabled:cursor-default"
+        className="relative w-full overflow-hidden rounded-xl border px-4 py-3.5 text-sm transition select-none touch-none no-touch-callout cursor-pointer disabled:cursor-default"
         style={{
           borderColor: selfConfirmed
             ? 'var(--accent-gold)'

@@ -941,7 +941,7 @@ export function FakeArtistView({
                 type="button"
                 onClick={() => void submitPoints()}
                 disabled={submittingStroke}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm text-white transition active:scale-98 disabled:opacity-50"
+                className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm text-white transition active:scale-98 disabled:opacity-50"
                 style={{ background: 'var(--accent-primary)' }}
               >
                 <Send className="h-4 w-4" />
@@ -951,7 +951,7 @@ export function FakeArtistView({
                 type="button"
                 onClick={handleClearDraft}
                 disabled={submittingStroke}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm transition"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm transition"
                 style={{
                   borderColor: 'var(--border-subtle)',
                   background: 'var(--bg-elevated)',
@@ -1085,7 +1085,7 @@ export function FakeArtistView({
                       key={b.value}
                       type="button"
                       onClick={() => setBrushWidth(b.value)}
-                      className="rounded-lg border px-2.5 py-1 text-xs transition"
+                      className="min-h-10 rounded-lg border px-3 py-1 text-xs transition active:scale-95"
                       style={{
                         borderColor: brushWidth === b.value ? selfColor : 'var(--border-subtle)',
                         background:
@@ -1105,7 +1105,7 @@ export function FakeArtistView({
                 <button
                   type="button"
                   onClick={() => void onAction('skip-turn')}
-                  className="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs transition"
+                  className="inline-flex min-h-10 items-center gap-1 rounded-xl border px-3.5 py-1.5 text-xs transition active:scale-95"
                   style={{
                     borderColor: 'var(--border-subtle)',
                     background: 'var(--bg-elevated)',

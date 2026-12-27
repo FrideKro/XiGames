@@ -62,7 +62,7 @@
 ## 基础封装与样式入口
 
 - 房间与网络：`src/pages/room/`（`useRoomCatalog.ts`、`useLobbyConfig.ts`、`useRoomCommands.ts`、`RoomGameStage.tsx`）、`src/lib/api.ts`、`socket.ts`、`stream.ts`
-- 缓存与分享：`src/lib/storage.ts`、`shareReport.ts`、`partyPoster.ts`、`clipboard.ts`、`pwa.ts`
+- 缓存与分享：`src/lib/storage.ts`、`shareReport.ts`、`partyPoster.ts`、`clipboard.ts`、`haptics.ts`、`pwa.ts`
 - 音频与头像：`src/lib/audioEngine.ts`、`src/stores/audioStore.ts`、`src/lib/avatarImage.ts`、`avatarCache.ts`、`src/stores/avatarStore.ts`
 - 站点与样式：`src/stores/siteStore.ts`、`sceneStore.ts`、`src/lib/gameVisuals.ts`、`gameGuides.ts`、`useBodyScrollLock.ts`、`useFocusTrap.ts`、`src/styles/themes.css`、`index.css`、`vite.config.ts`、`public/manifest.webmanifest`
 

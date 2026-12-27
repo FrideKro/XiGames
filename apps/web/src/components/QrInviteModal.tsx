@@ -1,8 +1,9 @@
 import { generateRoomPassword, type RoomEntryPolicy } from '@xigames/shared';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, Copy, Dices, KeyRound, Lock, RefreshCw, Unlock, Users } from 'lucide-react';
-import { copyTextToClipboard } from '../lib/clipboard';
+import { Check, Copy, Dices, KeyRound, Lock, RefreshCw, Share2, Unlock, Users } from 'lucide-react';
+import { canUseNativeShare, copyTextToClipboard, shareNative } from '../lib/clipboard';
+import { triggerHaptic } from '../lib/haptics';
 import { useTransientFlag } from '../hooks/useTransientFlag';
 import { CopyFallbackModal } from './CopyFallbackModal';
 import { ModalSheet } from './ModalSheet';
@@ -72,10 +73,28 @@ export function QrInviteModal({
   const handleCopy = async () => {
     const success = await copyTextToClipboard(inviteUrl);
     if (success) {
+      triggerHaptic('confirm');
       triggerCopied();
     } else {
       setFallbackTitle('复制邀请链接');
       setFallbackText(inviteUrl);
+    }
+  };
+
+  const nativeShareAvailable = canUseNativeShare();
+
+  const handleNativeShare = async () => {
+    const text =
+      hasPassword && roomPassword
+        ? `来一起玩嘻游宝盒！房间密码：${roomPassword}`
+        : '来一起玩嘻游宝盒，点开链接直接入座';
+    const result = await shareNative({
+      title: '嘻游宝盒 · 聚会房间邀请',
+      text,
+      url: inviteUrl
+    });
+    if (result === 'unsupported') {
+      void handleCopy();
     }
   };
 
@@ -138,10 +157,23 @@ export function QrInviteModal({
             {inviteUrl}
           </div>
 
-          <Button variant="primary" size="md" fullWidth shimmer onClick={() => void handleCopy()}>
-            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            <span>{copied ? '已复制邀请链接' : '复制邀请链接'}</span>
-          </Button>
+          <div className={nativeShareAvailable ? 'grid grid-cols-1 xs:grid-cols-2 gap-2' : ''}>
+            <Button variant="primary" size="md" fullWidth shimmer onClick={() => void handleCopy()}>
+              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              <span>{copied ? '已复制邀请链接' : '复制邀请链接'}</span>
+            </Button>
+            {nativeShareAvailable && (
+              <Button
+                variant="secondary"
+                size="md"
+                fullWidth
+                onClick={() => void handleNativeShare()}
+              >
+                <Share2 className="h-4 w-4" />
+                <span>系统分享</span>
+              </Button>
+            )}
+          </div>
 
           <div className="space-y-2">
             <Switch

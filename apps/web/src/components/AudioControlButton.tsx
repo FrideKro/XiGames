@@ -54,7 +54,7 @@ export function AudioControlButton({ compactOnNarrow = false }: AudioControlButt
         onClick={handlePrimaryClick}
         title={enabled ? '点击调整语音与音效设置' : '点击开启本机语音播报与音效'}
         aria-label={enabled ? '本机公放已开启，点击调整声音设置' : '当前静音，点击开启声音'}
-        className="inline-flex min-h-10 short-landscape:min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition hover:opacity-90 active:scale-95"
+        className="inline-flex min-h-11 min-w-11 justify-center short-landscape:min-h-9 short-landscape:min-w-9 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition hover:opacity-90 active:scale-95"
         style={{
           borderColor: enabled ? 'var(--accent-primary)' : 'var(--border-subtle)',
           background: enabled
@@ -174,7 +174,7 @@ export function AudioControlButton({ compactOnNarrow = false }: AudioControlButt
               value={Math.round(volume * 100)}
               onChange={(e) => setVolume(Number(e.target.value) / 100)}
               aria-label="公放音量"
-              className="w-full accent-[var(--accent-primary)]"
+              className="cyber-range"
             />
           </div>
 

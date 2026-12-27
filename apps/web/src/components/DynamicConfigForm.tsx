@@ -11,6 +11,8 @@ import {
   parseWavelengthThemes
 } from '@xigames/games';
 import { Minus, Plus } from 'lucide-react';
+import { triggerHaptic } from '../lib/haptics';
+import { Switch } from './ui';
 
 interface TextPresetConfig {
   anyLabel: string;
@@ -167,8 +169,11 @@ export function DynamicConfigForm({
                   type="button"
                   aria-label={`减少 ${field.label}`}
                   disabled={disabled || num <= field.min}
-                  onClick={() => updateKey(field.key, Math.max(field.min, num - step))}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border transition active:scale-95 disabled:opacity-40"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    updateKey(field.key, Math.max(field.min, num - step));
+                  }}
+                  className="flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-xl border transition active:scale-95 disabled:opacity-40"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-input)' }}
                 >
                   <Minus className="h-4 w-4" />
@@ -180,8 +185,11 @@ export function DynamicConfigForm({
                   type="button"
                   aria-label={`增加 ${field.label}`}
                   disabled={disabled || num >= field.max}
-                  onClick={() => updateKey(field.key, Math.min(field.max, num + step))}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border transition active:scale-95 disabled:opacity-40"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    updateKey(field.key, Math.min(field.max, num + step));
+                  }}
+                  className="flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-xl border transition active:scale-95 disabled:opacity-40"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-input)' }}
                 >
                   <Plus className="h-4 w-4" />
@@ -194,44 +202,19 @@ export function DynamicConfigForm({
         if (field.type === 'boolean') {
           const checked = Boolean(raw);
           return (
-            <div
+            <Switch
               key={field.key}
-              className="flex h-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 short-landscape:py-2.5"
-              style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-elevated)' }}
-            >
-              <div className="min-w-0">
-                <div className="text-sm leading-5">{field.label}</div>
-                {field.description && (
-                  <div
-                    className="mt-0.5 text-xs leading-relaxed"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {field.description}
-                  </div>
-                )}
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={checked}
-                aria-label={field.label}
-                disabled={disabled}
-                onClick={() => updateKey(field.key, !checked)}
-                className="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition disabled:opacity-50"
-                style={{
-                  borderColor: checked ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                  background: checked ? 'var(--accent-primary)' : 'var(--bg-input)'
-                }}
-              >
-                <span
-                  className="inline-block h-5 w-5 rounded-full transition-transform"
-                  style={{
-                    background: checked ? 'var(--text-inverse)' : 'var(--text-primary)',
-                    transform: checked ? 'translateX(20px)' : 'translateX(0)'
-                  }}
-                />
-              </button>
-            </div>
+              checked={checked}
+              disabled={disabled}
+              ariaLabel={field.label}
+              label={field.label}
+              description={field.description}
+              onChange={() => {
+                triggerHaptic('tap');
+                updateKey(field.key, !checked);
+              }}
+              className="h-full rounded-2xl px-4 py-3 short-landscape:py-2.5"
+            />
           );
         }
 
@@ -317,13 +300,16 @@ export function DynamicConfigForm({
               )}
             </div>
             {presetConfig && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   disabled={disabled}
                   aria-pressed={isAnySelected}
-                  onClick={() => updateKey(field.key, '')}
-                  className="min-h-8 rounded-full border px-3 py-1 text-xs transition active:scale-95 disabled:opacity-40"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    updateKey(field.key, '');
+                  }}
+                  className="min-h-10 rounded-full border px-3.5 py-1.5 text-xs transition active:scale-95 disabled:opacity-40"
                   style={{
                     borderColor: isAnySelected ? 'var(--accent-primary)' : 'var(--border-subtle)',
                     background: isAnySelected
@@ -344,8 +330,11 @@ export function DynamicConfigForm({
                       type="button"
                       disabled={disabled || wouldExceed}
                       aria-pressed={active}
-                      onClick={() => handleTogglePreset(opt)}
-                      className="min-h-8 rounded-full border px-3 py-1 text-xs transition active:scale-95 disabled:opacity-40"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        handleTogglePreset(opt);
+                      }}
+                      className="min-h-10 rounded-full border px-3.5 py-1.5 text-xs transition active:scale-95 disabled:opacity-40"
                       style={{
                         borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                         background: active

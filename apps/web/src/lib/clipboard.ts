@@ -30,3 +30,24 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
 
   return false;
 }
+
+export function canUseNativeShare(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+}
+
+export async function shareNative(data: {
+  title?: string;
+  text?: string;
+  url?: string;
+}): Promise<'shared' | 'cancelled' | 'unsupported'> {
+  if (!canUseNativeShare()) return 'unsupported';
+  try {
+    await navigator.share(data);
+    return 'shared';
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') {
+      return 'cancelled';
+    }
+    return 'unsupported';
+  }
+}
